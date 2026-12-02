@@ -195,6 +195,8 @@ class BuildIntegrationTests(unittest.TestCase):
         self.write(commands, json.dumps([
             {"command": "clang++ -g -DANDROID -g0 -O3 -c input.cpp"},
             {"arguments": ["clang", "-g", "-g0", "-O3", "-c", "input.c"]},
+            {"file": "blake3_sse2_x86-64_unix.S",
+             "arguments": ["clang", "-g", "-g0", "-c", "blake3_sse2_x86-64_unix.S"]},
         ]))
         build_llvm.verify_debug_policy(directory)
         for flags in ("-g -O3", "-g0 -g", "-g0 -gline-tables-only", "-O3"):
@@ -202,10 +204,55 @@ class BuildIntegrationTests(unittest.TestCase):
                 commands.write_text(json.dumps([{"command": "clang++ " + flags + " -c input.cpp"}]))
                 with self.assertRaisesRegex(ValueError, "does not disable debug information"):
                     build_llvm.verify_debug_policy(directory)
+        for flags, expected_modes in ((["-g"], "-g"), ([], "<none>"), (["-g0", "-g"], "-g0 -g")):
+            source = "llvm/lib/Support/BLAKE3/blake3_avx2_x86-64_unix.S"
+            commands.write_text(json.dumps([
+                {"file": source, "arguments": ["clang", *flags, "-c", source]},
+            ]))
+            with self.subTest(assembly_flags=flags), self.assertRaises(ValueError) as caught:
+                build_llvm.verify_debug_policy(directory)
+            self.assertIn(source, str(caught.exception))
+            self.assertIn(f"debug flags in order: {expected_modes}", str(caught.exception))
+            self.assertIn("expected final -g0", str(caught.exception))
         self.llvm_manifest.pop("debug_information")
         self.write(self.llvm_prefix / "llvm-build.json", json.dumps(self.llvm_manifest))
         with self.assertRaisesRegex(ValueError, "debug_information"):
             build_llvm.verify_install(self.llvm_prefix, ndk=self.ndk, abi="arm64-v8a", api=37)
+
+    def test_llvm_configure_disables_debug_for_c_cxx_and_x86_assembly(self):
+        source = self.root / "llvm-source"
+        source_manifest = source / "source.json"
+        self.write(source / "llvm/CMakeLists.txt", "# synthetic configuration source\n")
+        self.write(source_manifest, json.dumps(build_llvm.load_lock()))
+        configured_abis = []
+
+        class ConfigurationChecked(Exception):
+            pass
+
+        def configure_only(argv, **_kwargs):
+            if "--build" in argv:
+                raise ConfigurationChecked()
+            options = dict(str(value)[2:].split("=", 1) for value in argv if str(value).startswith("-D"))
+            configured_abis.append(options["ANDROID_ABI"])
+            directory = Path(argv[argv.index("-B") + 1])
+            # Model the NDK's prepended -g separately for each CMake language.
+            # In particular, ASM cannot pick up CMAKE_C_FLAGS or CMAKE_CXX_FLAGS.
+            commands = [
+                {"file": name, "arguments": ["clang", "-g",
+                    *shlex.split(options.get(f"CMAKE_{language}_FLAGS", "")), "-c", name]}
+                for language, name in (("C", "support.c"), ("CXX", "support.cpp"),
+                                       ("ASM", "blake3_sse2_x86-64_unix.S"))
+            ]
+            self.write(directory / "compile_commands.json", json.dumps(commands))
+
+        with mock.patch.object(build_llvm, "verify_system_llvm", return_value={}), \
+                mock.patch.object(build_llvm, "run", side_effect=configure_only):
+            for abi in ("arm64-v8a", "x86_64"):
+                with self.subTest(abi=abi), self.assertRaises(ConfigurationChecked):
+                    build_llvm.build(source, source_manifest, self.root / (abi + "-install"),
+                                     ndk=self.ndk, abi=abi, api=37, host_tools=self.root / "host-llvm",
+                                     cmake="cmake", jobs=1)
+        self.assertEqual(configured_abis, ["arm64-v8a", "x86_64"])
 
     def test_all_bootstrap_sources_link_compilers_and_ir_only_before_exec(self):
         project = self.root / "project"
