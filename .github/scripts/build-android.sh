@@ -45,7 +45,7 @@ config["installed_package_properties"] = {
 }
 Path(sys.argv[2]).write_text(json.dumps(config, indent=2) + "\n")
 PY
-# The APK owns its pre-exec DEX/Binder/LLVM dependencies. Also compile the
+# The APK owns its pre-exec DEX/LLVM dependencies. Also compile the
 # standalone optional Android service facade for future port consumers.
 bash .github/scripts/bazel-ci.sh build --config="$native_config" \
   //:apks //third_party/aosp_binder:binder_services \

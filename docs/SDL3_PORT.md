@@ -42,12 +42,17 @@ or every Android framework class.
 
 **Wrap existing public NDK APIs in C++ first.** Reusable NDK implementations
 belong in `src/platform/ndk/`; public wrappers belong in
-`include/javaless/ndk/`. They provide ownership and error handling around the
+`include/javaless/backend/ndk/`. They provide ownership and error handling around the
 existing APIs, rather than reimplementing their Binder protocols. Version-neutral
 SDK domains compose these wrappers. Android 17 private Binder transactions,
 Parcel layouts, input-channel transport and private platform symbols belong in
 `src/platform/android17/`. A future Android backend reuses the same NDK wrappers
 and public SDK contracts.
+
+The SDK wraps platform operations rather than supplying independent replacements.
+There is no handwritten SDK Canvas. The software demo draws its own pixels into
+the borrowed native mapping; SDL brings its own rendering implementation. A
+future Android Canvas API must delegate to a platform backend such as libhwui.
 
 Candidate NDK foundations include AAudio, ASensorManager, ACameraManager,
 AImageReader, ANativeWindow, AHardwareBuffer, ASurfaceControl, ALooper, EGL and

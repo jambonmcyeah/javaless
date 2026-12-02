@@ -69,14 +69,13 @@ class Runtime final {
         }, [this](jl::ref<RgbaFrame> frame) noexcept -> Android17Backend::Status {
           redraw_requested_ = false;
           backend_state_.extent = frame->extent;
-          auto canvas = jl::graphics::Canvas<>::from_rgba8888(
+          // The NDK mapping validates the allocated buffer's bounds and stride.
+          // Rendering belongs to the application; this callback only forwards
+          // the live mapped storage and translates the two domains' metadata.
+          return jl::semantic::map_status<Android17Domain>(activity_session_.draw(
               frame->storage,
-              jl::semantic::map_extent<jl::semantic::FrontendDomain<jl::Backend>>(
-                  frame->extent),
-              frame->stride_bytes);
-          if (!canvas) return std::unexpected(
-              jl::semantic::map_error<Android17Domain>(std::move(canvas.error())));
-          return jl::semantic::map_status<Android17Domain>(activity_session_.draw(*canvas));
+              jl::semantic::map_extent<jl::semantic::FrontendDomain<jl::Backend>>(frame->extent),
+              frame->stride_bytes));
         }) {}
 
   Android17Backend::Status redraw() noexcept {

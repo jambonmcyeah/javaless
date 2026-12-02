@@ -21,9 +21,12 @@
   parallel checker, AST framework, or dependency solely for these checks.
   Checker work must not block product work; the rule applies even when a check
   is unavailable or cannot enforce a particular part of the policy.
-- Keep the portable public SDK in `include/javaless/` and its implementation in
-  `src/sdk/`. Neither may depend on Android private interfaces, JNI, ART DEX APIs, LLVM,
-  platform headers, transaction numbers, or device-specific Parcel layouts.
+- Keep generic frontend APIs in `include/javaless/{app,content,graphics,os,view}/`
+  and shared implementation in `src/sdk/` or visible template definitions. They
+  consume neutral concepts, semantic types, and the selected provider alias;
+  only the explicit configuration header includes a concrete backend. Generic
+  frontend definitions must not name Android/JNI/DEX/LLVM types, transaction
+  numbers, private interfaces, or device-specific Parcel layouts.
 - The SDK has two logical layers: a shared frontend and backend implementations.
   Frontend APIs and common policy are independent of a platform implementation.
   Public NDK wrappers and the JNI reference backend are version-independent
@@ -59,6 +62,15 @@
   `std::expected<T, E>`; when an operation has several distinct error types,
   use `std::variant<...>` as `E`. Do not collapse typed failures into exceptions
   or a universal string-only error.
+- Keep the SDK primarily a C++ wrapper around Android facilities. Reuse the
+  platform implementation when exposing its operation; do not add homemade
+  replacements such as a software `Canvas`. Rendering algorithms belong in the
+  application or rendering library. A future Canvas API must call the platform
+  implementation through an explicit backend.
+- Require Clang and use `[[clang::trivial_abi]]` and
+  `[[clang::always_inline]]` directly, without compiler portability macros.
+  Apply forced inlining to small header-visible forwarding and mapping paths;
+  keep substantial IPC/compiler operations as normal leaves.
 - Use `ref<T>` consistently for borrowed SDK objects. Ordinary data-owning
   objects use reference storage; audited single-native-identity owners use a
   non-owning union facade without retain/release, allocation, or an extra

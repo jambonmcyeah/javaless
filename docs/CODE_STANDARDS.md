@@ -15,9 +15,16 @@ responsibilities and operations for `Activity`, `Context`, `Window`, services,
 resources, and the `app`, `content`, `view`, `graphics`, `media`, `hardware`, and
 `os` domains.
 The SDK provides C++ value types, ownership, and error handling rather than
-reproducing Java object hierarchies. Public names live in `javaless` and its
+reproducing Java object hierarchies. Public names live in `jl` and its
 domain namespaces. Types use `PascalCase`; functions, variables, enumerators,
 and fields use `snake_case`; private fields end in an underscore.
+
+Keep the SDK focused on wrapping Android APIs and resources. Shared lifetime,
+error translation, and lifecycle sequencing belong here; replacements for
+Android's rendering or other service implementations do not. A Canvas API must
+use a platform implementation such as an explicit libhwui backend. Until that
+exists, expose the native buffer/mapping path and keep any software drawing
+algorithms in application code, outside the SDK.
 
 Frontend domain types are templates with a default provider parameter,
 `template<class T = Backend>`. One common `using Backend = ...` declaration
@@ -46,7 +53,8 @@ Use closed classes for API codes. Named factories such as
 Construction and the stored representation stay private; expose equality but no
 public integer construction or conversion. Apply `[[clang::trivial_abi]]` to these
 small code value classes in both domains. Their internal discriminant is an
-implementation detail, with no fixed numeric identity. Factories may run at compile time or at runtime, including when a JNI backend
+implementation detail, with no fixed numeric identity. Factories may run at
+compile time or at runtime, including when a JNI backend
 obtains a value only at runtime. Code values can be copied, compared, mapped,
 and returned in runtime `std::expected` results. Mappings remain `constexpr`
 where they must also accept runtime values.
@@ -56,7 +64,7 @@ consumes. Select one provider at build time; use direct static calls and inline
 forwarding so the compiler can remove adaptation. Keep common frontend policy,
 backend mechanics, and the explicit application integration boundary separate.
 
-Prefer small, typed contracts. Use scoped enums instead of unrelated integers,
+Prefer small, typed contracts. Use closed code classes instead of unrelated integers,
 `std::variant` for closed event alternatives, `std::span` for borrowed contiguous
 storage, and `std::string_view` for borrowed text. Use strong types or explicit
 units when two numeric values could be confused. Document the lifetime of every
@@ -191,7 +199,12 @@ use a narrow boundary, and measure meaningful rendering/input hot paths before
 adding complexity. Existing interfaces migrate as they are touched; this goal
 does not require a speculative template framework or an unrelated rewrite.
 
-Compile project code with `-std=c++23`. Public SDK builds must verify both C++23
+Compile project code with Clang and `-std=c++23`. Use
+`[[clang::trivial_abi]]` and `[[clang::always_inline]]` directly, without compiler
+portability macros. Apply forced inlining to small header-visible forwarding,
+mapping, and accessor operations. A declaration alone cannot force an out-of-line
+body into callers; keep heavy IPC/compiler leaves as ordinary calls unless a
+measured reason justifies moving them. Public SDK builds must verify both C++23
 mode and the library facilities they require, including `std::expected`.
 Prefer the standard library, value semantics, range-based iteration, `constexpr`
 where useful, `[[nodiscard]]` on fallible/ownership results, and const-correctness.
