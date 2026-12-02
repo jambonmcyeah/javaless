@@ -84,11 +84,11 @@ struct Provider : Types {
     using State = jni::State;
     inline static constexpr auto kind = backend::Kind::jni;
 
-    [[nodiscard]] static Extent extent(ref<const State> state) noexcept { return state->extent_; }
-    [[nodiscard]] static std::string_view package_name(ref<const State> state) noexcept {
+    [[nodiscard]] static JAVALESS_FORCE_INLINE Extent extent(ref<const State> state) noexcept { return state->extent_; }
+    [[nodiscard]] static JAVALESS_FORCE_INLINE std::string_view package_name(ref<const State> state) noexcept {
         return state->package_;
     }
-    [[nodiscard]] static Capabilities capabilities(ref<const State>) noexcept {
+    [[nodiscard]] static JAVALESS_FORCE_INLINE Capabilities capabilities(ref<const State>) noexcept {
         // Context/window calls alone implement no renderer or lifecycle loop.
         return {};
     }
