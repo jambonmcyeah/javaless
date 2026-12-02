@@ -1,7 +1,7 @@
 #include "bootstrap/parcel_native_compiler.h"
 #include "bootstrap/native_elf_linker.h"
 #include "common/native_parcel_reader.h"
-#include "common/parcel_memory_reader.h"
+#include "parcel_fixture.hpp"
 
 #include <android/binder_parcel.h>
 
@@ -53,7 +53,7 @@ void Text(std::vector<uint8_t>& bytes, const std::string& text, unsigned width =
 }
 
 void Compare(const pp::Program& source, const std::vector<std::vector<uint8_t>>& inputs,
-             const pp::Limits& limits = {}) {
+             const pp::Limits& limits = {}) noexcept {
     execapp::NativeParcelProgram code;
     std::string error;
     if (!execapp::CompileNativeParcel(source, &code, &error)) {
@@ -67,18 +67,17 @@ void Compare(const pp::Program& source, const std::vector<std::vector<uint8_t>>&
         return;
     }
     for (const auto& input : inputs) {
-        execapp::ParcelMemoryReader oracle(input);
-        const std::unique_ptr<AParcel, decltype(&AParcel_delete)> actual(AParcel_create(), &AParcel_delete);
-        if (!actual) { Check(false, "allocate host test Parcel"); return; }
-        if (!input.empty()) Check(AParcel_unmarshal(actual.get(), input.data(), input.size()) == STATUS_OK,
-                                  "populate host test Parcel");
-        Check(AParcel_setDataPosition(actual.get(), 0) == STATUS_OK, "reset unmarshalled Parcel cursor");
+        execapp::test::ParcelFixture oracle_fixture(input);
+        auto oracle = oracle_fixture.reader();
+        execapp::test::ParcelFixture actual(input);
+        Check(AParcel_getDataSize(actual.native_handle()) == static_cast<int32_t>(input.size()),
+              "test Parcel preserves the exact possibly truncated byte count");
         const auto expected = pp::RunProgram(source, oracle, limits);
-        const auto observed = execapp::RunNativeParcel(loaded, actual.get(), limits);
+        const auto observed = execapp::RunNativeParcel(loaded, actual.native_handle(), limits);
         const std::string scenario = source.name + " input_bytes=" + std::to_string(input.size());
         Check(expected.complete == observed.complete, scenario + " success/error agreement: " + observed.error);
         Check(expected.steps == observed.steps, scenario + " execution budget agreement");
-        Check(oracle.position() == AParcel_getDataPosition(actual.get()) && expected.consumed_bytes == observed.consumed_bytes,
+        Check(oracle.position() == AParcel_getDataPosition(actual.native_handle()) && expected.consumed_bytes == observed.consumed_bytes,
               scenario + " exact consumption including failed reads");
         Check(expected.registers.size() == observed.registers.size(), scenario + " register count");
         bool equal = expected.registers.size() == observed.registers.size();
@@ -88,9 +87,9 @@ void Compare(const pp::Program& source, const std::vector<std::vector<uint8_t>>&
                     a.is_object == b.is_object && a.initialized == b.initialized;
         }
         Check(equal, scenario + " all scalar/object state agrees");
-        Check(oracle.has_bounds == observed.has_bounds && (!oracle.has_bounds ||
-              (oracle.bounds.left == observed.bounds.left && oracle.bounds.top == observed.bounds.top &&
-               oracle.bounds.right == observed.bounds.right && oracle.bounds.bottom == observed.bounds.bottom)),
+        Check(expected.has_bounds == observed.has_bounds && (!expected.has_bounds ||
+              (expected.bounds.left == observed.bounds.left && expected.bounds.top == observed.bounds.top &&
+               expected.bounds.right == observed.bounds.right && expected.bounds.bottom == observed.bounds.bottom)),
               scenario + " typed bounds output agreement");
         if (!expected.complete) Check(!observed.error.empty(), scenario + " failure is diagnosed");
     }
