@@ -1,16 +1,40 @@
 #pragma once
 
-#include <javaless/core/result.hpp>
+#include <javaless/backend/contracts.hpp>
+#include <javaless/core/error.hpp>
+#include <javaless/core/ref.hpp>
 #include <javaless/graphics/canvas.hpp>
+
+namespace javaless::content {
+template<backend::ContextBackend T>
+class Context;
+}
 
 namespace javaless::view {
 
-class Window {
+// A borrowed facade. The selected backend state must outlive every copy.
+// Assignment is deleted because ref assignment writes through its binding.
+template<backend::WindowBackend T = Backend>
+class Window final {
 public:
-    virtual ~Window() noexcept = default;
-    [[nodiscard]] virtual graphics::Extent extent() const noexcept = 0;
+    explicit Window(ref<typename T::State> state) noexcept : state_(state) {}
+    Window(const Window&) noexcept = default;
+    Window(Window&&) noexcept = default;
+    Window& operator=(const Window&) = delete;
+    Window& operator=(Window&&) = delete;
+
+    [[nodiscard]] graphics::Extent<T> extent() const noexcept {
+        return semantic::map_extent<semantic::FrontendDomain<T>>(T::extent(state_));
+    }
     // Schedules a frame after the current callback returns; requests may be coalesced.
-    [[nodiscard]] virtual Status redraw() noexcept = 0;
+    [[nodiscard]] Status<T> redraw() noexcept {
+        return semantic::map_status<semantic::FrontendDomain<T>>(T::redraw(state_));
+    }
+
+private:
+    template<backend::ContextBackend U>
+    friend class content::Context;
+    ref<typename T::State> state_;
 };
 
 } // namespace javaless::view

@@ -1,7 +1,8 @@
 #pragma once
 
+#include <javaless/backend/contracts.hpp>
+#include <javaless/core/error.hpp>
 #include <javaless/core/ref.hpp>
-#include <javaless/core/result.hpp>
 #include <javaless/os/capabilities.hpp>
 #include <javaless/view/window.hpp>
 
@@ -9,15 +10,36 @@
 
 namespace javaless::content {
 
-// Owned by the platform for the activity session. References and string views
-// returned here are borrowed and must not outlive the session.
-class Context {
+// Runtime owns the backend state. This facade stores one state borrow inside
+// its window. Returned references and string views must not outlive that state;
+// the window reference must also not outlive this facade.
+template<backend::ContextBackend T = Backend>
+class Context final {
 public:
-    virtual ~Context() noexcept = default;
-    [[nodiscard]] virtual ref<view::Window> window() noexcept = 0;
-    [[nodiscard]] virtual Status finish() noexcept = 0;
-    [[nodiscard]] virtual std::string_view package_name() const noexcept = 0;
-    [[nodiscard]] virtual ref<const os::Capabilities> capabilities() const noexcept = 0;
+    explicit Context(ref<typename T::State> state) noexcept : window_(state) {}
+    Context(const Context&) noexcept = default;
+    Context(Context&&) noexcept = default;
+    Context& operator=(const Context&) = delete;
+    Context& operator=(Context&&) = delete;
+
+    [[nodiscard]] ref<view::Window<T>> window() & noexcept { return window_; }
+    [[nodiscard]] ref<const view::Window<T>> window() const & noexcept { return window_; }
+    ref<view::Window<T>> window() && = delete;
+    ref<const view::Window<T>> window() const && = delete;
+
+    [[nodiscard]] Status<T> finish() noexcept {
+        return semantic::map_status<semantic::FrontendDomain<T>>(T::finish(window_.state_));
+    }
+    [[nodiscard]] std::string_view package_name() const noexcept {
+        return T::package_name(window_.state_);
+    }
+    [[nodiscard]] os::Capabilities<T> capabilities() const noexcept {
+        return semantic::map_capabilities<semantic::FrontendDomain<T>>(
+            T::capabilities(window_.state_));
+    }
+
+private:
+    view::Window<T> window_;
 };
 
 } // namespace javaless::content
