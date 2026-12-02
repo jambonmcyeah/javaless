@@ -1,0 +1,12 @@
+/android-toolchain.json
+/bazel-*
+/prebuilt/
+/device-evidence*/
+/execapp-tests-*/
+__pycache__/
+*.pyc
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.password
