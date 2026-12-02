@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "scope": "Android17 host source/native-codegen fixtures, not device writer oracles",
   "fixture_update_policy": "Add a new labelled fixture for a new ROM; update hash/provenance deliberately if correcting an existing fixture.",
   "fixtures": [
@@ -43,7 +43,52 @@
         "reported_fingerprint": "Nothing/Metroid/Metroid:17/CQ2A.260522.002-CP2A.260605.016/2609242115:user/release-keys",
         "independent_rom_extraction": false,
         "framework_build_identity_verified": false
-      }
+      },
+      "companions": [
+        {
+          "path": "nothing-metroid/nt-framework.jar",
+          "bytes": 173017,
+          "sha256": "5fd97fedf17a73c56b7256010b42153ec9c3ca66e1e6f547a8274641e87d0c36",
+          "api_level": 37,
+          "dex": [
+            {
+              "entry": "classes.dex",
+              "bytes": 172716,
+              "sha256": "2a98333859ea2ee2f9fa97ed918f8bb8485d351b5874901d4c083b9b3a0c35d5"
+            }
+          ],
+          "origin": {
+            "kind": "user_supplied_file",
+            "device": "Nothing Metroid",
+            "provided_filename": "nt-framework.jar",
+            "association": "User supplied this companion archive while debugging the Nothing Metroid framework fixture.",
+            "independent_rom_extraction": false,
+            "framework_build_identity_verified": false
+          }
+        }
+      ],
+      "scenarios": [
+        {
+          "name": "default-zero"
+        },
+        {
+          "name": "enable-perf",
+          "profile": {
+            "static_fields": {
+              "Landroid/content/pm/ApplicationInfo;->ENABLE_PERF:Z": 1
+            },
+            "reference_types": {
+              "Landroid/content/pm/ApplicationInfo;->mApplicationInfoExt:Lcom/nothing/ext/INtApplicationInfo;": "Landroid/content/pm/NtApplicationInfoImpl;"
+            },
+            "class_loaders": {
+              "Landroid/content/pm/NtApplicationInfoImpl;": null
+            }
+          },
+          "required_source_methods": [
+            "Landroid/content/pm/NtApplicationInfoImpl;->init(Landroid/content/pm/ApplicationInfo;Landroid/os/Parcel;)V"
+          ]
+        }
+      ]
     },
     {
       "label": "pixel-6",

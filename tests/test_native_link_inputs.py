@@ -42,12 +42,14 @@ class NativeLinkInputsTests(unittest.TestCase):
         if kind == "llvm":
             self.write(prefix / "include/llvm/Config/llvm-config.h",
                        "#define LLVM_NATIVE_TARGET LLVMInitializeAArch64Target\n")
-            libraries = ["lib/libLLVMCore.a", "lib/libLLVMSupport.a"]
+            self.write(prefix / "include/lld/Common/Driver.h", "// synthetic LLD header\n")
+            libraries = ["lib/liblldELF.a", "lib/liblldCommon.a", "lib/libLLVMCore.a", "lib/libLLVMSupport.a"]
             for name in libraries:
                 self.write(prefix / name, "synthetic archive checksum fixture " + name)
             manifest.update({"name": "LLVM", "module_version": pin["module_version"],
                              "llvm_version": pin["llvm_version"], "archive_integrity": pin["archive_integrity"],
                              "native_target": "AArch64", "debug_information": False,
+                             "lld_version": pin["llvm_version"], "lld_drivers": ["ELF"],
                              "static_libraries": libraries,
                              "library_sha256": {name: sha256(prefix / name) for name in libraries},
                              "system_libraries": ["-ldl", "-lm", "-pthread"]})
@@ -139,6 +141,30 @@ class NativeLinkInputsTests(unittest.TestCase):
         manifest["lock_sha256"] = "0" * 64
         self.save(prefix, "llvm", manifest)
         with self.assertRaisesRegex(ValueError, "lock_sha256"):
+            self.verify(prefix, lock, "llvm")
+
+    def test_lld_elf_driver_version_headers_and_archive_set_are_required(self):
+        prefix, lock, original = self.install("llvm")
+        for mutation in ("version", "driver", "archive", "extra-driver"):
+            manifest = json.loads(json.dumps(original))
+            if mutation == "version":
+                manifest["lld_version"] = "17.0.6"
+            elif mutation == "driver":
+                manifest["lld_drivers"] = ["ELF", "COFF"]
+            elif mutation == "archive":
+                manifest["static_libraries"].remove("lib/liblldELF.a")
+                del manifest["library_sha256"]["lib/liblldELF.a"]
+            else:
+                name = "lib/liblldCOFF.a"
+                self.write(prefix / name, "unrequested driver")
+                manifest["static_libraries"].append(name)
+                manifest["library_sha256"][name] = sha256(prefix / name)
+            self.save(prefix, "llvm", manifest)
+            with self.subTest(mutation=mutation), self.assertRaises(ValueError):
+                self.verify(prefix, lock, "llvm")
+        self.save(prefix, "llvm", original)
+        (prefix / "include/lld/Common/Driver.h").unlink()
+        with self.assertRaisesRegex(ValueError, "installed input"):
             self.verify(prefix, lock, "llvm")
 
     def test_changed_archive_and_header_bytes_fail(self):

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Compile/map framework readers on the host with installed LLVM and LIEF.
+"""Compile/load framework reader ELFs with declared system LLVM/LLD and LIEF.
 
 Example:
-  python3 tools/test_framework_corpus.py --llvm-config /usr/bin/llvm-config-17 \
+  python3 tools/test_framework_corpus.py --llvm-config /declared/llvm/bin/llvm-config \
     --lief-prefix /path/to/lief --framework nothing=/path/to/framework.jar \
     --framework pixel=/path/to/other/framework.jar --output evidence/corpus.json
 
@@ -30,16 +30,21 @@ import sys
 import tempfile
 import zipfile
 
+from system_llvm import verify_install as verify_system_llvm
+
 
 ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / "src/platform/android17"
 DEFAULT_MANIFEST = ROOT / "tests/frameworks/manifest.json"
 DEX_NAME = re.compile(r"classes(?P<index>[1-9][0-9]*)?\.dex\Z")
+OBJECT_DESCRIPTOR = re.compile(r"(?:L[^;\s\x00-\x1f]+;|\[+(?:L[^;\s\x00-\x1f]+;|[ZBSCIJFD]))\Z")
+FIELD_KEY = re.compile(r"L[^;\s\x00-\x1f]+;->[^:\s\x00-\x1f]+:(?P<type>.+)\Z")
 SOURCES = [BACKEND / name for name in (
     "bootstrap/lief_catalog.cpp", "bootstrap/parcel_compiler.cpp",
     "bootstrap/parcel_lief_compiler.cpp", "bootstrap/parcel_native_compiler.cpp",
+    "bootstrap/native_elf_linker.cpp",
     "common/parcel_program.cpp", "common/parcel_wire.cpp", "common/framework_layouts.cpp",
-    "common/native_parcel.cpp", "common/native_parcel_reader.cpp",
+    "common/native_parcel.cpp", "common/native_parcel_reader.cpp", "common/ndk_parcel_reader.cpp",
 )] + [ROOT / "tests/parcel_compiler_framework_smoke.cpp"]
 
 
@@ -67,29 +72,96 @@ def parse_framework(value: str) -> tuple[str, Path]:
     return label, Path(filename).expanduser().absolute()
 
 
+def synthetic_profile(value: dict | None = None, name: str = "default-zero") -> dict:
+    value = {} if value is None else value
+    if not isinstance(value, dict) or set(value) - {"static_fields", "reference_types", "class_loaders"}:
+        raise ValueError("synthetic profile contains unsupported assumptions")
+    result = {"schema_version": 1, "name": name}
+    for key in ("static_fields", "reference_types", "class_loaders"):
+        entries = value.get(key, {})
+        if not isinstance(entries, dict) or len(entries) > 256 or any(
+                not isinstance(field, str) or not field or len(field) > 1024 for field in entries):
+            raise ValueError("synthetic profile requires bounded named assumption maps")
+        result[key] = dict(entries)
+    ranges = {"Z": (0, 1), "B": (-128, 127), "S": (-32768, 32767), "C": (0, 65535),
+              "I": (-(1 << 31), (1 << 31) - 1), "J": (-(1 << 63), (1 << 63) - 1)}
+    for field, number in result["static_fields"].items():
+        match = FIELD_KEY.fullmatch(field)
+        bounds = ranges.get(match["type"]) if match else None
+        if bounds is None or type(number) is not int or not bounds[0] <= number <= bounds[1]:
+            raise ValueError("synthetic static fields must have bounded Java integer values")
+    for field, descriptor in result["reference_types"].items():
+        match = FIELD_KEY.fullmatch(field)
+        if not match or not OBJECT_DESCRIPTOR.fullmatch(match["type"]) or \
+                not isinstance(descriptor, str) or not OBJECT_DESCRIPTOR.fullmatch(descriptor):
+            raise ValueError("synthetic reference overrides require field and runtime object descriptors")
+    for descriptor, loader in result["class_loaders"].items():
+        if not OBJECT_DESCRIPTOR.fullmatch(descriptor) or (loader is not None and (
+                not isinstance(loader, str) or not loader.startswith("L") or
+                not OBJECT_DESCRIPTOR.fullmatch(loader))):
+            raise ValueError("synthetic class loaders require an object descriptor and null/loader type")
+    return result
+
+
+def manifest_archive(root: Path, entry: dict) -> Path:
+    if not isinstance(entry, dict) or not isinstance(entry.get("path"), str):
+        raise ValueError("manifest archive requires a relative path")
+    relative = Path(entry["path"])
+    resolved = (root / relative).resolve()
+    if relative.is_absolute() or ".." in relative.parts or not resolved.is_relative_to(root):
+        raise ValueError("manifest fixture path leaves the corpus directory")
+    if type(entry.get("bytes")) is not int or entry["bytes"] < 0 or \
+            not isinstance(entry.get("sha256"), str) or \
+            not re.fullmatch(r"[0-9a-f]{64}", entry["sha256"]) or entry.get("api_level") != 37:
+        raise ValueError("manifest fixture requires a byte size, SHA256 and API level 37")
+    return resolved
+
+
 def load_manifest(path: Path) -> list[tuple[str, Path, dict]]:
     """Resolve pinned repository fixtures without allowing paths outside their root."""
     path = path.expanduser().resolve(strict=True)
     manifest = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(manifest, dict) or manifest.get("schema_version") != 1 or \
+    if not isinstance(manifest, dict) or manifest.get("schema_version") not in (1, 2) or \
             not isinstance(manifest.get("fixtures"), list):
         raise ValueError("unsupported framework corpus manifest schema")
     result = []
     for entry in manifest["fixtures"]:
-        if not isinstance(entry, dict) or not isinstance(entry.get("path"), str):
-            raise ValueError("manifest fixture requires a relative path")
-        relative = Path(entry["path"])
-        resolved = (path.parent / relative).resolve()
-        if relative.is_absolute() or ".." in relative.parts or not resolved.is_relative_to(path.parent):
-            raise ValueError("manifest fixture path leaves the corpus directory")
+        resolved = manifest_archive(path.parent, entry)
         label = entry.get("label")
         if not isinstance(label, str) or not label or "=" in label:
             raise ValueError("manifest fixture requires a nonempty label without equals signs")
-        if not isinstance(entry.get("bytes"), int) or entry["bytes"] < 0 or \
-                not isinstance(entry.get("sha256"), str) or \
-                not re.fullmatch(r"[0-9a-f]{64}", entry["sha256"]) or entry.get("api_level") != 37:
-            raise ValueError("manifest fixture requires a byte size, SHA256 and API level 37")
-        result.append((label, resolved, entry))
+        companions = entry.get("companions", [])
+        if not isinstance(companions, list) or len(companions) > 8:
+            raise ValueError("manifest fixture has too many companion archives")
+        if manifest["schema_version"] == 1 and (companions or "scenarios" in entry):
+            raise ValueError("companion archives and scenarios require corpus manifest schema2")
+        decoded = dict(entry)
+        decoded["companions"] = []
+        seen = {resolved}
+        for companion in companions:
+            companion_path = manifest_archive(path.parent, companion)
+            if companion_path in seen:
+                raise ValueError("manifest fixture repeats an archive path")
+            seen.add(companion_path)
+            decoded["companions"].append({**companion, "_resolved_path": str(companion_path)})
+        scenarios = entry.get("scenarios", [{"name": "default-zero"}])
+        if not isinstance(scenarios, list) or not 1 <= len(scenarios) <= 16:
+            raise ValueError("manifest fixture requires a bounded nonempty scenario list")
+        names = set()
+        for scenario in scenarios:
+            if not isinstance(scenario, dict) or not isinstance(scenario.get("name"), str) or \
+                    not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", scenario["name"]) or scenario["name"] in names:
+                raise ValueError("manifest scenarios require unique bounded names")
+            names.add(scenario["name"])
+            profile = synthetic_profile(scenario.get("profile"), scenario["name"])
+            required = scenario.get("required_source_methods", [])
+            if not isinstance(required, list) or len(required) > 32 or any(
+                    not isinstance(method, str) or not 1 <= len(method) <= 2048 or
+                    "->" not in method or "(" not in method for method in required):
+                raise ValueError("scenario required source methods must be bounded method identities")
+            scenario_label = label if scenario["name"] == "default-zero" else label + "@" + scenario["name"]
+            result.append((scenario_label, resolved, {**decoded, "_fixture": label,
+                                                     "_profile": profile, "_required_source_methods": required}))
     if not result:
         raise ValueError("framework corpus manifest contains no fixtures")
     return result
@@ -158,6 +230,14 @@ def capture(command: list[str], timeout: float) -> str:
 
 def build_probe(args: argparse.Namespace, directory: Path, report: dict) -> Path:
     config = str(Path(args.llvm_config).expanduser().absolute()) if "/" in args.llvm_config else args.llvm_config
+    system_prefix = Path(args.system_llvm_prefix or os.environ.get("EXECAPP_SYSTEM_LLVM_PREFIX") or
+                         Path(config).absolute().parent.parent).expanduser().absolute()
+    if not (system_prefix / "llvm-system.json").is_file():
+        raise ValueError("corpus ELF compilation requires a tools/system_llvm.py configured LLVM/LLD prefix")
+    manifest = verify_system_llvm(system_prefix)
+    if Path(config).absolute() != system_prefix / "bin/llvm-config":
+        raise ValueError("--llvm-config must select bin/llvm-config from the declared system LLVM/LLD prefix")
+    lld_libraries = [system_prefix / relative for relative in manifest["lld_static_libraries"]]
 
     def llvm(*flags: str) -> str:
         return capture([config, *flags], 30)
@@ -182,24 +262,51 @@ def build_probe(args: argparse.Namespace, directory: Path, report: dict) -> Path
     lief = prefix / "lib/libLIEF.a"
     if not lief.is_file() or not (prefix / "include/LIEF/DEX.hpp").is_file():
         raise ValueError("--lief-prefix must contain include/LIEF/DEX.hpp and lib/libLIEF.a")
+    fixture_directory = directory / "native-elf-fixtures"
+    fixture_command = [sys.executable, str(ROOT / "tests/build_native_elf_fixtures.py"),
+                       "--output", str(fixture_directory), "--compiler", compiler]
+    fixture_build = subprocess.run(fixture_command, text=True, stdout=subprocess.PIPE,
+                                   stderr=subprocess.STDOUT, timeout=args.build_timeout, cwd=ROOT)
+    report["host_binder_fixture"] = {
+        "command": fixture_command, "diagnostics": fixture_build.stdout[-65536:],
+        "return_code": fixture_build.returncode, "real_ndk": False,
+        "sources": [{"path": name, "sha256": sha256(ROOT / name)} for name in (
+            "tests/build_native_elf_fixtures.py", "tests/ndk_stub/binder_library.cpp",
+            "tests/ndk_stub/android/binder_parcel.h", "tools/embed_native_link_stub.py")],
+    }
+    if fixture_build.returncode:
+        raise RuntimeError("host Binder ELF fixture build failed; see build.host_binder_fixture")
+    binder = fixture_directory / "libbinder_ndk.so"
+    embedded = fixture_directory / "embedded_binder_stub.cpp"
+    report["host_binder_fixture"].update({"library_sha256": sha256(binder),
+                                         "embedded_source_sha256": sha256(embedded)})
     executable = directory / "parcel_compiler_framework_smoke"
     defines = [flag for flag in shlex.split(llvm("--cppflags")) if flag.startswith("-D")]
     command = [compiler, "-std=c++23", "-O1", "-Wall", "-Wextra", "-Werror", "-pedantic",
                "-ffunction-sections", "-fdata-sections", "-DLIEF_STATIC", "-pthread",
-               "-I" + str(BACKEND), "-isystem", include, "-isystem", str(prefix / "include"),
-               *defines, *(str(path) for path in SOURCES), str(lief), *link_flags,
-               "-Wl,--gc-sections", "-Wl,--exclude-libs,ALL", "-Wl,-rpath," + libdir,
+               "-I" + str(BACKEND), "-I" + str(ROOT / "tests/ndk_stub"),
+               "-isystem", include, "-isystem", str(prefix / "include"),
+               *defines, *(str(path) for path in SOURCES), str(embedded), str(lief),
+               *(str(path) for path in lld_libraries), *link_flags, *manifest["lld_system_libraries"],
+               "-Wl,--no-as-needed", str(binder), "-Wl,--as-needed", "-ldl",
+               "-Wl,--gc-sections", "-Wl,--exclude-libs,ALL",
+               "-Xlinker", "-rpath", "-Xlinker", libdir,
+               "-Xlinker", "-rpath", "-Xlinker", str(fixture_directory),
                "-o", str(executable)]
     report.update({
         "status": "building", "command": command,
         "compiler": {"command": compiler, "version": capture([compiler, "--version"], 30)},
         "llvm": {"config": config, "version": llvm("--version"), "host_target": llvm("--host-target"),
                  "link_mode": "shared", "link_flags": link_flags, "libraries": llvm_inputs,
-                 "header_sha256": sha256(Path(include) / "llvm/Config/llvm-config.h")},
+                 "header_sha256": sha256(Path(include) / "llvm/Config/llvm-config.h"),
+                 "system_manifest_sha256": sha256(system_prefix / "llvm-system.json")},
+        "lld": {"version": manifest["lld_version"], "drivers": manifest["lld_drivers"],
+                "system_libraries": manifest["lld_system_libraries"],
+                "libraries": [{"path": str(path), "sha256": sha256(path)} for path in lld_libraries]},
         "lief": {"prefix": str(prefix), "library_sha256": sha256(lief)},
         "sources": [{"path": str(path.relative_to(ROOT)), "sha256": sha256(path)} for path in SOURCES],
     })
-    print(f"Building C++23 host probe with LLVM {report['llvm']['version']} (shared)", flush=True)
+    print(f"Building C++23 host probe with system LLVM/LLD {report['llvm']['version']}", flush=True)
     completed = subprocess.run(command, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                timeout=args.build_timeout, cwd=ROOT)
     report["diagnostics"] = completed.stdout[-65536:]
@@ -211,22 +318,41 @@ def build_probe(args: argparse.Namespace, directory: Path, report: dict) -> Path
     return executable
 
 
+def verify_archive(evidence: dict, expected: dict) -> None:
+    evidence["expected_sha256"] = expected["sha256"]
+    evidence["api_level"] = expected["api_level"]
+    evidence["origin"] = expected.get("origin", {})
+    if evidence["jar"]["sha256"] != expected["sha256"] or evidence["jar"]["bytes"] != expected["bytes"]:
+        raise ValueError("framework JAR differs from its pinned manifest hash/size")
+    if "dex" in expected and evidence["dex"] != expected["dex"]:
+        raise ValueError("framework DEX entries differ from their pinned manifest")
+    evidence["manifest_verified"] = True
+
+
 def inspect_fixture(executable: Path, label: str, jar: Path, directory: Path,
                     timeout: float, llvm_version: str, expected: dict | None = None) -> dict:
     result = {"label": label, "jar": {"path": str(jar)}, "status": "failed"}
     try:
-        dex = extract_dex(jar, directory, result)
+        profile = expected.get("_profile", synthetic_profile()) if expected is not None else synthetic_profile()
+        result["synthetic_profile"] = profile
+        result["fixture"] = expected.get("_fixture", label) if expected is not None else label
+        dex = extract_dex(jar, directory / "primary", result)
         if expected is not None:
-            result["expected_sha256"] = expected["sha256"]
-            result["api_level"] = expected["api_level"]
-            result["origin"] = expected.get("origin", {})
-            if result["jar"]["sha256"] != expected["sha256"] or \
-                    result["jar"]["bytes"] != expected["bytes"]:
-                raise ValueError("framework JAR differs from its pinned manifest hash/size")
-            if "dex" in expected and result["dex"] != expected["dex"]:
-                raise ValueError("framework DEX entries differ from their pinned manifest")
-            result["manifest_verified"] = True
-        completed = subprocess.run([str(executable), "--json", *(str(path) for path in dex)],
+            verify_archive(result, expected)
+        result["companion_archives"] = []
+        for index, companion in enumerate(expected.get("companions", []) if expected else []):
+            archive_evidence = {}
+            dex += extract_dex(Path(companion["_resolved_path"]), directory / f"companion-{index}", archive_evidence)
+            result["companion_archives"].append(archive_evidence)
+            verify_archive(archive_evidence, companion)
+        if len(dex) > Limits().dex_count or sum(
+                entry["bytes"] for archive in [result, *result["companion_archives"]] for entry in archive["dex"]
+        ) > Limits().total_dex_bytes:
+            raise ValueError("combined framework archives exceed the DEX count/byte limit")
+        profile_path = directory / "synthetic-profile.json"
+        profile_path.write_text(json.dumps(profile, sort_keys=True) + "\n", encoding="utf-8")
+        completed = subprocess.run([str(executable), "--json", "--profile", str(profile_path),
+                                    *(str(path) for path in dex)],
                                    text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                    timeout=timeout)
         result["return_code"] = completed.returncode
@@ -243,17 +369,30 @@ def inspect_fixture(executable: Path, label: str, jar: Path, directory: Path,
             raise ValueError("LLVM headers and selected llvm-config have different versions")
         if inspection.get("host_only") is not True or any(
             inspection.get(key) is not False for key in (
-                "synthetic_static_gate_value", "real_parcel_execution", "device_writer_oracle",
+                "synthetic_static_gate_default", "real_parcel_execution", "device_writer_oracle",
                 "android_arm64_device_validation", "framework_method_execution",
             )
         ):
             raise ValueError("native report overstates the host-only evidence")
+        if inspection.get("synthetic_static_primitive_default") != 0 or inspection.get("synthetic_profile") != profile:
+            raise ValueError("native report differs from the declared synthetic scenario")
         if completed.returncode or inspection.get("status") != "passed":
             raise ValueError("framework reader analysis/codegen/RX mapping failed; see inspection")
         readers = inspection.get("readers", [])
         if len(readers) != 2 or not all(reader.get("native_emitted") and reader.get("rx_mapped")
                                         and reader.get("executed") is False for reader in readers):
             raise ValueError("incomplete or overstated native reader evidence")
+        used = inspection.get("synthetic_overrides_used", {})
+        for category in ("static_fields", "reference_types", "class_loaders"):
+            if used.get(category) != sorted(profile[category]):
+                raise ValueError("synthetic scenario did not exercise every declared " + category + " assumption")
+        required = expected.get("_required_source_methods", []) if expected else []
+        methods = [method for reader in readers for method in reader.get("source_methods", [])]
+        missing = [method for method in required if not any(
+            isinstance(actual, str) and actual.startswith(method + " [source=") for actual in methods)]
+        if missing:
+            raise ValueError("scenario did not compile required vendor/helper source methods: " + ", ".join(missing))
+        result["required_source_methods_verified"] = required
         result["status"] = "passed"
     except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, subprocess.TimeoutExpired) as error:
         result["error"] = str(error)
@@ -263,6 +402,8 @@ def inspect_fixture(executable: Path, label: str, jar: Path, directory: Path,
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--llvm-config", required=True, help="installed system LLVM config executable")
+    parser.add_argument("--system-llvm-prefix", type=Path,
+                        help="verified LLVM/LLD declaration; defaults to LLVM_CONFIG's parent prefix")
     parser.add_argument("--lief-prefix", type=Path, required=True, help="host LIEF static install")
     parser.add_argument("--framework", action="append", type=parse_framework, default=[],
                         metavar="LABEL=JAR", help="repeat for each developer-provided framework")
@@ -290,7 +431,8 @@ def main(argv: list[str] | None = None) -> int:
     report = {
         "schema_version": 1, "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "purpose": "host_framework_source_codegen", "host_machine": platform.machine(),
-        "host_only": True, "synthetic_static_gate_value": False,
+        "host_only": True, "synthetic_static_gate_default": False,
+        "synthetic_static_primitive_default": 0,
         "real_parcel_execution": False, "device_writer_oracle": False,
         "android_arm64_device_validation": False, "all_manufacturers_verified": False,
         "limits": asdict(Limits()), "build": {}, "fixtures": [],
@@ -306,6 +448,8 @@ def main(argv: list[str] | None = None) -> int:
                 result = inspect_fixture(executable, label, jar, directory / str(index),
                                          args.timeout, report["build"]["llvm"]["version"], expected)
                 report["fixtures"].append(result)
+                if (directory / str(index)).is_dir():
+                    shutil.rmtree(directory / str(index))
                 print(f"{label}: {result['status']} (host emission/RX mapping; no device oracle)", flush=True)
                 if result.get("error"):
                     print(f"  {result['error']}", file=sys.stderr)

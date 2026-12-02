@@ -152,15 +152,21 @@ def link_inputs(prefix: Path, *, kind: str, abi: str, api: int, ndk_revision: st
         architecture = "AArch64" if abi == "arm64-v8a" else "X86"
         expect(manifest, {"name": "LLVM", "module_version": lock["module_version"],
                           "llvm_version": lock["llvm_version"], "archive_integrity": lock["archive_integrity"],
-                          "native_target": architecture, "debug_information": False}, "LLVM")
+                          "native_target": architecture, "debug_information": False,
+                          "lld_version": lock["llvm_version"], "lld_drivers": ["ELF"]}, "LLVM")
         libraries = manifest.get("static_libraries")
         checksums = manifest.get("library_sha256")
         if not isinstance(libraries, list) or not libraries or not all(isinstance(p, str) for p in libraries) or \
                 len(libraries) != len(set(libraries)) or not isinstance(checksums, dict) or \
                 set(libraries) != set(checksums):
             raise ValueError("invalid LLVM static component manifest")
-        if any(not re.fullmatch(r"lib/libLLVM[A-Za-z0-9_]+\.a", relative) for relative in libraries):
+        lld_libraries = {"lib/liblldELF.a", "lib/liblldCommon.a"}
+        if not lld_libraries <= set(libraries):
+            raise ValueError("LLVM installation is missing the LLD ELF/Common archives")
+        if any(relative not in lld_libraries and
+               not re.fullmatch(r"lib/libLLVM[A-Za-z0-9_]+\.a", relative) for relative in libraries):
             raise ValueError("invalid LLVM archive path in manifest")
+        tree.member("include/lld/Common/Driver.h")
         configuration = tree.member("include/llvm/Config/llvm-config.h").read_text()
         selected = re.search(r"#define\s+LLVM_NATIVE_TARGET\s+LLVMInitialize(\w+)Target\b", configuration)
         if not selected or selected[1] != architecture:
@@ -202,6 +208,8 @@ def link_inputs(prefix: Path, *, kind: str, abi: str, api: int, ndk_revision: st
         "system_libraries": system_flags, "arguments": arguments,
         "response_format": "gnu-clang-driver",
     }
+    if kind == "llvm":
+        evidence.update({"lld_version": manifest["lld_version"], "lld_drivers": manifest["lld_drivers"]})
     return arguments, evidence
 
 

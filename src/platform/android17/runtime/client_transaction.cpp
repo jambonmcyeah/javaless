@@ -9,39 +9,15 @@
 namespace execapp {
 namespace {
 
-class NdkProgramReader final : public parcel_wire::Reader {
- public:
-  explicit NdkProgramReader(ParcelReader& reader) : reader_(reader) {}
-  int32_t position() const override { return reader_.position(); }
-  int32_t size() const override { return reader_.size(); }
-  int32_t i32() override { return reader_.i32(); }
-  int64_t i64() override { return reader_.i64(); }
-  void skipBytes(int64_t bytes) override { reader_.skipBytes(bytes); }
-  void field(const std::string& name) override { reader_.field(name); }
-  [[noreturn]] void fail(const std::string& message) const override { reader_.fail(message); }
-  void captureRect(const parcel_wire::Rect& value) override {
-    if (captured_) reader_.fail("Configuration program captured bounds more than once");
-    bounds_ = {value.left, value.top, value.right, value.bottom};
-    captured_ = true;
-  }
-  bool captured() const { return captured_; }
-  const WireRect& bounds() const { return bounds_; }
-
- private:
-  ParcelReader& reader_;
-  WireRect bounds_;
-  bool captured_ = false;
-};
-
 void runFrameworkProgram(ParcelReader& reader, const MappedNativeParcelProgram& program,
                          bool require_bounds = false, WireRect* output_bounds = nullptr) {
-  NdkProgramReader adapter(reader);
-  const auto result = RunNativeParcel(program, adapter);
+  const auto result = RunNativeParcel(program, reader.parcel());
   if (!result.complete) throw WireError(result.error);
-  if (require_bounds && !adapter.captured())
+  if (require_bounds && !result.has_bounds)
     reader.fail("Configuration program did not capture window bounds");
   // Publish typed output only after the entire discovered reader succeeds.
-  if (output_bounds && adapter.captured()) *output_bounds = adapter.bounds();
+  if (output_bounds && result.has_bounds)
+    *output_bounds = {result.bounds.left, result.bounds.top, result.bounds.right, result.bounds.bottom};
   reader.clearField();
 }
 

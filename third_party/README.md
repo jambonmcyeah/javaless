@@ -10,7 +10,7 @@ provides the bytes of each `classes*.dex` entry to LIEF.
 ## Bazel builds
 
 Both native dependencies are part of the APK's Bazel dependency graph. A normal
-build needs an installed Android SDK/NDK, system LLVM 17 development files, host
+build needs an installed Android SDK/NDK, matching system LLVM/LLD 17 development files, host
 CMake, Ninja, Python, and a C++23 compiler with `std::expected`. Configure the
 Android tools, then ask Bazel to build the APKs:
 
@@ -22,13 +22,22 @@ bazel test //:host_tests
 
 Host tests have no Android SDK dependency. `//:lief_host` is the pinned native
 host LIEF installation; `//:llvm_host` exposes the installed system LLVM 17
-headers, shared libraries, `llvm-config`, and `llvm-tblgen`. Set
+headers, LLVM shared libraries, LLD ELF/Common static archives, `llvm-config`,
+and `llvm-tblgen`. Set
 `EXECAPP_LLVM_CONFIG` to select a nonstandard installation; otherwise the
-repository finds `llvm-config-17` on PATH. The actual tool versions and file
-hashes are recorded as declared inputs. No host LLVM source build runs.
+repository finds `llvm-config-17` on PATH. `EXECAPP_LLD_PREFIX` can select a
+separate matching LLD installation. The actual tool versions and file hashes
+are recorded as declared inputs, and a linked consumer verifies LLD's version.
+No host LLVM or LLD source build runs.
 
-`//:lief_android` and `//:llvm_android` are the selected Android ABI's static
-installations. Android LLVM uses the system host TableGen. The host patch
+TableGen's binary, declared LLVM libraries, and installation identity are build
+inputs. Its other distro runtime libraries are provided by the host execution
+platform; CI records that platform in its cache namespace.
+
+`//:lief_android` is the selected Android ABI's foreign_cc installation.
+`//:llvm_android` exposes ordinary native Bazel LLVM/LLD targets and their build
+provenance; it does not construct an installation directory. Android LLVM uses
+the system host TableGen. The host patch
 release may differ from the pinned Android source; provenance records both
 versions separately, and `llvm-config` and TableGen must agree on LLVM 17.
 
@@ -40,47 +49,55 @@ Pinned CMake and Ninja toolchains are selected through Bzlmod. A small following
 action adds the source/ABI/API/NDK and installed-file checksums to `lief-build.json`.
 
 LLVM comes from BCR `llvm-project` **17.0.4.bcr.1**, containing LLVM **17.0.4**.
-`llvm_source.bzl` exposes the resolved BCR tree's `llvm/`, `cmake/` and
-`third-party/` inputs without nested Bazel package boundaries. It does not fetch
-a second LLVM checkout. Declared Bazel actions run CMake on those inputs and
-publish installed Android static libraries, headers, and `llvm-build.json`.
-Temporary CMake object trees are discarded. LLVM source resolution is recorded
-in `MODULE.bazel.lock`; `llvm.lock.json` records the selected source and components.
-The Android dependency build explicitly disables debug information and checks
-the effective compiler flags, preventing the NDK's default `-g` from inflating
-the cached archives.
+We maintain its upstream `utils/bazel`-derived build definitions in
+[`llvm_bazel/`](llvm_bazel/), including exact import provenance and license.
+The pinned redistribution already applies that overlay; our import preserves
+that distinction and the baseline hashes instead of claiming a pristine
+upstream checkout. Android settings and host TableGen integration are maintained
+in these checked-in build files.
+
+`llvm_source.bzl` combines the same BCR C++ sources with our local build
+definitions in separate AArch64 and X86 repositories. Each enables only its
+selected backend. Native Bazel actions perform TableGen generation, compile
+individual source files, and archive each library. LLD ELF/Common and their
+LLVM dependencies supply ordinary `CcInfo`; no CMake build or install action
+sits between them and the APK. The LLVM-specific compile policy disables debug
+information after the NDK defaults, including for X86 assembly inputs.
+
+`LlvmNativeProvenance` records the source pin, checked-in overlay hashes,
+selected backend, actual NDK revision, host TableGen identity, and hashes of
+the archives supplied to the link. It only records already built artifacts.
 
 All dependency compilation is upstream of the final APK action. Bazel's disk
-cache can reuse these install-tree action outputs, and its repository cache can
-reuse source downloads. The CI cache configuration is documented in
+cache can reuse individual LLVM compile/generation outputs and LIEF's
+installation outputs; its repository cache reuses source downloads.
+The CI cache configuration is documented in
 [.github/CI.md](../.github/CI.md). A changed source, lock, target ABI, native API or
-NDK invalidates the relevant build. The native dependency adapter verifies the
-manifests and every installed library/header checksum before making the
-installations available to Bazel's C++ compile and link actions. Its linker
-response file is a declared output; the complete installation trees remain
-declared inputs.
-
-For an advanced direct Python build, `build_apk.py` accepts explicit
-`--lief-prefix` and `--llvm-prefix` directories produced by these targets. That
-manual mode is not the normal Bazel or CI flow. `tools/build_lief.py prepare` and
-`build` remain standalone development utilities; they are not CI preparation
-steps and are not dependencies of `//:apks`.
+NDK changes the corresponding Bazel action keys. LIEF's adapter verifies the
+manifest and installed library/header checksums before exposing its declared
+linker response file. LLVM retains Bazel's native header and library dependency
+graph throughout. Existing standalone install-tree utilities are outside the
+APK/CI graph; the commands above are the supported integrated build path.
 
 ## LLVM configuration
 
-The bootstrap links LLVM Core, Object, MC, code generation and the transitive
-libraries of the current APK architecture's backend: AArch64 or X86. No Clang,
+The bootstrap links LLD's ELF/Common driver libraries, LLVM Core, Object, MC,
+code generation, and the complete transitive static dependency closure,
+including LTO/Passes and the current APK architecture's backend: AArch64 or X86. No Clang,
 Rust frontend, WASM runtime or LLVM execution engine is built for the app.
-Host tools come from system LLVM, independently of Android libraries. The Android target
-triple and generated `LLVM_NATIVE_TARGET` macro match the chosen ABI; the
-installation verifier rejects mismatches before the bootstrap link.
+Host tools come from system LLVM, independently of Android libraries. The Android
+toolchain, target triple, and generated `LLVM_NATIVE_TARGET` macro select the same
+ABI. The provenance action rejects a source/backend/toolchain mismatch before
+the APK can be packaged.
 
-The backend emits a bounded native Parcel-reader entry point with indirect
-calls to an app-owned helper table. The bootstrap validates it against real
-framework Parcel writes before handing the machine code to the replacement
-process. The post-exec executable excludes the compiler and portable layout IR
+The backend emits a bounded native Parcel-reader entry point with direct NDK
+scalar reads and indirect compound operations through a helper table. Embedded
+LLD links the result against the selected NDK Binder stub into a real ELF shared
+library. Bootstrap seals and loads that library, validates it against framework
+Parcel writes, and hands its exact descriptor to the replacement process.
+The post-exec executable excludes the compiler, linker, and portable layout IR
 source files. Its actual full symbol table and dynamic dependencies are checked
-for LLVM, LIEF, VM and IR-interpreter dependencies during the APK build.
+for LLVM, LLD, LIEF, VM and IR-interpreter dependencies during the APK build.
 
 ## Linking and size
 

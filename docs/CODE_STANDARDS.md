@@ -89,7 +89,7 @@ snapshots, parsing quirks, and device discovery belong in
 without teaching the portable SDK about its wire format. NDK wrappers may gate
 public API availability, but they may not import private framework definitions.
 
-LIEF/LLVM and any semantic discovery representation belong to the pre-exec
+LIEF/LLVM/LLD and any semantic discovery representation belong to the pre-exec
 compiler path. The runtime boundary is audited from the linked executable, not
 only from source naming conventions. See [ARCHITECTURE.md](ARCHITECTURE.md).
 

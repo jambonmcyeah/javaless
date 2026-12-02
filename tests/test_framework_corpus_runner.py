@@ -17,6 +17,7 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
 SPEC = importlib.util.spec_from_file_location("framework_corpus_tool", ROOT / "tools/test_framework_corpus.py")
 corpus = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = corpus
@@ -121,10 +122,92 @@ class FrameworkCorpusTests(unittest.TestCase):
     @staticmethod
     def inspection():
         return {"schema_version": 1, "status": "passed", "llvm_header_version": "17.0.6",
-                "host_only": True, "synthetic_static_gate_value": False,
+                "host_only": True, "synthetic_static_gate_default": False,
+                "synthetic_static_primitive_default": 0,
+                "synthetic_profile": corpus.synthetic_profile(),
+                "synthetic_overrides_used": {"static_fields": [], "reference_types": [], "class_loaders": []},
                 "real_parcel_execution": False, "device_writer_oracle": False,
                 "android_arm64_device_validation": False, "framework_method_execution": False,
                 "readers": [{"native_emitted": True, "rx_mapped": True, "executed": False}] * 2}
+
+    def vendor_manifest(self):
+        self.archive([("classes.dex", b"framework fixture")])
+        companion = self.root / "vendor.jar"
+        with zipfile.ZipFile(companion, "w") as archive:
+            archive.writestr("classes.dex", b"vendor fixture")
+        def entry(path):
+            return {"path": path.name, "bytes": path.stat().st_size,
+                    "sha256": corpus.sha256(path), "api_level": 37}
+        profile = {"static_fields": {"Ltest/App;->ENABLED:Z": 1},
+                   "reference_types": {"Ltest/App;->extension:Ltest/Base;": "Ltest/Vendor;"},
+                   "class_loaders": {"Ltest/Vendor;": None}}
+        method = "Ltest/Vendor;->read(Landroid/os/Parcel;)V"
+        fixture = {**entry(self.jar), "label": "fixture", "companions": [entry(companion)],
+                   "scenarios": [{"name": "default-zero"}, {"name": "enabled", "profile": profile,
+                                                            "required_source_methods": [method]}]}
+        manifest = self.root / "manifest.json"
+        manifest.write_text(json.dumps({"schema_version": 2, "fixtures": [fixture]}))
+        return manifest, companion, method
+
+    def test_companion_archives_and_explicit_scenarios_are_verified_and_exercised(self):
+        manifest, _, method = self.vendor_manifest()
+        cases = corpus.load_manifest(manifest)
+        self.assertEqual([case[0] for case in cases], ["fixture", "fixture@enabled"])
+        label, jar, expected = cases[1]
+        inspection = self.inspection()
+        inspection["synthetic_profile"] = expected["_profile"]
+        inspection["synthetic_overrides_used"] = {
+            category: sorted(expected["_profile"][category])
+            for category in ("static_fields", "reference_types", "class_loaders")}
+        inspection["readers"][0]["source_methods"] = [method + " [source=vendor.jar/classes.dex]"]
+        completed = subprocess.CompletedProcess([], 0, json.dumps(inspection), "")
+        with mock.patch.object(corpus.subprocess, "run", return_value=completed) as native:
+            result = corpus.inspect_fixture(Path("unused"), label, jar, self.root / "dex", 1, "17.0.6", expected)
+        self.assertEqual(result["status"], "passed", result)
+        self.assertTrue(result["manifest_verified"])
+        self.assertTrue(result["companion_archives"][0]["manifest_verified"])
+        self.assertEqual(result["required_source_methods_verified"], [method])
+        inputs = native.call_args.args[0]
+        self.assertIn("--profile", inputs)
+        self.assertEqual(len([path for path in inputs if path.endswith("classes.dex")]), 2)
+
+    def test_changed_companion_cannot_reach_native_analysis(self):
+        manifest, companion, _ = self.vendor_manifest()
+        case = corpus.load_manifest(manifest)[1]
+        with zipfile.ZipFile(companion, "w") as archive:
+            archive.writestr("classes.dex", b"changed vendor fixture")
+        with mock.patch.object(corpus.subprocess, "run") as native:
+            result = corpus.inspect_fixture(Path("unused"), case[0], case[1], self.root / "dex", 1, "17.0.6", case[2])
+        native.assert_not_called()
+        self.assertEqual(result["status"], "failed")
+        self.assertIn("pinned manifest", result["error"])
+
+    def test_enabled_scenario_cannot_pass_if_its_override_or_vendor_method_is_unused(self):
+        manifest, _, method = self.vendor_manifest()
+        label, jar, expected = corpus.load_manifest(manifest)[1]
+        for absent in ("override", "method"):
+            inspection = self.inspection()
+            inspection["synthetic_profile"] = expected["_profile"]
+            inspection["synthetic_overrides_used"] = {
+                category: sorted(expected["_profile"][category])
+                for category in ("static_fields", "reference_types", "class_loaders")}
+            if absent == "override":
+                inspection["synthetic_overrides_used"]["static_fields"] = []
+                inspection["readers"][0]["source_methods"] = [method + " [source=fixture]"]
+            completed = subprocess.CompletedProcess([], 0, json.dumps(inspection), "")
+            with self.subTest(absent=absent), mock.patch.object(corpus.subprocess, "run", return_value=completed):
+                result = corpus.inspect_fixture(Path("unused"), label, jar, self.root / absent, 1, "17.0.6", expected)
+                self.assertEqual(result["status"], "failed")
+                self.assertIn("did not", result["error"])
+
+    def test_profiles_reject_non_integer_gates_and_non_object_receiver_types(self):
+        for profile in ({"static_fields": {"Ltest/App;->ENABLED:Z": 2}},
+                        {"static_fields": {"Ltest/App;->ENABLED:Z": True}},
+                        {"reference_types": {"Ltest/App;->field:I": "Ltest/Other;"}},
+                        {"class_loaders": {"Ltest/App;": 42}},
+                        {"execute_framework_methods": True}):
+            with self.subTest(profile=profile), self.assertRaises(ValueError):
+                corpus.synthetic_profile(profile)
 
     def test_failed_codegen_retains_native_diagnostics_and_failure_status(self):
         self.archive([("classes.dex", b"fixture")])

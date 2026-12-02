@@ -3,8 +3,8 @@
 The new bootstrap derives native readers from the framework installed on the
 device. It currently covers the `ApplicationInfo` constructor body and the
 complete `Configuration.readFromParcel` body. Discovery and compilation happen
-before `execve`; the replacement process runs native code and app-owned C++
-Parcel helpers.
+before `execve`; the replacement process runs generated ELF libraries, public
+NDK Parcel calls, and bounded C++ helpers.
 
 ## Why the original decoder lost alignment
 
@@ -36,6 +36,9 @@ Useful upstream references:
 - [Stable AIDL and structured parcelables](https://source.android.com/docs/core/architecture/aidl/stable-aidl)
 - [DEX format](https://source.android.com/docs/core/runtime/dex-format)
 - [LIEF Android formats](https://lief.re/doc/latest/tutorials/10_android_formats.html)
+- [LLD as an embedded linker](https://lld.llvm.org/)
+- [NDK dynamic linker](https://developer.android.com/ndk/reference/group/libdl)
+- [NDK Binder and Parcel APIs](https://developer.android.com/ndk/reference/group/ndk-binder)
 
 The AOSP links explain the mechanism. The device's readable DEX definitions,
 resolved helper methods, and public writers provide the installed layout.
@@ -55,13 +58,15 @@ resolved helper methods, and public writers provide the installed layout.
 5. Require the same extracted program and resolved dependencies for actual,
    independently default-constructed, and copied objects.
 6. Compile the extracted operations with LLVM for the APK's baseline native
-   architecture. Emit one ELF function, then extract its text only if it has
-   no code relocations or additional function sections. No object linker or
-   compiler is needed in the replacement process.
+   architecture. Embedded LLD links each object into an ELF shared library
+   against the selected NDK's actual `libbinder_ndk.so` stub. Validate its
+   segments, dependency, entrypoint, imports, and absence of initialization
+   hooks before sealing the library in a memfd and loading it.
 7. Serialize all three objects with their actual public `writeToParcel`
    implementations. Require exact consumption and equal values, bounds, and
    step counts from both the bootstrap reference reader and generated code.
-8. Seal the native artifacts in the handoff and call `execve`.
+8. Include the exact validated library descriptors in the sealed handoff and
+   call `execve`. No compiler or linker is needed in the replacement process.
 
 Public `Object.getClass` and supported `Class` metadata queries are resolved
 through JNI before exec. The compiler requires a retained bootstrap receiver
@@ -79,33 +84,59 @@ matching total Parcel size as sufficient evidence.
 
 ## What survives exec
 
-Handoff v4 contains a 512-byte identity/transaction header and a bounded native
-artifact bundle. Each of its two images carries an architecture, ABI version,
-entry offset, register count, diagnostic labels, native machine code, and an
-accidental-corruption checksum. It carries no DEX, LLVM IR, Java object
-reference, pre-exec pointer, or interpreted reader instruction stream.
+Handoff v5 contains a 512-byte identity/transaction header, two inherited
+library descriptors, and a bounded native artifact bundle. Artifact v2 carries
+each ELF image's architecture, ABI version, module name, register count,
+diagnostic labels, complete ELF bytes, and accidental-corruption checksum.
+The reserved entry offset is zero; the loader resolves `execapp_parcel_entry`
+by name. No DEX, LLVM IR, Java object reference, pre-exec pointer, or interpreted
+reader instruction stream crosses this boundary.
 
-The replacement process verifies the handoff seals and artifact boundaries,
-writes each code image to an unmapped memfd, applies all four immutable seals,
-and maps it read/execute. It never creates a writable executable mapping or
-patches text after loading. Mapping sizes use the runtime page size.
+Bootstrap applies all four immutable seals to each library before its writer
+oracle runs. The replacement process verifies the handoff and each inherited
+file's seals, size, and exact contents, then loads that same file through
+`android_dlopen_ext` with `ANDROID_DLEXT_USE_LIBRARY_FD`. It does not recreate
+the executable files after exec. The platform loader performs normal dynamic
+relocations; the app never patches executable text or maps it writable and
+executable. The file owner remains alive for the loader handle's full lifetime.
 
-Each native function receives a fresh frame and a table of this executable's
-own C++ Parcel helper functions. This handles ASLR without saving addresses
-from the old process. Reads remain bounded and use the public NDK Parcel
-transport; Binder capabilities stay with the existing native service-map
-decoder. Native branch and arithmetic instructions enforce execution budgets
-and value checks directly.
+Each native function receives the live `AParcel`, a fresh frame, and a table of
+this executable's C++ helpers. Scalar `int32`, `int64`, and Boolean reads call
+public `AParcel` functions directly; Boolean markers retain strict validation.
+Compound helpers preserve Java wire distinctions such as String8 and String16,
+counts, Bundle tags, and captured rectangle bounds. Binder capabilities stay
+with the existing native service-map decoder. Native branches and arithmetic
+enforce execution budgets and value checks directly. Bootstrap writer samples
+use NDK `AParcel_unmarshal` and explicitly reset the cursor; live Binder Parcels
+are never flattened to raw bytes.
 
-LIEF and LLVM are linked only into `libbootstrap.so`. The reference interpreter
-is used only before exec and in tests. The replacement `libnative_app.so` has no
-LLVM, LIEF, WASM runtime, or reader interpreter dependency. Its existing Android
-platform dependencies, such as `libbinder_ndk`, remain part of the application.
+The generated libraries have 16 KiB load alignment. Their RELRO protection
+boundary follows the running kernel's 4 KiB or 16 KiB page size: generation,
+oracle validation, and both loads happen on that same kernel. This matters for
+LLD 17, whose larger RELRO padding can extend beyond the final mapped segment
+when a small library is loaded on a 4 KiB system. The generated files are
+per-process handoff artifacts, not reusable downloads for other devices.
 
-Current AOSP policy provides application JIT execution support, but executable
-mapping permission must still succeed on the installed device. Discovery tries
-the generated code before exec, and installation checks the mapping again
-after exec. A mapping failure is reported explicitly.
+LLD is called through its embedded ELF driver before exec. Inputs are sealed
+memfds. Its output streams through a bounded pipe into a memfd because LLD 17's
+regular-file preflight otherwise attempts a temporary sibling under
+`/proc/self/fd`. The drain thread is joined before returning; no worker or
+compiler state survives exec.
+
+Ordinary LLD errors return a diagnostic. Internal fatal LLD errors may terminate
+bootstrap: LLVM crash recovery remains disabled because its process-wide signal
+handlers would interfere with the live Android runtime. Android logs retain up
+to 8 KiB of LLD diagnostics per invocation under
+`event=embedded_lld_diagnostic`; LLD flushes this stream before its explicit
+fatal exit path. This does not promise recovery from hardware faults.
+
+LIEF, LLVM, and LLD are linked only into `libbootstrap.so`. The reference
+interpreter is used only before exec and in tests. The replacement
+`libnative_app.so` has no LLVM, LLD, LIEF, WASM runtime, or reader interpreter
+dependency. Its existing public Android libraries, including `libbinder_ndk`,
+remain part of the application. Discovery executes the generated readers
+before exec, and installation checks the loader again after exec. Any rejected
+mapping or unresolved symbol is reported explicitly.
 
 ## Incoming fields and outgoing defaults
 
@@ -162,7 +193,7 @@ and handoff creation. Metadata identifies the current class, archive, DEX
 entry, and byte count without dumping object values or DEX contents. Retained
 diagnostics are limited to 128 lines, while live progress has a separate
 4,096-line budget and an explicit limit marker. Post-exec logs use
-`ExecApp`; `event=framework_layouts execution=native_aot` reports installed code
+`ExecApp`; `event=framework_layouts execution=elf_aot` reports installed code
 sizes. A schema hash is diagnostic only; probe equivalence compares complete
 programs and dependency traces.
 

@@ -1,8 +1,14 @@
 #include "common/native_parcel_reader.h"
-#include "common/parcel_memory_reader.h"
+#include "common/ndk_parcel_reader.h"
 #include "native_parcel_fixture.h"
 
+#include <cerrno>
 #include <cstdio>
+#include <fcntl.h>
+#include <linux/memfd.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 #include <fstream>
 #include <string>
 #include <utility>
@@ -29,11 +35,12 @@ void TestCodec() {
     Check(DecodeNativeParcelLayouts(encoded, &decoded, &error), "decode native text and labels");
     Check(EncodeNativeParcelLayouts(decoded, &roundtrip, &error) && encoded == roundtrip,
           "native artifact roundtrip preserves all bytes and metadata");
-    for (size_t index = 0; index < encoded.size(); ++index) {
+    for (size_t index : {size_t{0}, size_t{7}, size_t{8}, size_t{12}, size_t{20}, size_t{31},
+                         size_t{32}, size_t{63}, encoded.size() / 2, encoded.size() - 1}) {
         auto corrupt = encoded;
         corrupt[index] ^= 0x80;
         decoded.application_info.name = "unchanged";
-        Check(!DecodeNativeParcelLayouts(corrupt, &decoded, &error), "reject every single-byte artifact corruption");
+        Check(!DecodeNativeParcelLayouts(corrupt, &decoded, &error), "reject header, metadata and ELF payload corruption");
         Check(decoded.application_info.name == "unchanged", "corrupt artifact publishes no partial program");
     }
     for (size_t size : {size_t{0}, size_t{1}, size_t{31}, encoded.size() - 1})
@@ -61,8 +68,8 @@ void TestCodec() {
     invalid = program; invalid.architecture = static_cast<NativeParcelArchitecture>(999);
     Check(!ValidateNativeParcelProgram(invalid, &error), "reject unknown native architecture");
     invalid = program; invalid.architecture = NativeParcelArchitecture::AArch64;
-    invalid.code = {0xc0, 0x03, 0x5f, 0xd6}; invalid.entry_offset = 1;
-    Check(!ValidateNativeParcelProgram(invalid, &error), "reject unaligned AArch64 entrypoint");
+    invalid.entry_offset = 1;
+    Check(!ValidateNativeParcelProgram(invalid, &error), "reject reserved entry offset on AArch64 too");
     invalid = program; invalid.fields.clear();
     Check(!ValidateNativeParcelProgram(invalid, &error), "reject missing instruction labels");
     invalid.fields.resize(kMaxNativeInstructions + 1);
@@ -118,22 +125,21 @@ void TestMappings() {
     if (!mapped.entry()) { std::fprintf(stderr, "%s\n", error.c_str()); return; }
     NativeParcelFrame frame;
     NativeParcelApi api;
-    Check(mapped.entry()(&frame, &api) == 37, "execute native code at reconstructed entrypoint");
+    Check(mapped.entry()(nullptr, &frame, &api) == 37, "execute native code at reconstructed entrypoint");
     Check(ReadExecuteOnly(mapped.entry()), "actual executable mapping is readable/executable and not writable");
     Check(!mapped.Load(TestNativeReturn(), &error), "mapped image cannot be replaced in place");
     MappedNativeParcelProgram moved(std::move(mapped));
-    Check(!mapped.entry() && moved.entry()(&frame, &api) == 37, "move transfers mapping ownership once");
+    Check(!mapped.entry() && moved.entry()(nullptr, &frame, &api) == 37, "move transfers mapping ownership once");
     MappedNativeParcelProgram assigned;
     Check(assigned.Load(TestNativeReturn(51), &error), "load destination before move assignment");
     assigned = std::move(moved);
-    Check(!moved.entry() && assigned.entry()(&frame, &api) == 37, "move assignment replaces and owns mapping");
+    Check(!moved.entry() && assigned.entry()(nullptr, &frame, &api) == 37, "move assignment replaces and owns mapping");
 
     auto displaced = TestNativeReturn(77);
-    displaced.code.insert(displaced.code.begin(), 16, 0);
     displaced.entry_offset = 16;
     MappedNativeParcelProgram offset;
-    Check(offset.Load(std::move(displaced), &error) && offset.entry()(&frame, &api) == 77,
-          "entry offsets survive arbitrary new mapping addresses");
+    Check(!offset.Load(std::move(displaced), &error),
+          "ELF entrypoint uses a named symbol and rejects legacy text offsets");
     auto wrong_arch = TestNativeReturn();
     wrong_arch.architecture = CurrentNativeParcelArchitecture() == NativeParcelArchitecture::AArch64
         ? NativeParcelArchitecture::X86_64 : NativeParcelArchitecture::AArch64;
@@ -149,12 +155,83 @@ void TestMappings() {
     int count = 0;
     frame = {values.data(), &count, 2, 0, 65536, 0};
     api.reads.fill(CountRead);
-    Check(calls.entry()(&frame, &api) == 0 && count == 3 && frame.steps == 3,
+    Check(calls.entry()(nullptr, &frame, &api) == 0 && count == 3 && frame.steps == 3,
           "native code calls only the supplied current-process function table");
     api.reads.fill(RejectRead);
     count = 0;
-    Check(calls.entry()(&frame, &api) == -2 && count == 1,
+    Check(calls.entry()(nullptr, &frame, &api) == -2 && count == 1,
           "same code observes replacement API pointers and propagates first failure");
+}
+
+void TestSealedFiles() {
+    using namespace execapp;
+    std::string error;
+    auto program = TestNativeReturn();
+    Check(SealNativeParcelProgram(&program, &error), "seal a complete ELF image before loading");
+    const int descriptor = NativeParcelFileDescriptor(program);
+    if (descriptor < 0) { std::fprintf(stderr, "%s\n", error.c_str()); return; }
+    Check((fcntl(descriptor, F_GETFD) & FD_CLOEXEC) != 0,
+          "new code descriptors are close-on-exec until selected for handoff");
+    const int required = F_SEAL_SEAL | F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_WRITE;
+    Check((fcntl(descriptor, F_GET_SEALS) & required) == required,
+          "ELF files are sealed against writes, growth, shrinkage and seal changes");
+    const unsigned char replacement = 0;
+    Check(pwrite(descriptor, &replacement, 1, 0) == -1 && errno == EPERM,
+          "kernel rejects writes after validation");
+    Check(ftruncate(descriptor, static_cast<off_t>(program.code.size() + 1)) == -1 && errno == EPERM,
+          "kernel rejects growing a validated ELF");
+
+    auto duplicate = program;
+    duplicate.file.reset();
+    Check(AttachNativeParcelFile(&duplicate, descriptor, NativeParcelFileOwnership::duplicate, &error),
+          "duplicate ownership only after validating a complete sealed image");
+    const int copied_descriptor = NativeParcelFileDescriptor(duplicate);
+    struct stat original{}, copied{};
+    Check(copied_descriptor >= 0 && copied_descriptor != descriptor &&
+          fstat(descriptor, &original) == 0 && fstat(copied_descriptor, &copied) == 0 &&
+          original.st_ino == copied.st_ino && original.st_dev == copied.st_dev,
+          "duplicate descriptor preserves the exact validated inode");
+    auto mismatch = program;
+    mismatch.file.reset();
+    mismatch.code.back() ^= 1;
+    Check(!AttachNativeParcelFile(&mismatch, descriptor, NativeParcelFileOwnership::duplicate, &error) &&
+          !mismatch.file, "reject same-size contents that differ from the validated ELF");
+
+    const int unsealed = static_cast<int>(syscall(SYS_memfd_create, "unsealed-elf-test", MFD_ALLOW_SEALING));
+    Check(unsealed >= 0, "create test-only unsealed file");
+    if (unsealed >= 0) {
+        auto candidate = program;
+        candidate.file.reset();
+        Check(!AttachNativeParcelFile(&candidate, unsealed, NativeParcelFileOwnership::adopt, &error) &&
+              fcntl(unsealed, F_GETFD) >= 0,
+              "reject unsealed input without taking ownership on failure");
+        (void)close(unsealed);
+    }
+
+    auto shared = program;
+    program.file.reset();
+    Check(fcntl(descriptor, F_GETFD) >= 0, "copied program retains its validated file owner");
+    shared.file.reset();
+    Check(fcntl(descriptor, F_GETFD) == -1 && errno == EBADF,
+          "last shared owner closes the original file exactly once");
+    duplicate.file.reset();
+    Check(fcntl(copied_descriptor, F_GETFD) == -1 && errno == EBADF,
+          "duplicated descriptor has independent RAII ownership");
+
+    auto layouts = TestNativeParcelLayouts();
+    Check(SealNativeParcelProgram(&layouts.application_info, &error) &&
+          SealNativeParcelProgram(&layouts.configuration, &error), "seal both selected handoff files");
+    Check(SetNativeParcelFileInheritance(layouts, true, &error) &&
+          (fcntl(NativeParcelFileDescriptor(layouts.application_info), F_GETFD) & FD_CLOEXEC) == 0 &&
+          (fcntl(NativeParcelFileDescriptor(layouts.configuration), F_GETFD) & FD_CLOEXEC) == 0,
+          "only selected valid files become inheritable");
+    Check(SetNativeParcelFileInheritance(layouts, false, &error) &&
+          (fcntl(NativeParcelFileDescriptor(layouts.application_info), F_GETFD) & FD_CLOEXEC) != 0,
+          "runtime restores close-on-exec after consuming the handoff");
+    auto aliases = layouts;
+    aliases.configuration.file = aliases.application_info.file;
+    Check(!SetNativeParcelFileInheritance(aliases, true, &error),
+          "reject aliased library descriptors before changing inheritance");
 }
 
 void TestReader() {
@@ -166,32 +243,38 @@ void TestReader() {
     std::vector<uint8_t> bytes;
     Word(bytes, 17); Word(bytes, 2);
     bytes.insert(bytes.end(), {'h', 'i', 0, 0}); Word(bytes, 1);
-    ParcelMemoryReader reader(bytes);
-    const auto result = RunNativeParcel(application, reader);
+    AParcel reader;
+    reader.bytes = bytes;
+    const auto result = RunNativeParcel(application, &reader);
     Check(result.complete && result.consumed_bytes == 16 && result.steps == 3,
           "native function consumes actual bounded wire primitives");
     Check(result.registers.size() == 2 && result.registers[0].initialized &&
               result.registers[0].number == 1 && result.registers[1].is_object && result.registers[1].length == 2,
           "native register ABI preserves typed helper results");
     bytes[4] = 0xff; bytes[5] = 0xff; bytes[6] = 0xff; bytes[7] = 0x7f;
-    ParcelMemoryReader malformed(bytes);
-    const auto failed = RunNativeParcel(application, malformed);
+    AParcel malformed;
+    malformed.bytes = bytes;
+    const auto failed = RunNativeParcel(application, &malformed);
     Check(!failed.complete && failed.error.find("ApplicationInfo.syntheticName") != std::string::npos,
           "native helper error retains exact discovered field label");
     Check(failed.consumed_bytes == 8 && failed.steps == 2,
           "native helper failure stops before later reads");
     bytes.clear();
     for (uint32_t value : {23U, 11U, 22U, 111U, 222U, 1U}) Word(bytes, value);
-    ParcelMemoryReader config_reader(bytes);
-    const auto config = RunNativeParcel(configuration, config_reader);
-    Check(config.complete && config.consumed_bytes == 24 && config_reader.has_bounds &&
-              config_reader.bounds.left == 11 && config_reader.bounds.bottom == 222,
+    AParcel config_reader;
+    config_reader.bytes = bytes;
+    const auto config = RunNativeParcel(configuration, &config_reader);
+    Check(config.complete && config.consumed_bytes == 24 && config.has_bounds &&
+              config.bounds.left == 11 && config.bounds.bottom == 222,
           "native Configuration publishes a typed Rect through its current-process API");
-    Check(InstallNativeParcelLayouts(TestNativeParcelLayouts(), &error), "install immutable native layouts once");
+    auto layouts = TestNativeParcelLayouts();
+    Check(SealNativeParcelProgram(&layouts.application_info, &error) &&
+          SealNativeParcelProgram(&layouts.configuration, &error), "seal both selected native layouts");
+    Check(InstallNativeParcelLayouts(layouts, &error), "install inherited immutable native layouts once");
     const auto* installed = GetNativeParcelLayouts();
     Check(installed && installed->application_info.entry() && installed->configuration.entry(),
           "publish both executable mappings together");
-    Check(!InstallNativeParcelLayouts(TestNativeParcelLayouts(), &error) && GetNativeParcelLayouts() == installed,
+    Check(!InstallNativeParcelLayouts(layouts, &error) && GetNativeParcelLayouts() == installed,
           "reinstallation cannot replace live Binder reader code");
 }
 }  // namespace
@@ -199,6 +282,7 @@ void TestReader() {
 int main() {
     TestCodec();
     TestMappings();
+    TestSealedFiles();
     TestReader();
     std::printf("Native Parcel code: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

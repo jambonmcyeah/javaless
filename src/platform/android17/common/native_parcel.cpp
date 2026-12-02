@@ -4,17 +4,20 @@
 #include <atomic>
 #include <cerrno>
 #include <cstring>
+#include <dlfcn.h>
 #include <fcntl.h>
 #include <limits>
 #include <memory>
 #include <mutex>
 #include <stdexcept>
-#include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 #include <utility>
 
+#if defined(__ANDROID__)
+#include <android/dlext.h>
+#endif
 #if defined(__linux__)
 #include <linux/memfd.h>
 #endif
@@ -30,10 +33,22 @@
 #endif
 
 namespace execapp {
+
+class NativeParcelFile final {
+public:
+    explicit NativeParcelFile(int descriptor) noexcept : descriptor_(descriptor) {}
+    ~NativeParcelFile() { if (descriptor_ >= 0) (void)close(descriptor_); }
+    NativeParcelFile(const NativeParcelFile&) = delete;
+    NativeParcelFile& operator=(const NativeParcelFile&) = delete;
+    [[nodiscard]] int get() const noexcept { return descriptor_; }
+private:
+    int descriptor_;
+};
+
 namespace {
 
 constexpr std::array<uint8_t, 8> kMagic = {'A', '1', '7', 'N', 'A', 'T', 'V', 0};
-constexpr uint32_t kFormatVersion = 1;
+constexpr uint32_t kFormatVersion = 2;
 constexpr size_t kBundleHeaderSize = 32;
 constexpr size_t kProgramHeaderSize = 64;
 constexpr size_t kChecksumOffset = 32;
@@ -89,7 +104,7 @@ bool ValidLabel(const std::string& text, bool allow_empty) {
 }
 
 size_t EncodedSize(const NativeParcelProgram& program) {
-    size_t size = kProgramHeaderSize + program.name.size() + program.code.size();
+    size_t size = kProgramHeaderSize + program.name.size() + program.module_name.size() + program.code.size();
     for (const auto& field : program.fields) size += 4 + field.size();
     return size;
 }
@@ -103,9 +118,12 @@ void EncodeProgram(const NativeParcelProgram& program, uint8_t* bytes, size_t si
     Put32(bytes + 20, static_cast<uint32_t>(program.code.size()));
     Put32(bytes + 24, static_cast<uint32_t>(program.fields.size()));
     Put32(bytes + 28, static_cast<uint32_t>(program.name.size()));
+    Put32(bytes + 40, static_cast<uint32_t>(program.module_name.size()));
     size_t position = kProgramHeaderSize;
     std::memcpy(bytes + position, program.name.data(), program.name.size());
     position += program.name.size();
+    std::memcpy(bytes + position, program.module_name.data(), program.module_name.size());
+    position += program.module_name.size();
     std::memcpy(bytes + position, program.code.data(), program.code.size());
     position += program.code.size();
     for (const auto& field : program.fields) {
@@ -122,14 +140,15 @@ bool DecodeProgram(const uint8_t* bytes, size_t size, NativeParcelProgram* resul
         return Fail(error, "native Parcel program size is invalid");
     if (Get64(bytes + kChecksumOffset) != Checksum(bytes, size))
         return Fail(error, "native Parcel program checksum mismatch");
-    if (!std::all_of(bytes + 40, bytes + kProgramHeaderSize, [](uint8_t value) { return value == 0; }))
+    if (!std::all_of(bytes + 44, bytes + kProgramHeaderSize, [](uint8_t value) { return value == 0; }))
         return Fail(error, "native Parcel program reserved bytes are nonzero");
     const uint32_t code_size = Get32(bytes + 20);
     const uint32_t fields = Get32(bytes + 24);
     const uint32_t name_size = Get32(bytes + 28);
+    const uint32_t module_size = Get32(bytes + 40);
     if (!code_size || code_size > kMaxNativeCodeBytes || !fields || fields > kMaxNativeInstructions ||
-        !name_size || name_size > kMaxLabelBytes ||
-        uint64_t{kProgramHeaderSize} + name_size + code_size + uint64_t{4} * fields > size)
+        !name_size || name_size > kMaxLabelBytes || !module_size || module_size > kMaxLabelBytes ||
+        uint64_t{kProgramHeaderSize} + name_size + module_size + code_size + uint64_t{4} * fields > size)
         return Fail(error, "native Parcel program counts exceed their bounds");
     NativeParcelProgram parsed;
     parsed.architecture = static_cast<NativeParcelArchitecture>(Get32(bytes));
@@ -140,6 +159,8 @@ bool DecodeProgram(const uint8_t* bytes, size_t size, NativeParcelProgram* resul
     size_t position = kProgramHeaderSize;
     parsed.name.assign(reinterpret_cast<const char*>(bytes + position), name_size);
     position += name_size;
+    parsed.module_name.assign(reinterpret_cast<const char*>(bytes + position), module_size);
+    position += module_size;
     parsed.code.assign(bytes + position, bytes + position + code_size);
     position += code_size;
     parsed.fields.reserve(fields);
@@ -160,14 +181,43 @@ bool DecodeProgram(const uint8_t* bytes, size_t size, NativeParcelProgram* resul
 
 class OwnedFd {
 public:
-    explicit OwnedFd(int fd) : fd_(fd) {}
+    explicit OwnedFd(int fd) noexcept : fd_(fd) {}
     ~OwnedFd() { if (fd_ >= 0) close(fd_); }
     int get() const { return fd_; }
+    int release() noexcept { return std::exchange(fd_, -1); }
     OwnedFd(const OwnedFd&) = delete;
     OwnedFd& operator=(const OwnedFd&) = delete;
 private:
     int fd_;
 };
+
+bool ValidateFile(int fd, const NativeParcelProgram& program, std::string* error) {
+    if (fd < 0) return Fail(error, "native Parcel library descriptor is missing");
+    // Establish immutability before inspecting the file size or contents.
+    const int seals = fcntl(fd, F_GET_SEALS);
+    if (seals < 0 || (seals & kImmutableSeals) != kImmutableSeals)
+        return Fail(error, "native Parcel library requires an immutable sealed memfd");
+    struct stat status {};
+    if (fstat(fd, &status) < 0) return Fail(error, ErrnoMessage("stat native Parcel library", errno));
+    if (!S_ISREG(status.st_mode) || status.st_size < 0 ||
+        static_cast<uint64_t>(status.st_size) != program.code.size())
+        return Fail(error, "native Parcel library size differs from its validated artifact");
+    std::array<uint8_t, 16 * 1024> buffer{};
+    size_t position = 0;
+    while (position < program.code.size()) {
+        const size_t requested = std::min(buffer.size(), program.code.size() - position);
+        const ssize_t count = pread(fd, buffer.data(), requested, static_cast<off_t>(position));
+        if (count < 0) {
+            if (errno == EINTR) continue;
+            return Fail(error, ErrnoMessage("reading sealed native Parcel library", errno));
+        }
+        if (count == 0) return Fail(error, "sealed native Parcel library ended before its artifact");
+        if (std::memcmp(buffer.data(), program.code.data() + position, static_cast<size_t>(count)) != 0)
+            return Fail(error, "sealed native Parcel library differs from its validated artifact");
+        position += static_cast<size_t>(count);
+    }
+    return true;
+}
 
 }  // namespace
 
@@ -183,6 +233,11 @@ NativeParcelArchitecture CurrentNativeParcelArchitecture() {
 
 bool ValidateNativeParcelProgram(const NativeParcelProgram& program, std::string* error) {
     if (!ValidLabel(program.name, false)) return Fail(error, "native Parcel program name is invalid");
+    if (!ValidLabel(program.module_name, false) || program.module_name.size() > 249 ||
+        program.module_name.find('/') != std::string::npos ||
+        program.module_name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-") != std::string::npos ||
+        !program.module_name.ends_with(".so"))
+        return Fail(error, "native Parcel module name is invalid");
     if (program.architecture != NativeParcelArchitecture::X86_64 &&
         program.architecture != NativeParcelArchitecture::AArch64)
         return Fail(error, "native Parcel program architecture is unsupported");
@@ -190,12 +245,8 @@ bool ValidateNativeParcelProgram(const NativeParcelProgram& program, std::string
         return Fail(error, "native Parcel program ABI version mismatch");
     if (!program.register_count || program.register_count > kMaxNativeRegisters)
         return Fail(error, "native Parcel register count exceeds its bounds");
-    if (program.code.empty() || program.code.size() > kMaxNativeCodeBytes ||
-        program.entry_offset >= program.code.size())
-        return Fail(error, "native Parcel code or entrypoint is outside its bounds");
-    if (program.architecture == NativeParcelArchitecture::AArch64 &&
-        ((program.entry_offset & 3) || (program.code.size() & 3)))
-        return Fail(error, "AArch64 native Parcel code and entrypoint must be instruction aligned");
+    if (program.code.empty() || program.code.size() > kMaxNativeCodeBytes || program.entry_offset != 0)
+        return Fail(error, "native Parcel ELF size or reserved entry offset is invalid");
     if (program.capture_count > 1) return Fail(error, "native Parcel declares too many bounds captures");
     if (program.fields.empty() || program.fields.size() > kMaxNativeInstructions)
         return Fail(error, "native Parcel instruction label count exceeds its bounds");
@@ -260,85 +311,155 @@ bool DecodeNativeParcelLayouts(const uint8_t* bytes, size_t size, NativeParcelLa
     return true;
 }
 
-MappedNativeParcelProgram::~MappedNativeParcelProgram() {
-    if (mapping_) munmap(mapping_, mapping_size_);
+int NativeParcelFileDescriptor(const NativeParcelProgram& program) noexcept {
+    return program.file ? program.file->get() : -1;
 }
 
-MappedNativeParcelProgram::MappedNativeParcelProgram(MappedNativeParcelProgram&& other) noexcept
-    : program_(std::move(other.program_)), mapping_(other.mapping_), mapping_size_(other.mapping_size_),
-      entry_(other.entry_) {
-    other.mapping_ = nullptr;
-    other.mapping_size_ = 0;
-    other.entry_ = nullptr;
+bool ValidateNativeParcelFile(const NativeParcelProgram& program, std::string* error) {
+    return ValidateNativeParcelDescriptor(program, NativeParcelFileDescriptor(program), error);
 }
+
+bool ValidateNativeParcelDescriptor(const NativeParcelProgram& program, int descriptor,
+                                    std::string* error) {
+    return ValidateNativeParcelProgram(program, error) && ValidateFile(descriptor, program, error);
+}
+
+bool AttachNativeParcelFile(NativeParcelProgram* program, int descriptor,
+                            NativeParcelFileOwnership ownership, std::string* error) {
+    if (!program || program->file) return Fail(error, "native Parcel file attachment requires an unbound program");
+    if (!ValidateNativeParcelProgram(*program, error) || !ValidateFile(descriptor, *program, error)) return false;
+    if (ownership == NativeParcelFileOwnership::adopt) {
+        // Ownership transfers only after every bounded verification has passed.
+        auto file = std::make_shared<NativeParcelFile>(descriptor);
+        program->file = std::move(file);
+    } else {
+        OwnedFd copy(fcntl(descriptor, F_DUPFD_CLOEXEC, 0));
+        if (copy.get() < 0) return Fail(error, ErrnoMessage("duplicating native Parcel library", errno));
+        auto file = std::make_shared<NativeParcelFile>(copy.get());
+        (void)copy.release();
+        program->file = std::move(file);
+    }
+    if (error) error->clear();
+    return true;
+}
+
+bool SealNativeParcelProgram(NativeParcelProgram* program, std::string* error) {
+    if (!program) return Fail(error, "native Parcel sealing requires an output program");
+    if (!ValidateNativeParcelProgram(*program, error)) return false;
+    if (program->file) return ValidateNativeParcelFile(*program, error);
+#if defined(__linux__) && defined(SYS_memfd_create)
+    OwnedFd descriptor(static_cast<int>(syscall(SYS_memfd_create, program->module_name.c_str(),
+                                              MFD_ALLOW_SEALING | MFD_CLOEXEC)));
+    if (descriptor.get() < 0) return Fail(error, ErrnoMessage("native Parcel memfd_create", errno));
+    if (ftruncate(descriptor.get(), static_cast<off_t>(program->code.size())) < 0)
+        return Fail(error, ErrnoMessage("sizing native Parcel library", errno));
+    size_t offset = 0;
+    while (offset < program->code.size()) {
+        const ssize_t count = pwrite(descriptor.get(), program->code.data() + offset,
+                                     program->code.size() - offset, static_cast<off_t>(offset));
+        if (count < 0) {
+            if (errno == EINTR) continue;
+            return Fail(error, ErrnoMessage("writing native Parcel library", errno));
+        }
+        if (!count) return Fail(error, "writing native Parcel library made no progress");
+        offset += static_cast<size_t>(count);
+    }
+    if (fcntl(descriptor.get(), F_ADD_SEALS, kImmutableSeals) < 0)
+        return Fail(error, ErrnoMessage("sealing native Parcel library", errno));
+    if (!AttachNativeParcelFile(program, descriptor.get(), NativeParcelFileOwnership::adopt, error)) return false;
+    (void)descriptor.release();
+    return true;
+#else
+    return Fail(error, "native Parcel libraries require Linux memfd_create");
+#endif
+}
+
+bool SetNativeParcelFileInheritance(const NativeParcelLayouts& layouts, bool inherit,
+                                   std::string* error) {
+    if (!ValidateNativeParcelLayouts(layouts, error) ||
+        !ValidateNativeParcelFile(layouts.application_info, error) ||
+        !ValidateNativeParcelFile(layouts.configuration, error)) return false;
+    const std::array descriptors{NativeParcelFileDescriptor(layouts.application_info),
+                                 NativeParcelFileDescriptor(layouts.configuration)};
+    if (descriptors[0] == descriptors[1]) return Fail(error, "native Parcel libraries share one descriptor");
+    std::array<int, 2> original{};
+    for (size_t i = 0; i < descriptors.size(); ++i) {
+        original[i] = fcntl(descriptors[i], F_GETFD);
+        if (original[i] < 0) return Fail(error, ErrnoMessage("reading native Parcel descriptor flags", errno));
+    }
+    for (size_t i = 0; i < descriptors.size(); ++i) {
+        const int flags = inherit ? (original[i] & ~FD_CLOEXEC) : (original[i] | FD_CLOEXEC);
+        if (fcntl(descriptors[i], F_SETFD, flags) < 0) {
+            const int failure = errno;
+            for (size_t j = 0; j < i; ++j) (void)fcntl(descriptors[j], F_SETFD, original[j]);
+            return Fail(error, ErrnoMessage("setting native Parcel descriptor inheritance", failure));
+        }
+    }
+    if (error) error->clear();
+    return true;
+}
+
+void NativeParcelLibraryCloser::operator()(void* handle) const noexcept {
+    if (handle) (void)dlclose(handle);
+}
+
+MappedNativeParcelProgram::~MappedNativeParcelProgram() = default;
+
+MappedNativeParcelProgram::MappedNativeParcelProgram(MappedNativeParcelProgram&& other) noexcept
+    : program_(std::move(other.program_)), library_(std::move(other.library_)),
+      entry_(std::exchange(other.entry_, nullptr)) {}
 
 MappedNativeParcelProgram& MappedNativeParcelProgram::operator=(MappedNativeParcelProgram&& other) noexcept {
     if (this == &other) return *this;
-    if (mapping_) munmap(mapping_, mapping_size_);
+    // Unload the old image before its descriptor owner can disappear.
+    library_ = std::move(other.library_);
     program_ = std::move(other.program_);
-    mapping_ = other.mapping_;
-    mapping_size_ = other.mapping_size_;
-    entry_ = other.entry_;
-    other.mapping_ = nullptr;
-    other.mapping_size_ = 0;
-    other.entry_ = nullptr;
+    entry_ = std::exchange(other.entry_, nullptr);
     return *this;
 }
 
 bool MappedNativeParcelProgram::Load(NativeParcelProgram program, std::string* error) {
-    if (mapping_) return Fail(error, "native Parcel program is already mapped");
+    if (library_) return Fail(error, "native Parcel library is already loaded");
     if (!ValidateNativeParcelProgram(program, error)) return false;
     if (program.architecture != CurrentNativeParcelArchitecture())
-        return Fail(error, "native Parcel code architecture does not match this process");
-#if defined(__linux__) && defined(SYS_memfd_create)
-    const long page = sysconf(_SC_PAGESIZE);
-    if (page <= 0 || (static_cast<unsigned long>(page) & (static_cast<unsigned long>(page) - 1)) != 0 ||
-        static_cast<unsigned long>(page) > kMaxNativeCodeBytes)
-        return Fail(error, "unsupported native Parcel executable mapping page size");
-    const size_t page_size = static_cast<size_t>(page);
-    const size_t mapped_size = (program.code.size() + page_size - 1) & ~(page_size - 1);
-    OwnedFd fd(static_cast<int>(syscall(SYS_memfd_create, "execapp-native-parcel", MFD_ALLOW_SEALING | MFD_CLOEXEC)));
-    if (fd.get() < 0) return Fail(error, ErrnoMessage("native Parcel memfd_create", errno));
-    if (ftruncate(fd.get(), static_cast<off_t>(mapped_size)) < 0)
-        return Fail(error, ErrnoMessage("sizing native Parcel code memfd", errno));
-    size_t offset = 0;
-    while (offset < program.code.size()) {
-        const ssize_t count = pwrite(fd.get(), program.code.data() + offset, program.code.size() - offset,
-                                     static_cast<off_t>(offset));
-        if (count < 0) {
-            if (errno == EINTR) continue;
-            return Fail(error, ErrnoMessage("writing native Parcel code memfd", errno));
-        }
-        if (!count) return Fail(error, "writing native Parcel code made no progress");
-        offset += static_cast<size_t>(count);
+        return Fail(error, "native Parcel library architecture does not match this process");
+    if (!SealNativeParcelProgram(&program, error)) return false;
+    const int descriptor = NativeParcelFileDescriptor(program);
+    (void)dlerror();
+#if defined(__ANDROID__)
+    android_dlextinfo extension{};
+    extension.flags = ANDROID_DLEXT_USE_LIBRARY_FD;
+    extension.library_fd = descriptor;
+    std::unique_ptr<void, NativeParcelLibraryCloser> library(
+        android_dlopen_ext(program.module_name.c_str(), RTLD_NOW | RTLD_LOCAL, &extension));
+#else
+    // The owned descriptor remains open while the loader handle exists, so
+    // another module cannot reuse this /proc path during its loaded lifetime.
+    const std::string path = "/proc/self/fd/" + std::to_string(descriptor);
+    std::unique_ptr<void, NativeParcelLibraryCloser> library(dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL));
+#endif
+    if (!library) {
+        const char* detail = dlerror();
+        return Fail(error, "loading sealed native Parcel library " + program.module_name + ": " +
+                           (detail ? detail : "platform loader returned no error detail"));
     }
-    if (fcntl(fd.get(), F_ADD_SEALS, kImmutableSeals) < 0)
-        return Fail(error, ErrnoMessage("sealing native Parcel code memfd", errno));
-    const int seals = fcntl(fd.get(), F_GET_SEALS);
-    if (seals < 0 || (seals & kImmutableSeals) != kImmutableSeals)
-        return Fail(error, "native Parcel code memfd did not retain immutable seals");
-    void* mapping = mmap(nullptr, mapped_size, PROT_READ | PROT_EXEC, MAP_PRIVATE, fd.get(), 0);
-    if (mapping == MAP_FAILED)
-        return Fail(error, ErrnoMessage("mapping sealed native Parcel code read/execute", errno));
-    if (std::memcmp(mapping, program.code.data(), program.code.size()) != 0) {
-        munmap(mapping, mapped_size);
-        return Fail(error, "native Parcel executable mapping differs from validated code");
-    }
-    auto* begin = static_cast<char*>(mapping);
-    __builtin___clear_cache(begin, begin + program.code.size());
-    entry_ = reinterpret_cast<NativeParcelEntry>(begin + program.entry_offset);
+    (void)dlerror();
+    void* symbol = dlsym(library.get(), kNativeParcelEntryName);
+    const char* detail = dlerror();
+    if (detail || !symbol)
+        return Fail(error, "resolving native Parcel entrypoint: " +
+                           std::string(detail ? detail : "entrypoint is null"));
+    entry_ = reinterpret_cast<NativeParcelEntry>(symbol);
     program_ = std::move(program);
-    mapping_ = mapping;
-    mapping_size_ = mapped_size;
+    library_ = std::move(library);
     if (error) error->clear();
     return true;
-#else
-    return Fail(error, "native Parcel executable mappings require Linux memfd_create");
-#endif
 }
 
 bool InstallNativeParcelLayouts(NativeParcelLayouts layouts, std::string* error) {
-    if (!ValidateNativeParcelLayouts(layouts, error)) return false;
+    if (!ValidateNativeParcelLayouts(layouts, error) ||
+        !ValidateNativeParcelFile(layouts.application_info, error) ||
+        !ValidateNativeParcelFile(layouts.configuration, error)) return false;
     std::lock_guard<std::mutex> lock(g_install_mutex);
     if (g_installed) return Fail(error, "native Parcel layouts are already installed");
     auto mapped = std::make_unique<MappedNativeParcelLayouts>();

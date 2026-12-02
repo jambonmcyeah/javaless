@@ -1,5 +1,7 @@
 #include "bootstrap/parcel_native_compiler.h"
 
+#include "bootstrap/native_elf_linker.h"
+
 #include <llvm/ADT/SmallVector.h>
 #include <llvm/Config/llvm-config.h>
 #include <llvm/IR/Attributes.h>
@@ -31,7 +33,7 @@ namespace execapp {
 namespace {
 
 using parcel_program::Op;
-constexpr const char* kFunctionName = "execapp_parcel_entry";
+constexpr const char* kFunctionName = kNativeParcelEntryName;
 constexpr const char* kTextSection = ".text.execapp_parcel_entry";
 
 bool Fail(std::string* error, const std::string& message) {
@@ -78,7 +80,8 @@ public:
         i64_ = builder_.getInt64Ty();
         pointer_ = builder_.getPtrTy();
         value_type_ = llvm::StructType::create(context_, {i64_, i32_, i32_}, "ParcelValue");
-        frame_type_ = llvm::StructType::create(context_, {pointer_, pointer_, i32_, i32_, i32_, i32_}, "ParcelFrame");
+        frame_type_ = llvm::StructType::create(context_,
+            {pointer_, pointer_, i32_, i32_, i32_, i32_, i32_}, "ParcelFrame");
         api_type_ = llvm::StructType::create(context_,
             {i32_, i32_, llvm::ArrayType::get(pointer_, kNativeParcelReadCount)}, "ParcelApi");
     }
@@ -91,9 +94,10 @@ public:
             layout.getStructLayout(value_type_)->getElementOffset(2) != offsetof(NativeParcelValue, flags) ||
             layout.getStructLayout(frame_type_)->getSizeInBytes() != sizeof(NativeParcelFrame) ||
             layout.getStructLayout(frame_type_)->getElementOffset(5) != offsetof(NativeParcelFrame, instruction) ||
+            layout.getStructLayout(frame_type_)->getElementOffset(6) != offsetof(NativeParcelFrame, transport_status) ||
             layout.getStructLayout(api_type_)->getElementOffset(2) != offsetof(NativeParcelApi, reads))
             return Fail(error, "LLVM data layout does not match the native Parcel ABI");
-        auto* signature = llvm::FunctionType::get(i32_, {pointer_, pointer_}, false);
+        auto* signature = llvm::FunctionType::get(i32_, {pointer_, pointer_, pointer_}, false);
         function_ = llvm::Function::Create(signature, llvm::GlobalValue::ExternalLinkage,
                                           kFunctionName, module_);
         function_->setCallingConv(llvm::CallingConv::C);
@@ -102,13 +106,15 @@ public:
         function_->addFnAttr(llvm::Attribute::NoInline);
         function_->addFnAttr(llvm::Attribute::NoRedZone);
         function_->addFnAttr("no-jump-tables", "true");
-        frame_ = function_->getArg(0);
-        api_ = function_->getArg(1);
-        frame_->setName("frame"); api_->setName("api");
+        parcel_ = function_->getArg(0);
+        frame_ = function_->getArg(1);
+        api_ = function_->getArg(2);
+        parcel_->setName("parcel"); frame_->setName("frame"); api_->setName("api");
         auto* entry = llvm::BasicBlock::Create(context_, "entry", function_);
         for (size_t pc = 0; pc < source_.instructions.size(); ++pc)
             blocks_.push_back(llvm::BasicBlock::Create(context_, "operation." + std::to_string(pc), function_));
         builder_.SetInsertPoint(entry);
+        scalar_buffer_ = builder_.CreateAlloca(i64_, nullptr, "ndk_scalar");
         auto* version = Load(i32_, ApiField(0));
         auto* count = Load(i32_, ApiField(1));
         auto* registers = Load(i32_, FrameField(2));
@@ -116,6 +122,7 @@ public:
             builder_.CreateAnd(builder_.CreateICmpEQ(count, U32(kNativeParcelReadCount)),
                                builder_.CreateICmpEQ(registers, U32(source_.register_count))));
         Check(valid, NativeParcelStatus::InvalidAbi);
+        Check(builder_.CreateIsNotNull(parcel_), NativeParcelStatus::InvalidAbi);
         values_ = Load(pointer_, FrameField(0));
         builder_.CreateBr(blocks_.front());
 
@@ -129,6 +136,26 @@ public:
             builder_.CreateStore(builder_.CreateAdd(steps, U32(1)), FrameField(3));
             auto* next = pc + 1 < blocks_.size() ? blocks_[pc + 1] : nullptr;
             const int read_slot = ReadSlot(instruction.op);
+            if (instruction.op == Op::ReadI32 || instruction.op == Op::ReadI64 ||
+                instruction.op == Op::ReadBoolean) {
+                const bool wide = instruction.op == Op::ReadI64;
+                const auto read = module_.getOrInsertFunction(
+                    wide ? "AParcel_readInt64" : "AParcel_readInt32",
+                    llvm::FunctionType::get(i32_, {pointer_, pointer_}, false));
+                auto* status = builder_.CreateCall(read, {parcel_, scalar_buffer_});
+                status->setCallingConv(llvm::CallingConv::C);
+                status->setDoesNotThrow();
+                builder_.CreateStore(status, FrameField(6));
+                Check(builder_.CreateICmpEQ(status, U32(0)), NativeParcelStatus::ReadFailure);
+                llvm::Value* value = Load(wide ? i64_ : i32_, scalar_buffer_);
+                if (instruction.op == Op::ReadBoolean) {
+                    Check(builder_.CreateICmpULE(value, U32(1)), NativeParcelStatus::InvalidBoolean);
+                }
+                if (!wide) value = builder_.CreateSExt(value, i64_);
+                StoreNumber(instruction.dst, value);
+                builder_.CreateBr(next);
+                continue;
+            }
             if (read_slot >= 0) {
                 auto* address = builder_.CreateInBoundsGEP(api_type_, api_,
                     {U32(0), U32(2), U32(static_cast<uint32_t>(read_slot))});
@@ -274,84 +301,28 @@ private:
     llvm::StructType* frame_type_ = nullptr;
     llvm::StructType* api_type_ = nullptr;
     llvm::Function* function_ = nullptr;
+    llvm::Value* parcel_ = nullptr;
     llvm::Value* frame_ = nullptr;
     llvm::Value* api_ = nullptr;
     llvm::Value* values_ = nullptr;
+    llvm::Value* scalar_buffer_ = nullptr;
     std::vector<llvm::BasicBlock*> blocks_;
     std::map<NativeParcelStatus, llvm::BasicBlock*> failures_;
 };
 
-bool ExtractText(llvm::StringRef bytes, NativeParcelProgram* program, std::string* error) {
-    auto object_or_error = llvm::object::ObjectFile::createObjectFile(llvm::MemoryBufferRef(bytes, "parcel.o"));
-    if (!object_or_error) return Fail(error, "LLVM object reader: " + llvm::toString(object_or_error.takeError()));
-    const auto& object = **object_or_error;
-    if (!object.isELF()) return Fail(error, "LLVM did not emit an ELF object");
-    const auto expected_arch = program->architecture == NativeParcelArchitecture::AArch64
-        ? llvm::Triple::aarch64 : llvm::Triple::x86_64;
-    if (object.getArch() != expected_arch) return Fail(error, "LLVM object architecture mismatch");
-    bool found = false;
-    uint64_t section_address = 0;
-    llvm::object::SectionRef text_section;
-    for (const auto& section : object.sections()) {
-        auto name = section.getName();
-        if (!name) return Fail(error, llvm::toString(name.takeError()));
-        if (*name != kTextSection) {
-            if (section.isText() && section.getSize() != 0)
-                return Fail(error, "LLVM emitted another native function section");
-            continue;
-        }
-        if (found || !section.isText()) return Fail(error, "ambiguous LLVM text section");
-        if (section.relocation_begin() != section.relocation_end())
-            return Fail(error, "LLVM generated text requiring relocation or external runtime symbols");
-        auto contents = section.getContents();
-        if (!contents) return Fail(error, llvm::toString(contents.takeError()));
-        if (contents->empty() || contents->size() > kMaxNativeCodeBytes)
-            return Fail(error, "LLVM native reader exceeds its code size limit");
-        program->code.assign(contents->bytes_begin(), contents->bytes_end());
-        section_address = section.getAddress();
-        text_section = section;
-        found = true;
-    }
-    if (!found) return Fail(error, "LLVM native reader text section is missing");
-    // ELF keeps relocations in separate SHT_REL/SHT_RELA sections. Iterating
-    // the text section's own relocation range alone is insufficient: LLVM's
-    // ELF reader returns an empty range for ordinary PROGBITS sections.
-    for (const auto& section : object.sections()) {
-        if (section.relocation_begin() == section.relocation_end()) continue;
-        auto relocated = section.getRelocatedSection();
-        if (!relocated) return Fail(error, llvm::toString(relocated.takeError()));
-        if (*relocated == object.section_end())
-            return Fail(error, "LLVM emitted relocations without a proven target section");
-        if (**relocated == text_section)
-            return Fail(error, "LLVM generated text requiring relocation or external runtime symbols");
-    }
-    bool found_entry = false;
-    for (const auto& symbol : object.symbols()) {
-        auto name = symbol.getName();
-        if (!name) return Fail(error, llvm::toString(name.takeError()));
-        if (*name != kFunctionName) continue;
-        auto section = symbol.getSection();
-        if (!section) return Fail(error, llvm::toString(section.takeError()));
-        auto address = symbol.getAddress();
-        if (!address) return Fail(error, llvm::toString(address.takeError()));
-        if (found_entry || *section == object.section_end() || **section != text_section ||
-            *address < section_address || *address - section_address >= program->code.size())
-            return Fail(error, "invalid LLVM native entrypoint");
-        program->entry_offset = static_cast<uint32_t>(*address - section_address);
-        found_entry = true;
-    }
-    return found_entry || Fail(error, "LLVM native entrypoint symbol is missing");
-}
-
 }  // namespace
 
-bool ExtractNativeParcelObject(const std::vector<uint8_t>& object,
-                               NativeParcelProgram* program, std::string* error) {
+bool LinkNativeParcelObject(const std::vector<uint8_t>& object,
+                            NativeParcelProgram* program, std::string* error) {
     if (!program || object.empty()) return Fail(error, "missing native object or output metadata");
+    auto linked = link_native_parcel_elf(object, program->architecture);
+    if (!linked) return Fail(error, linked.error());
     NativeParcelProgram parsed = *program;
-    parsed.code.clear();
-    if (!ExtractText(llvm::StringRef(reinterpret_cast<const char*>(object.data()), object.size()),
-                     &parsed, error) || !ValidateNativeParcelProgram(parsed, error)) return false;
+    parsed.code = std::move(linked->bytes);
+    parsed.file.reset();
+    parsed.module_name = std::move(linked->module_name);
+    parsed.entry_offset = 0;
+    if (!ValidateNativeParcelProgram(parsed, error)) return false;
     *program = std::move(parsed);
     return true;
 }
@@ -410,7 +381,7 @@ bool CompileNativeParcel(const parcel_program::Program& source,
             ++compiled.capture_count;
     }
     const std::vector<uint8_t> object_bytes(object.begin(), object.end());
-    if (!ExtractNativeParcelObject(object_bytes, &compiled, &reason)) return Fail(error, reason);
+    if (!LinkNativeParcelObject(object_bytes, &compiled, &reason)) return Fail(error, reason);
     *result = std::move(compiled);
     if (error) error->clear();
     return true;

@@ -1,6 +1,9 @@
 #include "bootstrap/parcel_native_compiler.h"
+#include "bootstrap/native_elf_linker.h"
 #include "common/native_parcel_reader.h"
 #include "common/parcel_memory_reader.h"
+
+#include <android/binder_parcel.h>
 
 #include <llvm/ADT/SmallVector.h>
 #include <llvm/Config/llvm-config.h>
@@ -14,6 +17,7 @@
 
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -64,13 +68,17 @@ void Compare(const pp::Program& source, const std::vector<std::vector<uint8_t>>&
     }
     for (const auto& input : inputs) {
         execapp::ParcelMemoryReader oracle(input);
-        execapp::ParcelMemoryReader actual(input);
+        const std::unique_ptr<AParcel, decltype(&AParcel_delete)> actual(AParcel_create(), &AParcel_delete);
+        if (!actual) { Check(false, "allocate host test Parcel"); return; }
+        if (!input.empty()) Check(AParcel_unmarshal(actual.get(), input.data(), input.size()) == STATUS_OK,
+                                  "populate host test Parcel");
+        Check(AParcel_setDataPosition(actual.get(), 0) == STATUS_OK, "reset unmarshalled Parcel cursor");
         const auto expected = pp::RunProgram(source, oracle, limits);
-        const auto observed = execapp::RunNativeParcel(loaded, actual, limits);
+        const auto observed = execapp::RunNativeParcel(loaded, actual.get(), limits);
         const std::string scenario = source.name + " input_bytes=" + std::to_string(input.size());
         Check(expected.complete == observed.complete, scenario + " success/error agreement: " + observed.error);
         Check(expected.steps == observed.steps, scenario + " execution budget agreement");
-        Check(oracle.position() == actual.position() && expected.consumed_bytes == observed.consumed_bytes,
+        Check(oracle.position() == AParcel_getDataPosition(actual.get()) && expected.consumed_bytes == observed.consumed_bytes,
               scenario + " exact consumption including failed reads");
         Check(expected.registers.size() == observed.registers.size(), scenario + " register count");
         bool equal = expected.registers.size() == observed.registers.size();
@@ -80,9 +88,9 @@ void Compare(const pp::Program& source, const std::vector<std::vector<uint8_t>>&
                     a.is_object == b.is_object && a.initialized == b.initialized;
         }
         Check(equal, scenario + " all scalar/object state agrees");
-        Check(oracle.has_bounds == actual.has_bounds && (!oracle.has_bounds ||
-              (oracle.bounds.left == actual.bounds.left && oracle.bounds.top == actual.bounds.top &&
-               oracle.bounds.right == actual.bounds.right && oracle.bounds.bottom == actual.bounds.bottom)),
+        Check(oracle.has_bounds == observed.has_bounds && (!oracle.has_bounds ||
+              (oracle.bounds.left == observed.bounds.left && oracle.bounds.top == observed.bounds.top &&
+               oracle.bounds.right == observed.bounds.right && oracle.bounds.bottom == observed.bounds.bottom)),
               scenario + " typed bounds output agreement");
         if (!expected.complete) Check(!observed.error.empty(), scenario + " failure is diagnosed");
     }
@@ -174,11 +182,23 @@ void WireHelpers() {
     Compare(program, inputs);
 }
 
-void TextRelocationBoundary() {
-    // Independent object-emission fixture: a direct external call produces a
-    // separate ELF relocation section targeting text. The native loader must
-    // reject it even though text.relocations() itself is empty in LLVM's ELF
-    // ObjectFile API. A function that returns a constant is the control case.
+void BooleanMarkers() {
+    // Direct AParcel_readInt32 must retain the reference reader's strict
+    // Boolean marker semantics, including consuming an invalid marker once.
+    std::vector<std::vector<uint8_t>> inputs;
+    for (int32_t value : {0, 1, -1, 2, std::numeric_limits<int32_t>::min(),
+                          std::numeric_limits<int32_t>::max()}) {
+        std::vector<uint8_t> bytes;
+        Word(bytes, value);
+        inputs.push_back(std::move(bytes));
+    }
+    Compare({"Boolean.markers", 1, {Ins(pp::Op::ReadBoolean), Ins(pp::Op::Halt)}}, inputs);
+}
+
+void ElfLinkBoundary() {
+    // Independent object emission checks that arbitrary unresolved symbols are
+    // rejected by the real linker. Direct NDK imports/PLT relocations are tested
+    // by every compiled scalar reader above. A constant function is a control.
     Check(!llvm::InitializeNativeTarget() && !llvm::InitializeNativeTargetAsmPrinter(), "test LLVM target initialized");
     const bool arm = execapp::CurrentNativeParcelArchitecture() == execapp::NativeParcelArchitecture::AArch64;
     const std::string triple = arm ? "aarch64-unknown-linux-android" : "x86_64-unknown-linux-android";
@@ -195,7 +215,7 @@ void TextRelocationBoundary() {
         module.setDataLayout(machine->createDataLayout());
         llvm::IRBuilder<> builder(context);
         auto* signature = llvm::FunctionType::get(builder.getInt32Ty(),
-            {builder.getPtrTy(), builder.getPtrTy()}, false);
+            {builder.getPtrTy(), builder.getPtrTy(), builder.getPtrTy()}, false);
         auto* function = llvm::Function::Create(signature, llvm::GlobalValue::ExternalLinkage,
                                                 "execapp_parcel_entry", module);
         function->setSection(".text.execapp_parcel_entry");
@@ -225,18 +245,33 @@ void TextRelocationBoundary() {
         program.register_count = 1;
         program.fields = {"entry"};
         const std::vector<uint8_t> bytes(object.begin(), object.end());
-        const bool accepted = execapp::ExtractNativeParcelObject(bytes, &program, &error);
+        const bool accepted = execapp::LinkNativeParcelObject(bytes, &program, &error);
         if (external_call) {
-            Check(!accepted && error.find("relocation") != std::string::npos,
-                  "external text relocation rejected: " + error);
-            Check(program.code.empty(), "failed native object extraction publishes no partial text");
-        } else Check(accepted && !program.code.empty(), "relocation-free control object accepted: " + error);
+            Check(!accepted && error.find("must_not_survive_exec") != std::string::npos,
+                  "unknown external symbol rejected: " + error);
+            Check(program.code.empty(), "failed native link publishes no partial ELF");
+        } else {
+            Check(accepted && !program.code.empty(), "ordinary ELF control object linked: " + error);
+            if (accepted) {
+                Check(execapp::validate_native_parcel_elf(program.code, program.module_name,
+                      program.architecture).has_value(), "linked ELF passes pre-load validation");
+                Check(!execapp::validate_native_parcel_elf(program.code, "incorrect.so",
+                      program.architecture), "reject incorrect module identity");
+                execapp::MappedNativeParcelProgram loaded;
+                Check(loaded.Load(program, &error),
+                      "small ELF protection ranges load on the current kernel: " + error);
+            }
+        }
     }
+    pp::Program recovery{"After.failed.link", 1, {Ins(pp::Op::Halt)}};
+    execapp::NativeParcelProgram recovered;
+    Check(execapp::CompileNativeParcel(recovery, &recovered, &error),
+          "embedded linker remains usable after an ordinary unresolved-symbol error: " + error);
 }
 }  // namespace
 
 int main() {
-    ConditionalLayout(); LoopAndBudget(); ArithmeticAndChecks(); WireHelpers(); TextRelocationBoundary();
+    ConditionalLayout(); LoopAndBudget(); ArithmeticAndChecks(); WireHelpers(); BooleanMarkers(); ElfLinkBoundary();
     execapp::NativeParcelProgram unchanged;
     unchanged.name = "unchanged";
     std::string error;

@@ -123,9 +123,11 @@ class Runtime final : public javaless::content::Context, public javaless::view::
                    FrameworkCode(FrameworkMethod::ApplicationThreadScheduleTransaction));
       if (options_.mode == LaunchMode::Handoff) {
         if (!InstallNativeParcelLayouts(options_.state.framework_layouts, &error)) throw WireError(error);
-        EXECAPP_INFO("event=framework_layouts source=bootstrap execution=native_aot application_info_bytes=%zu configuration_bytes=%zu",
+        EXECAPP_INFO("event=framework_layouts source=bootstrap execution=elf_aot application_info_bytes=%zu configuration_bytes=%zu application_info_module=%s configuration_module=%s",
                      options_.state.framework_layouts.application_info.code.size(),
-                     options_.state.framework_layouts.configuration.code.size());
+                     options_.state.framework_layouts.configuration.code.size(),
+                     options_.state.framework_layouts.application_info.module_name.c_str(),
+                     options_.state.framework_layouts.configuration.module_name.c_str());
       }
       if (!platform_.initialize(&error)) throw WireError(error);
       static const AIBinder_Class* app_class = AIBinder_Class_define(

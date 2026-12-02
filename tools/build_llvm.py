@@ -70,7 +70,8 @@ def source_metadata(source: Path, manifest: Path, lock: dict) -> dict:
     for key in ("module", "module_version", "llvm_version", "archive_integrity"):
         if metadata.get(key) != lock[key]:
             raise ValueError(f"BCR LLVM source {key} does not match the dependency lock")
-    if metadata.get("schema_version") != 1 or not (source / "llvm/CMakeLists.txt").is_file():
+    if metadata.get("schema_version") != 1 or any(
+            not (source / project / "CMakeLists.txt").is_file() for project in ("llvm", "lld")):
         raise ValueError("Missing BCR LLVM source tree; build its repository source inputs first")
     return metadata
 
@@ -89,7 +90,8 @@ def verify_install(prefix: Path, *, ndk: Path | None = None, abi: str | None = N
                 "llvm_version": lock["llvm_version"], "archive_integrity": lock["archive_integrity"],
                 "lock_sha256": sha256(lock_path), "target": expected_target,
                 "native_target": native_target(expected_target), "include_directory": "include",
-                "debug_information": False}
+                "debug_information": False, "lld_version": lock["llvm_version"],
+                "lld_drivers": ["ELF"]}
     for key, value in expected.items():
         if manifest.get(key) != value:
             raise ValueError(f"LLVM installation {key} does not match this source/target; rebuild it")
@@ -97,8 +99,10 @@ def verify_install(prefix: Path, *, ndk: Path | None = None, abi: str | None = N
     checksums = manifest.get("library_sha256", {})
     if not libraries or len(libraries) != len(set(libraries)) or set(libraries) != set(checksums):
         raise ValueError("Invalid LLVM static component manifest")
+    if not {"lib/liblldELF.a", "lib/liblldCommon.a"} <= set(libraries):
+        raise ValueError("LLVM installation is missing embedded LLD ELF/Common libraries")
     for relative in libraries:
-        if not re.fullmatch(r"lib/libLLVM[A-Za-z0-9_]+\.a", relative):
+        if not re.fullmatch(r"lib/lib(?:LLVM[A-Za-z0-9_]+|lldELF|lldCommon)\.a", relative):
             raise ValueError("Invalid installed LLVM component path")
         file = prefix / relative
         if not file.is_file() or sha256(file) != checksums[relative]:
@@ -108,6 +112,12 @@ def verify_install(prefix: Path, *, ndk: Path | None = None, abi: str | None = N
             raise ValueError(f"Unexpected LLVM system library flag: {flag}")
     if headers_sha256(prefix / "include") != manifest.get("headers_sha256"):
         raise ValueError("LLVM public/header checksums changed")
+    if not (prefix / "include/lld/Common/Driver.h").is_file():
+        raise ValueError("LLVM installation is missing the embedded LLD public interface")
+    version_header = (prefix / "include/lld/Common/Version.inc").read_text()
+    if not re.search(r'#define\s+LLD_VERSION_STRING\s+"' + re.escape(lock["llvm_version"]) + r'"',
+                     version_header):
+        raise ValueError("Installed LLD headers do not match the pinned source version")
     configuration = (prefix / "include/llvm/Config/llvm-config.h").read_text()
     selected = re.search(r"#define\s+LLVM_NATIVE_TARGET\s+LLVMInitialize(\w+)Target\b", configuration)
     if not selected or selected.group(1) != manifest["native_target"]:
@@ -132,9 +142,35 @@ def android_configuration(path: Path | None) -> tuple[Path | None, str | None, i
     return ndk.absolute(), config.get("abi", "arm64-v8a"), config["native_api"]
 
 
+def materialize_installed_headers(directory: Path) -> None:
+    """Make CMake-installed source-facade headers independent of the workspace.
+
+    LLVM/LLD's install(DIRECTORY) preserves source-input symlinks. Copy their
+    bytes while the declared source inputs are available, before hashing the
+    installation. Generated regular headers retain their own contents.
+    """
+    for path in sorted(directory.rglob("*")):
+        if not path.is_symlink():
+            continue
+        if not path.is_file():
+            raise ValueError(f"Unsupported installed LLVM header symlink: {path}")
+        with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".materialized-", delete=False) as temporary:
+            replacement = Path(temporary.name)
+            try:
+                with path.open("rb") as source:
+                    shutil.copyfileobj(source, temporary)
+                temporary.flush()
+                replacement.chmod(0o644)
+                replacement.replace(path)
+            finally:
+                replacement.unlink(missing_ok=True)
+
+
 def build(source: Path, source_manifest: Path, output: Path, *, ndk: Path | None,
           abi: str | None, api: int, host_tools: Path | None, cmake: str,
           jobs: int, lock_path: Path = LOCK_FILE) -> dict:
+    if ndk is None:
+        raise ValueError("Host LLVM/LLD must use the installed system dependency; source builds require an Android NDK")
     source, output = source.absolute(), output.absolute()
     lock = load_lock(lock_path)
     source_metadata(source, source_manifest, lock)
@@ -159,11 +195,11 @@ def build(source: Path, source_manifest: Path, output: Path, *, ndk: Path | None
             "CMAKE_INSTALL_LIBDIR": "lib", "CMAKE_POSITION_INDEPENDENT_CODE": "ON",
             "CMAKE_C_FLAGS": "-g0 -ffunction-sections -fdata-sections",
             "CMAKE_CXX_FLAGS": "-g0 -ffunction-sections -fdata-sections",
-            # LLVM's x86 BLAKE3 sources use ASM, which does not inherit C/CXX flags.
             "CMAKE_ASM_FLAGS": "-g0",
             "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
             "BUILD_SHARED_LIBS": "OFF", "LLVM_BUILD_LLVM_DYLIB": "OFF", "LLVM_LINK_LLVM_DYLIB": "OFF",
-            "LLVM_ENABLE_PROJECTS": "", "LLVM_ENABLE_RUNTIMES": "", "LLVM_INCLUDE_RUNTIMES": "OFF",
+            "LLVM_ENABLE_PROJECTS": "lld", "LLD_BUILD_TOOLS": "OFF",
+            "LLVM_ENABLE_RUNTIMES": "", "LLVM_INCLUDE_RUNTIMES": "OFF",
             "LLVM_TARGETS_TO_BUILD": architecture, "LLVM_TARGET_ARCH": architecture,
             "LLVM_INCLUDE_TESTS": "OFF", "LLVM_INCLUDE_EXAMPLES": "OFF",
             "LLVM_INCLUDE_BENCHMARKS": "OFF", "LLVM_INCLUDE_DOCS": "OFF",
@@ -199,6 +235,7 @@ def build(source: Path, source_manifest: Path, output: Path, *, ndk: Path | None
         run([cmake, "--build", work, "--target", "execapp_llvm", "--parallel", str(jobs)], env=env)
         for component in ("execapp-llvm", "llvm-headers"):
             run([cmake, "--install", work, "--component", component], env=env, capture=True)
+        materialize_installed_headers(output / "include")
         libraries = (work / "execapp-llvm-libraries.txt").read_text().splitlines()
         system_libraries = (work / "execapp-llvm-system-libs.txt").read_text().splitlines()
     manifest = {
@@ -206,6 +243,7 @@ def build(source: Path, source_manifest: Path, output: Path, *, ndk: Path | None
         "llvm_version": lock["llvm_version"], "archive_integrity": lock["archive_integrity"],
         "lock_sha256": sha256(lock_path), "target": target, "native_target": architecture,
         "include_directory": "include", "static_libraries": libraries, "debug_information": False,
+        "lld_version": lock["llvm_version"], "lld_drivers": ["ELF"],
         "library_sha256": {relative: sha256(output / relative) for relative in libraries},
         "system_libraries": system_libraries, "headers_sha256": headers_sha256(output / "include"),
         "tool_sha256": {relative: sha256(output / relative) for relative in

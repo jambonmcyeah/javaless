@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Expose an installed LLVM 17 as declared Bazel inputs, without rebuilding it.
+"""Expose installed LLVM/LLD 17 as declared Bazel inputs, without rebuilding them.
 
 Android still uses the locked BCR LLVM source. Host tests link this installation's
 shared library, and Android generation uses its version-checked TableGen tool.
@@ -11,16 +11,20 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import platform
 import re
 import shlex
 import subprocess
 import sys
+import tempfile
 
 
 COMPONENTS = ("core", "codegen", "nativecodegen", "object")
 REQUIRED_MAJOR = 17
+LLD_LIBRARIES = ("lib/liblldELF.a", "lib/liblldCommon.a")
+LLD_SYSTEM_LIBRARIES = ("-lz", "-lzstd")
 
 
 def sha256(path: Path) -> str:
@@ -75,7 +79,45 @@ def link(source: Path, destination: Path) -> None:
     destination.symlink_to(source.resolve(strict=True))
 
 
-def configure(config: Path, output: Path) -> dict:
+def probe_lld(include: Path, lld_include: Path, libraries: list[Path],
+              lld_libraries: list[Path], cpp_flags: list[str],
+              system_flags: list[str]) -> tuple[str, str]:
+    """Identify the installed ELF driver by actually linking its public API.
+
+    Some distro development packages omit generated Version.inc. Calling the
+    installed driver avoids synthesizing that header or trusting the version of
+    an unrelated ld.lld found on PATH. This compiles only the small consumer,
+    never LLVM or LLD source code.
+    """
+    compiler = shlex.split(os.environ.get("CXX", "c++"))
+    if not compiler:
+        raise ValueError("CXX must name a host C++ compiler")
+    with tempfile.TemporaryDirectory(prefix="execapp-system-lld-") as temporary:
+        directory = Path(temporary)
+        source = directory / "probe.cpp"
+        executable = directory / "probe"
+        source.write_text(LLD_VERSION_PROBE, encoding="utf-8")
+        command = [*compiler, "-std=c++23", "-I" + str(include), "-I" + str(lld_include),
+                   *cpp_flags, str(source), "-Wl,--start-group", *map(str, lld_libraries),
+                   "-Wl,--end-group", *map(str, libraries), *system_flags,
+                   *LLD_SYSTEM_LIBRARIES, "-o", str(executable)]
+        for parent in sorted({path.resolve().parent for path in libraries}):
+            command.extend(["-Xlinker", "-rpath", "-Xlinker", str(parent)])
+        compiled = subprocess.run(command, text=True, capture_output=True, timeout=120)
+        if compiled.returncode:
+            raise ValueError("Cannot link installed LLD ELF/Common with system LLVM: " + compiled.stderr.strip())
+        executed = subprocess.run([str(executable)], text=True, capture_output=True, timeout=30)
+        if executed.returncode:
+            raise ValueError("Installed LLD version probe failed: " + executed.stderr.strip())
+        output = executed.stdout.strip()
+        matched = re.search(r"\bLLD\s+(\S+)", output)
+        if not matched:
+            raise ValueError("Cannot identify the installed LLD ELF driver version")
+        require_version(matched.group(1), "System LLD ELF driver")
+        return matched.group(1), output
+
+
+def configure(config: Path, output: Path, *, lld_prefix: Path | None = None) -> dict:
     config = config.expanduser().absolute()
     output = output.absolute()
     version = query(config, "--version")
@@ -106,8 +148,21 @@ def configure(config: Path, output: Path) -> dict:
     host_target = query(config, "--host-target")
     if not re.fullmatch(r"[A-Za-z0-9_.+-]+", host_target):
         raise ValueError("Invalid system LLVM host target")
+    if lld_prefix is None:
+        lld_prefix = Path(query(config, "--prefix"))
+    lld_prefix = lld_prefix.expanduser().absolute()
+    lld_include = lld_prefix / "include"
+    lld_libraries = [lld_prefix / relative for relative in LLD_LIBRARIES]
+    if not (lld_include / "lld/Common/Driver.h").is_file() or any(
+            not path.is_file() for path in lld_libraries):
+        raise ValueError("System LLVM requires matching liblld-17-dev ELF/Common libraries and headers")
+    lld_version, lld_version_output = probe_lld(include, lld_include, libraries, lld_libraries,
+                                                cpp_flags, system_flags)
+    if lld_version != version:
+        raise ValueError(f"System LLVM and LLD versions differ: {version} versus {lld_version}")
     output.mkdir(parents=True, exist_ok=True)
     headers = files_under(include)
+    headers.update({"lld/" + relative: path for relative, path in files_under(lld_include / "lld").items()})
     for relative, path in headers.items():
         link(path, output / "include" / relative)
     library_paths: list[str] = []
@@ -121,6 +176,9 @@ def configure(config: Path, output: Path) -> dict:
             library_files[relative] = path
             if not (output / relative).exists():
                 link(path, output / relative)
+    for relative, path in zip(LLD_LIBRARIES, lld_libraries, strict=True):
+        library_files[relative] = path
+        link(path, output / relative)
     tools = {"bin/llvm-config.system": config, "bin/llvm-tblgen": tblgen}
     for relative, path in tools.items():
         link(path, output / relative)
@@ -132,6 +190,9 @@ def configure(config: Path, output: Path) -> dict:
     manifest = {
         "schema_version": 1, "name": "LLVM", "origin": "system",
         "llvm_version": version, "tablegen_version": match.group(1),
+        "lld_version": lld_version, "lld_version_output": lld_version_output,
+        "lld_drivers": ["ELF"], "lld_static_libraries": list(LLD_LIBRARIES),
+        "lld_system_libraries": list(LLD_SYSTEM_LIBRARIES),
         "required_major": REQUIRED_MAJOR, "host_system": platform.system(),
         "host_machine": platform.machine(), "host_target": host_target, "include_directory": "include",
         "preprocessor_flags": cpp_flags,
@@ -144,13 +205,15 @@ def configure(config: Path, output: Path) -> dict:
     (output / "llvm-system.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
     verify_install(output)
     return {
-        "llvm_version": version,
+        "llvm_version": version, "lld_version": lld_version,
         # Watch aliases as well as their current targets: package upgrades may
         # retarget a symlink while leaving the old file present and unchanged.
-        "watch_files": sorted({str(value) for path in [config, tblgen, *libraries, include, *include.iterdir()]
+        "watch_files": sorted({str(value) for path in [config, tblgen, *libraries, *lld_libraries,
+                                                        include, *include.iterdir(), lld_include / "lld"]
                                for value in (path.absolute(), path.resolve())}),
         "watch_trees": sorted({str(include.absolute()), str(include.resolve()),
-                               *(str(path.resolve()) for path in include.iterdir() if path.is_dir())}),
+                               *(str(path.resolve()) for path in include.iterdir() if path.is_dir()),
+                               str((lld_include / "lld").absolute()), str((lld_include / "lld").resolve())}),
     }
 
 
@@ -164,6 +227,13 @@ def verify_install(prefix: Path) -> dict:
     require_version(manifest["llvm_version"], "System LLVM manifest")
     if manifest["tablegen_version"] != manifest["llvm_version"]:
         raise ValueError("System LLVM TableGen version mismatch")
+    if manifest.get("lld_version") != manifest["llvm_version"] or manifest.get("lld_drivers") != ["ELF"]:
+        raise ValueError("System LLVM/LLD version or embedded driver mismatch")
+    if manifest.get("lld_static_libraries") != list(LLD_LIBRARIES) or not set(LLD_LIBRARIES) <= set(
+            manifest.get("library_sha256", {})):
+        raise ValueError("Missing system LLD ELF/Common library checksums")
+    if manifest.get("lld_system_libraries") != list(LLD_SYSTEM_LIBRARIES):
+        raise ValueError("Unexpected system LLD compression library flags")
     libraries = manifest.get("shared_libraries", [])
     if not libraries or not set(libraries) <= set(manifest.get("library_sha256", {})):
         raise ValueError("Missing system LLVM shared library checksums")
@@ -177,7 +247,22 @@ def verify_install(prefix: Path) -> dict:
             raise ValueError(f"System LLVM input checksum changed: {relative}")
     if headers_sha256(prefix / "include") != manifest["headers_sha256"]:
         raise ValueError("System LLVM header checksum changed")
+    if not (prefix / "include/lld/Common/Driver.h").is_file():
+        raise ValueError("Missing system LLD public interface")
     return manifest
+
+
+LLD_VERSION_PROBE = '''#include <lld/Common/Driver.h>
+#include <llvm/Support/raw_ostream.h>
+#include <array>
+LLD_HAS_DRIVER(elf)
+int main() {
+  const char* arguments[] = {"ld.lld", "--version"};
+  const std::array drivers{lld::DriverDef{lld::Gnu, &lld::elf::link}};
+  const auto result = lld::lldMain(arguments, llvm::outs(), llvm::errs(), drivers);
+  return result.retCode;
+}
+'''
 
 
 CONFIG_ADAPTER = '''#!/usr/bin/env python3
@@ -215,15 +300,17 @@ def main() -> int:
     setup = commands.add_parser("configure")
     setup.add_argument("--llvm-config", type=Path, required=True)
     setup.add_argument("--output", type=Path, required=True)
+    setup.add_argument("--lld-prefix", type=Path,
+                       help="Matching installed LLD prefix; defaults to llvm-config --prefix")
     check = commands.add_parser("verify-install")
     check.add_argument("--prefix", type=Path, required=True)
     args = parser.parse_args()
     try:
         if args.command == "configure":
-            print(json.dumps(configure(args.llvm_config, args.output)))
+            print(json.dumps(configure(args.llvm_config, args.output, lld_prefix=args.lld_prefix)))
         else:
             print(json.dumps(verify_install(args.prefix), indent=2, sort_keys=True))
-    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
         print(f"system_llvm: {error}", file=sys.stderr)
         return 2
     return 0

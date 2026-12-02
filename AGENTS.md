@@ -17,16 +17,23 @@
 - The full SDL3 port contract is [docs/SDL3_PORT.md](docs/SDL3_PORT.md). A demo
   window or a list of interfaces does not satisfy that scope. Report unsupported
   operations honestly; do not implement success-returning service stubs.
-- Preserve the pre-exec/post-exec boundary: LIEF and LLVM may run in bootstrap;
+- Preserve the pre-exec/post-exec boundary: LIEF, LLVM, and LLD may run in bootstrap;
   the replacement process uses generated native code and C++/platform APIs.
   Do not add a JVM, DEX interpreter, compiler runtime, or other VM after exec.
 
 ## Dependencies and builds
 
-- Use LIEF for DEX parsing and LLVM for native code generation. Keep Android
+- Use LIEF for DEX parsing, LLVM for native code generation, and embedded LLD's
+  ELF driver for linking generated readers. Load their sealed, inherited memfds
+  with `android_dlopen_ext` and `ANDROID_DLEXT_USE_LIBRARY_FD`; never retain a
+  bootstrap pointer or rebuild an executable image after exec. Keep Android
   LLVM sources pinned through the Bazel Central Registry and build LIEF using
   `rules_foreign_cc`. Their Android builds remain dependencies of the APK action.
-- Use the installed system LLVM for host builds and framework corpus tests.
+  Build Android LLVM/LLD with the repository-owned definitions in
+  `third_party/llvm_bazel/`, derived from upstream `utils/bazel`, so TableGen,
+  compilation, and archiving are individual Bazel actions. Do not route the APK
+  through a monolithic CMake LLVM build or rebuild the host LLVM tools.
+- Use matching installed system LLVM and LLD for host builds and framework corpus tests.
   Record the detected version and actual inputs in build provenance and cache
   identities. Never label system binaries as the pinned Android source build.
 - Host tests must retain native compiler coverage, including the user-authorized

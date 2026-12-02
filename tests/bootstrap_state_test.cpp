@@ -57,6 +57,12 @@ execapp::BootstrapState ExampleState(int keepalive = 8) {
     // preserves device-derived IDs rather than recreating the pinned table.
     for (auto& code : state.framework_transactions) code += 7;
     state.framework_layouts = TestNativeParcelLayouts();
+    std::string error;
+    if (!execapp::SealNativeParcelProgram(&state.framework_layouts.application_info, &error) ||
+        !execapp::SealNativeParcelProgram(&state.framework_layouts.configuration, &error)) {
+        std::fprintf(stderr, "native handoff fixture: %s\n", error.c_str());
+        std::abort();
+    }
     return state;
 }
 
@@ -205,7 +211,7 @@ void TestRecord() {
     // Malformed inputs test actual wire boundaries, not only the encoder.
     for (off_t corrupt_offset : {off_t{0}, off_t{8}, off_t{12}, off_t{35}, off_t{39},
                                  off_t{360}, off_t{364}, off_t{368}, off_t{372}, off_t{376},
-                                 off_t{380}, off_t{387}, off_t{511}, off_t{512}, off_t{520},
+                                 off_t{380}, off_t{387}, off_t{499}, off_t{503}, off_t{511}, off_t{512}, off_t{520},
                                  off_t{528}}) {
         const int corrupt_fd = MutableHandoff(expected);
         Check(corrupt_fd >= 0, "create corrupt-record fixture");
@@ -231,15 +237,15 @@ void TestRecord() {
               "reject absent/truncated payload, trailing bytes, and oversized record");
         close(size_fd);
     }
-    for (uint8_t version : {uint8_t{2}, uint8_t{3}}) {
+    for (uint8_t version : {uint8_t{2}, uint8_t{3}, uint8_t{4}}) {
         const int old_version = MutableHandoff(expected);
         Check(old_version >= 0, "create old-version record fixture");
         if (old_version < 0) continue;
         Check(pwrite(old_version, &version, 1, 8) == 1 && Seal(old_version),
-              "write and seal obsolete pre-native version tag");
+              "write and seal obsolete pre-ELF version tag");
         Check(!execapp::ReadHandoff(old_version, &decoded, &error) &&
                   error.find("unsupported handoff version") != std::string::npos,
-              "v2 and v3 are rejected explicitly without an interpreter fallback");
+              "v2, v3 and v4 are rejected explicitly without a legacy execution fallback");
         close(old_version);
     }
     auto invalid = expected;
@@ -262,57 +268,54 @@ void TestRecord() {
     Check(execapp::CreateHandoff(invalid, &error) == -1, "reject ambiguous framework transaction codes");
     invalid = expected;
     invalid.framework_layouts = {};
-    Check(execapp::CreateHandoff(invalid, &error) == -1, "v4 requires both native reader images");
+    Check(execapp::CreateHandoff(invalid, &error) == -1, "v5 requires both native ELF reader images");
     invalid = expected;
     invalid.framework_layouts.configuration.capture_count = 0;
     Check(execapp::CreateHandoff(invalid, &error) == -1, "handoff requires a bounds-producing configuration reader");
 }
 
 void TestHandoffIdentity() {
-    int pipe_fds[2];
-    if (pipe(pipe_fds) != 0) {
-        Check(false, "create handoff identity fixture pipe");
-        return;
+    // ParseLaunchArgs consumes inherited code descriptors. Isolate each case
+    // in a child and leave through _exit, as a replacement image would: the
+    // fixture's pre-exec C++ owners must not destruct those same raw fds again.
+    for (int scenario = 0; scenario < 4; ++scenario) {
+        const pid_t child = fork();
+        Check(child >= 0, "fork isolated inherited-descriptor identity test");
+        if (child < 0) continue;
+        if (child == 0) {
+            int pipe_fds[2];
+            if (pipe(pipe_fds) != 0) _exit(120);
+            auto state = ExampleState(pipe_fds[1]);
+            if (scenario == 1) ++state.pid;
+            std::string error;
+            const int handoff = scenario == 3 ? MutableHandoff(state) : execapp::CreateHandoff(state, &error);
+            if (handoff < 0) _exit(121);
+            if (scenario == 2) close(pipe_fds[1]);
+            execapp::LaunchOptions options;
+            const bool parsed = Parse({"native", "--handoff-fd=" + std::to_string(handoff)}, &options, &error);
+            if (scenario == 0) {
+                if (!parsed || options.mode != execapp::LaunchMode::Handoff || options.handoff_fd != handoff)
+                    _exit(122);
+                for (const auto* program : {&options.state.framework_layouts.application_info,
+                                           &options.state.framework_layouts.configuration}) {
+                    const int descriptor = execapp::NativeParcelFileDescriptor(*program);
+                    if (descriptor < 0 || (fcntl(descriptor, F_GETFD) & FD_CLOEXEC) == 0) _exit(123);
+                }
+            } else if (parsed) {
+                _exit(124);
+            }
+            _exit(0);
+        }
+        int status = 0;
+        pid_t waited;
+        do { waited = waitpid(child, &status, 0); } while (waited < 0 && errno == EINTR);
+        const std::array descriptions{
+            "matching identity adopts inherited libraries and restores close-on-exec",
+            "reject transfer into a different PID",
+            "reject a keepalive descriptor lost during handoff",
+            "reject an unsealed launch record before adopting library descriptors"};
+        Check(waited == child && WIFEXITED(status) && WEXITSTATUS(status) == 0, descriptions[scenario]);
     }
-    std::string error;
-    auto state = ExampleState(pipe_fds[1]);
-    int handoff = execapp::CreateHandoff(state, &error);
-    Check(handoff >= 0, "create matching-identity handoff");
-    execapp::LaunchOptions options;
-    const int unsealed = MutableHandoff(state);
-    Check(unsealed >= 0, "create mutable handoff fixture");
-    if (unsealed >= 0) {
-        execapp::BootstrapState ignored;
-        Check(!execapp::ReadHandoff(unsealed, &ignored, &error),
-              "direct handoff read also requires immutable seals");
-        Check(!Parse({"native", "--handoff-fd=" + std::to_string(unsealed)}, &options, &error),
-              "reject an unsealed launch record before mapping it");
-        close(unsealed);
-    }
-    if (handoff >= 0) {
-        Check(Parse({"native", "--handoff-fd=" + std::to_string(handoff)}, &options, &error),
-              "parse matching process identity and live inherited descriptor");
-        Check(options.mode == execapp::LaunchMode::Handoff && options.handoff_fd == handoff,
-              "expose handoff descriptor without closing it");
-        close(handoff);
-    }
-    ++state.pid;
-    handoff = execapp::CreateHandoff(state, &error);
-    Check(handoff >= 0, "create different-PID handoff fixture");
-    if (handoff >= 0) {
-        Check(!Parse({"native", "--handoff-fd=" + std::to_string(handoff)}, &options, &error),
-              "reject transfer into a different PID");
-        close(handoff);
-    }
-    state = ExampleState(pipe_fds[1]);
-    handoff = execapp::CreateHandoff(state, &error);
-    close(pipe_fds[1]);
-    if (handoff >= 0) {
-        Check(!Parse({"native", "--handoff-fd=" + std::to_string(handoff)}, &options, &error),
-              "reject a keepalive descriptor lost during handoff");
-        close(handoff);
-    }
-    close(pipe_fds[0]);
 }
 
 int HandoffChild(int argc, char** argv) {
@@ -346,8 +349,8 @@ int HandoffChild(int argc, char** argv) {
     std::array<execapp::NativeParcelValue, 2> values;
     int calls = 0;
     execapp::NativeParcelFrame frame{values.data(), &calls, 2, 0, 65536, 0};
-    if (installed->application_info.entry()(&frame, &api) != 0 || calls != 3) return 114;
-    if (installed->configuration.entry()(&frame, &api) != 0 || calls != 6) return 115;
+    if (installed->application_info.entry()(nullptr, &frame, &api) != 0 || calls != 3) return 114;
+    if (installed->configuration.entry()(nullptr, &frame, &api) != 0 || calls != 6) return 115;
     close(options.handoff_fd);
     // A pipe stands in for the inherited Linux descriptor here. This checks
     // exec/FD mechanics; it does not claim to exercise Android's Binder driver.
@@ -374,7 +377,8 @@ void TestRealExec() {
         const int keepalive = fcntl(pipe_fds[1], F_DUPFD, 3);
         if (keepalive < 0) _exit(105);
         std::string error;
-        const int handoff = execapp::CreateHandoff(ExampleState(keepalive), &error);
+        const auto state = ExampleState(keepalive);
+        const int handoff = execapp::CreateHandoff(state, &error);
         if (handoff < 0) _exit(106);
         std::string argument = "--handoff-fd=" + std::to_string(handoff);
         execl("/proc/self/exe", "bootstrap_state_test", argument.c_str(), nullptr);

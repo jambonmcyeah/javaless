@@ -3,6 +3,7 @@
 set -euo pipefail
 : "${JAVA_HOME:?JDK root is required}"
 : "${EXECAPP_LLVM_CONFIG:?Run setup-system-llvm.sh first}"
+: "${EXECAPP_LLD_PREFIX:?Run setup-system-llvm.sh first}"
 : "${GITHUB_ENV:?GitHub Actions environment file is required}"
 : "${GITHUB_OUTPUT:?GitHub Actions output file is required}"
 : "${GITHUB_SHA:?Source revision is required}"
@@ -19,6 +20,9 @@ identity="$(
     "$JAVA_HOME/bin/java" -version 2>&1
     sha256sum "$(command -v c++)" "$(command -v cc)" \
       "$(command -v cmake)" "$(command -v ninja)" "$EXECAPP_LLVM_CONFIG"
+    sha256sum "$EXECAPP_LLD_PREFIX/lib/liblldELF.a" \
+      "$EXECAPP_LLD_PREFIX/lib/liblldCommon.a" \
+      "$EXECAPP_LLD_PREFIX/include/lld/Common/Driver.h"
   } | sha256sum | cut -c 1-20
 )"
 printf 'EXECAPP_HOST_TOOLCHAIN_ID=%s\n' "$identity" >> "$GITHUB_ENV"

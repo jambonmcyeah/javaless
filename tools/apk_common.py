@@ -71,20 +71,21 @@ def verify_runtime_engine(path: Path, tools: dict, env: dict, *, runner=run) -> 
     dynamic = runner([tools["readelf"], "--dynamic", "--wide", path], env=env, capture=True)
     dependencies = re.findall(r"\(NEEDED\).*?\[([^\]]+)\]", dynamic)
     forbidden_libraries = [name for name in dependencies
-                           if re.search(r"llvm|lief|wasm|wamr|wasmtime|wasmer|cranelift", name, re.I)]
+                           if re.search(r"llvm|lld|lief|wasm|wamr|wasmtime|wasmer|cranelift", name, re.I)]
     if forbidden_libraries:
         raise ValueError("Post-exec runtime depends on compiler/VM libraries: " + ", ".join(forbidden_libraries))
     symbols = runner([tools["readelf"], "--symbols", "--demangle", "--wide", path], env=env,
                   capture=True, display_output=False)
     if ".symtab" not in symbols:
         raise ValueError("Post-exec audit requires the full unstripped symbol table")
-    forbidden = re.compile(r"(?:\b(?:llvm|LLVM|LIEF)::|\bLLVM[A-Z_][A-Za-z_0-9]*|\blief_|"
+    forbidden = re.compile(r"(?:\b(?:llvm|LLVM|lld|LIEF)::|\bLLVM[A-Z_][A-Za-z_0-9]*|\blief_|"
                            r"\b(?:wasm_runtime_|wasmtime_|wasmer_|m3_))|"
                            r"\bexecapp::(?:parcel_program::RunProgram|CompileNativeParcel|"
+                           r"(?:link|validate)_native_parcel_elf|embedded_binder_link_stub|"
                            r"(?:[A-Za-z_][A-Za-z_0-9]*::)*CompileNativeParcel(?:Layouts)?)\b")
     matches = [line.strip() for line in symbols.splitlines() if forbidden.search(line)]
     if matches:
         raise ValueError("Post-exec runtime contains compiler/VM/interpreter symbols: " + "; ".join(matches[:8]))
     return {"engine": "native-aot", "checked_binary": path.name,
             "checked_full_symbol_table": True, "dynamic_dependencies": dependencies,
-            "compiler_vm_interpreter_symbols_absent": True}
+            "compiler_vm_interpreter_symbols_absent": True, "linker_symbols_absent": True}

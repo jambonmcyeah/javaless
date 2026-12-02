@@ -96,6 +96,14 @@ filegroup(name = "signing_files", srcs = glob(["signing.keystore"], allow_empty 
 filegroup(name = "android_jar", srcs = ["sdk/platforms/%s/android.jar"])
 filegroup(name = "readelf", srcs = ["ndk/toolchains/llvm/prebuilt/%s/bin/llvm-readelf"])
 filegroup(
+    name = "binder_link_stub_arm64",
+    srcs = ["ndk/toolchains/llvm/prebuilt/%s/sysroot/usr/lib/aarch64-linux-android/37/libbinder_ndk.so"],
+)
+filegroup(
+    name = "binder_link_stub_x86_64",
+    srcs = ["ndk/toolchains/llvm/prebuilt/%s/sysroot/usr/lib/x86_64-linux-android/37/libbinder_ndk.so"],
+)
+filegroup(
     name = "native_dependency_files",
     srcs = glob([
         "ndk/toolchains/llvm/prebuilt/%s/**",
@@ -107,7 +115,8 @@ filegroup(
     srcs = glob(["ndk/toolchains/llvm/prebuilt/%s/bin/*", "ndk/toolchains/llvm/prebuilt/%s/lib/**"]),
 )
 """ % (repr(tool_globs), config.get("platform_directory", "android-" + str(config["platform_api"])),
-       config["host_tag"], config["host_tag"], config["host_tag"], config["host_tag"]))
+       config["host_tag"], config["host_tag"], config["host_tag"], config["host_tag"],
+       config["host_tag"], config["host_tag"]))
 
 android17_toolchain_repository = repository_rule(
     implementation = _android17_toolchain_repository_impl,

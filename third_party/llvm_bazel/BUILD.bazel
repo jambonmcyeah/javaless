@@ -1,0 +1,16 @@
+load(":files.bzl", "LLVM_BAZEL_OVERLAY_FILES", "llvm_bazel_overlay_path")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files(["files.bzl", "UPSTREAM.json", "LICENSE.txt"] + [
+    llvm_bazel_overlay_path(path)
+    for path in LLVM_BAZEL_OVERLAY_FILES
+])
+
+filegroup(
+    name = "files",
+    srcs = ["UPSTREAM.json", "LICENSE.txt", "files.bzl"] + [
+        llvm_bazel_overlay_path(path)
+        for path in LLVM_BAZEL_OVERLAY_FILES
+    ],
+)

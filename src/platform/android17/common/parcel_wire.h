@@ -47,6 +47,7 @@ struct Limits {
 
 Value Number(int64_t number);
 Value Object(bool present, int32_t length = -1);
+void RequireBytes(Reader& reader, int64_t bytes);
 int32_t Read32(Reader& reader);
 int64_t Read64(Reader& reader);
 bool Boolean(Reader& reader);

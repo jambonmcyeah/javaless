@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Generate AIDL NDK code, cross-compile ELF files, and build two DEX-free APKs.
 
-Invoked by //:apks. It can also run directly with the same explicit output paths.
+Standalone driver for explicit output paths. The normal //:apks graph uses
+per-file rules_cc actions and the official Android SDK toolchain provider.
 All subprocesses receive argv lists; paths and signing passwords are never shell
 interpolated. SDK/NDK installations are read-only inputs.
 """
@@ -168,12 +169,16 @@ def compile_native(project: Path, stage: Path, config: dict, tools: dict, env: d
     ]
     bootstrap_output = output / "libbootstrap.so"
     native_output = output / "libnative_app.so"
+    embedded_stub = stage / "generated-native/embedded_binder_stub.cpp"
+    binder_stub = tools["sysroot"] / "usr/lib" / target / str(config["native_api"]) / "libbinder_ndk.so"
+    run([sys.executable, project / "tools/embed_native_link_stub.py", "--input", binder_stub,
+         "--output", embedded_stub], env=env)
     run(flags + ["-fPIC", "-shared", "-DLIEF_STATIC", "-isystem", tools["lief_include"],
                  "-isystem", tools["llvm_include"]] +
-        bootstrap_sources + common_sources +
+        bootstrap_sources + [embedded_stub] + common_sources +
         ["-Wl,--start-group", tools["lief_library"]] + tools["llvm_libraries"] +
         ["-Wl,--end-group"] + tools["llvm_system_libraries"] +
-        ["-o", bootstrap_output, "-landroid", "-llog", "-ldl"], env=env)
+        ["-o", bootstrap_output, "-lbinder_ndk", "-landroid", "-llog", "-ldl"], env=env)
     run(flags + ["-fPIE", "-pie"] + objects + runtime_common + runtime_sources + aidl_sources +
         ["-o", native_output, "-lbinder_ndk", "-landroid", "-llog", "-ldl"], env=env)
     # Both have ELF type DYN, but only the executable should have an interpreter.

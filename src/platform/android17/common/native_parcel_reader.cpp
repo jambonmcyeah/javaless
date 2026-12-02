@@ -1,4 +1,5 @@
 #include "common/native_parcel_reader.h"
+#include "common/ndk_parcel_reader.h"
 
 #include <exception>
 
@@ -96,6 +97,7 @@ const char* StatusMessage(int32_t status) {
     case NativeParcelStatus::InvalidLength: return "array length requested for null or lengthless object";
     case NativeParcelStatus::ObjectComparison: return "unsupported native object comparison";
     case NativeParcelStatus::InvalidAbi: return "native reader ABI mismatch";
+    case NativeParcelStatus::InvalidBoolean: return "invalid boolean/presence marker";
     case NativeParcelStatus::ReadFailure: return "native Parcel transport failed";
     case NativeParcelStatus::Complete: return "";
     }
@@ -105,28 +107,32 @@ const char* StatusMessage(int32_t status) {
 }  // namespace
 
 NativeParcelResult RunNativeParcel(const MappedNativeParcelProgram& mapped,
-                                  parcel_wire::Reader& reader,
+                                  const AParcel* parcel,
                                   const parcel_wire::Limits& limits) {
     NativeParcelResult result;
     const auto& program = mapped.program();
-    if (!mapped.entry() || limits.max_steps == 0 || limits.max_steps > 1024U * 1024U ||
+    if (!parcel || !mapped.entry() || limits.max_steps == 0 || limits.max_steps > 1024U * 1024U ||
         limits.max_array_elements > 65536 || limits.max_string_units > 16U * 1024U * 1024U ||
         limits.max_blob_bytes > 16U * 1024U * 1024U) {
         result.error = "invalid native reader entrypoint or execution limits";
         return result;
     }
-    const int32_t start = reader.position();
-    if (start < 0 || reader.size() < start || reader.size() > 16 * 1024 * 1024) {
+    const int32_t start = AParcel_getDataPosition(parcel);
+    const int32_t size = AParcel_getDataSize(parcel);
+    if (start < 0 || size < start || size > 16 * 1024 * 1024) {
         result.error = "invalid or oversized input Parcel";
         return result;
     }
+    NdkParcelReader reader(parcel);
     std::vector<NativeParcelValue> values(program.register_count);
     ReadContext context{reader, program, limits, {}};
     NativeParcelFrame frame{values.data(), &context, program.register_count, 0, limits.max_steps, 0};
-    const int32_t status = mapped.entry()(&frame, &kApi);
+    const int32_t status = mapped.entry()(parcel, &frame, &kApi);
     result.complete = status == static_cast<int32_t>(NativeParcelStatus::Complete);
     result.steps = frame.steps;
     result.consumed_bytes = reader.position() - start;
+    result.has_bounds = reader.has_bounds();
+    result.bounds = reader.bounds();
     result.registers.reserve(values.size());
     for (const auto& value : values) {
         result.registers.push_back({value.number, value.length,
@@ -135,6 +141,8 @@ NativeParcelResult RunNativeParcel(const MappedNativeParcelProgram& mapped,
     }
     if (!result.complete) {
         result.error = context.error.empty() ? StatusMessage(status) : context.error;
+        if (frame.transport_status != STATUS_OK)
+            result.error += " [transport_status=" + std::to_string(frame.transport_status) + "]";
         result.error += " [native_program=" + program.name + " instruction=" +
             std::to_string(frame.instruction) + " field=" + Field(program, frame.instruction) +
             " at Parcel byte " + std::to_string(reader.position()) + "]";

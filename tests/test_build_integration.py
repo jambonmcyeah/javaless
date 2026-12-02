@@ -54,13 +54,21 @@ class BuildIntegrationTests(unittest.TestCase):
         self.write(self.llvm_prefix / "include/llvm/Config/llvm-config.h",
                    "#define LLVM_NATIVE_TARGET LLVMInitializeAArch64Target\n")
         llvm_lock = build_llvm.load_lock()
+        for name in ("lldELF", "lldCommon"):
+            self.write(self.llvm_prefix / f"lib/lib{name}.a", "synthetic LLD checksum fixture\n")
+        self.write(self.llvm_prefix / "include/lld/Common/Driver.h", "// synthetic LLD driver header\n")
+        self.write(self.llvm_prefix / "include/lld/Common/Version.inc",
+                   '#define LLD_VERSION_STRING "' + llvm_lock["llvm_version"] + '"\n')
+        llvm_libraries = ["lib/libLLVMCore.a", "lib/liblldELF.a", "lib/liblldCommon.a"]
         self.llvm_manifest = {
             "schema_version": 1, "name": "LLVM", "module_version": llvm_lock["module_version"],
             "llvm_version": llvm_lock["llvm_version"], "archive_integrity": llvm_lock["archive_integrity"],
             "lock_sha256": build_lief.sha256(build_llvm.LOCK_FILE),
             "target": self.manifest["target"], "native_target": "AArch64",
-            "include_directory": "include", "static_libraries": ["lib/libLLVMCore.a"], "debug_information": False,
-            "library_sha256": {"lib/libLLVMCore.a": build_lief.sha256(self.llvm_prefix / "lib/libLLVMCore.a")},
+            "include_directory": "include", "static_libraries": llvm_libraries, "debug_information": False,
+            "lld_version": llvm_lock["llvm_version"], "lld_drivers": ["ELF"],
+            "library_sha256": {relative: build_lief.sha256(self.llvm_prefix / relative)
+                               for relative in llvm_libraries},
             "headers_sha256": build_lief.headers_sha256(self.llvm_prefix / "include"),
             "system_libraries": ["-ldl", "-lm"], "tool_sha256": {},
         }
@@ -222,7 +230,8 @@ class BuildIntegrationTests(unittest.TestCase):
     def test_llvm_configure_disables_debug_for_c_cxx_and_x86_assembly(self):
         source = self.root / "llvm-source"
         source_manifest = source / "source.json"
-        self.write(source / "llvm/CMakeLists.txt", "# synthetic configuration source\n")
+        for project in ("llvm", "lld"):
+            self.write(source / project / "CMakeLists.txt", "# synthetic configuration source\n")
         self.write(source_manifest, json.dumps(build_llvm.load_lock()))
         configured_abis = []
 
@@ -231,12 +240,15 @@ class BuildIntegrationTests(unittest.TestCase):
 
         def configure_only(argv, **_kwargs):
             if "--build" in argv:
+                self.assertEqual(argv[argv.index("--target") + 1], "execapp_llvm")
                 raise ConfigurationChecked()
             options = dict(str(value)[2:].split("=", 1) for value in argv if str(value).startswith("-D"))
             configured_abis.append(options["ANDROID_ABI"])
+            self.assertEqual(options["LLVM_ENABLE_PROJECTS"], "lld")
+            self.assertEqual(options["LLD_BUILD_TOOLS"], "OFF")
             directory = Path(argv[argv.index("-B") + 1])
-            # Model the NDK's prepended -g separately for each CMake language.
-            # In particular, ASM cannot pick up CMAKE_C_FLAGS or CMAKE_CXX_FLAGS.
+            # Model the NDK's prepended -g separately for each CMake language;
+            # ASM cannot pick up CMAKE_C_FLAGS or CMAKE_CXX_FLAGS.
             commands = [
                 {"file": name, "arguments": ["clang", "-g",
                     *shlex.split(options.get(f"CMAKE_{language}_FLAGS", "")), "-c", name]}
@@ -253,6 +265,50 @@ class BuildIntegrationTests(unittest.TestCase):
                                      ndk=self.ndk, abi=abi, api=37, host_tools=self.root / "host-llvm",
                                      cmake="cmake", jobs=1)
         self.assertEqual(configured_abis, ["arm64-v8a", "x86_64"])
+
+    def test_host_llvm_is_never_built_from_sources(self):
+        with mock.patch.object(build_llvm, "run") as execute:
+            with self.assertRaisesRegex(ValueError, "Host LLVM/LLD must use the installed system dependency"):
+                build_llvm.build(self.root / "source", self.root / "source.json", self.root / "output",
+                                 ndk=None, abi=None, api=37, host_tools=None, cmake="cmake", jobs=1)
+            execute.assert_not_called()
+        self.assertFalse((self.root / "output").exists())
+
+    def test_llvm_install_rejects_missing_lld_and_different_drivers(self):
+        def verify():
+            return build_llvm.verify_install(self.llvm_prefix, ndk=self.ndk, abi="arm64-v8a", api=37)
+        for field, value in (("lld_version", "17.0.6"), ("lld_drivers", ["ELF", "COFF"])):
+            original = self.llvm_manifest[field]
+            self.llvm_manifest[field] = value
+            self.write(self.llvm_prefix / "llvm-build.json", json.dumps(self.llvm_manifest))
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, field):
+                verify()
+            self.llvm_manifest[field] = original
+        self.llvm_manifest["static_libraries"].remove("lib/liblldELF.a")
+        del self.llvm_manifest["library_sha256"]["lib/liblldELF.a"]
+        self.write(self.llvm_prefix / "llvm-build.json", json.dumps(self.llvm_manifest))
+        with self.assertRaisesRegex(ValueError, "missing embedded LLD"):
+            verify()
+
+    def test_llvm_installed_headers_are_self_contained(self):
+        installed = self.root / "installed-headers"
+        source = self.root / "source/lld/Common/Driver.h"
+        self.write(source, "// original declared source bytes\n")
+        self.write(installed / "llvm/Config/llvm-config.h", "// installed generated configuration\n")
+        driver = installed / "lld/Common/Driver.h"
+        driver.parent.mkdir(parents=True)
+        driver.symlink_to(source)
+        build_llvm.materialize_installed_headers(installed)
+        self.assertFalse(driver.is_symlink())
+        self.assertEqual(driver.read_text(), source.read_text())
+        self.assertEqual((installed / "llvm/Config/llvm-config.h").read_text(),
+                         "// installed generated configuration\n")
+        source.unlink()
+        self.assertEqual(driver.read_text(), "// original declared source bytes\n")
+        driver.unlink()
+        driver.symlink_to(source)
+        with self.assertRaisesRegex(ValueError, "Unsupported installed LLVM header symlink"):
+            build_llvm.materialize_installed_headers(installed)
 
     def test_all_bootstrap_sources_link_compilers_and_ir_only_before_exec(self):
         project = self.root / "project"
@@ -273,11 +329,16 @@ class BuildIntegrationTests(unittest.TestCase):
         with mock.patch.object(build_apk, "run", side_effect=lambda argv, **kwargs: commands.append(argv) or ""):
             build_apk.compile_native(project, stage, {"abi": "arm64-v8a", "native_api": 37},
                                      tools, {}, generated, [], 1, 1, 1)
-        self.assertEqual(len(commands), 5)
+        self.assertEqual(len(commands), 6)
+        embed = commands[-3]
+        self.assertEqual(embed[1], project / "tools/embed_native_link_stub.py")
+        self.assertEqual(embed[embed.index("--input") + 1],
+                         tools["sysroot"] / "usr/lib/aarch64-linux-android/37/libbinder_ndk.so")
+        embedded_source = embed[embed.index("--output") + 1]
         bootstrap, native = commands[-2:]
-        for command in commands:
+        for command in commands[:-3] + commands[-2:]:
             self.assertIn("-std=c++23", command)
-        for command in commands[:-2]:
+        for command in commands[:-3]:
             self.assertIn("-I" + str(project / "include"), command)
             self.assertNotIn("-I" + str(backend), command)
             self.assertNotIn("-I" + str(backend / "protocol"), command)
@@ -286,6 +347,9 @@ class BuildIntegrationTests(unittest.TestCase):
             self.assertIn(command[-1], native)
         self.assertIn(backend / "bootstrap/bootstrap.cpp", bootstrap)
         self.assertIn(backend / "bootstrap/discovery.cpp", bootstrap)
+        self.assertIn(embedded_source, bootstrap)
+        self.assertNotIn(embedded_source, native)
+        self.assertIn("-lbinder_ndk", bootstrap)
         self.assertIn(tools["lief_library"], bootstrap)
         self.assertNotIn(tools["lief_library"], native)
         self.assertIn(tools["llvm_libraries"][0], bootstrap)
@@ -306,10 +370,12 @@ class BuildIntegrationTests(unittest.TestCase):
             with mock.patch.object(build_apk, "run", side_effect=[dynamic_text, symbol_text]):
                 return build_apk.verify_runtime_engine(self.root / "libnative_app.so", {"readelf": "readelf"}, {})
         self.assertTrue(audit()["compiler_vm_interpreter_symbols_absent"])
-        for name in ("libLLVM.so", "libLIEF.so", "libwasm3.so"):
+        for name in ("libLLVM.so", "liblldELF.so", "liblldCommon.so", "libLIEF.so", "libwasm3.so"):
             with self.subTest(library=name), self.assertRaisesRegex(ValueError, "compiler/VM libraries"):
                 audit(dynamic + " (NEEDED) Shared library: [" + name + "]\n")
         for symbol in ("llvm::IRBuilderBase::clear()", "LIEF::DEX::parse()",
+                       "lld::lldMain()", "lld::elf::link()", "execapp::link_native_parcel_elf()",
+                       "execapp::validate_native_parcel_elf()", "execapp::embedded_binder_link_stub()",
                        "LLVMInitializeAArch64Target", "lief_parse", "execapp::CompileNativeParcelLayouts()",
                        "execapp::parcel_program::RunProgram()", "execapp::CompileNativeParcel()",
                        "wasm_runtime_instantiate", "m3_Call"):

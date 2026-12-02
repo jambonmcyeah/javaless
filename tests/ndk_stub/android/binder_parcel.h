@@ -8,6 +8,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <limits>
+#include <new>
 #include <string>
 #include <vector>
 
@@ -15,6 +17,7 @@ using binder_status_t = int32_t;
 constexpr binder_status_t STATUS_OK = 0;
 constexpr binder_status_t STATUS_BAD_VALUE = -22;
 constexpr binder_status_t STATUS_NOT_ENOUGH_DATA = -61;
+constexpr binder_status_t STATUS_NO_MEMORY = -12;
 
 struct AIBinder {
   int32_t identity = 0;
@@ -34,19 +37,55 @@ struct AParcel {
   std::map<int32_t, AIBinder*> binder_objects;
 };
 
-inline int32_t AParcel_getDataPosition(const AParcel* parcel) {
+// Compiler tests build these same bounded fake operations as a shared C-ABI
+// library. The generated ELF must resolve ordinary NDK-shaped imports through
+// the host loader; inline-only protocol tests retain their small build graph.
+#if defined(EXECAPP_BUILD_TEST_BINDER_LIBRARY)
+#define EXECAPP_TEST_PARCEL_API __attribute__((visibility("default")))
+#else
+#define EXECAPP_TEST_PARCEL_API inline
+#endif
+
+extern "C" {
+
+EXECAPP_TEST_PARCEL_API AParcel* AParcel_create() {
+  return new (std::nothrow) AParcel;
+}
+
+EXECAPP_TEST_PARCEL_API void AParcel_delete(AParcel* parcel) {
+  delete parcel;
+}
+
+EXECAPP_TEST_PARCEL_API binder_status_t AParcel_unmarshal(
+    AParcel* parcel, const uint8_t* buffer, size_t length) {
+  if (!parcel || (!buffer && length != 0) ||
+      length > static_cast<size_t>(std::numeric_limits<int32_t>::max())) return STATUS_BAD_VALUE;
+  try {
+    if (length == 0) parcel->bytes.clear();
+    else parcel->bytes.assign(buffer, buffer + length);
+    parcel->binder_objects.clear();
+    // Matches the real implementation's writeInplace cursor behavior. The
+    // caller must reset to zero before interpreting a serialized sample.
+    parcel->position = static_cast<int32_t>(length);
+    return STATUS_OK;
+  } catch (...) {
+    return STATUS_NO_MEMORY;
+  }
+}
+
+EXECAPP_TEST_PARCEL_API int32_t AParcel_getDataPosition(const AParcel* parcel) {
   return parcel->position;
 }
-inline int32_t AParcel_getDataSize(const AParcel* parcel) {
+EXECAPP_TEST_PARCEL_API int32_t AParcel_getDataSize(const AParcel* parcel) {
   return static_cast<int32_t>(parcel->bytes.size());
 }
-inline binder_status_t AParcel_setDataPosition(const AParcel* parcel, int32_t position) {
-  if (position < 0 || position > AParcel_getDataSize(parcel)) return STATUS_BAD_VALUE;
+EXECAPP_TEST_PARCEL_API binder_status_t AParcel_setDataPosition(const AParcel* parcel, int32_t position) {
+  if (position < 0) return STATUS_BAD_VALUE;
   parcel->position = position;
   return STATUS_OK;
 }
 
-inline binder_status_t AParcel_readInt32(const AParcel* parcel, int32_t* value) {
+EXECAPP_TEST_PARCEL_API binder_status_t AParcel_readInt32(const AParcel* parcel, int32_t* value) {
   if (AParcel_getDataSize(parcel) - parcel->position < 4) return STATUS_NOT_ENOUGH_DATA;
   const auto* bytes = parcel->bytes.data() + parcel->position;
   const uint32_t bits = uint32_t{bytes[0]} | (uint32_t{bytes[1]} << 8) |
@@ -56,7 +95,7 @@ inline binder_status_t AParcel_readInt32(const AParcel* parcel, int32_t* value) 
   return STATUS_OK;
 }
 
-inline binder_status_t AParcel_readInt64(const AParcel* parcel, int64_t* value) {
+EXECAPP_TEST_PARCEL_API binder_status_t AParcel_readInt64(const AParcel* parcel, int64_t* value) {
   if (AParcel_getDataSize(parcel) - parcel->position < 8) return STATUS_NOT_ENOUGH_DATA;
   uint64_t bits = 0;
   for (int i = 0; i < 8; ++i) {
@@ -68,7 +107,7 @@ inline binder_status_t AParcel_readInt64(const AParcel* parcel, int64_t* value) 
 }
 
 using AParcel_stringAllocator = bool (*)(void*, int32_t, char**);
-inline binder_status_t AParcel_readString(const AParcel* parcel, void* context,
+EXECAPP_TEST_PARCEL_API binder_status_t AParcel_readString(const AParcel* parcel, void* context,
                                          AParcel_stringAllocator allocate) {
   int32_t units = 0;
   const auto status = AParcel_readInt32(parcel, &units);
@@ -102,7 +141,7 @@ inline binder_status_t AParcel_readString(const AParcel* parcel, void* context,
   return STATUS_OK;
 }
 
-inline binder_status_t AParcel_readStrongBinder(const AParcel* parcel, AIBinder** value) {
+EXECAPP_TEST_PARCEL_API binder_status_t AParcel_readStrongBinder(const AParcel* parcel, AIBinder** value) {
   if (AParcel_getDataSize(parcel) - parcel->position < 24) return STATUS_NOT_ENOUGH_DATA;
   const auto found = parcel->binder_objects.find(parcel->position);
   if (found == parcel->binder_objects.end()) return STATUS_BAD_VALUE;
@@ -111,3 +150,7 @@ inline binder_status_t AParcel_readStrongBinder(const AParcel* parcel, AIBinder*
   AIBinder_incStrong(*value);
   return STATUS_OK;
 }
+
+}  // extern "C"
+
+#undef EXECAPP_TEST_PARCEL_API

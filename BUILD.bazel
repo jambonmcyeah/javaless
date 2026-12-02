@@ -3,10 +3,10 @@ load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("//build_defs:android_apks.bzl", "local_host_test")
 load("//build_defs:android_sdk.bzl", "native_apks", "ndk_aidl")
-load("//build_defs:llvm_source.bzl", "llvm_source_manifest")
+load("//build_defs:llvm_native.bzl", "native_llvm_dependency")
 load("//build_defs:lief_build.bzl", "lief_dependency")
-load("//build_defs:native_dependencies.bzl", "native_android_dependency", "system_llvm_dependency")
-load("//build_defs:native_cc.bzl", "materialized_llvm_install", "native_cc_dependency")
+load("//build_defs:native_dependencies.bzl", "system_llvm_dependency")
+load("//build_defs:native_cc.bzl", "embedded_native_link_stub", "native_cc_dependency")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -57,6 +57,9 @@ exports_files([
     "tools/package_native_apk.py",
     "tools/native_link_inputs.py",
     "tools/materialize_native_install.py",
+    "tools/embed_native_link_stub.py",
+    "tools/record_llvm_native.py",
+    "tools/overlay_llvm_source.py",
     "tools/build_lief.py",
     "tools/build_llvm.py",
     "tools/system_llvm.py",
@@ -67,20 +70,7 @@ exports_files([
     "third_party/patches/rules_android_ndk_bazel9.patch",
 ])
 
-llvm_source_manifest(name = "llvm_source_manifest")
-
 system_llvm_dependency(name = "llvm_host")
-
-native_android_dependency(
-    name = "llvm_android",
-    sources = "@execapp_llvm_source//:all_srcs",
-    source_anchor = "@execapp_llvm_source//:src/llvm/CMakeLists.txt",
-    source_manifest = "@execapp_llvm_source//:source.json",
-    lock = "third_party/llvm.lock.json",
-    builder = "tools/build_llvm.py",
-    support_files = ["tools/build_lief.py", "tools/system_llvm.py", "tools/llvm_embed/CMakeLists.txt"],
-    host_tools = ":llvm_host",
-)
 
 lief_dependency(name = "lief_host")
 
@@ -131,9 +121,40 @@ _WIRE_DEFINES = select({
     "//conditions:default": ["EXECAPP_INTENT_CREATOR_TOKEN_FIELD=1"],
 })
 
-materialized_llvm_install(name = "llvm_android_materialized", dependency = ":llvm_android")
-native_cc_dependency(name = "llvm_cc", dependency = ":llvm_android_materialized")
+cc_library(
+    name = "llvm_native_components",
+    deps = select({
+        ":target_arm64": [
+            "@execapp_llvm_aarch64//lld:ELF",
+            "@execapp_llvm_aarch64//llvm:Core",
+            "@execapp_llvm_aarch64//llvm:CodeGen",
+            "@execapp_llvm_aarch64//llvm:Object",
+            "@execapp_llvm_aarch64//llvm:Target",
+        ],
+        ":target_x86_64": [
+            "@execapp_llvm_x86_64//lld:ELF",
+            "@execapp_llvm_x86_64//llvm:Core",
+            "@execapp_llvm_x86_64//llvm:CodeGen",
+            "@execapp_llvm_x86_64//llvm:Object",
+            "@execapp_llvm_x86_64//llvm:Target",
+        ],
+    }),
+    target_compatible_with = ["@platforms//os:android"],
+)
+
+native_llvm_dependency(
+    name = "llvm_cc",
+    dependency = ":llvm_native_components",
+    source_manifest = select({
+        ":target_arm64": "@execapp_llvm_aarch64//:source.json",
+        ":target_x86_64": "@execapp_llvm_x86_64//:source.json",
+    }),
+    target_compatible_with = ["@platforms//os:android"],
+)
+
+alias(name = "llvm_android", actual = ":llvm_cc")
 native_cc_dependency(name = "lief_cc", dependency = ":lief_android")
+embedded_native_link_stub(name = "embedded_binder_link_stub")
 
 # Only version-specific targets receive these private include roots/flags.
 cc_library(
@@ -203,12 +224,15 @@ cc_library(
 
 cc_binary(
     name = "libbootstrap.so",
-    srcs = glob(["src/platform/android17/bootstrap/*.cpp"]),
+    srcs = glob(["src/platform/android17/bootstrap/*.cpp"]) + [":embedded_binder_link_stub"],
     copts = _BACKEND_COPTS,
     deps = [":android17_compiler_ir", ":llvm_cc", ":lief_cc"],
-    linkopts = _NATIVE_LINKOPTS + ["-landroid", "-llog", "-ldl"],
+    linkopts = _NATIVE_LINKOPTS + ["-lbinder_ndk", "-landroid", "-llog", "-ldl"],
     linkshared = True,
     linkstatic = True,
+    # Match the libraries recorded by LlvmNativeProvenance. The NDK's optional
+    # start/end-lib expansion would otherwise bypass these static archives.
+    features = ["-supports_start_end_lib"],
     target_compatible_with = ["@platforms//os:android"],
 )
 
@@ -269,7 +293,7 @@ local_host_test(
         "apk/**",
         "tools/*.py",
         "third_party/**",
-    ], allow_empty = True),
+    ], allow_empty = True) + ["//third_party/llvm_bazel:files"],
     runner = "tests/run_host_tests.py",
     lief_dependency = ":lief_host",
     llvm_dependency = ":llvm_host",

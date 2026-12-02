@@ -9,9 +9,9 @@ The [CI workflow](workflows/ci.yml) runs on every push, pull request, and manual
 
 | Job | What it does | Downloadable artifact |
 | --- | --- | --- |
-| Host tests | Builds pinned host LIEF, uses system LLVM 17, runs Python/native/SDK/compiler tests and the committed Nothing/Pixel framework corpus, then checks JNI snapshots against JDK 21. | `host-tests` |
-| Android APKs (arm64-v8a) | Builds target LIEF/LLVM and both APK variants for an ARM64 phone. | `android17-arm64-v8a` |
-| Android APKs (x86_64) | Builds target LIEF/LLVM and both variants for a native x86_64 emulator. | `android17-x86_64` |
+| Host tests | Builds pinned host LIEF, uses system LLVM/LLD 17, runs Python/native/SDK/compiler tests and the committed Nothing/Pixel framework corpus, then checks JNI snapshots against JDK 21. | `host-tests` |
+| Android APKs (arm64-v8a) | Builds target LIEF/LLVM/LLD and both APK variants for an ARM64 phone. | `android17-arm64-v8a` |
+| Android APKs (x86_64) | Builds target LIEF/LLVM/LLD and both variants for a native x86_64 emulator. | `android17-x86_64` |
 
 The Android jobs start after the host suite passes. Each successful Android
 artifact contains:
@@ -19,7 +19,8 @@ artifact contains:
 - `android17-exec-debug.apk` and `android17-exec-release.apk`;
 - `build-report.json`, including manifest, DEX absence, APK signature,
   alignment, native architecture, and executable-interpreter checks;
-- LIEF/LLVM build provenance in that report, with source and installation hashes;
+- LIEF/LLVM/LLD build provenance in that report, with source, build-definition,
+  and compiled-library hashes;
 - `native-libraries.zip` with unstripped native libraries, and `generated-aidl.zip`;
 - `toolchain.json` with the installed SDK/NDK package revisions;
 - `SHA256SUMS`, configuration/build logs, and Bazel build events.
@@ -59,23 +60,43 @@ library are tracked by Bazel. A small subsequent action verifies and records
 the installed files; that action does not compile or download anything.
 
 Android LLVM's source comes from the actual BCR `llvm-project` repository.
-A declared Bazel action builds only the selected Android components from that
-tree. Host tests link the installed LLVM 17 shared library, and Android generation
-uses its `llvm-tblgen`. CI installs Ubuntu 24.04's `llvm-17-dev` and `llvm-17`
-packages from the signed Ubuntu archive; no host LLVM source build runs.
+Our maintained snapshot of the upstream `utils/bazel` build definitions is in
+`third_party/llvm_bazel/`. Its provenance identifies the exact BCR redistribution
+used for the import and records baseline file hashes. We apply the checked-in
+definitions to separate AArch64 and X86 source facades, enabling exactly one
+backend in each. The facades never modify the BCR source cache.
 
-`@execapp_system_llvm` exposes only public headers, selected shared libraries,
+TableGen, C++/assembly compilation, and static archiving are ordinary Bazel
+actions using the official NDK toolchain. LLD's ELF/Common targets carry their
+transitive LLVM dependencies through native `CcInfo`. The APK graph has no
+CMake LLVM build/install action and no intermediate LLVM installation tree.
+The `LlvmNativeProvenance` action only hashes the already built archives and
+records source, local overlay, NDK, and host-tool identity.
+Host tests link the installed LLVM 17 shared library and matching LLD 17 ELF/Common
+archives; Android generation uses host `llvm-tblgen`. CI installs Ubuntu 24.04's
+`llvm-17-dev`, `llvm-17`, `liblld-17-dev`, `zlib1g-dev`, and `libzstd-dev` packages
+from the signed Ubuntu archive. No host LLVM or LLD source build runs.
+
+`@execapp_system_llvm` exposes only public headers, selected LLVM shared and LLD static libraries,
 `llvm-config`, and TableGen as Bazel inputs. It records their actual version and
 SHA-256 hashes in `llvm-system.json`; changing them invalidates dependent actions.
-Both tools must report the same LLVM 17 version. The system patch release may
+Both LLVM tools and a linked LLD version probe must report matching versions.
+The system patch release may
 differ from Android's pinned 17.0.4; Android provenance records this distinction
 and the host manifest hash. A relocatable query adapter keeps host test include
-and library paths inside their declared runfiles. A CcInfo adapter verifies target
-installation manifests, headers, and libraries, then exposes their include
-trees and declared linker response files to ordinary native targets. The
+and library paths inside their declared runfiles. TableGen generation uses the
+declared installed host executable and shared-library files; it does not build
+`llvm-tblgen` from source. The tool's other distro runtime libraries remain
+dependencies of the host execution platform; the cache namespace also records
+the runner image and host-toolchain fingerprint. LIEF's CcInfo adapter verifies its foreign_cc
+installation and exposes declared link inputs. LLVM supplies CcInfo directly. The
 packaging action receives compiled ELF files and does not compile C++ itself.
 
-Only `libbootstrap.so` links LIEF and LLVM. The packaging driver checks the
+An APK bootstrap-only action embeds the selected ABI/API NDK Binder link stub.
+The generated readers import the public platform Binder library; the stub is
+not a substitute runtime library and does not enter the replacement executable.
+
+Only `libbootstrap.so` links LIEF, LLVM, and LLD. The packaging driver checks the
 replacement executable's actual dynamic dependencies and symbol table for
 compiler, VM, or reader-interpreter leakage. Both APK variants discover and
 compile framework readers before `execve`; debug does not package the old
@@ -100,7 +121,7 @@ project host tests use the Python 3.12 installed by the workflow.
 | rules_foreign_cc | 0.17.0 |
 | LIEF | 1.0.0, commit `d05b3499b6934137e917c009a4df0a9dc8cb11c5` |
 | Android LLVM BCR module | `llvm-project@17.0.4.bcr.1`, upstream LLVM 17.0.4 |
-| Host LLVM | System LLVM 17; Ubuntu 24.04 provides 17.0.6, actual files/version recorded |
+| Host LLVM/LLD | Matching system LLVM/LLD 17; actual files and versions recorded |
 | Foreign CMake / Ninja | 3.31.12 / 1.13.2 |
 | Android command-line tools | 22.0, build 15859902 |
 | SDK platform | `platforms;android-37.0` |
@@ -125,8 +146,10 @@ package's `optional/libbinder_ndk_cpp` tree, following the
 Missing prerequisites fail the build rather than select another API.
 
 Cold Android LLVM builds are substantial. The workflow permits 180 minutes for host
-tests and 240 minutes for each Android job, with two Bazel actions and two
-CMake compilation workers requested. These are limits, not expected durations.
+tests and 240 minutes for each Android job, with two Bazel actions requested.
+LIEF's foreign_cc build separately limits its CMake workers. These are limits,
+not expected durations. Successful individual LLVM actions can be reused from
+the disk cache even when a later compile or final APK step fails.
 
 ## Persistent Bazel caches
 
@@ -141,8 +164,9 @@ CMake compilation workers requested. These are limits, not expected durations.
 
 There are no separate Bazel `actions/cache` steps. The action saves completed
 outputs in its post step after an ordinary build failure, but skips that step
-when the workflow is canceled. An interrupted CMake action does not save its
-partially compiled object tree; only successful Bazel action outputs are reusable.
+when the workflow is canceled. LLVM's completed per-file actions are independently
+reusable. LIEF's foreign_cc CMake action remains a single cached build; an
+interrupted invocation cannot save its partially compiled object tree.
 
 The action hashes the declared build and dependency inputs. Disk-cache names
 also include a host-toolchain fingerprint; Android names distinguish ABI and NDK

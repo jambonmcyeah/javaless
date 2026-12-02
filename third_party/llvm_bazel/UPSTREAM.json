@@ -1,0 +1,76 @@
+{
+  "archive_integrity": "sha256-gtqfNq+WA7BvU75HjcNGGblXf9knddbynazNP9DMLMw=",
+  "archive_sha256": "82da9f36af9603b06f53be478dc34619b9577fd92775d6f29daccd3fd0cc2ccc",
+  "archive_url": "https://github.com/bazel-contrib/llvm-project-redist/releases/download/llvmorg-17.0.4.bcr.1/llvm-project-17.0.4.bcr.1.bzl.tar.zst",
+  "baseline_files": {
+    "BUILD.bazel": {
+      "bytes": 246,
+      "sha256": "fcca60d773c50c3b55f6fcae6432d0835da50366b8393d7745a88d457d7bb9ed"
+    },
+    "LICENSE.TXT": {
+      "bytes": 15141,
+      "sha256": "8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee"
+    },
+    "lld/BUILD.bazel": {
+      "bytes": 7911,
+      "sha256": "a2c832d92f29918c8273206d0eb53a774ad1dc7bc54eb2d81b8c3524cbc7305e"
+    },
+    "llvm/BUILD.bazel": {
+      "bytes": 134298,
+      "sha256": "feb458610d17fde432a868537c3b964144dea3d3f2ca4390209fe1b0032294b0"
+    },
+    "llvm/binary_alias.bzl": {
+      "bytes": 889,
+      "sha256": "c8621bf7b4e38fe8651af26d5aa4459444612496c4cfa2841074760f3afc8bc9"
+    },
+    "llvm/cc_plugin_library.bzl": {
+      "bytes": 3002,
+      "sha256": "a4fe99fb718744f5845f649e56d5b50f9f79236f51ebe6eefd399c21fd93461b"
+    },
+    "llvm/config.bzl": {
+      "bytes": 3972,
+      "sha256": "fe9a20c5dc921d5f4e3385cd6ae4ad8ffb9143201d30a6f02e545390d8162887"
+    },
+    "llvm/enum_targets_gen.bzl": {
+      "bytes": 2373,
+      "sha256": "62f5c3809b383ca5fd3ee9134cc9d97f44bb510672694d867b775758897d2685"
+    },
+    "llvm/include/llvm/Config/config.h": {
+      "bytes": 10959,
+      "sha256": "93ae009192b8b81624bf2d7fab987f480b82e38d4cc74812e3ff972ffa1878b6"
+    },
+    "llvm/include/llvm/Config/llvm-config.h": {
+      "bytes": 4543,
+      "sha256": "3a34e01d654dc48848aeaec3c0575834ab225d5b58a69d2494bd46a583764ea3"
+    },
+    "llvm/lit_test.bzl": {
+      "bytes": 1624,
+      "sha256": "a6f8a4a1f14a78e047e40e9112f4454633bbc1a24090fd2511cd75817ca8505e"
+    },
+    "llvm/targets.bzl": {
+      "bytes": 204,
+      "sha256": "ce75bdcda0879ecd53f43be34e9637838ce69fc4a55dd3d95b5f5fc85f347eec"
+    },
+    "llvm/tblgen.bzl": {
+      "bytes": 3379,
+      "sha256": "e085de17b3230729b4dcc31985e1eb4cf327316d2f3498af645f2c8ead34ef4e"
+    },
+    "vars.bzl": {
+      "bytes": 453,
+      "sha256": "1c9b6d67eef618e59c21fb8b481dcb8891a3b91b4498de1f7dfe30badd0365f4"
+    },
+    "workspace_root.bzl": {
+      "bytes": 520,
+      "sha256": "be5a5a74423c083d7507b7872be4e0ae019d50bdbab4dc7854e8c25195168326"
+    }
+  },
+  "description": "Baseline hashes identify exact files from the verified redist archive, not the locally patched cache and not a claim of pristine upstream overlay bytes. Project adaptations are tracked in git.",
+  "license": "Apache-2.0 WITH LLVM-exception",
+  "llvm_version": "17.0.4",
+  "module": "llvm-project",
+  "module_version": "17.0.4.bcr.1",
+  "origin": "bazel-contrib/llvm-project-redist applied LLVM Bazel overlay",
+  "schema_version": 1,
+  "upstream_overlay_url": "https://github.com/llvm/llvm-project/tree/llvmorg-17.0.4/utils/bazel/llvm-project-overlay",
+  "upstream_tag": "llvmorg-17.0.4"
+}

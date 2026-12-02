@@ -19,5 +19,10 @@
     "asmprinter",
     "selectiondag",
     "nativecodegen"
+  ],
+  "android_build_system": "bazel_native",
+  "build_overlay": "third_party/llvm_bazel",
+  "lld_drivers": [
+    "ELF"
   ]
 }

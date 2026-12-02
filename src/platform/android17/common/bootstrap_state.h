@@ -11,13 +11,15 @@
 
 namespace execapp {
 
-// Wire format v4 has a 512-byte header and a required bounded native-code
+// Wire format v5 has a 512-byte header and a required bounded native-code
 // payload, encoded explicitly as little-endian integers. Earlier records are
-// not accepted. Generated text is relocation-free and architecture checked.
+// not accepted. Generated ELF images are architecture checked before exec.
 // It contains no addresses, JNI references, or Binder handles. Binder descriptor
 // numbers refer only to inherited Linux FDs that must remain open until exit.
 // The header holds the installed framework's 28 transaction numbers; the
-// payload carries the two compiled native reader images and diagnostic labels.
+// payload carries the two compiled ELF images and diagnostic labels. The header
+// identifies the exact sealed memfds validated before exec; the platform loader
+// consumes these inherited files instead of reconstructing executable mappings.
 constexpr std::size_t kHandoffSize = 512;
 constexpr std::size_t kMaxHandoffSize = kHandoffSize + kMaxNativeLayoutsBytes;
 constexpr std::size_t kMaxBinderKeepaliveFds = 16;
@@ -50,8 +52,9 @@ struct LaunchOptions {
 //   executable --wrapped <the original app_process/WrapperInit argv...>
 //   executable --handoff-fd=<fd>
 // The second form reads the record and validates the current PID, UID, and open
-// keepalive FDs. It does not close any FD. A successful caller may close only
-// handoff_fd; binder_keepalive_fds must survive until the process exits.
+// keepalive FDs. The decoded programs adopt their two inherited library FDs;
+// a successful caller may close handoff_fd. Binder keepalive FDs must survive
+// until the process exits. Program copies deliberately share file ownership.
 bool ParseLaunchArgs(int argc, char* const argv[], LaunchOptions* result,
                      std::string* error);
 
@@ -63,12 +66,16 @@ bool ReportWrappedPid(int fd, pid_t pid, std::string* error);
 // Write uses pwrite; Read maps the record PROT_READ, copies its validated
 // metadata and native text, and unmaps it. The FD's seek position is irrelevant. Read checks the
 // record and its immutable seals, not the live process identity or descriptor
-// ownership. No pointer into the mapping survives the read.
+// ownership. By default, code descriptors are duplicated and owned by the
+// resulting programs. The explicit adopt mode transfers them after validation.
+// No pointer into the mapping survives the read.
 bool WriteHandoff(int fd, const BootstrapState& state, std::string* error);
-bool ReadHandoff(int fd, BootstrapState* state, std::string* error);
+bool ReadHandoff(int fd, BootstrapState* state, std::string* error,
+                 NativeParcelFileOwnership ownership = NativeParcelFileOwnership::duplicate);
 
 // Creates a non-CLOEXEC memfd, writes the record, and seals it against writes,
-// growth, and truncation. Returns -1 on failure. Caller owns the result.
+// growth, and truncation. Only after sealing succeeds are the selected native
+// library descriptors made inheritable. Returns -1 on failure; caller owns it.
 int CreateHandoff(const BootstrapState& state, std::string* error);
 
 }  // namespace execapp

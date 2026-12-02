@@ -7,11 +7,14 @@
 #include "common/parcel_memory_reader.h"
 #include "common/native_parcel_reader.h"
 
+#include <android/binder_parcel.h>
+
 #include <algorithm>
 #include <array>
 #include <exception>
 #include <iomanip>
 #include <map>
+#include <memory>
 #include <sstream>
 #include <utility>
 
@@ -98,21 +101,33 @@ bool ValidateOracle(const parcel_program::Program& program,
         if (reader.position() != sample.writer_end || result.consumed_bytes != sample.writer_end - prefix)
             return Fail(error, "native reader consumed " + std::to_string(reader.position()) +
                         " of " + std::to_string(sample.writer_end) + " public-writer bytes");
-        ParcelMemoryReader native_reader(sample.bytes);
-        if (application_info && native_reader.i32() != 0)
-            return Fail(error, "invalid ApplicationInfo native oracle prefix");
-        const auto native_result = RunNativeParcel(native, native_reader);
+        std::unique_ptr<AParcel, decltype(&AParcel_delete)> parcel(AParcel_create(), &AParcel_delete);
+        if (!parcel) return Fail(error, "creating NDK serializer oracle Parcel failed");
+        if (!sample.bytes.empty() &&
+            AParcel_unmarshal(parcel.get(), sample.bytes.data(), sample.bytes.size()) != STATUS_OK)
+            return Fail(error, "unmarshalling Binder-free NDK serializer oracle failed");
+        // unmarshal populates the buffer with writeInplace and leaves its cursor
+        // at the end. Always reset explicitly before calling the generated DSO.
+        if (AParcel_getDataSize(parcel.get()) != sample.writer_end ||
+            AParcel_setDataPosition(parcel.get(), 0) != STATUS_OK)
+            return Fail(error, "resetting NDK serializer oracle cursor failed");
+        if (application_info) {
+            int32_t squash = -1;
+            if (AParcel_readInt32(parcel.get(), &squash) != STATUS_OK || squash != 0)
+                return Fail(error, "invalid ApplicationInfo native oracle prefix");
+        }
+        const auto native_result = RunNativeParcel(native, parcel.get());
         if (!native_result.complete) return Fail(error, native_result.error);
-        if (native_reader.position() != sample.writer_end ||
+        if (AParcel_getDataPosition(parcel.get()) != sample.writer_end ||
             native_result.consumed_bytes != result.consumed_bytes ||
             native_result.steps != result.steps ||
             native_result.registers.size() != result.registers.size() ||
-            native_reader.has_bounds != reader.has_bounds ||
+            native_result.has_bounds != reader.has_bounds ||
             (reader.has_bounds &&
-             (native_reader.bounds.left != reader.bounds.left ||
-              native_reader.bounds.top != reader.bounds.top ||
-              native_reader.bounds.right != reader.bounds.right ||
-              native_reader.bounds.bottom != reader.bounds.bottom)))
+             (native_result.bounds.left != reader.bounds.left ||
+              native_result.bounds.top != reader.bounds.top ||
+              native_result.bounds.right != reader.bounds.right ||
+              native_result.bounds.bottom != reader.bounds.bottom)))
             return Fail(error, "generated native reader disagrees with its pre-exec reference oracle");
         for (size_t i = 0; i < result.registers.size(); ++i) {
             const auto& a = result.registers[i];
@@ -191,10 +206,11 @@ bool DiscoverOne(FrameworkSnapshot& snapshot, LiefCatalog& catalog,
             if (!CompileNativeParcel(reference.reader.program, &native_program, &reason))
                 return Fail(error, phase + " native compilation: " + reason);
             native_stage.Finish(" bytes=" + std::to_string(native_program.code.size()));
-            DiscoveryStage mapping_stage(observer, "native_mapping", probe_detail);
+            DiscoveryStage mapping_stage(observer, "native_mapping", probe_detail +
+                " kind=elf_dso module=" + DiscoveryField(native_program.module_name));
             if (!native_mapping.Load(native_program, &reason))
                 return Fail(error, phase + " native compilation: " + reason);
-            mapping_stage.Finish();
+            mapping_stage.Finish(" fd=" + std::to_string(NativeParcelFileDescriptor(native_mapping.program())));
         } else {
             if (candidate.encoding != reference.encoding)
                 return Fail(error, phase + " changes the native reader program; instance-specific specialization is unsupported");
@@ -228,7 +244,9 @@ bool DiscoverOne(FrameworkSnapshot& snapshot, LiefCatalog& catalog,
                     " dependencies=" + std::to_string(reference.constants.size()) + " probes=3");
     LogTrace(diagnostics, name, "source", reference.sources);
     LogTrace(diagnostics, name, "constant", reference.constants);
-    *program = std::move(native_program);
+    // Keep the exact sealed file whose loaded entrypoint passed all probes.
+    // Its shared owner outlives this temporary loader handle and survives until exec.
+    *program = native_mapping.program();
     return true;
 }
 

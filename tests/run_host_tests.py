@@ -53,10 +53,22 @@ def main() -> int:
         run(lifecycle_test)
         layout_sources = [BACKEND + "/common/" + name for name in
                           ("parcel_program.cpp", "parcel_wire.cpp", "framework_layouts.cpp")]
-        native_sources = [BACKEND + "/common/" + name for name in
-                          ("native_parcel.cpp", "native_parcel_reader.cpp", "parcel_wire.cpp")]
+        fixture_directory = output / "native-elf-fixtures"
+        run("python3", "tests/build_native_elf_fixtures.py", "--output", fixture_directory,
+            "--compiler", compiler)
+        native_flags = common + ["-Itests/ndk_stub",
+                                 "-DEXECAPP_NATIVE_FIXTURE_DIR=" + json.dumps(str(fixture_directory))]
+        # These explicit host fakes exercise the ordinary dynamic loader. Keep
+        # the fake Binder DSO loaded even when a test's inline helpers satisfy
+        # its own calls; generated ELF modules still need its NDK-shaped imports.
+        native_link_flags = ["-Wl,--no-as-needed", fixture_directory / "libbinder_ndk.so",
+                             "-Wl,--as-needed", "-Xlinker", "-rpath", "-Xlinker",
+                             fixture_directory, "-ldl"]
+        native_reader_sources = [BACKEND + "/common/" + name for name in
+                                 ("native_parcel.cpp", "native_parcel_reader.cpp", "ndk_parcel_reader.cpp")]
+        native_sources = native_reader_sources + [BACKEND + "/common/parcel_wire.cpp"]
         native = output / "native_parcel_test"
-        run(*common, *native_sources, "tests/native_parcel_test.cpp", "-o", native)
+        run(*native_flags, *native_sources, "tests/native_parcel_test.cpp", *native_link_flags, "-o", native)
         run(native)
         parcel_program = output / "parcel_program_test"
         run(*common, BACKEND + "/common/parcel_program.cpp", BACKEND + "/common/parcel_wire.cpp", "tests/parcel_program_test.cpp", "-o", parcel_program)
@@ -69,8 +81,9 @@ def main() -> int:
             BACKEND + "/common/parcel_program.cpp", BACKEND + "/common/parcel_wire.cpp", "-o", compiler_test)
         run(compiler_test)
         bootstrap = output / "bootstrap_state_test"
-        run(*common, BACKEND + "/common/bootstrap_state.cpp", BACKEND + "/common/framework_protocol.cpp",
-            BACKEND + "/common/native_parcel.cpp", "tests/bootstrap_state_test.cpp", "-o", bootstrap)
+        run(*native_flags, BACKEND + "/common/bootstrap_state.cpp", BACKEND + "/common/framework_protocol.cpp",
+            BACKEND + "/common/native_parcel.cpp", "tests/bootstrap_state_test.cpp", *native_link_flags,
+            "-o", bootstrap)
         run(bootstrap)
         framework = output / "framework_protocol_test"
         run(*common, BACKEND + "/common/framework_protocol.cpp", "tests/framework_protocol_test.cpp",
@@ -80,20 +93,30 @@ def main() -> int:
         run(*common, BACKEND + "/runtime/input_channel.cpp", "tests/input_channel_test.cpp", "-o", input_test)
         run(input_test)
         parcel_test = output / "client_transaction_test"
-        run(*common, "-Itests/ndk_stub", BACKEND + "/runtime/client_transaction.cpp",
-            *native_sources, "tests/client_transaction_test.cpp", "-o", parcel_test)
+        run(*native_flags, BACKEND + "/runtime/client_transaction.cpp",
+            *native_sources, "tests/client_transaction_test.cpp", *native_link_flags, "-o", parcel_test)
         run(parcel_test)
         # The LLVM compiler is used only before exec. Host-only arithmetic,
         # loop/budget, failure and wire-helper comparisons are optional locally;
-        # Bazel supplies the recorded system LLVM installation (not a source build).
+        # Bazel supplies the recorded system LLVM/LLD installation (not a source build).
         llvm_config = os.environ.get("LLVM_CONFIG")
         if llvm_config:
-            system_prefix = os.environ.get("EXECAPP_SYSTEM_LLVM_PREFIX")
-            if system_prefix:
-                sys.path.insert(0, str(ROOT / "tools"))
-                from system_llvm import verify_install
-                manifest = verify_install(Path(system_prefix))
-                print("Host LLVM: system " + manifest["llvm_version"], flush=True)
+            system_prefix = Path(os.environ.get("EXECAPP_SYSTEM_LLVM_PREFIX") or
+                                 Path(llvm_config).absolute().parent.parent).absolute()
+            if not (system_prefix / "llvm-system.json").is_file():
+                raise RuntimeError("Host ELF compiler tests require the verified LLVM/LLD prefix; "
+                                   "set EXECAPP_SYSTEM_LLVM_PREFIX to a tools/system_llvm.py configure output")
+            sys.path.insert(0, str(ROOT / "tools"))
+            from system_llvm import verify_install
+            manifest = verify_install(system_prefix)
+            if Path(llvm_config).absolute() != system_prefix / "bin/llvm-config":
+                raise RuntimeError("LLVM_CONFIG must select bin/llvm-config from EXECAPP_SYSTEM_LLVM_PREFIX")
+            if manifest.get("lld_drivers") != ["ELF"] or manifest.get("lld_version") != manifest["llvm_version"]:
+                raise RuntimeError("Host ELF compiler tests require verified, matching LLVM and LLD ELF libraries")
+            lld_libraries = manifest.get("lld_static_libraries")
+            if lld_libraries != ["lib/liblldELF.a", "lib/liblldCommon.a"]:
+                raise RuntimeError("Host ELF compiler tests require the declared LLD ELF/Common archives")
+            print("Host LLVM/LLD: system " + manifest["llvm_version"], flush=True)
             def llvm_value(*arguments: str) -> str:
                 return subprocess.check_output([llvm_config, *arguments], text=True).strip()
 
@@ -102,10 +125,13 @@ def main() -> int:
             llvm_flags = shlex.split(llvm_value(
                 "--link-shared", "--ldflags", "--libs", "core", "codegen", "nativecodegen", "object", "--system-libs"))
             llvm_test = output / "parcel_native_compiler_test"
-            run(*common, "-isystem", llvm_include,
-                BACKEND + "/bootstrap/parcel_native_compiler.cpp", "tests/parcel_native_compiler_test.cpp",
-                *layout_sources, BACKEND + "/common/native_parcel.cpp", BACKEND + "/common/native_parcel_reader.cpp",
-                *llvm_flags, "-Wl,-rpath," + llvm_library, "-o", llvm_test)
+            run(*native_flags, "-pthread", "-isystem", llvm_include,
+                BACKEND + "/bootstrap/parcel_native_compiler.cpp", BACKEND + "/bootstrap/native_elf_linker.cpp",
+                fixture_directory / "embedded_binder_stub.cpp", "tests/parcel_native_compiler_test.cpp",
+                *layout_sources, *native_reader_sources,
+                *(system_prefix / relative for relative in lld_libraries), *llvm_flags,
+                *manifest["lld_system_libraries"], "-Xlinker", "-rpath", "-Xlinker", llvm_library,
+                *native_link_flags, "-o", llvm_test)
             run(llvm_test)
         # The Bazel test rule exports its pinned static LIEF dependency.
         # Core wire-program/runtime tests remain usable without that dependency.
@@ -128,7 +154,8 @@ def main() -> int:
             evidence_directory = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR", str(output)))
             report = Path(os.environ.get("EXECAPP_FRAMEWORK_CORPUS_REPORT", str(evidence_directory / "framework-corpus.json")))
             arguments = ["python3", "tools/test_framework_corpus.py", "--llvm-config", llvm_config,
-                         "--lief-prefix", lief_prefix, "--cxx", compiler, "--output", report,
+                         "--system-llvm-prefix", system_prefix, "--lief-prefix", lief_prefix,
+                         "--cxx", compiler, "--output", report,
                          "--manifest", "tests/frameworks/manifest.json"]
             for fixture in fixtures:
                 arguments += ["--framework", fixture]
