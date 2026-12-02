@@ -102,13 +102,13 @@ void rejection_checks() {
     check(attempts == 2, "an expected loader error releases the active load guard");
 }
 
-void fatal_callback_check() {
+void fatal_callback_check() noexcept {
     const pid_t child = ::fork();
     check(child >= 0, "create isolated unexpected-exception probe");
     if (child == 0) {
         const rlimit no_core{0, 0};
         (void)::setrlimit(RLIMIT_CORE, &no_core);
-        (void)std::freopen("/dev/null", "w", stderr);
+        if (std::freopen("/dev/null", "w", stderr) == nullptr) ::_exit(124);
         execapp::DexCatalog catalog;
         // Exercise a real standard-library exception as an unexpected callback
         // failure. It must not escape the noexcept catalog as a recoverable error.
