@@ -32,7 +32,7 @@ cc_library(
 # include root is include/javaless; version backends cannot leak through deps.
 cc_library(
     name = "sdk",
-    srcs = glob(["src/sdk/**/*.cpp"]),
+    srcs = glob(["src/sdk/**/*.cpp"], allow_empty = True),
     hdrs = glob(["include/javaless/**/*.hpp"], exclude = ["include/javaless/ndk/**", "include/javaless/core/**"]),
     strip_include_prefix = "include",
     copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],

@@ -106,6 +106,11 @@ void copy_into(const Parcel& owner, android::Parcel& oracle) noexcept {
 }
 
 void test_ownership_and_borrowing() noexcept {
+    static_assert(!std::is_default_constructible_v<ParcelErrorCode>);
+    static_assert(!std::is_constructible_v<ParcelErrorCode, int>);
+    static_assert(!std::is_convertible_v<ParcelErrorCode, int>);
+    static_assert(std::is_trivially_copyable_v<ParcelErrorCode>);
+    static_assert(ParcelErrorCode::null_parcel() != ParcelErrorCode::native_failure());
     static_assert(sizeof(Parcel) == sizeof(AParcel*));
     static_assert(!std::is_copy_constructible_v<Parcel>);
     static_assert(std::is_nothrow_move_constructible_v<Parcel>);
@@ -189,34 +194,34 @@ void test_null_and_import() noexcept {
     ParcelWriter writer(nullptr);
     check(reader.native_handle() == nullptr && writer.native_handle() == nullptr,
           "null borrows retain an explicit missing resource");
-    expect_error(reader.read_i32(), ParcelErrorCode::null_parcel);
-    expect_error(reader.read_i64(), ParcelErrorCode::null_parcel);
-    expect_error(reader.read_bool(), ParcelErrorCode::null_parcel);
-    expect_error(reader.read_float(), ParcelErrorCode::null_parcel);
-    expect_error(reader.read_double(), ParcelErrorCode::null_parcel);
-    expect_error(reader.read_string(), ParcelErrorCode::null_parcel);
-    expect_error(reader.set_position(0), ParcelErrorCode::null_parcel);
-    expect_error(reader.skip_bytes(0), ParcelErrorCode::null_parcel);
-    expect_error(writer.write_i32(1), ParcelErrorCode::null_parcel);
-    expect_error(writer.write_i64(1), ParcelErrorCode::null_parcel);
-    expect_error(writer.write_bool(true), ParcelErrorCode::null_parcel);
-    expect_error(writer.write_float(1), ParcelErrorCode::null_parcel);
-    expect_error(writer.write_double(1), ParcelErrorCode::null_parcel);
-    expect_error(writer.write_string("x"), ParcelErrorCode::null_parcel);
-    expect_error(writer.set_position(0), ParcelErrorCode::null_parcel);
+    expect_error(reader.read_i32(), ParcelErrorCode::null_parcel());
+    expect_error(reader.read_i64(), ParcelErrorCode::null_parcel());
+    expect_error(reader.read_bool(), ParcelErrorCode::null_parcel());
+    expect_error(reader.read_float(), ParcelErrorCode::null_parcel());
+    expect_error(reader.read_double(), ParcelErrorCode::null_parcel());
+    expect_error(reader.read_string(), ParcelErrorCode::null_parcel());
+    expect_error(reader.set_position(0), ParcelErrorCode::null_parcel());
+    expect_error(reader.skip_bytes(0), ParcelErrorCode::null_parcel());
+    expect_error(writer.write_i32(1), ParcelErrorCode::null_parcel());
+    expect_error(writer.write_i64(1), ParcelErrorCode::null_parcel());
+    expect_error(writer.write_bool(true), ParcelErrorCode::null_parcel());
+    expect_error(writer.write_float(1), ParcelErrorCode::null_parcel());
+    expect_error(writer.write_double(1), ParcelErrorCode::null_parcel());
+    expect_error(writer.write_string("x"), ParcelErrorCode::null_parcel());
+    expect_error(writer.set_position(0), ParcelErrorCode::null_parcel());
 
     auto empty = require_value(Parcel::from_bytes({}));
     ParcelReader empty_reader(empty.native_handle());
     check(empty_reader.position() == 0 && empty_reader.size() == 0,
           "empty import owns a valid empty Parcel and resets its cursor");
-    expect_error(empty_reader.read_i32(), ParcelErrorCode::out_of_bounds, 0);
+    expect_error(empty_reader.read_i32(), ParcelErrorCode::out_of_bounds(), 0);
 
     android::Parcel fixture;
     require_status(fixture.writeInt32(-12345));
     std::vector<std::uint8_t> bytes(fixture.data(), fixture.data() + fixture.dataSize());
     for (std::size_t length = 1; length < 4; ++length) {
         const auto before = live_parcels();
-        expect_error(Parcel::from_bytes(std::span(bytes).first(length)), ParcelErrorCode::invalid_argument);
+        expect_error(Parcel::from_bytes(std::span(bytes).first(length)), ParcelErrorCode::invalid_argument());
         check(live_parcels() == before, "rejected unaligned imports do not retain a Parcel");
     }
     auto copied = require_value(Parcel::from_bytes(bytes));
@@ -322,20 +327,20 @@ void test_cursor_and_truncation() noexcept {
     for (std::int32_t remaining = 0; remaining < 4; ++remaining) {
         const auto start = reader.size() - remaining;
         require_ok(reader.set_position(start));
-        expect_error(reader.read_i32(), ParcelErrorCode::out_of_bounds, start);
+        expect_error(reader.read_i32(), ParcelErrorCode::out_of_bounds(), start);
         check(reader.position() == start, "truncated int32 is rejected before advancing the native cursor");
     }
     for (std::int32_t remaining = 0; remaining < 8; ++remaining) {
         const auto start = reader.size() - remaining;
         require_ok(reader.set_position(start));
-        expect_error(reader.read_i64(), ParcelErrorCode::out_of_bounds, start);
+        expect_error(reader.read_i64(), ParcelErrorCode::out_of_bounds(), start);
         check(reader.position() == start, "truncated int64 is rejected before advancing the native cursor");
     }
     require_ok(reader.set_position(4));
     check(!reader.set_position(-1) && reader.position() == 4, "negative reader seek is bounded without moving");
-    expect_error(reader.set_position(reader.size() + 1), ParcelErrorCode::out_of_bounds, 4);
+    expect_error(reader.set_position(reader.size() + 1), ParcelErrorCode::out_of_bounds(), 4);
     check(!reader.skip_bytes(-1) && reader.position() == 4, "negative skip is rejected without moving");
-    expect_error(reader.skip_bytes(std::numeric_limits<std::int64_t>::max()), ParcelErrorCode::out_of_bounds, 4);
+    expect_error(reader.skip_bytes(std::numeric_limits<std::int64_t>::max()), ParcelErrorCode::out_of_bounds(), 4);
     require_ok(reader.skip_bytes(reader.size() - reader.position()));
     require_ok(reader.skip_bytes(0));
     check(reader.position() == reader.size(), "skip to exact end and zero skip are valid");
@@ -343,7 +348,7 @@ void test_cursor_and_truncation() noexcept {
     ParcelWriter writer(owner.native_handle());
     require_ok(writer.set_position(0));
     check(!writer.set_position(-1) && writer.position() == 0, "negative writer seek is bounded");
-    expect_error(writer.set_position(writer.size() + 1), ParcelErrorCode::out_of_bounds, 0);
+    expect_error(writer.set_position(writer.size() + 1), ParcelErrorCode::out_of_bounds(), 0);
     require_ok(writer.write_i64(456));
     ParcelReader overwritten(owner.native_handle());
     require_ok(overwritten.set_position(0));
@@ -358,8 +363,8 @@ void test_size_changes() noexcept {
     ParcelReader before_growth(owner.native_handle());
     require_ok(writer.set_position(writer.size()));
     require_ok(writer.write_i32(22));
-    expect_error(before_growth.read_i32(), ParcelErrorCode::data_changed);
-    expect_error(before_growth.set_position(0), ParcelErrorCode::data_changed);
+    expect_error(before_growth.read_i32(), ParcelErrorCode::data_changed());
+    expect_error(before_growth.set_position(0), ParcelErrorCode::data_changed());
     check(before_growth.size() == 4, "a borrowed reader never silently extends its original limit");
     ParcelReader after_growth(owner.native_handle());
     require_ok(after_growth.set_position(0));
@@ -407,11 +412,11 @@ void test_nullable_and_unicode_strings() noexcept {
 void test_string_failures_and_budgets() noexcept {
     auto owner = create_parcel();
     ParcelWriter writer(owner.native_handle());
-    expect_error(writer.write_string("abcd", 3), ParcelErrorCode::allocation_limit, 0);
+    expect_error(writer.write_string("abcd", 3), ParcelErrorCode::allocation_limit(), 0);
     check(writer.position() == 0 && writer.size() == 0, "writer budget rejection emits no prefix");
     const std::array<char, 1> invalid_utf8{static_cast<char>(0xFF)};
     const auto invalid_write = writer.write_string(std::string_view(invalid_utf8.data(), invalid_utf8.size()));
-    expect_error(invalid_write, ParcelErrorCode::native_failure, 0);
+    expect_error(invalid_write, ParcelErrorCode::native_failure(), 0);
     if (!invalid_write) check(invalid_write.error().native_status == STATUS_BAD_VALUE,
                               "writer preserves genuine NDK invalid-UTF8 status");
     check(writer.position() == 0 && writer.size() == 0, "native rejected UTF-8 leaves no partial string");
@@ -420,14 +425,14 @@ void test_string_failures_and_budgets() noexcept {
     require_status(malformed_length.writeInt32(-2));
     auto negative = from_fixture(malformed_length);
     ParcelReader negative_reader(negative.native_handle());
-    expect_error(negative_reader.read_string(), ParcelErrorCode::invalid_data, 0);
+    expect_error(negative_reader.read_string(), ParcelErrorCode::invalid_data(), 0);
     check(negative_reader.position() == 0, "invalid negative prefix is rejected before consuming data");
 
     android::Parcel truncated;
     require_status(truncated.writeString16(u"abc", 3));
     auto missing_tail = require_value(Parcel::from_bytes({truncated.data(), 8}));
     ParcelReader truncated_reader(missing_tail.native_handle());
-    expect_error(truncated_reader.read_string(), ParcelErrorCode::out_of_bounds, 0);
+    expect_error(truncated_reader.read_string(), ParcelErrorCode::out_of_bounds(), 0);
     check(truncated_reader.position() == 0, "truncated UTF-16 is rejected before NDK can report it as null");
 
     android::Parcel unterminated;
@@ -437,7 +442,7 @@ void test_string_failures_and_budgets() noexcept {
     auto bad_terminator = from_fixture(unterminated);
     ParcelReader bad_reader(bad_terminator.native_handle());
     const auto malformed = bad_reader.read_string();
-    expect_error(malformed, ParcelErrorCode::invalid_data);
+    expect_error(malformed, ParcelErrorCode::invalid_data());
     check(bad_reader.position() == 8, "native malformed-string failure preserves the actual consumed cursor");
 
     android::Parcel aligned;
@@ -449,14 +454,14 @@ void test_string_failures_and_budgets() noexcept {
     auto misaligned = require_value(Parcel::from_bytes(odd_bytes));
     ParcelReader odd_reader(misaligned.native_handle());
     require_ok(odd_reader.set_position(1));
-    expect_error(odd_reader.read_string(), ParcelErrorCode::invalid_data, 1);
+    expect_error(odd_reader.read_string(), ParcelErrorCode::invalid_data(), 1);
     check(odd_reader.position() == 1, "odd string cursor is rejected before char16_t access");
 
     android::Parcel expanding;
     require_status(expanding.writeString16(u"\u00E9\u00E9", 2));
     auto unicode = from_fixture(expanding);
     ParcelReader budget_reader(unicode.native_handle());
-    expect_error(budget_reader.read_string(3), ParcelErrorCode::allocation_limit);
+    expect_error(budget_reader.read_string(3), ParcelErrorCode::allocation_limit());
     check(budget_reader.position() == budget_reader.size(),
           "UTF-8 allocator rejection preserves the native read's resulting cursor");
     require_ok(budget_reader.set_position(0));

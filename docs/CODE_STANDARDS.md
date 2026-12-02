@@ -41,6 +41,16 @@ requires a compile-time proof that the named meanings correspond. Otherwise use
 a small inline semantic mapping. Preserve useful native diagnostic values as
 payloads and move owned diagnostics rather than allocating a second copy.
 
+Use closed classes for API codes. Named factories such as
+`ErrorCode<>::invalid_argument()` are **`static consteval` and `noexcept`**.
+Construction and the stored representation stay private; expose equality but no
+public integer construction or conversion. Apply `JAVALESS_TRIVIAL_ABI` to these
+small code value classes in both domains. Their internal discriminant is an
+implementation detail, with no fixed numeric identity. Factory creation is an
+immediate operation; ordinary code values can still be copied, compared, mapped,
+and returned in runtime `std::expected` results. Mappings remain `constexpr`
+where they must also accept runtime values.
+
 Document backend requirements as C++ concepts that the frontend actually
 consumes. Select one provider at build time; use direct static calls and inline
 forwarding so the compiler can remove adaptation. Keep common frontend policy,

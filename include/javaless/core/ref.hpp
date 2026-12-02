@@ -114,20 +114,20 @@ public:
         return *this;
     }
 
-    [[nodiscard]] constexpr T& get() const noexcept { return object_; }
-    [[nodiscard]] constexpr T& operator*() const noexcept { return object_; }
-    [[nodiscard]] constexpr T* operator->() const noexcept { return std::addressof(object_); }
-    [[nodiscard]] constexpr operator T&() const noexcept { return object_; }
+    [[nodiscard]] JAVALESS_FORCE_INLINE constexpr T& get() const noexcept { return object_; }
+    [[nodiscard]] JAVALESS_FORCE_INLINE constexpr T& operator*() const noexcept { return object_; }
+    [[nodiscard]] JAVALESS_FORCE_INLINE constexpr T* operator->() const noexcept { return std::addressof(object_); }
+    [[nodiscard]] JAVALESS_FORCE_INLINE constexpr operator T&() const noexcept { return object_; }
 
     template<class... Args>
         requires requires(T& target, Args&&... args) { target(std::forward<Args>(args)...); }
-    constexpr decltype(auto) operator()(Args&&... args) const noexcept {
+    JAVALESS_FORCE_INLINE constexpr decltype(auto) operator()(Args&&... args) const noexcept {
         return object_(std::forward<Args>(args)...);
     }
 
     template<class... Index>
         requires requires(T& target, Index&&... index) { target[std::forward<Index>(index)...]; }
-    constexpr decltype(auto) operator[](Index&&... index) const noexcept {
+    JAVALESS_FORCE_INLINE constexpr decltype(auto) operator[](Index&&... index) const noexcept {
         return object_[std::forward<Index>(index)...];
     }
 
@@ -176,22 +176,22 @@ public:
     ref& operator=(ref&&) noexcept = delete;
     ~ref() noexcept {}
 
-    [[nodiscard]] const Owner& get() const noexcept { return member_; }
-    [[nodiscard]] const Owner& operator*() const noexcept { return member_; }
-    [[nodiscard]] const Owner* operator->() const noexcept { return std::addressof(member_); }
-    [[nodiscard]] operator const Owner&() const & noexcept { return member_; }
+    [[nodiscard]] JAVALESS_FORCE_INLINE const Owner& get() const noexcept { return member_; }
+    [[nodiscard]] JAVALESS_FORCE_INLINE const Owner& operator*() const noexcept { return member_; }
+    [[nodiscard]] JAVALESS_FORCE_INLINE const Owner* operator->() const noexcept { return std::addressof(member_); }
+    [[nodiscard]] JAVALESS_FORCE_INLINE operator const Owner&() const & noexcept { return member_; }
     // An implicit reference into a temporary facade would dangle immediately.
     operator const Owner&() const && noexcept = delete;
 
     template<class... Args>
         requires requires(const Owner& target, Args&&... args) { target(std::forward<Args>(args)...); }
-    decltype(auto) operator()(Args&&... args) const noexcept {
+    JAVALESS_FORCE_INLINE decltype(auto) operator()(Args&&... args) const noexcept {
         return member_(std::forward<Args>(args)...);
     }
 
     template<class... Index>
         requires requires(const Owner& target, Index&&... index) { target[std::forward<Index>(index)...]; }
-    decltype(auto) operator[](Index&&... index) const noexcept {
+    JAVALESS_FORCE_INLINE decltype(auto) operator[](Index&&... index) const noexcept {
         return member_[std::forward<Index>(index)...];
     }
 
@@ -210,7 +210,7 @@ template<class T, class U>
     requires requires(const ref<T>& left, const ref<U>& right) {
         { left.get() == right.get() } -> std::convertible_to<bool>;
     }
-[[nodiscard]] constexpr bool operator==(const ref<T>& left, const ref<U>& right) noexcept {
+[[nodiscard]] JAVALESS_FORCE_INLINE constexpr bool operator==(const ref<T>& left, const ref<U>& right) noexcept {
     return left.get() == right.get();
 }
 
@@ -219,20 +219,20 @@ template<class T, class U>
               requires(const ref<T>& left, const U& right) {
                   { left.get() == right } -> std::convertible_to<bool>;
               })
-[[nodiscard]] constexpr bool operator==(const ref<T>& left, const U& right) noexcept {
+[[nodiscard]] JAVALESS_FORCE_INLINE constexpr bool operator==(const ref<T>& left, const U& right) noexcept {
     return left.get() == right;
 }
 
 template<class T, class U>
     requires requires(const ref<T>& left, const ref<U>& right) { left.get() <=> right.get(); }
-[[nodiscard]] constexpr auto operator<=>(const ref<T>& left, const ref<U>& right) noexcept {
+[[nodiscard]] JAVALESS_FORCE_INLINE constexpr auto operator<=>(const ref<T>& left, const ref<U>& right) noexcept {
     return left.get() <=> right.get();
 }
 
 template<class T, class U>
     requires (!detail::is_ref<std::remove_cvref_t<U>> &&
               requires(const ref<T>& left, const U& right) { left.get() <=> right; })
-[[nodiscard]] constexpr auto operator<=>(const ref<T>& left, const U& right) noexcept {
+[[nodiscard]] JAVALESS_FORCE_INLINE constexpr auto operator<=>(const ref<T>& left, const U& right) noexcept {
     return left.get() <=> right;
 }
 

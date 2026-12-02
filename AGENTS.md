@@ -43,6 +43,11 @@
   conversions small and inline, move diagnostics, and never expose a backend
   type in a frontend public signature. Keep integration glue at an explicit
   boundary instead of making either layer depend on the other's domain types.
+- Represent API codes with closed, domain-specific classes and named
+  **`static consteval` `noexcept` factories**, not public enums. Keep construction
+  and representation private, expose equality, and provide no integer constructor
+  or conversion. Annotate code values with `JAVALESS_TRIVIAL_ABI`. Internal
+  discriminants have no fixed numeric ABI; mappings must preserve named meaning.
 - Aim for **zero-cost abstractions**: callers should not pay for unused
   features, and a useful abstraction should compile to the equivalent direct
   operation where practical. Prefer value types, RAII, views and compile-time

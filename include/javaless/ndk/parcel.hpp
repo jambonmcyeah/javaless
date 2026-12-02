@@ -15,14 +15,24 @@
 
 namespace javaless::ndk {
 
-enum class ParcelErrorCode {
-    null_parcel,
-    invalid_argument,
-    out_of_bounds,
-    data_changed,
-    invalid_data,
-    allocation_limit,
-    native_failure,
+class JAVALESS_TRIVIAL_ABI ParcelErrorCode final {
+public:
+    [[nodiscard]] static consteval ParcelErrorCode null_parcel() noexcept { return ParcelErrorCode(Value::null_parcel); }
+    [[nodiscard]] static consteval ParcelErrorCode invalid_argument() noexcept { return ParcelErrorCode(Value::invalid_argument); }
+    [[nodiscard]] static consteval ParcelErrorCode out_of_bounds() noexcept { return ParcelErrorCode(Value::out_of_bounds); }
+    [[nodiscard]] static consteval ParcelErrorCode data_changed() noexcept { return ParcelErrorCode(Value::data_changed); }
+    [[nodiscard]] static consteval ParcelErrorCode invalid_data() noexcept { return ParcelErrorCode(Value::invalid_data); }
+    [[nodiscard]] static consteval ParcelErrorCode allocation_limit() noexcept { return ParcelErrorCode(Value::allocation_limit); }
+    [[nodiscard]] static consteval ParcelErrorCode native_failure() noexcept { return ParcelErrorCode(Value::native_failure); }
+    friend constexpr bool operator==(ParcelErrorCode, ParcelErrorCode) noexcept = default;
+
+private:
+    enum class Value {
+        null_parcel, invalid_argument, out_of_bounds, data_changed,
+        invalid_data, allocation_limit, native_failure,
+    };
+    explicit constexpr ParcelErrorCode(Value value) noexcept : value_(value) {}
+    Value value_;
 };
 
 struct ParcelError {
@@ -31,7 +41,7 @@ struct ParcelError {
     std::int32_t position;
     const char* detail; // Static diagnostic text; no owned allocation.
 
-    [[nodiscard]] std::string_view message() const noexcept { return detail ? detail : ""; }
+    [[nodiscard]] JAVALESS_FORCE_INLINE std::string_view message() const noexcept { return detail ? detail : ""; }
 };
 
 template<class T>
@@ -54,7 +64,7 @@ public:
     // Object-free, in-memory Parcel bytes only. Rejects unaligned lengths:
     // AParcel_unmarshal would otherwise silently append alignment padding.
     [[nodiscard]] static ParcelResult<Parcel> from_bytes(std::span<const std::uint8_t> bytes) noexcept;
-    [[nodiscard]] AParcel* native_handle() const noexcept { return parcel_; }
+    [[nodiscard]] JAVALESS_FORCE_INLINE AParcel* native_handle() const noexcept { return parcel_; }
     [[nodiscard]] AParcel* release() noexcept;
 
 private:
@@ -84,9 +94,9 @@ class ParcelReader final {
 public:
     explicit ParcelReader(const AParcel* parcel) noexcept;
     explicit ParcelReader(ref<const Parcel> parcel) noexcept : ParcelReader(parcel->native_handle()) {}
-    [[nodiscard]] const AParcel* native_handle() const noexcept { return parcel_; }
+    [[nodiscard]] JAVALESS_FORCE_INLINE const AParcel* native_handle() const noexcept { return parcel_; }
     [[nodiscard]] std::int32_t position() const noexcept;
-    [[nodiscard]] std::int32_t size() const noexcept { return limit_; }
+    [[nodiscard]] JAVALESS_FORCE_INLINE std::int32_t size() const noexcept { return limit_; }
 
     [[nodiscard]] ParcelResult<void> set_position(std::int32_t position) noexcept;
     [[nodiscard]] ParcelResult<void> skip_bytes(std::int64_t bytes) noexcept;
@@ -117,7 +127,7 @@ class ParcelWriter final {
 public:
     explicit ParcelWriter(AParcel* parcel) noexcept : parcel_(parcel) {}
     explicit ParcelWriter(ref<Parcel> parcel) noexcept : ParcelWriter(parcel->native_handle()) {}
-    [[nodiscard]] AParcel* native_handle() const noexcept { return parcel_; }
+    [[nodiscard]] JAVALESS_FORCE_INLINE AParcel* native_handle() const noexcept { return parcel_; }
     [[nodiscard]] std::int32_t position() const noexcept;
     [[nodiscard]] std::int32_t size() const noexcept;
     [[nodiscard]] ParcelResult<void> set_position(std::int32_t position) noexcept;
