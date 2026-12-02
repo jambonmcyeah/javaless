@@ -4,19 +4,27 @@ set -euo pipefail
 : "${JAVA_HOME:?JDK root is required}"
 : "${EXECAPP_LLVM_CONFIG:?Run setup-system-llvm.sh first}"
 : "${EXECAPP_LLD_PREFIX:?Run setup-system-llvm.sh first}"
+: "${CC:?Run setup-system-llvm.sh first}"
+: "${CXX:?Run setup-system-llvm.sh first}"
 : "${GITHUB_ENV:?GitHub Actions environment file is required}"
 : "${GITHUB_OUTPUT:?GitHub Actions output file is required}"
 : "${GITHUB_SHA:?Source revision is required}"
 : "${GITHUB_RUN_ID:?Workflow run identity is required}"
 identity="$(
+  set -e
   {
     printf 'image=%s\n' "${ImageVersion:-unknown}"
-    c++ --version
-    cc --version
+    printf 'CC=%s\nCXX=%s\n' "$CC" "$CXX"
+    "$CXX" --version
+    "$CC" --version
+    "$CXX" -print-search-dirs
+    dpkg-query --show --showformat='${binary:Package}=${Version}\n' \
+      clang-21 libclang-cpp21 libllvm21 g++-14 libstdc++-14-dev libstdc++6
     python3 --version
     "$EXECAPP_LLVM_CONFIG" --version
     "$JAVA_HOME/bin/java" -version 2>&1
-    sha256sum "$(command -v c++)" "$(command -v cc)" "$EXECAPP_LLVM_CONFIG"
+    sha256sum "$(command -v "$CXX")" "$(command -v "$CC")" \
+      "$("$CXX" -print-file-name=libstdc++.so)" "$EXECAPP_LLVM_CONFIG"
     sha256sum "$EXECAPP_LLD_PREFIX/lib/liblldELF.a" \
       "$EXECAPP_LLD_PREFIX/lib/liblldCommon.a" \
       "$EXECAPP_LLD_PREFIX/include/lld/Common/Driver.h"
