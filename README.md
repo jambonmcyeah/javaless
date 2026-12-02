@@ -22,7 +22,7 @@ EGL/Vulkan-capable `ANativeWindow` producer.
 The repository's required standards are in [AGENTS.md](AGENTS.md) and
 [docs/CODE_STANDARDS.md](docs/CODE_STANDARDS.md). The portable SDK uses
 `include/javaless/` and `src/sdk/`; stable NDK wrappers use
-`include/javaless/ndk/` and `src/platform/ndk/`; Android 17 private framework code
+`include/javaless/backend/ndk/` and `src/platform/ndk/`; Android 17 private framework code
 and source snapshots are isolated under `src/platform/android17/`.
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for dependency and process boundaries.
 
@@ -371,7 +371,7 @@ read-only platform flags are retained in `evidence/release-restart-flags.txt`.
 | `src/platform/android17/runtime/graphics_bridge.*` | Private SurfaceControl adapter and native buffer rendering |
 | `src/platform/android17/runtime/input_channel.*` | InputTransport packets and FINISHED acknowledgments |
 | `src/sdk/`, `include/javaless/` | Portable C++23 lifecycle, canvas, public contracts and value types |
-| `src/platform/ndk/`, `include/javaless/ndk/` | Stable NDK wrappers with RAII ownership |
+| `src/platform/ndk/`, `include/javaless/backend/ndk/` | Stable NDK wrappers with RAII ownership |
 | `examples/demo/main.cpp` | Demo activity, drawing and touch policy |
 | `tools/run_device.py` | Emulator/device evidence collection and interaction checks |
 

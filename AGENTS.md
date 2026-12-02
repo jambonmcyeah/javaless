@@ -24,11 +24,12 @@
 - Keep the portable public SDK in `include/javaless/` and its implementation in
   `src/sdk/`. Neither may depend on Android private interfaces, JNI, ART DEX APIs, LLVM,
   platform headers, transaction numbers, or device-specific Parcel layouts.
-- The SDK has two logical layers: a shared frontend and a lean version-specific
-  backend. Frontend APIs, policies, ownership, errors, and stable NDK wrappers
-  are shared across Android versions. A backend owns only the version-specific
-  protocol, discovery, and private platform adaptation. Implement Android 17
-  only for now; keep a narrow contract so later backends reuse the frontend.
+- The SDK has two logical layers: a shared frontend and backend implementations.
+  Frontend APIs and policies are shared across Android versions. Stable NDK
+  wrappers are shared backend code with their own resource and error domains.
+  Version-specific backends own protocol, discovery, and private platform
+  adaptation. Implement Android 17 only for now; keep a narrow contract so later
+  backends reuse the frontend.
   Do not add speculative implementations for other Android versions or spread
   version switches through shared APIs.
 - Aim for **zero-cost abstractions**: callers should not pay for unused
@@ -53,7 +54,7 @@
   `std::expected<T, E>`; when an operation has several distinct error types,
   use `std::variant<...>` as `E`. Do not collapse typed failures into exceptions
   or a universal string-only error.
-- Public C++ wrappers around stable NDK APIs belong in `include/javaless/ndk/`,
+- Public C++ wrappers around stable NDK APIs belong in `include/javaless/backend/ndk/`,
   with implementations in `src/platform/ndk/`. Prefer these wrappers whenever
   an existing usable NDK API supplies the required operation.
 - Isolate Android-version-specific code under `src/platform/android17/`,

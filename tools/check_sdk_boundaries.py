@@ -53,7 +53,7 @@ def check(root: Path) -> list[str]:
     root = root.resolve()
     public = root / "include/javaless"
     core = root / "src/sdk"
-    ndk_public = (public / "ndk", public / "backend" / "ndk")
+    ndk_public = (public / "backend" / "ndk",)
     ndk_source = root / "src/platform/ndk"
     errors: list[str] = []
     for old in ("src/bootstrap", "src/common", "src/runtime", "protocol"):

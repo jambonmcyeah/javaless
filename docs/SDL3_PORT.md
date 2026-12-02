@@ -42,7 +42,7 @@ or every Android framework class.
 
 **Wrap existing public NDK APIs in C++ first.** Reusable NDK implementations
 belong in `src/platform/ndk/`; public wrappers belong in
-`include/javaless/ndk/`. They provide ownership and error handling around the
+`include/javaless/backend/ndk/`. They provide ownership and error handling around the
 existing APIs, rather than reimplementing their Binder protocols. Version-neutral
 SDK domains compose these wrappers. Android 17 private Binder transactions,
 Parcel layouts, input-channel transport and private platform symbols belong in

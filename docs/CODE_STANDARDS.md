@@ -176,7 +176,7 @@ portable interfaces.
 ## Android and dependency boundaries
 
 `src/sdk/` and the portable public headers compile on a host without an Android
-SDK. Stable NDK wrappers live in `include/javaless/ndk/` and
+SDK. Stable NDK wrappers live in `include/javaless/backend/ndk/` and
 `src/platform/ndk/`; they use public native APIs and C++ ownership/error handling.
 Prefer those wrappers to reimplementing existing native APIs through Binder.
 An available API is useful only if its required objects can actually be obtained

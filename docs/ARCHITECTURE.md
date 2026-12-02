@@ -1,24 +1,25 @@
 # SDK architecture
 
 The SDK has **two logical layers**. The frontend is shared across Android
-versions: familiar Android-style C++23 APIs, common behavior, ownership, typed
-errors, and wrappers around stable NDK APIs. The backend is kept lean and owns
-only version-specific discovery, private protocols, wire schemas, and platform
-adaptation. **Android 17 is the only implemented backend for now.** Later Android
+versions: familiar Android-style C++23 APIs, common behavior, ownership, and typed
+errors. Backends implement platform operations; stable NDK wrappers are shared
+backend code. Version-specific backends own discovery, private protocols, wire
+schemas, and private platform adaptation. **Android 17 is the only implemented
+version backend for now.** Later Android
 versions should implement the same narrow frontend/backend contract while
 reusing frontend behavior; version switches do not belong throughout the API.
 
 Application policy belongs to the example or SDK consumer. Portable frontend
-code can be tested without Android; its stable NDK wrappers use the Android
-toolchain while remaining shared across OS versions. These are portions of one
-frontend, not separate logical SDK layers. Bootstrap and post-exec execution
-are a separate dependency/lifetime constraint within this architecture.
+code can be tested without Android; stable NDK wrappers use the Android
+toolchain while remaining shared across OS versions. They are shared backend
+implementations with distinct native types and errors. Bootstrap and post-exec
+execution are a separate dependency/lifetime constraint within this architecture.
 
 | Location | Responsibility | Allowed dependencies |
 | --- | --- | --- |
-| `include/javaless/` excluding `ndk/` | Shared frontend: public value types, activity/context/window contracts, typed errors, events, capabilities | C++23 standard library and other portable SDK headers |
+| `include/javaless/` excluding `backend/` | Shared frontend: public value types, activity/context/window contracts, typed errors, events, capabilities | C++23 standard library and other portable SDK headers |
 | `src/sdk/` | Shared frontend: lifecycle sequencing, canvas operations and common policies | Portable public SDK and standard library |
-| `include/javaless/ndk/`, `src/platform/ndk/` | Shared frontend: C++ ownership and errors around stable native Android APIs | Portable SDK, public NDK headers and native libraries |
+| `include/javaless/backend/ndk/`, `src/platform/ndk/` | Shared backend: C++ ownership and errors around stable native Android APIs | Neutral core/backend contracts, public NDK headers and native libraries |
 | `src/platform/android17/bootstrap/` | Android 17 backend: installed framework discovery and native Parcel reader compilation before exec | JNI, AOSP DEX, LLVM, LLD, owned Binder sample readers, backend common types |
 | `src/platform/android17/common/` | Existing private framework types, handoff and Parcel helpers | Backend-local contracts; select files are bootstrap-only |
 | `src/platform/android17/runtime/` | Framework/Binder integration, input transport, application dispatch, graphics adapter | Portable SDK, NDK wrappers, private Android 17 protocol |

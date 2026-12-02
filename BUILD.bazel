@@ -93,7 +93,6 @@ cc_library(
     name = "sdk",
     srcs = glob(["src/sdk/**/*.cpp"]),
     hdrs = glob(["include/javaless/**/*.hpp"], exclude = [
-        "include/javaless/ndk/**",
         "include/javaless/backend/**",
         "include/javaless/core/build.hpp",
         "include/javaless/core/ref.hpp",
@@ -109,13 +108,28 @@ cc_library(
 # stable NDK layer; the APK's native targets depend on it directly.
 cc_library(
     name = "ndk",
-    srcs = glob(["src/platform/ndk/**/*.cpp"], exclude = ["src/platform/ndk/parcel.cpp"]),
-    hdrs = glob(["include/javaless/ndk/**/*.hpp"]),
+    srcs = ["src/platform/ndk/hardware_buffer.cpp"],
+    hdrs = ["include/javaless/backend/ndk/hardware_buffer.hpp"],
     strip_include_prefix = "include",
     copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
-    deps = [":sdk"],
+    deps = [":core", ":backend_contracts"],
     linkopts = ["-landroid"],
     target_compatible_with = ["@platforms//os:android"],
+)
+
+# Host ownership checks use instrumented NDK functions and real file descriptors;
+# they never depend on the Android-only native resource library or SDK frontend.
+cc_test(
+    name = "hardware_buffer_test",
+    srcs = [
+        "include/javaless/backend/ndk/hardware_buffer.hpp",
+        "src/platform/ndk/hardware_buffer.cpp",
+        "tests/hardware_buffer_test.cpp",
+        "tests/ndk_stub/android/hardware_buffer.h",
+    ],
+    includes = ["include", "tests/ndk_stub"],
+    copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
+    deps = [":core", ":backend_contracts"],
 )
 
 cc_test(
