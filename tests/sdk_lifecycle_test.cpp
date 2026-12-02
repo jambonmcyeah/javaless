@@ -3,7 +3,6 @@
 #include <cstdio>
 #include <functional>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -13,22 +12,29 @@ namespace {
 using execapp::LifecycleTarget;
 using javaless::app::ActivityState;
 
-void check(bool condition, const char* description) {
-    if (!condition) throw std::runtime_error(description);
+int checks = 0;
+int failures = 0;
+
+void check(bool condition, const char* description) noexcept {
+    ++checks;
+    if (!condition) {
+        ++failures;
+        std::fprintf(stderr, "FAIL: %s\n", description);
+    }
 }
 
 class Window final : public javaless::view::Window {
 public:
     javaless::graphics::Extent extent() const noexcept override { return {1, 1}; }
-    javaless::Status redraw() override { return {}; }
+    javaless::Status redraw() noexcept override { return {}; }
 };
 
 class Context final : public javaless::content::Context {
 public:
-    javaless::view::Window& window() override { return window_; }
-    javaless::Status finish() override { return {}; }
+    javaless::ref<javaless::view::Window> window() noexcept override { return window_; }
+    javaless::Status finish() noexcept override { return {}; }
     std::string_view package_name() const noexcept override { return "test.lifecycle"; }
-    const javaless::os::Capabilities& capabilities() const noexcept override { return capabilities_; }
+    javaless::ref<const javaless::os::Capabilities> capabilities() const noexcept override { return capabilities_; }
 
 private:
     Window window_;
@@ -41,18 +47,18 @@ public:
     std::optional<std::string_view> fail_next;
     std::function<void()> on_start_hook;
 
-    javaless::Status on_create(javaless::content::Context&) override { return record("create"); }
-    javaless::Status on_start() override {
+    javaless::Status on_create(javaless::ref<javaless::content::Context>) noexcept override { return record("create"); }
+    javaless::Status on_start() noexcept override {
         if (on_start_hook) on_start_hook();
         return record("start");
     }
-    javaless::Status on_resume() override { return record("resume"); }
-    javaless::Status on_pause() override { return record("pause"); }
-    javaless::Status on_stop() override { return record("stop"); }
-    javaless::Status on_destroy() override { return record("destroy"); }
+    javaless::Status on_resume() noexcept override { return record("resume"); }
+    javaless::Status on_pause() noexcept override { return record("pause"); }
+    javaless::Status on_stop() noexcept override { return record("stop"); }
+    javaless::Status on_destroy() noexcept override { return record("destroy"); }
 
 private:
-    javaless::Status record(std::string_view callback) {
+    javaless::Status record(std::string_view callback) noexcept {
         calls.push_back(callback);
         if (fail_next == callback) {
             fail_next.reset();
@@ -68,7 +74,7 @@ struct Fixture {
     Activity activity;
     javaless::app::ActivitySession session{activity, context};
 
-    explicit Fixture(ActivityState initial = ActivityState::created) {
+    explicit Fixture(ActivityState initial = ActivityState::created) noexcept {
         if (initial == ActivityState::constructed) return;
         check(session.create().has_value(), "fixture creation failed");
         if (initial == ActivityState::started) {
@@ -86,7 +92,7 @@ struct Fixture {
     }
 };
 
-void source_derived_paths() {
+void source_derived_paths() noexcept {
     struct Case {
         ActivityState initial;
         LifecycleTarget target;
@@ -128,7 +134,7 @@ void source_derived_paths() {
     }
 }
 
-void failed_intermediate_callback_stops_the_transaction() {
+void failed_intermediate_callback_stops_the_transaction() noexcept {
     struct Case {
         std::string_view failing;
         ActivityState retained;
@@ -151,7 +157,7 @@ void failed_intermediate_callback_stops_the_transaction() {
     }
 }
 
-void reject_unavailable_sessions_and_reentry() {
+void reject_unavailable_sessions_and_reentry() noexcept {
     Fixture uncreated(ActivityState::constructed);
     check(!execapp::apply_lifecycle_request(uncreated.session, LifecycleTarget::paused) &&
           uncreated.activity.calls.empty(), "adapter fabricated creation for an unlaunched activity");
@@ -161,7 +167,7 @@ void reject_unavailable_sessions_and_reentry() {
     Fixture fixture;
     check(!execapp::apply_lifecycle_request(fixture.session, static_cast<LifecycleTarget>(999)),
           "invalid lifecycle target was accepted");
-    fixture.activity.on_start_hook = [&] {
+    fixture.activity.on_start_hook = [&]() noexcept {
         check(!execapp::apply_lifecycle_request(fixture.session, LifecycleTarget::started),
               "adapter bypassed the session's callback re-entry guard");
     };
@@ -171,15 +177,11 @@ void reject_unavailable_sessions_and_reentry() {
 
 } // namespace
 
-int main() {
-    try {
-        source_derived_paths();
-        failed_intermediate_callback_stops_the_transaction();
-        reject_unavailable_sessions_and_reentry();
-        std::puts("Android 17 SDK lifecycle adapter tests passed (22 source-derived paths)");
-        return 0;
-    } catch (const std::exception& error) {
-        std::fprintf(stderr, "SDK lifecycle test failed: %s\n", error.what());
-        return 1;
-    }
+int main() noexcept {
+    source_derived_paths();
+    failed_intermediate_callback_stops_the_transaction();
+    reject_unavailable_sessions_and_reentry();
+    std::printf("Android 17 SDK lifecycle adapter: %d checks, %d failures (22 source-derived paths)\n",
+                checks, failures);
+    return failures == 0 ? 0 : 1;
 }

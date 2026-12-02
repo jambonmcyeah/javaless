@@ -8,9 +8,9 @@
 namespace javaless::testing::jni {
 namespace {
 
-[[nodiscard]] Result<void> java_status(JNIEnv& environment, std::string_view operation) noexcept {
-    if (environment.ExceptionCheck()) {
-        environment.ExceptionClear();
+[[nodiscard]] Result<void> java_status(ref<JNIEnv> environment, std::string_view operation) noexcept {
+    if (environment->ExceptionCheck()) {
+        environment->ExceptionClear();
         return std::unexpected(JavaException{operation});
     }
     return {};
@@ -18,10 +18,10 @@ namespace {
 
 class LocalFrame final {
 public:
-    explicit LocalFrame(JNIEnv& environment) noexcept
-        : environment_(environment), status_(environment.PushLocalFrame(12)) {}
+    explicit LocalFrame(ref<JNIEnv> environment) noexcept
+        : environment_(environment), status_(environment->PushLocalFrame(12)) {}
     ~LocalFrame() noexcept {
-        if (status_ == JNI_OK) { environment_.PopLocalFrame(nullptr); }
+        if (status_ == JNI_OK) { environment_->PopLocalFrame(nullptr); }
     }
     LocalFrame(const LocalFrame&) = delete;
     LocalFrame& operator=(const LocalFrame&) = delete;
@@ -32,12 +32,12 @@ public:
     }
 
 private:
-    JNIEnv& environment_;
+    ref<JNIEnv> environment_;
     const jint status_;
 };
 
-[[nodiscard]] Result<jclass> find_class(JNIEnv& environment, const char* name) noexcept {
-    jclass value = environment.FindClass(name);
+[[nodiscard]] Result<jclass> find_class(ref<JNIEnv> environment, const char* name) noexcept {
+    jclass value = environment->FindClass(name);
     if (auto state = java_status(environment, name); !state) {
         return std::unexpected(state.error());
     }
@@ -45,9 +45,9 @@ private:
     return value;
 }
 
-[[nodiscard]] Result<jobject> call_object(JNIEnv& environment, jobject object,
+[[nodiscard]] Result<jobject> call_object(ref<JNIEnv> environment, jobject object,
         jmethodID method, std::string_view operation) noexcept {
-    jobject value = environment.CallObjectMethodA(object, method, nullptr);
+    jobject value = environment->CallObjectMethodA(object, method, nullptr);
     if (auto state = java_status(environment, operation); !state) {
         return std::unexpected(state.error());
     }
@@ -55,13 +55,13 @@ private:
     return value;
 }
 
-[[nodiscard]] Result<graphics::Extent> read_extent(JNIEnv& environment, jobject view,
+[[nodiscard]] Result<graphics::Extent> read_extent(ref<JNIEnv> environment, jobject view,
         jmethodID width_method, jmethodID height_method) noexcept {
-    const jint width = environment.CallIntMethodA(view, width_method, nullptr);
+    const jint width = environment->CallIntMethodA(view, width_method, nullptr);
     if (auto state = java_status(environment, "View.getWidth"); !state) {
         return std::unexpected(state.error());
     }
-    const jint height = environment.CallIntMethodA(view, height_method, nullptr);
+    const jint height = environment->CallIntMethodA(view, height_method, nullptr);
     if (auto state = java_status(environment, "View.getHeight"); !state) {
         return std::unexpected(state.error());
     }
@@ -70,8 +70,8 @@ private:
     return graphics::Extent{width, height};
 }
 
-[[nodiscard]] Error frontend_error(const Failure& failure) noexcept {
-    return std::visit([](const auto& error) noexcept -> Error {
+[[nodiscard]] Error frontend_error(ref<const Failure> failure) noexcept {
+    return std::visit([](auto error) noexcept -> Error {
         using T = std::remove_cvref_t<decltype(error)>;
         if constexpr (std::is_same_v<T, InvalidArgument>) {
             return {ErrorCode::invalid_argument, "JNI backend requires a JNIEnv and Activity"};
@@ -86,10 +86,10 @@ private:
         } else {
             return {ErrorCode::platform_error, "Java View reported a negative extent"};
         }
-    }, failure);
+    }, *failure);
 }
 
-[[nodiscard]] Status frontend_status(const Result<void>& result) noexcept {
+[[nodiscard]] Status frontend_status(Result<void> result) noexcept {
     if (!result) { return std::unexpected(frontend_error(result.error())); }
     return {};
 }
@@ -165,7 +165,7 @@ Result<std::unique_ptr<Backend>> Backend::create(JNIEnv* environment, jobject ac
     return std::unique_ptr<Backend>(new Backend(*environment, global, methods, std::move(package), *extent));
 }
 
-Backend::Backend(JNIEnv& environment, jobject activity, Methods methods,
+Backend::Backend(ref<JNIEnv> environment, jobject activity, Methods methods,
         std::string package, graphics::Extent extent) noexcept
     : environment_(environment), activity_(activity), methods_(methods),
       owner_thread_(std::this_thread::get_id()), package_(std::move(package)),
@@ -175,7 +175,7 @@ Backend::~Backend() noexcept {
     // A foreign JNIEnv cannot safely release the reference. This is a violated
     // owner-thread lifetime precondition, not a recoverable operation failure.
     if (std::this_thread::get_id() != owner_thread_) { std::terminate(); }
-    environment_.DeleteGlobalRef(activity_);
+    environment_->DeleteGlobalRef(activity_);
 }
 
 Result<void> Backend::ready() noexcept {
@@ -207,17 +207,17 @@ Result<void> Backend::request_redraw() noexcept {
     if (auto state = frame.status(); !state) { return state; }
     auto view = decor_view();
     if (!view) { return std::unexpected(view.error()); }
-    environment_.CallVoidMethodA(*view, methods_.invalidate, nullptr);
+    environment_->CallVoidMethodA(*view, methods_.invalidate, nullptr);
     return java_status(environment_, "View.invalidate");
 }
 
 Result<void> Backend::request_finish() noexcept {
     if (auto state = ready(); !state) { return state; }
-    environment_.CallVoidMethodA(activity_, methods_.finish, nullptr);
+    environment_->CallVoidMethodA(activity_, methods_.finish, nullptr);
     return java_status(environment_, "Activity.finish");
 }
 
 Status Backend::finish() noexcept { return frontend_status(request_finish()); }
-Status Backend::Window::redraw() noexcept { return frontend_status(owner_.request_redraw()); }
+Status Backend::Window::redraw() noexcept { return frontend_status(owner_->request_redraw()); }
 
 } // namespace javaless::testing::jni

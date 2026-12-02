@@ -41,10 +41,10 @@ public:
     Backend(Backend&&) = delete;
     Backend& operator=(Backend&&) = delete;
 
-    [[nodiscard]] view::Window& window() noexcept override { return window_; }
+    [[nodiscard]] ref<view::Window> window() noexcept override { return window_; }
     [[nodiscard]] Status finish() noexcept override;
     [[nodiscard]] std::string_view package_name() const noexcept override { return package_; }
-    [[nodiscard]] const os::Capabilities& capabilities() const noexcept override {
+    [[nodiscard]] ref<const os::Capabilities> capabilities() const noexcept override {
         return capabilities_;
     }
 
@@ -67,22 +67,22 @@ private:
 
     class Window final : public view::Window {
     public:
-        explicit Window(Backend& owner) noexcept : owner_(owner) {}
+        explicit Window(ref<Backend> owner) noexcept : owner_(owner) {}
         ~Window() noexcept override = default;
-        [[nodiscard]] graphics::Extent extent() const noexcept override { return owner_.extent_; }
+        [[nodiscard]] graphics::Extent extent() const noexcept override { return owner_->extent_; }
         [[nodiscard]] Status redraw() noexcept override;
 
     private:
-        Backend& owner_;
+        ref<Backend> owner_;
     };
 
-    Backend(JNIEnv& environment, jobject activity, Methods methods,
+    Backend(ref<JNIEnv> environment, jobject activity, Methods methods,
             std::string package, graphics::Extent extent) noexcept;
     [[nodiscard]] Result<void> ready() noexcept;
     // Returned JNI locals belong to the caller's active local frame.
     [[nodiscard]] Result<jobject> decor_view() noexcept;
 
-    JNIEnv& environment_;
+    ref<JNIEnv> environment_;
     const jobject activity_;
     const Methods methods_;
     const std::thread::id owner_thread_;

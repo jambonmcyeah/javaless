@@ -20,6 +20,12 @@ Call `refresh_window()` explicitly when testing a size change. Both dimensions
 must succeed before the cache changes; a failed refresh preserves the previous
 extent. Window and decor lookup are repeated so an old view is not retained.
 
+Borrowed SDK objects use the shared `ref<T>` API: `Context::window()` returns
+`ref<Window>`, `capabilities()` returns `ref<const Capabilities>`, and the
+frontend receives its context through `ref<Context>`. These aliases add no
+owner, allocation, JNI reference, or lifetime extension. A caller uses
+`context->window()->redraw()` to follow the same existing backend objects.
+
 There is no Android event-loop integration, lifecycle callback registration,
 pixel presentation, C++ `Activity::on_draw` bridge, native window, input,
 graphics context, audio, or service implementation. Consequently every broad

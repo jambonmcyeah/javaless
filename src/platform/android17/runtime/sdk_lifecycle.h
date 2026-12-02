@@ -11,6 +11,6 @@ enum class LifecycleTarget { started, resumed, paused, stopped, destroyed };
 // A failed callback stops the path and retains the last completed SDK state.
 // The caller reports only the requested transaction after this succeeds.
 [[nodiscard]] javaless::Status apply_lifecycle_request(
-    javaless::app::ActivitySession& session, LifecycleTarget target);
+    javaless::ref<javaless::app::ActivitySession> session, LifecycleTarget target) noexcept;
 
 } // namespace execapp

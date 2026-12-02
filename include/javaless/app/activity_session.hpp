@@ -10,7 +10,7 @@ enum class ActivityState { constructed, created, started, resumed, paused, stopp
 // the session. Callers serialize access; callback re-entry is rejected.
 class ActivitySession {
 public:
-    ActivitySession(Activity& activity, content::Context& context) noexcept
+    ActivitySession(ref<Activity> activity, ref<content::Context> context) noexcept
         : activity_(activity), context_(context) {}
     ActivitySession(const ActivitySession&) = delete;
     ActivitySession& operator=(const ActivitySession&) = delete;
@@ -18,23 +18,23 @@ public:
     ActivitySession& operator=(ActivitySession&&) = delete;
 
     [[nodiscard]] ActivityState state() const noexcept { return state_; }
-    [[nodiscard]] Status create();
-    [[nodiscard]] Status start();
-    [[nodiscard]] Status resume();
-    [[nodiscard]] Status pause();
-    [[nodiscard]] Status stop();
-    [[nodiscard]] Status destroy();
-    [[nodiscard]] Status draw(graphics::Canvas& canvas);
-    [[nodiscard]] Result<bool> input(const view::InputEvent& event);
-    [[nodiscard]] Result<bool> back();
+    [[nodiscard]] Status create() noexcept;
+    [[nodiscard]] Status start() noexcept;
+    [[nodiscard]] Status resume() noexcept;
+    [[nodiscard]] Status pause() noexcept;
+    [[nodiscard]] Status stop() noexcept;
+    [[nodiscard]] Status destroy() noexcept;
+    [[nodiscard]] Status draw(ref<graphics::Canvas> canvas) noexcept;
+    [[nodiscard]] Result<bool> input(ref<const view::InputEvent> event) noexcept;
+    [[nodiscard]] Result<bool> back() noexcept;
 
 private:
-    [[nodiscard]] Status start_impl();
-    [[nodiscard]] Status pause_impl();
-    [[nodiscard]] Status stop_impl();
+    [[nodiscard]] Status start_impl() noexcept;
+    [[nodiscard]] Status pause_impl() noexcept;
+    [[nodiscard]] Status stop_impl() noexcept;
 
-    Activity& activity_;
-    content::Context& context_;
+    ref<Activity> activity_;
+    ref<content::Context> context_;
     ActivityState state_ = ActivityState::constructed;
     bool active_ = false;
 };

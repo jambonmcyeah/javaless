@@ -2,16 +2,23 @@
 
 #include <array>
 #include <cstdio>
-#include <stdexcept>
 #include <variant>
 
 namespace {
 
-void check(bool condition, const char* message) {
-    if (!condition) throw std::runtime_error(message);
+int checks = 0;
+int failures = 0;
+
+bool check(bool condition, const char* message) noexcept {
+    ++checks;
+    if (!condition) {
+        ++failures;
+        std::fprintf(stderr, "FAIL: %s\n", message);
+    }
+    return condition;
 }
 
-void key_fields() {
+void key_fields() noexcept {
     execapp::InputEvent raw;
     raw.kind = execapp::InputEventKind::Key;
     raw.action = 1;
@@ -20,7 +27,7 @@ void key_fields() {
     raw.flags = 0x20;
     raw.event_time_ns = 1234567890123LL;
     const auto converted = execapp::to_sdk_input(raw);
-    check(converted.has_value(), "key event was not translated");
+    if (!check(converted.has_value(), "key event was not translated")) return;
     const auto& key = std::get<javaless::view::KeyEvent>(*converted);
     check(key.action == javaless::view::KeyAction::up && key.key_code == 4 &&
           key.repeat_count == 7 && key.flags == 0x20 && key.event_time_ns == 1234567890123LL,
@@ -29,7 +36,7 @@ void key_fields() {
     check(!execapp::to_sdk_input(raw), "unsupported key action was fabricated as key-up");
 }
 
-void motion_actions() {
+void motion_actions() noexcept {
     using javaless::view::MotionAction;
     const std::array cases{
         std::pair{0, MotionAction::down}, std::pair{1, MotionAction::up},
@@ -47,7 +54,7 @@ void motion_actions() {
     for (const auto& [wire_action, public_action] : cases) {
         raw.action = wire_action;
         const auto converted = execapp::to_sdk_input(raw);
-        check(converted.has_value(), "supported motion action was dropped");
+        if (!check(converted.has_value(), "supported motion action was dropped")) continue;
         const auto& motion = std::get<javaless::view::MotionEvent>(*converted);
         check(motion.action == public_action && motion.x == 12.5F && motion.y == -7.0F &&
               motion.pointer_count == 2 && motion.event_time_ns == 918273645,
@@ -59,7 +66,7 @@ void motion_actions() {
     }
 }
 
-void control_events() {
+void control_events() noexcept {
     execapp::InputEvent raw;
     raw.enabled = true;
     raw.kind = execapp::InputEventKind::Focus;
@@ -81,15 +88,10 @@ void control_events() {
 
 } // namespace
 
-int main() {
-    try {
-        key_fields();
-        motion_actions();
-        control_events();
-        std::puts("SDK input translation tests passed");
-        return 0;
-    } catch (const std::exception& error) {
-        std::fprintf(stderr, "SDK input test failed: %s\n", error.what());
-        return 1;
-    }
+int main() noexcept {
+    key_fields();
+    motion_actions();
+    control_events();
+    std::printf("SDK input translation: %d checks, %d failures\n", checks, failures);
+    return failures == 0 ? 0 : 1;
 }
