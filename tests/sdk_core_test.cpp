@@ -5,12 +5,14 @@
 #include <cstddef>
 #include <functional>
 #include <iostream>
+#include <exception>
+#include <memory>
 #include <limits>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -20,7 +22,7 @@ using namespace javaless;
 int checks = 0;
 int failures = 0;
 
-void check(bool condition, std::string_view description) {
+void check(bool condition, std::string_view description) noexcept {
     ++checks;
     if (!condition) {
         ++failures;
@@ -31,15 +33,15 @@ void check(bool condition, std::string_view description) {
 class TestWindow final : public view::Window {
 public:
     [[nodiscard]] graphics::Extent extent() const noexcept override { return {3, 2}; }
-    [[nodiscard]] Status redraw() override { return {}; }
+    [[nodiscard]] Status redraw() noexcept override { return {}; }
 };
 
 class TestContext final : public content::Context {
 public:
-    [[nodiscard]] view::Window& window() override { return window_; }
-    [[nodiscard]] Status finish() override { return {}; }
+    [[nodiscard]] ref<view::Window> window() noexcept override { return window_; }
+    [[nodiscard]] Status finish() noexcept override { return {}; }
     [[nodiscard]] std::string_view package_name() const noexcept override { return "test.sdk"; }
-    [[nodiscard]] const os::Capabilities& capabilities() const noexcept override { return capabilities_; }
+    [[nodiscard]] ref<const os::Capabilities> capabilities() const noexcept override { return capabilities_; }
 
 private:
     TestWindow window_;
@@ -51,36 +53,34 @@ public:
     std::vector<std::string> calls;
     std::optional<std::string> fail_next;
     std::function<void()> on_start_hook;
-    std::function<void()> on_draw_hook;
-    content::Context* received_context = nullptr;
+    std::optional<ref<content::Context>> received_context;
 
-    [[nodiscard]] Status on_create(content::Context& context) override {
-        received_context = &context;
+    [[nodiscard]] Status on_create(ref<content::Context> context) noexcept override {
+        received_context.emplace(context);
         return record("create");
     }
-    [[nodiscard]] Status on_start() override {
+    [[nodiscard]] Status on_start() noexcept override {
         if (on_start_hook) { on_start_hook(); }
         return record("start");
     }
-    [[nodiscard]] Status on_resume() override { return record("resume"); }
-    [[nodiscard]] Status on_pause() override { return record("pause"); }
-    [[nodiscard]] Status on_stop() override { return record("stop"); }
-    [[nodiscard]] Status on_destroy() override { return record("destroy"); }
-    [[nodiscard]] Status on_draw(graphics::Canvas&) override {
-        if (on_draw_hook) { on_draw_hook(); }
+    [[nodiscard]] Status on_resume() noexcept override { return record("resume"); }
+    [[nodiscard]] Status on_pause() noexcept override { return record("pause"); }
+    [[nodiscard]] Status on_stop() noexcept override { return record("stop"); }
+    [[nodiscard]] Status on_destroy() noexcept override { return record("destroy"); }
+    [[nodiscard]] Status on_draw(ref<graphics::Canvas>) noexcept override {
         return record("draw");
     }
-    [[nodiscard]] Result<bool> on_input(const view::InputEvent&) override {
+    [[nodiscard]] Result<bool> on_input(ref<const view::InputEvent>) noexcept override {
         calls.emplace_back("input");
         return true;
     }
-    [[nodiscard]] Result<bool> on_back() override {
+    [[nodiscard]] Result<bool> on_back() noexcept override {
         calls.emplace_back("back");
         return true;
     }
 
 private:
-    [[nodiscard]] Status record(std::string_view name) {
+    [[nodiscard]] Status record(std::string_view name) noexcept {
         calls.emplace_back(name);
         if (fail_next == name) {
             fail_next.reset();
@@ -90,7 +90,7 @@ private:
     }
 };
 
-void canvas_tests() {
+void canvas_tests() noexcept {
     std::array<std::byte, 28> storage;
     storage.fill(std::byte{0xee});
     auto canvas = graphics::Canvas::from_rgba8888(storage, {3, 2}, 16);
@@ -129,20 +129,33 @@ void canvas_tests() {
           "stride multiplication overflow is rejected");
 }
 
-void lifecycle_tests() {
+void lifecycle_tests() noexcept {
     static_assert(!std::is_copy_constructible_v<app::ActivitySession>);
     static_assert(!std::is_move_constructible_v<app::ActivitySession>);
+    static_assert(std::is_same_v<decltype(std::declval<content::Context&>().window()), ref<view::Window>>);
+    static_assert(std::is_same_v<decltype(std::declval<const content::Context&>().capabilities()),
+                                 ref<const os::Capabilities>>);
+    static_assert(std::is_constructible_v<app::ActivitySession, RecordingActivity&, TestContext&>);
+    static_assert(!std::is_constructible_v<app::ActivitySession, RecordingActivity&&, TestContext&>);
+    static_assert(std::is_invocable_v<decltype(&app::ActivitySession::input),
+                                     app::ActivitySession&, const view::InputEvent&>);
+    static_assert(!std::is_invocable_v<decltype(&app::ActivitySession::input),
+                                      app::ActivitySession&, view::InputEvent&&>);
+    static_assert(noexcept(std::declval<app::ActivitySession&>().create()));
+    static_assert(noexcept(std::declval<app::ActivitySession&>().draw(std::declval<graphics::Canvas&>())));
     RecordingActivity activity;
     TestContext context;
     app::ActivitySession session(activity, context);
     std::array<std::byte, 4> pixels{};
-    auto canvas = graphics::Canvas::from_rgba8888(pixels, {1, 1}, 4).value();
+    auto canvas_result = graphics::Canvas::from_rgba8888(pixels, {1, 1}, 4);
+    if (!canvas_result) std::terminate();
+    auto canvas = *canvas_result;
     const view::InputEvent input = view::FocusEvent{true};
 
     check(!session.resume() && !session.stop() && !session.draw(canvas) && !session.destroy(),
           "a new session cannot dispatch work before creation");
     check(activity.calls.empty(), "invalid transitions do not call the application");
-    check(session.create().has_value() && activity.received_context == &context,
+    check(session.create().has_value() && activity.received_context && std::addressof(**activity.received_context) == &context,
           "creation delivers the session's borrowed context");
     check(!session.create(), "creation cannot be repeated");
     check(session.draw(canvas).has_value(), "a created visible activity can draw before resume");
@@ -166,7 +179,7 @@ void lifecycle_tests() {
     check(activity.calls == expected, "complete lifecycle preserves callback order and cardinality");
 }
 
-void failure_tests() {
+void failure_tests() noexcept {
     RecordingActivity activity;
     TestContext context;
     app::ActivitySession session(activity, context);
@@ -196,26 +209,23 @@ void failure_tests() {
           "destruction can retry only the outstanding transition");
 }
 
-void reentry_tests() {
+void reentry_tests() noexcept {
     RecordingActivity activity;
     TestContext context;
     app::ActivitySession session(activity, context);
     check(session.create().has_value(), "create re-entry test activity");
-    activity.on_start_hook = [&] {
+    activity.on_start_hook = [&]() noexcept {
         check(!session.resume() && !session.destroy(), "callbacks reject recursive lifecycle dispatch");
     };
     check(session.resume().has_value(), "outer transition completes after rejected re-entry");
     std::array<std::byte, 4> pixels{};
-    auto canvas = graphics::Canvas::from_rgba8888(pixels, {1, 1}, 4).value();
-    activity.on_draw_hook = [] { throw std::runtime_error("application error"); };
-    bool caught = false;
-    try {
-        static_cast<void>(session.draw(canvas));
-    } catch (const std::runtime_error&) {
-        caught = true;
-    }
-    activity.on_draw_hook = {};
-    check(caught && session.draw(canvas).has_value(), "callback guard unwinds when application code throws");
+    auto canvas_result = graphics::Canvas::from_rgba8888(pixels, {1, 1}, 4);
+    if (!canvas_result) std::terminate();
+    auto canvas = *canvas_result;
+    activity.fail_next = "draw";
+    const auto failed_draw = session.draw(canvas);
+    check(!failed_draw && failed_draw.error().native_code == 73 && session.draw(canvas).has_value(),
+          "callback guard releases after an expected application failure");
 
     os::Capabilities capabilities{os::Capability::software_window};
     check(capabilities.supports(os::Capability::software_window) &&
@@ -226,7 +236,7 @@ void reentry_tests() {
 
 } // namespace
 
-int main() {
+int main() noexcept {
     canvas_tests();
     lifecycle_tests();
     failure_tests();

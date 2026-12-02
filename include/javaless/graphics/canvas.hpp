@@ -11,7 +11,7 @@ namespace javaless::graphics {
 struct Extent {
     std::int32_t width;
     std::int32_t height;
-    friend bool operator==(const Extent&, const Extent&) = default;
+    friend bool operator==(Extent, Extent) noexcept = default;
 };
 
 struct Rect {
@@ -33,7 +33,7 @@ struct Color {
 class Canvas {
 public:
     [[nodiscard]] static Result<Canvas> from_rgba8888(
-        std::span<std::byte> storage, Extent extent, std::size_t stride_bytes);
+        std::span<std::byte> storage, Extent extent, std::size_t stride_bytes) noexcept;
 
     [[nodiscard]] Extent extent() const noexcept { return extent_; }
     [[nodiscard]] std::size_t stride_bytes() const noexcept { return stride_bytes_; }

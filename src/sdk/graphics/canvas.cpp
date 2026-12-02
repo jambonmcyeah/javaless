@@ -6,7 +6,7 @@
 namespace javaless::graphics {
 
 Result<Canvas> Canvas::from_rgba8888(std::span<std::byte> storage, Extent extent,
-                                    std::size_t stride_bytes) {
+                                    std::size_t stride_bytes) noexcept {
     if (extent.width <= 0 || extent.height <= 0) {
         return std::unexpected(Error{ErrorCode::invalid_argument, "Canvas dimensions must be positive"});
     }

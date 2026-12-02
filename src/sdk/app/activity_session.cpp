@@ -6,50 +6,50 @@
 namespace javaless::app {
 namespace {
 
-[[nodiscard]] std::unexpected<Error> invalid(std::string message) {
+[[nodiscard]] std::unexpected<Error> invalid(std::string message) noexcept {
     return std::unexpected(Error{ErrorCode::invalid_state, std::move(message)});
 }
 
 class CallbackScope {
 public:
-    explicit CallbackScope(bool& active) noexcept : active_(active) { active_ = true; }
-    ~CallbackScope() { active_ = false; }
+    explicit CallbackScope(ref<bool> active) noexcept : active_(active) { *active_ = true; }
+    ~CallbackScope() noexcept { *active_ = false; }
     CallbackScope(const CallbackScope&) = delete;
     CallbackScope& operator=(const CallbackScope&) = delete;
 
 private:
-    bool& active_;
+    ref<bool> active_;
 };
 
 } // namespace
 
-Status ActivitySession::create() {
+Status ActivitySession::create() noexcept {
     if (active_ || state_ != ActivityState::constructed) {
         return invalid("Activity creation requires a new session without an active callback");
     }
     const CallbackScope scope(active_);
-    if (auto result = activity_.on_create(context_); !result) {
+    if (auto result = activity_->on_create(context_); !result) {
         return result;
     }
     state_ = ActivityState::created;
     return {};
 }
 
-Status ActivitySession::start_impl() {
+Status ActivitySession::start_impl() noexcept {
     if (state_ == ActivityState::started) {
         return {};
     }
     if (state_ != ActivityState::created && state_ != ActivityState::stopped) {
         return invalid("Activity start requires a created or stopped activity");
     }
-    if (auto result = activity_.on_start(); !result) {
+    if (auto result = activity_->on_start(); !result) {
         return result;
     }
     state_ = ActivityState::started;
     return {};
 }
 
-Status ActivitySession::start() {
+Status ActivitySession::start() noexcept {
     if (active_) {
         return invalid("Lifecycle callback re-entry is not allowed");
     }
@@ -57,7 +57,7 @@ Status ActivitySession::start() {
     return start_impl();
 }
 
-Status ActivitySession::resume() {
+Status ActivitySession::resume() noexcept {
     if (active_) {
         return invalid("Lifecycle callback re-entry is not allowed");
     }
@@ -73,28 +73,28 @@ Status ActivitySession::resume() {
     if (state_ != ActivityState::started && state_ != ActivityState::paused) {
         return invalid("Activity resume requires a started or paused activity");
     }
-    if (auto result = activity_.on_resume(); !result) {
+    if (auto result = activity_->on_resume(); !result) {
         return result;
     }
     state_ = ActivityState::resumed;
     return {};
 }
 
-Status ActivitySession::pause_impl() {
+Status ActivitySession::pause_impl() noexcept {
     if (state_ == ActivityState::paused) {
         return {};
     }
     if (state_ != ActivityState::resumed) {
         return invalid("Activity pause requires a resumed activity");
     }
-    if (auto result = activity_.on_pause(); !result) {
+    if (auto result = activity_->on_pause(); !result) {
         return result;
     }
     state_ = ActivityState::paused;
     return {};
 }
 
-Status ActivitySession::pause() {
+Status ActivitySession::pause() noexcept {
     if (active_) {
         return invalid("Lifecycle callback re-entry is not allowed");
     }
@@ -102,7 +102,7 @@ Status ActivitySession::pause() {
     return pause_impl();
 }
 
-Status ActivitySession::stop_impl() {
+Status ActivitySession::stop_impl() noexcept {
     if (state_ == ActivityState::stopped) {
         return {};
     }
@@ -114,14 +114,14 @@ Status ActivitySession::stop_impl() {
     if (state_ != ActivityState::started && state_ != ActivityState::paused) {
         return invalid("Activity stop requires a started, resumed, or paused activity");
     }
-    if (auto result = activity_.on_stop(); !result) {
+    if (auto result = activity_->on_stop(); !result) {
         return result;
     }
     state_ = ActivityState::stopped;
     return {};
 }
 
-Status ActivitySession::stop() {
+Status ActivitySession::stop() noexcept {
     if (active_) {
         return invalid("Lifecycle callback re-entry is not allowed");
     }
@@ -129,7 +129,7 @@ Status ActivitySession::stop() {
     return stop_impl();
 }
 
-Status ActivitySession::destroy() {
+Status ActivitySession::destroy() noexcept {
     if (active_) {
         return invalid("Lifecycle callback re-entry is not allowed");
     }
@@ -145,36 +145,36 @@ Status ActivitySession::destroy() {
             return result;
         }
     }
-    if (auto result = activity_.on_destroy(); !result) {
+    if (auto result = activity_->on_destroy(); !result) {
         return result;
     }
     state_ = ActivityState::destroyed;
     return {};
 }
 
-Status ActivitySession::draw(graphics::Canvas& canvas) {
+Status ActivitySession::draw(ref<graphics::Canvas> canvas) noexcept {
     if (active_ || state_ == ActivityState::constructed || state_ == ActivityState::stopped ||
         state_ == ActivityState::destroyed) {
         return invalid("Drawing requires a visible activity without an active callback");
     }
     const CallbackScope scope(active_);
-    return activity_.on_draw(canvas);
+    return activity_->on_draw(canvas);
 }
 
-Result<bool> ActivitySession::input(const view::InputEvent& event) {
+Result<bool> ActivitySession::input(ref<const view::InputEvent> event) noexcept {
     if (active_ || state_ != ActivityState::resumed) {
         return invalid("Input requires a resumed activity without an active callback");
     }
     const CallbackScope scope(active_);
-    return activity_.on_input(event);
+    return activity_->on_input(event);
 }
 
-Result<bool> ActivitySession::back() {
+Result<bool> ActivitySession::back() noexcept {
     if (active_ || state_ != ActivityState::resumed) {
         return invalid("Back requires a resumed activity without an active callback");
     }
     const CallbackScope scope(active_);
-    return activity_.on_back();
+    return activity_->on_back();
 }
 
 } // namespace javaless::app

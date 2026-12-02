@@ -5,6 +5,8 @@
 #include <array>
 #include <cstdio>
 #include <exception>
+#include <memory>
+#include <optional>
 #include <string>
 #include <thread>
 #include <type_traits>
@@ -78,25 +80,25 @@ void set_object(JNIEnv& environment, jobject object, const char* name,
 }
 
 template<class T, class Error>
-[[nodiscard]] bool failed_as(const reference::Result<T>& result) noexcept {
+[[nodiscard]] bool failed_as(reference::Result<T> result) noexcept {
     return !result && std::holds_alternative<Error>(result.error());
 }
 
 template<class T>
-[[nodiscard]] bool java_failure(const reference::Result<T>& result, std::string_view operation) noexcept {
+[[nodiscard]] bool java_failure(reference::Result<T> result, std::string_view operation) noexcept {
     const auto* error = result ? nullptr : std::get_if<reference::JavaException>(&result.error());
     return error && error->operation == operation;
 }
 
 class FrontendProbe final : public javaless::app::Activity {
 public:
-    [[nodiscard]] javaless::Status on_create(javaless::content::Context& context) noexcept override {
-        received_context = &context;
-        package = context.package_name();
-        size = context.window().extent();
-        return context.window().redraw();
+    [[nodiscard]] javaless::Status on_create(javaless::ref<javaless::content::Context> context) noexcept override {
+        received_context.emplace(context);
+        package = context->package_name();
+        size = context->window()->extent();
+        return context->window()->redraw();
     }
-    javaless::content::Context* received_context = nullptr;
+    std::optional<javaless::ref<javaless::content::Context>> received_context;
     std::string_view package;
     javaless::graphics::Extent size{};
 };
@@ -148,31 +150,31 @@ void exercise(JNIEnv& environment) noexcept {
         auto result = Backend::create(&environment, activity);
         require(result.has_value(), "valid JNI backend");
         auto backend = std::move(*result);
-        javaless::content::Context& frontend = *backend;
-        auto& frontend_window = frontend.window();
-        check(frontend.package_name() == "org.javaless.jnifixture", "package comes from Activity.getPackageName");
-        check(frontend_window.extent() == Extent{640, 480}, "initial extent comes from Java View getters");
+        javaless::ref<javaless::content::Context> frontend = *backend;
+        auto frontend_window = frontend->window();
+        check(frontend->package_name() == "org.javaless.jnifixture", "package comes from Activity.getPackageName");
+        check(frontend_window->extent() == Extent{640, 480}, "initial extent comes from Java View getters");
         check(integer(environment, view, "widthCalls") == 1 && integer(environment, view, "heightCalls") == 1,
               "both Java extent getters actually ran");
         const jint package_calls = integer(environment, activity, "packageCalls");
-        static_cast<void>(frontend.package_name());
-        static_cast<void>(frontend.package_name());
+        static_cast<void>(frontend->package_name());
+        static_cast<void>(frontend->package_name());
         check(integer(environment, activity, "packageCalls") == package_calls, "borrowed package name uses one retained copy");
-        check(frontend_window.redraw().has_value() && integer(environment, view, "invalidateCalls") == 1,
+        check(frontend_window->redraw().has_value() && integer(environment, view, "invalidateCalls") == 1,
               "shared Window redraw really invokes View.invalidate");
-        check(frontend.finish().has_value() && integer(environment, activity, "finishCalls") == 1,
+        check(frontend->finish().has_value() && integer(environment, activity, "finishCalls") == 1,
               "shared Context finish really invokes Activity.finish");
         bool capabilities_empty = true;
         for (int index = 0; index < static_cast<int>(javaless::os::Capability::count); ++index) {
-            capabilities_empty = capabilities_empty && !frontend.capabilities().supports(
+            capabilities_empty = capabilities_empty && !frontend->capabilities()->supports(
                 static_cast<javaless::os::Capability>(index));
         }
         check(capabilities_empty, "partial facade does not advertise renderer, lifecycle, input or services");
 
         FrontendProbe probe;
         javaless::app::ActivitySession session(probe, frontend);
-        check(session.create().has_value() && probe.received_context == &frontend &&
-                  probe.package == frontend.package_name() && probe.size == Extent{640, 480},
+        check(session.create().has_value() && probe.received_context && std::addressof(**probe.received_context) == std::addressof(*frontend) &&
+                  probe.package == frontend->package_name() && probe.size == Extent{640, 480},
               "unchanged portable ActivitySession can deliver the JNI Context to a frontend");
         check(integer(environment, view, "invalidateCalls") == 2, "frontend callback reaches the same real Java View");
         check(session.destroy().has_value(), "explicit test-driven lifecycle completes");
@@ -180,21 +182,21 @@ void exercise(JNIEnv& environment) noexcept {
         set_integer(environment, view, "width", 800);
         set_integer(environment, view, "height", 600);
         auto resized = backend->refresh_window();
-        check(resized && *resized == Extent{800, 600} && frontend_window.extent() == *resized,
+        check(resized && *resized == Extent{800, 600} && frontend_window->extent() == *resized,
               "explicit refresh updates the shared Window extent");
         set_boolean(environment, view, "throwWidth", true);
         check(java_failure(backend->refresh_window(), "View.getWidth"), "width exception identifies the actual failing method");
-        check(!environment.ExceptionCheck() && frontend_window.extent() == Extent{800, 600},
+        check(!environment.ExceptionCheck() && frontend_window->extent() == Extent{800, 600},
               "width failure clears pending exception and preserves the last good extent");
         set_boolean(environment, view, "throwWidth", false);
         set_integer(environment, view, "width", 999);
         set_boolean(environment, view, "throwHeight", true);
         check(java_failure(backend->refresh_window(), "View.getHeight"), "height exception is reported after width succeeds");
-        check(frontend_window.extent() == Extent{800, 600}, "height failure never partially commits width");
+        check(frontend_window->extent() == Extent{800, 600}, "height failure never partially commits width");
         set_boolean(environment, view, "throwHeight", false);
         set_integer(environment, view, "height", -1);
         check(failed_as<Extent, reference::InvalidExtent>(backend->refresh_window()), "negative Java dimensions are rejected");
-        check(frontend_window.extent() == Extent{800, 600}, "invalid dimensions preserve cached extent");
+        check(frontend_window->extent() == Extent{800, 600}, "invalid dimensions preserve cached extent");
         set_integer(environment, view, "width", 0);
         set_integer(environment, view, "height", 0);
         auto unlaid = backend->refresh_window();
@@ -215,16 +217,16 @@ void exercise(JNIEnv& environment) noexcept {
 
         set_boolean(environment, view, "throwInvalidate", true);
         check(java_failure(backend->request_redraw(), "View.invalidate"), "detailed redraw preserves its Java error alternative");
-        const auto redraw = frontend_window.redraw();
+        const auto redraw = frontend_window->redraw();
         check(!redraw && redraw.error().code == javaless::ErrorCode::platform_error &&
                   redraw.error().message.find("View.invalidate") != std::string::npos,
               "shared Window maps a Java failure into its existing Status contract");
         check(!environment.ExceptionCheck(), "failed redraw does not leave a pending Java exception");
         set_boolean(environment, view, "throwInvalidate", false);
-        check(frontend_window.redraw().has_value(), "redraw can succeed after a Java failure");
+        check(frontend_window->redraw().has_value(), "redraw can succeed after a Java failure");
         set_boolean(environment, activity, "throwFinish", true);
         check(java_failure(backend->request_finish(), "Activity.finish"), "detailed finish preserves its Java error alternative");
-        const auto finish = frontend.finish();
+        const auto finish = frontend->finish();
         check(!finish && finish.error().code == javaless::ErrorCode::platform_error,
               "shared Context reports failed Java finish");
         set_boolean(environment, activity, "throwFinish", false);
@@ -248,7 +250,7 @@ void exercise(JNIEnv& environment) noexcept {
 
         environment.DeleteLocalRef(activity);
         activity = nullptr;
-        check(frontend.finish().has_value(), "owned global Activity reference survives deletion of caller's local reference");
+        check(frontend->finish().has_value(), "owned global Activity reference survives deletion of caller's local reference");
     }
     clean(environment);
     environment.PopLocalFrame(nullptr);

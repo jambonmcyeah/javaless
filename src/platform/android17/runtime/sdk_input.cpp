@@ -2,18 +2,18 @@
 
 namespace execapp {
 
-std::optional<javaless::view::InputEvent> to_sdk_input(const InputEvent& event) {
+std::optional<javaless::view::InputEvent> to_sdk_input(javaless::ref<const InputEvent> event) noexcept {
     using namespace javaless::view;
-    switch (event.kind) {
+    switch (event->kind) {
         case InputEventKind::Key:
-            if (event.action != 0 && event.action != 1) {
+            if (event->action != 0 && event->action != 1) {
                 return std::nullopt;
             }
-            return KeyEvent{event.action == 0 ? KeyAction::down : KeyAction::up,
-                            event.key_code, event.repeat_count, event.flags, event.event_time_ns};
+            return KeyEvent{event->action == 0 ? KeyAction::down : KeyAction::up,
+                            event->key_code, event->repeat_count, event->flags, event->event_time_ns};
         case InputEventKind::Motion: {
             MotionAction action;
-            switch (event.action & 0xff) {
+            switch (event->action & 0xff) {
                 case 0: action = MotionAction::down; break;
                 case 1: action = MotionAction::up; break;
                 case 2: action = MotionAction::move; break;
@@ -26,13 +26,13 @@ std::optional<javaless::view::InputEvent> to_sdk_input(const InputEvent& event) 
                 // Scroll/button events need a richer public input contract.
                 default: return std::nullopt;
             }
-            return MotionEvent{action, event.x, event.y,
-                               static_cast<std::int32_t>(event.pointer_count), event.event_time_ns};
+            return MotionEvent{action, event->x, event->y,
+                               static_cast<std::int32_t>(event->pointer_count), event->event_time_ns};
         }
-        case InputEventKind::Focus: return FocusEvent{event.enabled};
-        case InputEventKind::TouchMode: return TouchModeEvent{event.enabled};
-        case InputEventKind::Capture: return CaptureEvent{event.enabled};
-        case InputEventKind::Drag: return DragEvent{event.x, event.y, event.enabled};
+        case InputEventKind::Focus: return FocusEvent{event->enabled};
+        case InputEventKind::TouchMode: return TouchModeEvent{event->enabled};
+        case InputEventKind::Capture: return CaptureEvent{event->enabled};
+        case InputEventKind::Drag: return DragEvent{event->x, event->y, event->enabled};
     }
     return std::nullopt;
 }

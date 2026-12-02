@@ -7,10 +7,10 @@ namespace javaless::view {
 
 class Window {
 public:
-    virtual ~Window() = default;
+    virtual ~Window() noexcept = default;
     [[nodiscard]] virtual graphics::Extent extent() const noexcept = 0;
     // Schedules a frame after the current callback returns; requests may be coalesced.
-    [[nodiscard]] virtual Status redraw() = 0;
+    [[nodiscard]] virtual Status redraw() noexcept = 0;
 };
 
 } // namespace javaless::view
