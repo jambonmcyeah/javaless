@@ -1,0 +1,32 @@
+{
+  "started_at": "2026-12-02T10:46:10.168583+00:00",
+  "argv": [
+    "/workspace/scratch/5f1f6d50b436/emulator-work/sdk/emulator/emulator",
+    "-avd",
+    "android17_poc",
+    "-port",
+    "5554",
+    "-no-window",
+    "-no-audio",
+    "-no-snapshot",
+    "-no-boot-anim",
+    "-gpu",
+    "swiftshader",
+    "-accel",
+    "off",
+    "-memory",
+    "4096",
+    "-cores",
+    "4",
+    "-show-kernel"
+  ],
+  "environment_overrides": {
+    "ANDROID_USER_HOME": "/workspace/scratch/5f1f6d50b436/emulator-work/android-user",
+    "ANDROID_EMULATOR_HOME": "/workspace/scratch/5f1f6d50b436/emulator-work/android-user",
+    "ANDROID_AVD_HOME": "/workspace/scratch/5f1f6d50b436/emulator-work/avd",
+    "ANDROID_SDK_ROOT": "/workspace/scratch/5f1f6d50b436/emulator-work/sdk",
+    "ANDROID_HOME": "/workspace/scratch/5f1f6d50b436/emulator-work/sdk",
+    "ANDROID_I_WANT_MY_TCG": "yes",
+    "TMPDIR": "/workspace/scratch/5f1f6d50b436/emulator-work/tmp"
+  }
+}

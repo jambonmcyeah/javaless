@@ -1,0 +1,80 @@
+12-02 21:04:01.369  4150  4150 I ExecAppTest: BEGIN run_id=c0e4f119d15d404d80073d2ccaab2ae2
+12-02 21:04:05.488  4158  4158 I ExecAppBootstrap: NativeActivity callback pid=4158 uid=10157; preparing same-PID exec
+12-02 21:04:05.488  4158  4158 I ExecAppBootstrap: Captured startSeq through direct JNI
+12-02 21:04:05.489  4158  4158 I ExecAppBootstrap: event=framework_transactions_capture_begin count=28
+12-02 21:04:05.490  4158  4158 I ExecAppBootstrap: event=framework_transaction descriptor=android.app.IActivityManager method=attachApplication code=29 pinned=29
+12-02 21:04:05.499  4158  4158 I ExecAppBootstrap: event=framework_transaction descriptor=android.app.IActivityManager method=finishAttachApplication code=31 pinned=31
+12-02 21:04:05.499  4158  4158 I ExecAppBootstrap: event=framework_transaction descriptor=android.app.IActivityClientController method=activityIdle code=1 pinned=1
+12-02 21:04:05.499  4158  4158 I ExecAppBootstrap: event=framework_transaction descriptor=android.app.IActivityClientController method=activityResumed code=2 pinned=2
+12-02 21:04:05.510  4158  4158 I ExecAppBootstrap: event=framework_transaction descriptor=android.app.IActivityClientController method=activityTopResumedStateLost code=4 pinned=4
+12-02 21:04:05.511  4158  4158 I ExecAppBootstrap: event=framework_transaction descriptor=android.app.IActivityClientController method=activityPaused code=5 pinned=5
+12-02 21:04:05.511  4158  4158 I ExecAppBootstrap: event=framework_transaction descriptor=android.app.IActivityClientController method=activityStopped code=6 pinned=6
+12-02 21:04:05.511  4158  4158 I ExecAppBootstrap: event=framework_transaction descriptor=android.app.IActivityClientController method=activityDestroyed code=7 pinned=7
+12-02 21:04:05.511  4158  4158 I ExecAppBootstrap: event=framework_transaction descriptor=android.app.IActivityClientController method=finishActivity code=15 pinned=15
+12-02 21:04:05.511  4158  4158 I ExecAppBootstrap: event=framework_transaction descriptor=android.app.IActivityTaskManager method=startActivity code=1 pinned=1
+12-02 21:04:05.511  4158  4158 I ExecAppBootstrap: event=framework_transaction descriptor=android.app.IActivityTaskManager method=getActivityClientController code=16 pinned=16
+12-02 21:04:05.512  4158  4158 I ExecAppBootstrap: event=framework_transaction descriptor=android.view.IWindowManager method=openSession code=4 pinned=4
+12-02 21:04:05.512  4158  4158 I ExecAppBootstrap: event=framework_transaction descriptor=android.app.IApplicationThread method=bindApplication code=5 pinned=5
+12-02 21:04:05.512  4158  4158 I ExecAppBootstrap: event=framework_transaction descriptor=android.app.IApplicationThread method=scheduleTransaction code=55 pinned=55
+12-02 21:04:05.512  4158  4158 I ExecAppBootstrap: event=framework_transaction descriptor=android.app.IApplicationThread method=scheduleExit code=7 pinned=7
+12-02 21:04:05.512  4158  4158 I ExecAppBootstrap: event=framework_transaction descriptor=android.app.IApplicationThread method=scheduleSuicide code=21 pinned=21
+12-02 21:04:05.512  4158  4158 I ExecAppBootstrap: event=framework_transaction descriptor=android.app.IApplicationThread method=scheduleCrash code=23 pinned=23
+12-02 21:04:05.512  4158  4158 I ExecAppBootstrap: event=framework_transaction descriptor=android.view.IWindowSession method=addToDisplay code=1 pinned=1
+12-02 21:04:05.512  4158  4158 I ExecAppBootstrap: event=framework_transaction descriptor=android.view.IWindowSession method=remove code=3 pinned=3
+12-02 21:04:05.512  4158  4158 I ExecAppBootstrap: event=framework_transaction descriptor=android.view.IWindowSession method=relayout code=4 pinned=4
+12-02 21:04:05.513  4158  4158 I ExecAppBootstrap: event=framework_transaction descriptor=android.view.IWindowSession method=relayout2 code=5 pinned=5
+12-02 21:04:05.513  4158  4158 I ExecAppBootstrap: event=framework_transaction descriptor=android.view.IWindowSession method=finishDrawing code=10 pinned=10
+12-02 21:04:05.513  4158  4158 I ExecAppBootstrap: event=framework_transaction descriptor=android.view.IWindowSession method=setOnBackInvokedCallbackInfo code=37 pinned=37
+12-02 21:04:05.513  4158  4158 I ExecAppBootstrap: event=framework_transaction descriptor=android.view.IWindow method=resized code=2 pinned=2
+12-02 21:04:05.513  4158  4158 I ExecAppBootstrap: event=framework_transaction descriptor=android.view.IWindow method=insetsControlChanged code=3 pinned=3
+12-02 21:04:05.513  4158  4158 I ExecAppBootstrap: event=framework_transaction descriptor=android.view.IWindow method=dispatchAppVisibility code=7 pinned=7
+12-02 21:04:05.513  4158  4158 I ExecAppBootstrap: event=framework_transaction descriptor=android.view.IWindow method=dispatchGetNewSurface code=8 pinned=8
+12-02 21:04:05.513  4158  4158 I ExecAppBootstrap: event=framework_transaction descriptor=android.window.IOnBackInvokedCallback method=onBackInvoked code=4 pinned=4
+12-02 21:04:05.514  4158  4158 I ExecAppBootstrap: event=framework_transactions_captured count=28 remapped=0 outgoing_signatures=18
+12-02 21:04:05.536  4158  4158 I ExecAppBootstrap: Retained framework Binder fd=73 as fd=91
+12-02 21:04:05.570  4158  4158 I ExecAppBootstrap: EXEC_BEGIN pid=4158 uid=10157 startSeq=83 handoffFd=92 keepaliveCount=1 executable=/data/app/~~fiAstYZlXZg0tdddZHrggQ==/dev.execapp-qe6LCR1f3uND0fXDv7CfYw==/lib/x86_64/libnative_app.so
+12-02 21:04:07.654  4158  4158 I ExecApp : event=native_entry pid=4158 uid=10157 api=37 seq=83 mode=handoff exe=/data/app/~~fiAstYZlXZg0tdddZHrggQ==/dev.execapp-qe6LCR1f3uND0fXDv7CfYw==/lib/x86_64/libnative_app.so build=Android/sdk_phone64_x86_64/emu64x:17/CE2A.260420.051.A3/16571990:userdebug/test-keys
+12-02 21:04:07.656  4158  4158 I ExecApp : event=framework_protocol source=bootstrap count=28 attach_application=29 finish_attach_application=31 bind_application=5 schedule_transaction=55
+12-02 21:04:07.743  4158  4184 I ExecApp : event=application_callback method=bindApplication code=5
+12-02 21:04:07.758  4158  4184 I ExecApp : event=application_callback method=unknown code=42
+12-02 21:04:07.792  4158  4158 I ExecApp : event=attach_returned pid=4158 seq=83 mode=handoff
+12-02 21:04:07.792  4158  4158 I ExecApp : event=bound_services count=20 window=1
+12-02 21:04:07.805  4158  4158 I ExecApp : event=native_bound pid=4158 seq=83 mode=handoff
+12-02 21:04:07.805  4158  4158 I ExecApp : event=heartbeat pid=4158 bound=1 launched=0 resumed=0 keepalive_fds=1
+12-02 21:04:07.811  4158  4184 I ExecApp : event=application_callback method=unknown code=42
+12-02 21:04:08.807  4158  4158 I ExecApp : event=activity_restart_requested pid=4158 mode=handoff
+12-02 21:04:08.871  4158  4184 I ExecApp : event=application_callback method=scheduleTransaction code=55
+12-02 21:04:08.899  4158  4184 I ExecApp : event=application_callback method=scheduleTransaction code=55
+12-02 21:04:08.953  4158  4158 I ExecApp : event=activity_restart_result result=0
+12-02 21:04:08.953  4158  4158 I ExecApp : event=lifecycle kind=launch
+12-02 21:04:09.287  4158  4158 I ExecApp : event=window_added display=0 result=3 input_fd=8
+12-02 21:04:09.373  4158  4158 I ExecApp : event=window_relayout visible=1 width=480 height=728 flags=1 sync=-1 client_surface=1
+12-02 21:04:09.454  4158  4184 I ExecApp : event=application_callback method=scheduleTransaction code=55
+12-02 21:04:10.017  4158  4158 I ExecApp : event=frame_submitted toggled=0 width=480 height=728
+12-02 21:04:10.027  4158  4158 I ExecApp : event=native_launched display=0 ident=83041628
+12-02 21:04:10.027  4158  4158 I ExecApp : event=lifecycle kind=resume
+12-02 21:04:10.170  4158  4184 I ExecApp : event=application_callback method=unknown code=45
+12-02 21:04:10.325  4158  4158 I ExecApp : event=window_relayout visible=1 width=480 height=728 flags=8 sync=-1 client_surface=1
+12-02 21:04:10.440  4158  4158 I ExecApp : event=frame_submitted toggled=0 width=480 height=728
+12-02 21:04:10.451  4158  4158 I ExecApp : event=native_resumed pid=4158
+12-02 21:04:10.451  4158  4158 I ExecApp : event=lifecycle kind=top-resumed
+12-02 21:04:10.451  4158  4158 I ExecApp : event=lifecycle kind=window-resize
+12-02 21:04:13.467  4158  4158 I ExecApp : event=heartbeat pid=4158 bound=1 launched=1 resumed=1 keepalive_fds=1
+12-02 21:04:15.621  4158  4158 I ExecApp : event=frame_submitted toggled=1 width=480 height=728
+12-02 21:04:15.621  4158  4158 I ExecApp : event=touch_toggle seq=21 x=240.0 y=376.0 toggled=1
+12-02 21:04:18.395  4158  4158 I ExecApp : event=frame_submitted toggled=0 width=480 height=728
+12-02 21:04:18.395  4158  4158 I ExecApp : event=touch_toggle seq=26 x=240.0 y=376.0 toggled=0
+12-02 21:04:19.406  4158  4158 I ExecApp : event=heartbeat pid=4158 bound=1 launched=1 resumed=1 keepalive_fds=1
+12-02 21:04:21.563  4158  4184 I ExecApp : event=application_callback method=scheduleTransaction code=55
+12-02 21:04:21.581  4158  4158 I ExecApp : event=back_finish accepted=1
+12-02 21:04:21.584  4158  4158 I ExecApp : event=lifecycle kind=top-resumed
+12-02 21:04:21.586  4158  4158 I ExecApp : event=lifecycle kind=pause
+12-02 21:04:22.416  4158  4184 I ExecApp : event=application_callback method=scheduleTransaction code=55
+12-02 21:04:22.417  4158  4184 I ExecApp : event=application_callback method=unknown code=42
+12-02 21:04:22.419  4158  4158 I ExecApp : event=lifecycle kind=window-resize
+12-02 21:04:23.641  4158  4158 I ExecApp : event=lifecycle kind=window-resize
+12-02 21:04:23.736  4158  4158 I ExecApp : event=window_relayout visible=0 width=480 height=728 flags=10 sync=-1 client_surface=1
+12-02 21:04:23.841  4158  4184 I ExecApp : event=application_callback method=scheduleTransaction code=55
+12-02 21:04:23.843  4158  4158 I ExecApp : event=lifecycle kind=destroy
+12-02 21:04:23.884  4158  4184 I ExecApp : event=application_callback method=unknown code=31
+12-02 21:04:23.925  4158  4158 I ExecApp : event=native_exit code=0

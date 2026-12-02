@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="@APPLICATION_ID@"
+    android:versionCode="2"
+    android:versionName="0.2-device-protocol">
+    <uses-sdk android:minSdkVersion="37" android:targetSdkVersion="37" />
+    <application
+        android:hasCode="false"
+        android:debuggable="@DEBUGGABLE@"
+        android:extractNativeLibs="true"
+        android:allowBackup="false"
+        android:label="Android 17 exec POC"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <meta-data
+            android:name="dev.execapp.REFLECTION_START_SEQ"
+            android:value="@REFLECTION_START_SEQ@" />
+        <activity
+            android:name="android.app.NativeActivity"
+            android:exported="true">
+            <meta-data android:name="android.app.lib_name" android:value="bootstrap" />
+            <meta-data android:name="android.app.func_name" android:value="ANativeActivity_onCreate" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

@@ -1,0 +1,65 @@
+{
+  "schema_version": 2,
+  "version": "0.2-device-protocol",
+  "status": "x86_64 debug and release passed; ARM64 built, phone retest pending",
+  "host_tests": {
+    "python_tests": 23,
+    "bootstrap_checks": 90,
+    "framework_mapping_checks": 67,
+    "input_checks": 138,
+    "passed": true
+  },
+  "framework_mapping": {
+    "release": "28 platform Stub constants captured before exec;18 outgoing signatures checked",
+    "handoff": "512-byte v2 sealed memfd, read-only mmap after exec",
+    "debug": "pinned AOSP profile"
+  },
+  "artifacts": [
+    {
+      "file": "prebuilt/x86_64/android17-exec-debug.apk",
+      "abi": "x86_64",
+      "variant": "debug",
+      "sha256": "78942c84980b6d4989fb04ab73dacc7ee3c98f6577096280077c644c90827d9b",
+      "has_dex": false,
+      "signature_verified": true,
+      "runtime_tested": true,
+      "result": "evidence/device-map-debug-final/result.json",
+      "success": true,
+      "native_pid": 4447,
+      "screen_pixels_verified": true,
+      "clean_native_exit_observed": true
+    },
+    {
+      "file": "prebuilt/x86_64/android17-exec-release.apk",
+      "abi": "x86_64",
+      "variant": "release",
+      "sha256": "718ba4082982a8ac4d61114c89114523d614b7de49a10dc60701a13f98879d07",
+      "has_dex": false,
+      "signature_verified": true,
+      "runtime_tested": true,
+      "result": "evidence/device-map-release-final/result.json",
+      "success": true,
+      "native_pid": 4158,
+      "screen_pixels_verified": true,
+      "clean_native_exit_observed": true
+    },
+    {
+      "file": "prebuilt/arm64-v8a/android17-exec-debug.apk",
+      "abi": "arm64-v8a",
+      "variant": "debug",
+      "sha256": "a0137a5fb9f4e9beb733dc4c5301a3280c36542ae55177ffdae06ea60e1ff37f",
+      "has_dex": false,
+      "signature_verified": true,
+      "runtime_tested": false
+    },
+    {
+      "file": "prebuilt/arm64-v8a/android17-exec-release.apk",
+      "abi": "arm64-v8a",
+      "variant": "release",
+      "sha256": "88d20a03070cef6d62a7fcb4b1b1a808bb6079ab03c0836cc05b4117db234446",
+      "has_dex": false,
+      "signature_verified": true,
+      "runtime_tested": false
+    }
+  ]
+}

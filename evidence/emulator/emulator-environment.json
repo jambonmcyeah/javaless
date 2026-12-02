@@ -1,0 +1,51 @@
+{
+  "host_architecture": "x86_64",
+  "kvm_available": false,
+  "emulator_version": "37.3.10.0 (build_id 16970787)",
+  "platform_tools_version": "37.0.3-16887417",
+  "image_package": "system-images;android-37.0;default;x86_64",
+  "image_revision": 6,
+  "device_properties": {
+    "ro.build.fingerprint": "Android/sdk_phone64_x86_64/emu64x:17/CE2A.260420.051.A3/16571990:userdebug/test-keys",
+    "ro.build.id": "CE2A.260420.051.A3",
+    "ro.build.version.sdk": "37",
+    "ro.build.version.release": "17",
+    "ro.build.type": "userdebug",
+    "ro.product.cpu.abi": "x86_64",
+    "ro.kernel.qemu": "1"
+  },
+  "cpu_emulation": "software TCG; ANDROID_I_WANT_MY_TCG=yes; -accel off",
+  "graphics": "SwiftShader",
+  "ram_mb": 4096,
+  "resolution": "480x800",
+  "selinux_observed": "Enforcing",
+  "serial": "emulator-5554",
+  "adb_frontend": "/workspace/scratch/5f1f6d50b436/emulator-work/adb_remote.py",
+  "controller": "/workspace/scratch/5f1f6d50b436/emulator-work/emulator_controller.py",
+  "downloads": {
+    "platform-tools": {
+      "url": "https://dl.google.com/android/repository/platform-tools_r37.0.3-linux.zip",
+      "sha1": "e1579b288a7ae4e9bc28dedec6a154d78b3c04ed",
+      "destination": "/workspace/scratch/5f1f6d50b436/emulator-work/sdk"
+    },
+    "emulator": {
+      "url": "https://dl.google.com/android/repository/emulator-linux_x64-16970787.zip",
+      "sha1": "5f7314368fc6c05c937f6991bb4106214dc389e7",
+      "destination": "/workspace/scratch/5f1f6d50b436/emulator-work/sdk"
+    },
+    "image": {
+      "url": "https://dl.google.com/android/repository/sys-img/android/x86_64-37.0_r06.zip",
+      "sha1": "8842a57a6b146423debb46c1496a9c0986aa1b9e",
+      "destination": "/workspace/scratch/5f1f6d50b436/emulator-work/sdk/system-images/android-37.0/default"
+    }
+  },
+  "boot_status_path": "/workspace/scratch/5f1f6d50b436/emulator-work/boot-status.json",
+  "app_test_performed_by_this_agent": false,
+  "boot_completed": {
+    "checked_at": "2026-12-02T10:51:38.865954+00:00",
+    "elapsed_seconds": 296,
+    "boot_completed": "1",
+    "adb_returncode": 0,
+    "adb_error": ""
+  }
+}

@@ -1,0 +1,236 @@
+libbinder_ndk.so
+sha256 c8f02237afa4a5643a68f13c4d43114f3d57f2322f17309d34c11e68b48e2e68
+ELF Header:
+  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00
+  Class:                             ELF64
+  Data:                              2's complement, little endian
+  Version:                           1 (current)
+  OS/ABI:                            UNIX - System V
+  ABI Version:                       0
+  Type:                              DYN (Shared object file)
+  Machine:                           Advanced Micro Devices X86-64
+  Version:                           0x1
+  Entry point address:               0x0
+  Start of program headers:          64 (bytes into file)
+  Start of section headers:          187408 (bytes into file)
+  Flags:                             0x0
+  Size of this header:               64 (bytes)
+  Size of program headers:           56 (bytes)
+  Number of program headers:         10
+  Size of section headers:           64 (bytes)
+  Number of section headers:         28
+  Section header string table index: 26
+
+Displaying notes found in: .note.android.ident
+  Owner                Data size 	Description
+  Android              0x00000004	NT_ANDROID_TYPE_IDENT
+   description data: 25 00 00 00
+
+Displaying notes found in: .note.android.pad_segment
+  Owner                Data size 	Description
+  Android              0x00000004	Unknown note type: (0x00000005)
+   description data: 01 00 00 00
+
+Displaying notes found in: .note.gnu.build-id
+  Owner                Data size 	Description
+  GNU                  0x00000010	NT_GNU_BUILD_ID (unique build ID bitstring)
+    Build ID: 413893b65614097302648c3b48b9876c
+
+AServiceManager_checkService =>    389: 0000000000025220   379 FUNC    GLOBAL DEFAULT    16 AServiceManager_checkServiceAccess@@LIBBINDER_NDK37 |    434: 0000000000016ba0   274 FUNC    GLOBAL DEFAULT    16 AServiceManager_checkService@@LIBBINDER_NDK
+ABinderProcess_setThreadPoolMaxThreadCount =>    473: 0000000000024740   108 FUNC    GLOBAL DEFAULT    16 ABinderProcess_setThreadPoolMaxThreadCount@@LIBBINDER_NDK
+ABinderProcess_startThreadPool =>    362: 00000000000246e0    93 FUNC    GLOBAL DEFAULT    16 ABinderProcess_startThreadPool@@LIBBINDER_NDK
+_Z26AParcel_viewPlatformParcelPK7AParcel =>    425: 000000000001e220     5 FUNC    GLOBAL DEFAULT    16 _Z26AParcel_viewPlatformParcelPK7AParcel@@LIBBINDER_NDK_PLATFORM
+libgui.so
+sha256 e38925475d0b6966784e0e457fa9fa7cf70fb039634807b23224f12712341b96
+ELF Header:
+  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00
+  Class:                             ELF64
+  Data:                              2's complement, little endian
+  Version:                           1 (current)
+  OS/ABI:                            UNIX - System V
+  ABI Version:                       0
+  Type:                              DYN (Shared object file)
+  Machine:                           Advanced Micro Devices X86-64
+  Version:                           0x1
+  Entry point address:               0x0
+  Start of program headers:          64 (bytes into file)
+  Start of section headers:          1992752 (bytes into file)
+  Flags:                             0x0
+  Size of this header:               64 (bytes)
+  Size of program headers:           56 (bytes)
+  Number of program headers:         11
+  Size of section headers:           64 (bytes)
+  Number of section headers:         29
+  Section header string table index: 27
+
+Displaying notes found in: .note.android.ident
+  Owner                Data size 	Description
+  Android              0x00000004	NT_ANDROID_TYPE_IDENT
+   description data: 25 00 00 00
+
+Displaying notes found in: .note.android.pad_segment
+  Owner                Data size 	Description
+  Android              0x00000004	Unknown note type: (0x00000005)
+   description data: 01 00 00 00
+
+Displaying notes found in: .note.gnu.build-id
+  Owner                Data size 	Description
+  GNU                  0x00000010	NT_GNU_BUILD_ID (unique build ID bitstring)
+    Build ID: ce76a3762519bc7e333b218f97d984e2
+
+_ZN7android14SurfaceControl14readFromParcelERKNS_6ParcelEPNS_2spIS0_EE =>   2392: 0000000000172ec0  1343 FUNC    GLOBAL DEFAULT    15 _ZN7android14SurfaceControl14readFromParcelERKNS_6ParcelEPNS_2spIS0_EE
+libutils.so
+sha256 354b8c1c2d0c0d89762439bbfb3d078de7dffc19c89a72e588961a39e9d7752b
+ELF Header:
+  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00
+  Class:                             ELF64
+  Data:                              2's complement, little endian
+  Version:                           1 (current)
+  OS/ABI:                            UNIX - System V
+  ABI Version:                       0
+  Type:                              DYN (Shared object file)
+  Machine:                           Advanced Micro Devices X86-64
+  Version:                           0x1
+  Entry point address:               0x0
+  Start of program headers:          64 (bytes into file)
+  Start of section headers:          166800 (bytes into file)
+  Flags:                             0x0
+  Size of this header:               64 (bytes)
+  Size of program headers:           56 (bytes)
+  Number of program headers:         11
+  Size of section headers:           64 (bytes)
+  Number of section headers:         29
+  Section header string table index: 27
+
+Displaying notes found in: .note.android.ident
+  Owner                Data size 	Description
+  Android              0x00000004	NT_ANDROID_TYPE_IDENT
+   description data: 25 00 00 00
+
+Displaying notes found in: .note.android.pad_segment
+  Owner                Data size 	Description
+  Android              0x00000004	Unknown note type: (0x00000005)
+   description data: 01 00 00 00
+
+Displaying notes found in: .note.gnu.build-id
+  Owner                Data size 	Description
+  GNU                  0x00000010	NT_GNU_BUILD_ID (unique build ID bitstring)
+    Build ID: b7a1c04525d0c043cfcd4ee3f13e4762
+
+_ZNK7android7RefBase9decStrongEPKv =>    208: 0000000000011f00   305 FUNC    GLOBAL PROTECTED  15 _ZNK7android7RefBase9decStrongEPKv
+
+Exact Android 17 source ABI inspection
+SurfaceControl.h sha256=da19411407159f3c02aa3fd7de54dcff303675e30c588b7cc56bd96aeaf0cef3
+46: 
+47: class SurfaceControl : public RefBase
+48: {
+49: public:
+50:     static status_t readFromParcel(const Parcel& parcel, sp<SurfaceControl>* outSurfaceControl);
+51:     status_t writeToParcel(Parcel& parcel);
+49: public:
+50:     static status_t readFromParcel(const Parcel& parcel, sp<SurfaceControl>* outSurfaceControl);
+51:     status_t writeToParcel(Parcel& parcel);
+52: 
+53:     static status_t readNullableFromParcel(const Parcel& parcel,
+54:                                            sp<SurfaceControl>* outSurfaceControl);
+SurfaceControl.cpp sha256=269b2004f8bdc5e1dbc4e74f077c9272b86c829fa8e9c8387cd7353fb170828e
+254: 
+255: status_t SurfaceControl::readFromParcel(const Parcel& parcel,
+256:                                         sp<SurfaceControl>* outSurfaceControl) {
+257:     sp<IBinder> client;
+258:     sp<IBinder> handle;
+259:     int32_t layerId;
+289:     if (isNotNull) {
+290:         SAFE_PARCEL(SurfaceControl::readFromParcel, parcel, outSurfaceControl);
+291:     }
+292: 
+293:     return NO_ERROR;
+294: }
+StrongPointer.h sha256=b39e9d4ddc9fabfc088d3f96b224104dec5eaf24273abfb79143c83945ffcbf4
+34: public:
+35:     inline constexpr sp() : m_ptr(nullptr) { }
+36: 
+37:     // The old way of using sp<> was like this. This is bad because it relies
+38:     // on implicit conversion to sp<>, which we would like to remove (if an
+39:     // object is being managed some other way, this is double-ownership). We
+137:     void set_pointer(T* ptr);
+138:     T* m_ptr;
+139: };
+140: 
+141: #define COMPARE_STRONG(_op_)                                           \
+142:     template <typename T, typename U>                                  \
+302: template<typename T>
+303: sp<T>::~sp() {
+304:     if (m_ptr)
+305:         m_ptr->decStrong(this);
+306: }
+307: 
+
+
+/workspace/scratch/5f1f6d50b436/bootstrap-review-sources/emulator-libs/libgui.so:	file format elf64-x86-64
+
+Disassembly of section .text:
+
+0000000000172ec0 <_ZN7android14SurfaceControl14readFromParcelERKNS_6ParcelEPNS_2spIS0_EE>:
+  172ec0: 55                           	pushq	%rbp
+  172ec1: 48 89 e5                     	movq	%rsp, %rbp
+  172ec4: 41 57                        	pushq	%r15
+  172ec6: 41 56                        	pushq	%r14
+  172ec8: 41 54                        	pushq	%r12
+  172eca: 53                           	pushq	%rbx
+  172ecb: 48 81 ec 80 00 00 00         	subq	$0x80, %rsp
+  172ed2: 48 89 f3                     	movq	%rsi, %rbx
+  172ed5: 49 89 fe                     	movq	%rdi, %r14
+  172ed8: 64 48 8b 04 25 28 00 00 00   	movq	%fs:0x28, %rax
+  172ee1: 48 89 45 d8                  	movq	%rax, -0x28(%rbp)
+  172ee5: 31 c0                        	xorl	%eax, %eax
+  172ee7: 48 8d 75 c8                  	leaq	-0x38(%rbp), %rsi
+  172eeb: 48 89 06                     	movq	%rax, (%rsi)
+  172eee: 48 89 45 c0                  	movq	%rax, -0x40(%rbp)
+  172ef2: 89 45 bc                     	movl	%eax, -0x44(%rbp)
+  172ef5: 48 89 45 b0                  	movq	%rax, -0x50(%rbp)
+  172ef9: 0f 57 c0                     	xorps	%xmm0, %xmm0
+  172efc: 0f 29 45 a0                  	movaps	%xmm0, -0x60(%rbp)
+  172f00: 89 45 9c                     	movl	%eax, -0x64(%rbp)
+  172f03: 89 45 98                     	movl	%eax, -0x68(%rbp)
+  172f06: 89 45 94                     	movl	%eax, -0x6c(%rbp)
+  172f09: 89 45 90                     	movl	%eax, -0x70(%rbp)
+  172f0c: e8 df fb 03 00               	callq	0x1b2af0 <_ZNK7android6Parcel16readStrongBinderEPNS_2spINS_7IBinderEEE@plt>
+  172f11: 85 c0                        	testl	%eax, %eax
+  172f13: 74 45                        	je	0x172f5a <_ZN7android14SurfaceControl14readFromParcelERKNS_6ParcelEPNS_2spIS0_EE+0x9a>
+  172f15: 89 c7                        	movl	%eax, %edi
+  172f17: f7 df                        	negl	%edi
+  172f19: 89 c3                        	movl	%eax, %ebx
+  172f1b: e8 e0 d7 03 00               	callq	0x1b0700 <strerror@plt>
+  172f20: 48 8d 0d 19 cf ef ff         	leaq	-0x1030e7(%rip), %rcx   # 0x6fe40 <__llvm_fs_discriminator__+0xcdb0>
+  172f27: 48 89 0c 24                  	movq	%rcx, (%rsp)
+  172f2b: 48 8d 35 5b 1b ef ff         	leaq	-0x10e4a5(%rip), %rsi   # 0x64a8d <__llvm_fs_discriminator__+0x19fd>
+  172f32: 48 8d 15 ee 45 ef ff         	leaq	-0x10ba12(%rip), %rdx   # 0x67527 <__llvm_fs_discriminator__+0x4497>
+  172f39: 4c 8d 0d 94 51 ef ff         	leaq	-0x10ae6c(%rip), %r9    # 0x680d4 <__llvm_fs_discriminator__+0x5044>
+
+
+/workspace/scratch/5f1f6d50b436/bootstrap-review-sources/emulator-libs/libbinder_ndk.so:	file format elf64-x86-64
+
+Disassembly of section .text:
+
+000000000001e220 <_Z26AParcel_viewPlatformParcelPK7AParcel>:
+   1e220: 48 8b 47 08                  	movq	0x8(%rdi), %rax
+   1e224: c3                           	retq
+   1e225: cc                           	int3
+   1e226: cc                           	int3
+   1e227: cc                           	int3
+   1e228: cc                           	int3
+   1e229: cc                           	int3
+   1e22a: cc                           	int3
+   1e22b: cc                           	int3
+   1e22c: cc                           	int3
+   1e22d: cc                           	int3
+   1e22e: cc                           	int3
+   1e22f: cc                           	int3
+
+Conclusions
+All six symbol names required by graphics_bridge.cpp and platform_binder.cpp are defined global dynamic symbols in the emulator's actual x86_64 platform libraries.
+SurfaceControl::readFromParcel is a static status_t(const Parcel&, sp<SurfaceControl>*) function, so there is no implicit this pointer and no aggregate return ABI. The actual function stores rdi as the Parcel pointer and rsi as the output slot; return status is in eax.
+The exact source declares sp<T> with one T* data member and its destructor calls m_ptr->decStrong(this). SurfaceControl has RefBase as its sole base; the bridge's slot size/alignment and RefBase call are consistent with x86_64 LP64.
+AParcel_viewPlatformParcel returns a pointer in rax from one pointer argument in rdi, matching the bridge declaration.
+This verifies symbol presence and reviewed call ABI, not app linker namespace access, parcel compatibility, successful Binder operations, or rendered pixels. Those still require the live app test.

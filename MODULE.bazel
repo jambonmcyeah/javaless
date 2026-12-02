@@ -1,0 +1,10 @@
+module(name = "android17_exec_poc", version = "0.1.0")
+
+# Local SDK/NDK inputs only. Run tools/configure.py before building Android APKs.
+# This repository is evaluated lazily, so //:host_tests needs no Android tools.
+android17_toolchain_repository = use_repo_rule(
+    "//build_defs:android_toolchain_repo.bzl",
+    "android17_toolchain_repository",
+)
+
+android17_toolchain_repository(name = "android17_toolchain")

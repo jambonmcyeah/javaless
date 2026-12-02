@@ -1,0 +1,48 @@
+{
+  "release": "android-17.0.0_r1",
+  "purpose": "Private InputChannel parcel and InputTransport socket wire layout",
+  "sources": [
+    {
+      "file": "InputTransport.h",
+      "url": "https://android.googlesource.com/platform/frameworks/native/+/android-17.0.0_r1/include/input/InputTransport.h",
+      "sha256": "8486baafeeb6da9f53916d369abac4168dbe9ef64479be5ba516fd64e62439f1",
+      "bytes": 18106
+    },
+    {
+      "file": "Input.h",
+      "url": "https://android.googlesource.com/platform/frameworks/native/+/android-17.0.0_r1/include/input/Input.h",
+      "sha256": "c7ee07df6681bc7d0045465fcfae838a964f6fac678cd21a901f18ad29a87870",
+      "bytes": 51536
+    },
+    {
+      "file": "StructLayout_test.cpp",
+      "url": "https://android.googlesource.com/platform/frameworks/native/+/android-17.0.0_r1/libs/input/tests/StructLayout_test.cpp",
+      "sha256": "739e9b2348b1b40e1677b1de59e0ba4f92484b0395480119ec2632370f1cc6d7",
+      "bytes": 9053
+    },
+    {
+      "file": "InputTransport.cpp",
+      "url": "https://android.googlesource.com/platform/frameworks/native/+/android-17.0.0_r1/libs/input/InputTransport.cpp",
+      "sha256": "569f6dfb4c06c79e665cbdf249c17389857ee99efb67e0a92dd2112c7e025a6e",
+      "bytes": 33607
+    },
+    {
+      "file": "InputChannelCore.aidl.snapshot",
+      "url": "https://android.googlesource.com/platform/frameworks/native/+/android-17.0.0_r1/libs/input/android/os/InputChannelCore.aidl",
+      "sha256": "31ca63752e04a42d5ebce1ddd5485f7100db77640cc4a8242150c7e6a47d86f0",
+      "bytes": 927
+    },
+    {
+      "file": "android_view_InputChannel.cpp",
+      "url": "https://android.googlesource.com/platform/frameworks/base/+/android-17.0.0_r1/core/jni/android_view_InputChannel.cpp",
+      "sha256": "8631c01c5bb69e8dec2673b786bffa415c330444e33f2acffaffd600bd1436bd",
+      "bytes": 11784
+    },
+    {
+      "file": "Transform.cpp",
+      "url": "https://android.googlesource.com/platform/frameworks/native/+/android-17.0.0_r1/libs/ui/Transform.cpp",
+      "sha256": "83bb671b021208fe3982925babd2176f840780a87630d0759570ad9fd03719aa",
+      "bytes": 15335
+    }
+  ]
+}

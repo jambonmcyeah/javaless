@@ -1,0 +1,38 @@
++ python3 -m unittest discover -s tests -p test_*.py -v
+test_pinned_bind_source_bytes (test_bind_sources.BindSourceTests.test_pinned_bind_source_bytes) ... ok
+test_all_bundled_sources_match_pinned_git_blobs (test_protocol.ProtocolTests.test_all_bundled_sources_match_pinned_git_blobs) ... ok
+test_android17_known_boundary_transactions (test_protocol.ProtocolTests.test_android17_known_boundary_transactions) ... ok
+test_annotations_comments_constants_do_not_shift_ids (test_protocol.ProtocolTests.test_annotations_comments_constants_do_not_shift_ids) ... ok
+test_generated_subset_preserves_descriptor_numbers_and_oneway (test_protocol.ProtocolTests.test_generated_subset_preserves_descriptor_numbers_and_oneway) ... ok
+test_mixed_or_duplicate_explicit_ids_rejected (test_protocol.ProtocolTests.test_mixed_or_duplicate_explicit_ids_rejected) ... ok
+test_reordered_or_edited_aosp_source_is_rejected (test_protocol.ProtocolTests.test_reordered_or_edited_aosp_source_is_rejected) ... ok
+test_all_startup_events_are_required_and_are_not_pixel_proof (test_run_device.MilestoneEvidenceTests.test_all_startup_events_are_required_and_are_not_pixel_proof) ... ok
+test_automatic_restart_cannot_hide_a_failed_process (test_run_device.MilestoneEvidenceTests.test_automatic_restart_cannot_hide_a_failed_process) ... ok
+test_color_proof_requires_a_visible_patch_not_a_few_matching_pixels (test_run_device.MilestoneEvidenceTests.test_color_proof_requires_a_visible_patch_not_a_few_matching_pixels) ... ok
+test_crash_or_anr_after_resume_cannot_pass (test_run_device.MilestoneEvidenceTests.test_crash_or_anr_after_resume_cannot_pass) ... ok
+test_event_prefixes_or_wrong_tags_cannot_satisfy_milestones (test_run_device.MilestoneEvidenceTests.test_event_prefixes_or_wrong_tags_cannot_satisfy_milestones) ... ok
+test_handoff_requires_matching_pid_and_start_sequence (test_run_device.MilestoneEvidenceTests.test_handoff_requires_matching_pid_and_start_sequence) ... ok
+test_input_exercise_requires_pixels_two_toggles_and_accepted_back (test_run_device.MilestoneEvidenceTests.test_input_exercise_requires_pixels_two_toggles_and_accepted_back) ... ok
+test_missing_marker_is_not_accepted (test_run_device.MilestoneEvidenceTests.test_missing_marker_is_not_accepted) ... ok
+test_native_entry_payload_pid_must_match_logger_pid (test_run_device.MilestoneEvidenceTests.test_native_entry_payload_pid_must_match_logger_pid) ... ok
+test_prior_run_in_same_second_cannot_satisfy_current_run (test_run_device.MilestoneEvidenceTests.test_prior_run_in_same_second_cannot_satisfy_current_run) ... ok
+test_resumed_message_alone_cannot_pass (test_run_device.MilestoneEvidenceTests.test_resumed_message_alone_cannot_pass) ... ok
+test_unrelated_pid_cannot_complete_selected_native_process (test_run_device.MilestoneEvidenceTests.test_unrelated_pid_cannot_complete_selected_native_process) ... ok
+test_abis_require_both_native_images_inside_apk (test_run_device.NativeAbiTests.test_abis_require_both_native_images_inside_apk) ... ok
+test_each_supported_native_architecture (test_run_device.NativeAbiTests.test_each_supported_native_architecture) ... ok
+test_native_bridge_abi_is_not_an_exec_match (test_run_device.NativeAbiTests.test_native_bridge_abi_is_not_an_exec_match) ... ok
+test_pinned_window_source_bytes (test_window_sources.WindowSourceTests.test_pinned_window_source_bytes) ... ok
+
+----------------------------------------------------------------------
+Ran 23 tests in 0.026s
+
+OK
++ /usr/bin/g++ -std=c++17 -O1 -g -Wall -Wextra -Werror -pedantic -Isrc -Iprotocol src/common/bootstrap_state.cpp src/common/framework_protocol.cpp tests/bootstrap_state_test.cpp -o /workspace/scratch/5f1f6d50b436/android17-exec-poc/execapp-tests-7olqh7c4/bootstrap_state_test
++ /workspace/scratch/5f1f6d50b436/android17-exec-poc/execapp-tests-7olqh7c4/bootstrap_state_test
+bootstrap_state_test: 90 checks, 0 failures
++ /usr/bin/g++ -std=c++17 -O1 -g -Wall -Wextra -Werror -pedantic -Isrc -Iprotocol src/common/framework_protocol.cpp tests/framework_protocol_test.cpp -o /workspace/scratch/5f1f6d50b436/android17-exec-poc/execapp-tests-7olqh7c4/framework_protocol_test
++ /workspace/scratch/5f1f6d50b436/android17-exec-poc/execapp-tests-7olqh7c4/framework_protocol_test
+framework_protocol_test: 67 checks, 0 failures
++ /usr/bin/g++ -std=c++17 -O1 -g -Wall -Wextra -Werror -pedantic -Isrc -Iprotocol src/runtime/input_channel.cpp tests/input_channel_test.cpp -o /workspace/scratch/5f1f6d50b436/android17-exec-poc/execapp-tests-7olqh7c4/input_channel_test
++ /workspace/scratch/5f1f6d50b436/android17-exec-poc/execapp-tests-7olqh7c4/input_channel_test
+input_channel_test: 138 checks, 0 failures

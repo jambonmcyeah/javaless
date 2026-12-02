@@ -1,0 +1,6 @@
+User-provided phone log excerpt, 2026-12-02. Original ARM64 release (v1).
+
+12-02 06:49:00.890 17457 17457 I ExecApp : event=native_entry pid=17457 uid=10456 api=37 seq=529 mode=handoff exe=/data/app/~~TMEIe1ij1lKYnf7O0nGsPw==/dev.execapp-sTcY65J7G0H0h3bIK9MbZg==/lib/arm64/libnative_app.so build=Nothing/Metroid/Metroid:17/CQ2A.260522.002-CP2A.260605.016/2609242115:user/release-keys
+12-02 06:49:00.896 17457 17457 E ExecApp : event=fatal reason=attachApplication: Status(-1, EX_SECURITY): 'Permission Denial: unbroadcastIntent() from pid=17457, uid=10456 requires android.permission.BROADCAST_STICKY'
+
+The supplied log repeats the same failure with fresh PIDs and increasing start sequences. This is an excerpt, not the complete log.

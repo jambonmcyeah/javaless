@@ -1,0 +1,26 @@
+{
+  "tag": "android-17.0.0_r1",
+  "sources": [
+    {
+      "snapshot": "bind-sources/ProviderInfoList.java",
+      "path": "core/java/android/content/pm/ProviderInfoList.java",
+      "url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/pm/ProviderInfoList.java",
+      "sha256": "3331bbe3d7671f57fa976a010f0bac464e02ed06e5d29739c224ef4eb38271c6",
+      "git_blob": "566be2e32fe0acd7b41c65d4cfad94445db41c00"
+    },
+    {
+      "snapshot": "bind-sources/CompatibilityInfo.java",
+      "path": "core/java/android/content/res/CompatibilityInfo.java",
+      "url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/res/CompatibilityInfo.java",
+      "sha256": "473a8b0d5c4912467424183aa923cb718f68da0eceaf1f48951cc72ed89aa969",
+      "git_blob": "a798393c72ea97ae3288ef1c49899330520cba64"
+    },
+    {
+      "snapshot": "bind-sources/CameraCompatibilityInfo.java",
+      "path": "core/java/android/content/res/CameraCompatibilityInfo.java",
+      "url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/res/CameraCompatibilityInfo.java",
+      "sha256": "62f22e4f22a651b31a77c6231e10ab8e03d2c62d0d61fbbf2b3252fb43fce7f7",
+      "git_blob": "8b467e1839e2986b91c55a809e427cae423b98d1"
+    }
+  ]
+}

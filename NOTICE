@@ -1,0 +1,19 @@
+Android 17 exec/Binder proof of concept
+
+Original POC implementation: Copyright 2026.
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This distribution includes reference source snapshots from the Android Open
+Source Project under protocol/source, protocol/window-sources,
+protocol/bind-sources, protocol/input-sources, and
+evidence/private-abi-audit/source. Their original copyright and license headers
+are preserved. These reference files are used to pin and audit wire formats
+and native ABI details; they are not included as Java classes or DEX in either
+APK.
+
+Source projects include platform/frameworks/base, platform/frameworks/native,
+and platform/build/release, pinned to android-17.0.0_r1. Exact URLs and checksums
+are recorded in the adjacent JSON source locks and implementation comments.
+
+Generated AIDL proxy source in the prebuilt generated-AIDL ZIP is produced by
+the Android SDK AIDL compiler from the supplied minimal interface declarations.

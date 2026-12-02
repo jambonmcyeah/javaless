@@ -1,0 +1,1050 @@
+{
+  "schema_version": 1,
+  "tag": "android-17.0.0_r1",
+  "frameworks_base_commit": "94b4c163b7dfe5ce3607f7bb8456f9573f7de57d",
+  "method_id_convention": "aidl_id excludes FIRST_CALL_TRANSACTION; binder_transaction is aidl_id+1",
+  "interfaces": {
+    "android.app.IActivityManager": {
+      "path": "core/java/android/app/IActivityManager.aidl",
+      "snapshot": "source/IActivityManager.aidl.snapshot",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/IActivityManager.aidl",
+      "git_blob_sha1": "8703ccbea576e292fd05f570576d337537be7e17",
+      "methods": {
+        "attachApplication": {
+          "aidl_id": 28,
+          "binder_transaction": 29,
+          "oneway": false
+        },
+        "finishAttachApplication": {
+          "aidl_id": 30,
+          "binder_transaction": 31,
+          "oneway": false
+        }
+      },
+      "thin_methods": [
+        {
+          "source_method": "attachApplication",
+          "declaration": "void attachApplication(in IBinder app, long startSeq)"
+        },
+        {
+          "source_method": "finishAttachApplication",
+          "declaration": "void finishAttachApplication(long startSeq, long timestampApplicationOnCreateNs)"
+        }
+      ]
+    },
+    "android.app.IActivityClientController": {
+      "path": "core/java/android/app/IActivityClientController.aidl",
+      "snapshot": "source/IActivityClientController.aidl.snapshot",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/IActivityClientController.aidl",
+      "git_blob_sha1": "bbf7eeb5e8417b04be60b8fc4cabe38bbb900cb6",
+      "methods": {
+        "activityIdle": {
+          "aidl_id": 0,
+          "binder_transaction": 1,
+          "oneway": true
+        },
+        "activityResumed": {
+          "aidl_id": 1,
+          "binder_transaction": 2,
+          "oneway": true
+        },
+        "activityRefreshed": {
+          "aidl_id": 2,
+          "binder_transaction": 3,
+          "oneway": true
+        },
+        "activityTopResumedStateLost": {
+          "aidl_id": 3,
+          "binder_transaction": 4,
+          "oneway": false
+        },
+        "activityPaused": {
+          "aidl_id": 4,
+          "binder_transaction": 5,
+          "oneway": false
+        },
+        "activityStopped": {
+          "aidl_id": 5,
+          "binder_transaction": 6,
+          "oneway": true
+        },
+        "activityDestroyed": {
+          "aidl_id": 6,
+          "binder_transaction": 7,
+          "oneway": true
+        },
+        "activityLocalRelaunch": {
+          "aidl_id": 7,
+          "binder_transaction": 8,
+          "oneway": true
+        },
+        "activityRelaunched": {
+          "aidl_id": 8,
+          "binder_transaction": 9,
+          "oneway": true
+        },
+        "finishActivity": {
+          "aidl_id": 14,
+          "binder_transaction": 15,
+          "oneway": false
+        }
+      },
+      "thin_methods": [
+        {
+          "source_method": "activityIdle",
+          "declaration": "oneway void activityIdleNull(in IBinder token, int configurationAbsent, boolean stopProfiling)"
+        },
+        {
+          "source_method": "activityResumed",
+          "declaration": "oneway void activityResumed(in IBinder token, boolean handleSplashScreenExit)"
+        },
+        {
+          "source_method": "activityRefreshed",
+          "declaration": "oneway void activityRefreshed(in IBinder token)"
+        },
+        {
+          "source_method": "activityTopResumedStateLost",
+          "declaration": "void activityTopResumedStateLost(in IBinder token)"
+        },
+        {
+          "source_method": "activityPaused",
+          "declaration": "void activityPaused(in IBinder token)"
+        },
+        {
+          "source_method": "activityStopped",
+          "declaration": "oneway void activityStoppedNull(in IBinder token, int stateAbsent, int persistentStateAbsent, int handoffAbsent, int descriptionAbsent)"
+        },
+        {
+          "source_method": "activityDestroyed",
+          "declaration": "oneway void activityDestroyed(in IBinder token)"
+        },
+        {
+          "source_method": "activityLocalRelaunch",
+          "declaration": "oneway void activityLocalRelaunch(in IBinder token)"
+        },
+        {
+          "source_method": "activityRelaunched",
+          "declaration": "oneway void activityRelaunched(in IBinder token)"
+        },
+        {
+          "source_method": "finishActivity",
+          "declaration": "boolean finishActivityNull(in IBinder token, int resultCode, int intentAbsent, int finishTask)"
+        }
+      ]
+    },
+    "android.view.IWindowManager": {
+      "path": "core/java/android/view/IWindowManager.aidl",
+      "snapshot": "source/IWindowManager.aidl.snapshot",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/IWindowManager.aidl",
+      "git_blob_sha1": "c0248e560608cf2ff61c1ecb251a7a3f6af748e5",
+      "methods": {
+        "openSession": {
+          "aidl_id": 3,
+          "binder_transaction": 4,
+          "oneway": false
+        }
+      },
+      "thin_methods": [
+        {
+          "source_method": "openSession",
+          "declaration": "IBinder openSession(in IBinder callback)"
+        }
+      ]
+    },
+    "android.app.IApplicationThread": {
+      "path": "core/java/android/app/IApplicationThread.aidl",
+      "snapshot": "source/IApplicationThread.aidl.snapshot",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/IApplicationThread.aidl",
+      "git_blob_sha1": "c3cd2191292caab35940893189304cb20fc7ea5f",
+      "methods": {
+        "scheduleReceiver": {
+          "aidl_id": 0,
+          "binder_transaction": 1,
+          "oneway": true
+        },
+        "scheduleReceiverList": {
+          "aidl_id": 1,
+          "binder_transaction": 2,
+          "oneway": true
+        },
+        "scheduleCreateService": {
+          "aidl_id": 2,
+          "binder_transaction": 3,
+          "oneway": true
+        },
+        "scheduleStopService": {
+          "aidl_id": 3,
+          "binder_transaction": 4,
+          "oneway": true
+        },
+        "bindApplication": {
+          "aidl_id": 4,
+          "binder_transaction": 5,
+          "oneway": true
+        },
+        "runIsolatedEntryPoint": {
+          "aidl_id": 5,
+          "binder_transaction": 6,
+          "oneway": true
+        },
+        "scheduleExit": {
+          "aidl_id": 6,
+          "binder_transaction": 7,
+          "oneway": true
+        },
+        "scheduleServiceArgs": {
+          "aidl_id": 7,
+          "binder_transaction": 8,
+          "oneway": true
+        },
+        "updateTimeZone": {
+          "aidl_id": 8,
+          "binder_transaction": 9,
+          "oneway": true
+        },
+        "processInBackground": {
+          "aidl_id": 9,
+          "binder_transaction": 10,
+          "oneway": true
+        },
+        "scheduleBindService": {
+          "aidl_id": 10,
+          "binder_transaction": 11,
+          "oneway": true
+        },
+        "scheduleUnbindService": {
+          "aidl_id": 11,
+          "binder_transaction": 12,
+          "oneway": true
+        },
+        "dumpService": {
+          "aidl_id": 12,
+          "binder_transaction": 13,
+          "oneway": true
+        },
+        "scheduleRegisteredReceiver": {
+          "aidl_id": 13,
+          "binder_transaction": 14,
+          "oneway": true
+        },
+        "scheduleLowMemory": {
+          "aidl_id": 14,
+          "binder_transaction": 15,
+          "oneway": true
+        },
+        "profilerControl": {
+          "aidl_id": 15,
+          "binder_transaction": 16,
+          "oneway": true
+        },
+        "setSchedulingGroup": {
+          "aidl_id": 16,
+          "binder_transaction": 17,
+          "oneway": true
+        },
+        "scheduleCreateBackupAgent": {
+          "aidl_id": 17,
+          "binder_transaction": 18,
+          "oneway": true
+        },
+        "scheduleDestroyBackupAgent": {
+          "aidl_id": 18,
+          "binder_transaction": 19,
+          "oneway": true
+        },
+        "scheduleOnNewSceneTransitionInfo": {
+          "aidl_id": 19,
+          "binder_transaction": 20,
+          "oneway": true
+        },
+        "scheduleSuicide": {
+          "aidl_id": 20,
+          "binder_transaction": 21,
+          "oneway": true
+        },
+        "dispatchPackageBroadcast": {
+          "aidl_id": 21,
+          "binder_transaction": 22,
+          "oneway": true
+        },
+        "scheduleCrash": {
+          "aidl_id": 22,
+          "binder_transaction": 23,
+          "oneway": true
+        },
+        "dumpHeap": {
+          "aidl_id": 23,
+          "binder_transaction": 24,
+          "oneway": true
+        },
+        "dumpActivity": {
+          "aidl_id": 24,
+          "binder_transaction": 25,
+          "oneway": true
+        },
+        "dumpResources": {
+          "aidl_id": 25,
+          "binder_transaction": 26,
+          "oneway": true
+        },
+        "clearDnsCache": {
+          "aidl_id": 26,
+          "binder_transaction": 27,
+          "oneway": true
+        },
+        "updateHttpProxy": {
+          "aidl_id": 27,
+          "binder_transaction": 28,
+          "oneway": true
+        },
+        "setCoreSettings": {
+          "aidl_id": 28,
+          "binder_transaction": 29,
+          "oneway": true
+        },
+        "updatePackageCompatibilityInfo": {
+          "aidl_id": 29,
+          "binder_transaction": 30,
+          "oneway": true
+        },
+        "scheduleTrimMemory": {
+          "aidl_id": 30,
+          "binder_transaction": 31,
+          "oneway": true
+        },
+        "dumpMemInfo": {
+          "aidl_id": 31,
+          "binder_transaction": 32,
+          "oneway": true
+        },
+        "dumpMemInfoProto": {
+          "aidl_id": 32,
+          "binder_transaction": 33,
+          "oneway": true
+        },
+        "dumpGfxInfo": {
+          "aidl_id": 33,
+          "binder_transaction": 34,
+          "oneway": true
+        },
+        "dumpBitmapsProto": {
+          "aidl_id": 34,
+          "binder_transaction": 35,
+          "oneway": true
+        },
+        "dumpCacheInfo": {
+          "aidl_id": 35,
+          "binder_transaction": 36,
+          "oneway": true
+        },
+        "dumpProvider": {
+          "aidl_id": 36,
+          "binder_transaction": 37,
+          "oneway": true
+        },
+        "dumpDbInfo": {
+          "aidl_id": 37,
+          "binder_transaction": 38,
+          "oneway": true
+        },
+        "unstableProviderDied": {
+          "aidl_id": 38,
+          "binder_transaction": 39,
+          "oneway": true
+        },
+        "requestAssistContextExtras": {
+          "aidl_id": 39,
+          "binder_transaction": 40,
+          "oneway": true
+        },
+        "scheduleTranslucentConversionComplete": {
+          "aidl_id": 40,
+          "binder_transaction": 41,
+          "oneway": true
+        },
+        "setProcessState": {
+          "aidl_id": 41,
+          "binder_transaction": 42,
+          "oneway": true
+        },
+        "scheduleInstallProvider": {
+          "aidl_id": 42,
+          "binder_transaction": 43,
+          "oneway": true
+        },
+        "updateTimePrefs": {
+          "aidl_id": 43,
+          "binder_transaction": 44,
+          "oneway": true
+        },
+        "scheduleEnterAnimationComplete": {
+          "aidl_id": 44,
+          "binder_transaction": 45,
+          "oneway": true
+        },
+        "notifyCleartextNetwork": {
+          "aidl_id": 45,
+          "binder_transaction": 46,
+          "oneway": true
+        },
+        "startBinderTracking": {
+          "aidl_id": 46,
+          "binder_transaction": 47,
+          "oneway": true
+        },
+        "stopBinderTrackingAndDump": {
+          "aidl_id": 47,
+          "binder_transaction": 48,
+          "oneway": true
+        },
+        "scheduleLocalVoiceInteractionStarted": {
+          "aidl_id": 48,
+          "binder_transaction": 49,
+          "oneway": true
+        },
+        "handleTrustStorageUpdate": {
+          "aidl_id": 49,
+          "binder_transaction": 50,
+          "oneway": true
+        },
+        "attachAgent": {
+          "aidl_id": 50,
+          "binder_transaction": 51,
+          "oneway": true
+        },
+        "attachStartupAgents": {
+          "aidl_id": 51,
+          "binder_transaction": 52,
+          "oneway": true
+        },
+        "scheduleApplicationInfoChanged": {
+          "aidl_id": 52,
+          "binder_transaction": 53,
+          "oneway": true
+        },
+        "setNetworkBlockSeq": {
+          "aidl_id": 53,
+          "binder_transaction": 54,
+          "oneway": true
+        },
+        "scheduleTransaction": {
+          "aidl_id": 54,
+          "binder_transaction": 55,
+          "oneway": true
+        },
+        "scheduleTaskFragmentTransaction": {
+          "aidl_id": 55,
+          "binder_transaction": 56,
+          "oneway": true
+        },
+        "requestDirectActions": {
+          "aidl_id": 56,
+          "binder_transaction": 57,
+          "oneway": true
+        },
+        "performDirectAction": {
+          "aidl_id": 57,
+          "binder_transaction": 58,
+          "oneway": true
+        },
+        "notifyContentProviderPublishStatus": {
+          "aidl_id": 58,
+          "binder_transaction": 59,
+          "oneway": true
+        },
+        "instrumentWithoutRestart": {
+          "aidl_id": 59,
+          "binder_transaction": 60,
+          "oneway": true
+        },
+        "updateUiTranslationState": {
+          "aidl_id": 60,
+          "binder_transaction": 61,
+          "oneway": true
+        },
+        "scheduleTimeoutService": {
+          "aidl_id": 61,
+          "binder_transaction": 62,
+          "oneway": true
+        },
+        "scheduleTimeoutServiceForType": {
+          "aidl_id": 62,
+          "binder_transaction": 63,
+          "oneway": true
+        },
+        "schedulePing": {
+          "aidl_id": 63,
+          "binder_transaction": 64,
+          "oneway": true
+        },
+        "getExecutableMethodFileOffsets": {
+          "aidl_id": 64,
+          "binder_transaction": 65,
+          "oneway": true
+        },
+        "requestHandoffActivityData": {
+          "aidl_id": 65,
+          "binder_transaction": 66,
+          "oneway": true
+        }
+      },
+      "thin_methods": []
+    },
+    "android.view.IWindowSession": {
+      "path": "core/java/android/view/IWindowSession.aidl",
+      "snapshot": "source/IWindowSession.aidl.snapshot",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/IWindowSession.aidl",
+      "git_blob_sha1": "2bd9bae4167108843cd160bec755f2f8404b4fee",
+      "methods": {
+        "addToDisplay": {
+          "aidl_id": 0,
+          "binder_transaction": 1,
+          "oneway": false
+        },
+        "addToDisplayAsUser": {
+          "aidl_id": 1,
+          "binder_transaction": 2,
+          "oneway": false
+        },
+        "remove": {
+          "aidl_id": 2,
+          "binder_transaction": 3,
+          "oneway": false
+        },
+        "relayout": {
+          "aidl_id": 3,
+          "binder_transaction": 4,
+          "oneway": false
+        },
+        "relayout2": {
+          "aidl_id": 4,
+          "binder_transaction": 5,
+          "oneway": false
+        },
+        "relayoutAsync": {
+          "aidl_id": 5,
+          "binder_transaction": 6,
+          "oneway": true
+        },
+        "relayoutAsync2": {
+          "aidl_id": 6,
+          "binder_transaction": 7,
+          "oneway": true
+        },
+        "outOfMemory": {
+          "aidl_id": 7,
+          "binder_transaction": 8,
+          "oneway": false
+        },
+        "setInsets": {
+          "aidl_id": 8,
+          "binder_transaction": 9,
+          "oneway": true
+        },
+        "finishDrawing": {
+          "aidl_id": 9,
+          "binder_transaction": 10,
+          "oneway": true
+        },
+        "performDrag": {
+          "aidl_id": 10,
+          "binder_transaction": 11,
+          "oneway": false
+        },
+        "dropForAccessibility": {
+          "aidl_id": 11,
+          "binder_transaction": 12,
+          "oneway": false
+        },
+        "reportDropResult": {
+          "aidl_id": 12,
+          "binder_transaction": 13,
+          "oneway": true
+        },
+        "cancelDragAndDrop": {
+          "aidl_id": 13,
+          "binder_transaction": 14,
+          "oneway": true
+        },
+        "dragRecipientEntered": {
+          "aidl_id": 14,
+          "binder_transaction": 15,
+          "oneway": true
+        },
+        "dragRecipientExited": {
+          "aidl_id": 15,
+          "binder_transaction": 16,
+          "oneway": true
+        },
+        "setWallpaperPosition": {
+          "aidl_id": 16,
+          "binder_transaction": 17,
+          "oneway": true
+        },
+        "setWallpaperZoomOut": {
+          "aidl_id": 17,
+          "binder_transaction": 18,
+          "oneway": true
+        },
+        "setShouldZoomOutWallpaper": {
+          "aidl_id": 18,
+          "binder_transaction": 19,
+          "oneway": true
+        },
+        "setWallpaperDisplayOffset": {
+          "aidl_id": 19,
+          "binder_transaction": 20,
+          "oneway": true
+        },
+        "sendWallpaperCommand": {
+          "aidl_id": 20,
+          "binder_transaction": 21,
+          "oneway": true
+        },
+        "onRectangleOnScreenRequested": {
+          "aidl_id": 21,
+          "binder_transaction": 22,
+          "oneway": true
+        },
+        "getWindowId": {
+          "aidl_id": 22,
+          "binder_transaction": 23,
+          "oneway": false
+        },
+        "pokeDrawLock": {
+          "aidl_id": 23,
+          "binder_transaction": 24,
+          "oneway": false
+        },
+        "startMovingTask": {
+          "aidl_id": 24,
+          "binder_transaction": 25,
+          "oneway": false
+        },
+        "finishMovingTask": {
+          "aidl_id": 25,
+          "binder_transaction": 26,
+          "oneway": true
+        },
+        "updateTapExcludeRegion": {
+          "aidl_id": 26,
+          "binder_transaction": 27,
+          "oneway": true
+        },
+        "updateRequestedVisibleTypes": {
+          "aidl_id": 27,
+          "binder_transaction": 28,
+          "oneway": true
+        },
+        "updateAnimatingTypes": {
+          "aidl_id": 28,
+          "binder_transaction": 29,
+          "oneway": true
+        },
+        "reportSystemGestureExclusionChanged": {
+          "aidl_id": 29,
+          "binder_transaction": 30,
+          "oneway": true
+        },
+        "reportDecorViewGestureInterceptionChanged": {
+          "aidl_id": 30,
+          "binder_transaction": 31,
+          "oneway": true
+        },
+        "reportKeepClearAreasChanged": {
+          "aidl_id": 31,
+          "binder_transaction": 32,
+          "oneway": true
+        },
+        "grantInputChannel": {
+          "aidl_id": 32,
+          "binder_transaction": 33,
+          "oneway": false
+        },
+        "updateInputChannel": {
+          "aidl_id": 33,
+          "binder_transaction": 34,
+          "oneway": true
+        },
+        "grantEmbeddedWindowFocus": {
+          "aidl_id": 34,
+          "binder_transaction": 35,
+          "oneway": false
+        },
+        "generateDisplayHash": {
+          "aidl_id": 35,
+          "binder_transaction": 36,
+          "oneway": true
+        },
+        "setOnBackInvokedCallbackInfo": {
+          "aidl_id": 36,
+          "binder_transaction": 37,
+          "oneway": true
+        },
+        "setOnBackInvokedCallbackInfoToEmbedded": {
+          "aidl_id": 37,
+          "binder_transaction": 38,
+          "oneway": true
+        },
+        "clearTouchableRegion": {
+          "aidl_id": 38,
+          "binder_transaction": 39,
+          "oneway": false
+        },
+        "cancelDraw": {
+          "aidl_id": 39,
+          "binder_transaction": 40,
+          "oneway": false
+        },
+        "moveFocusToAdjacentWindow": {
+          "aidl_id": 40,
+          "binder_transaction": 41,
+          "oneway": false
+        },
+        "notifyImeWindowVisibilityChangedFromClient": {
+          "aidl_id": 41,
+          "binder_transaction": 42,
+          "oneway": true
+        }
+      },
+      "thin_methods": []
+    },
+    "android.view.IWindow": {
+      "path": "core/java/android/view/IWindow.aidl",
+      "snapshot": "source/IWindow.aidl.snapshot",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/IWindow.aidl",
+      "git_blob_sha1": "7806dacd135d66bdd7e2a378a871d6ce44f1f029",
+      "methods": {
+        "executeCommand": {
+          "aidl_id": 0,
+          "binder_transaction": 1,
+          "oneway": true
+        },
+        "resized": {
+          "aidl_id": 1,
+          "binder_transaction": 2,
+          "oneway": true
+        },
+        "insetsControlChanged": {
+          "aidl_id": 2,
+          "binder_transaction": 3,
+          "oneway": true
+        },
+        "showInsets": {
+          "aidl_id": 3,
+          "binder_transaction": 4,
+          "oneway": true
+        },
+        "hideInsets": {
+          "aidl_id": 4,
+          "binder_transaction": 5,
+          "oneway": true
+        },
+        "moved": {
+          "aidl_id": 5,
+          "binder_transaction": 6,
+          "oneway": true
+        },
+        "dispatchAppVisibility": {
+          "aidl_id": 6,
+          "binder_transaction": 7,
+          "oneway": true
+        },
+        "dispatchGetNewSurface": {
+          "aidl_id": 7,
+          "binder_transaction": 8,
+          "oneway": true
+        },
+        "closeSystemDialogs": {
+          "aidl_id": 8,
+          "binder_transaction": 9,
+          "oneway": true
+        },
+        "dispatchWallpaperOffsets": {
+          "aidl_id": 9,
+          "binder_transaction": 10,
+          "oneway": true
+        },
+        "dispatchWallpaperCommand": {
+          "aidl_id": 10,
+          "binder_transaction": 11,
+          "oneway": true
+        },
+        "dispatchDragEvent": {
+          "aidl_id": 11,
+          "binder_transaction": 12,
+          "oneway": true
+        },
+        "requestAppKeyboardShortcuts": {
+          "aidl_id": 12,
+          "binder_transaction": 13,
+          "oneway": true
+        },
+        "requestScrollCapture": {
+          "aidl_id": 13,
+          "binder_transaction": 14,
+          "oneway": true
+        },
+        "dumpWindow": {
+          "aidl_id": 14,
+          "binder_transaction": 15,
+          "oneway": true
+        },
+        "requestHardwareRendererOutputDisabled": {
+          "aidl_id": 15,
+          "binder_transaction": 16,
+          "oneway": true
+        },
+        "requestViewAnimationsDisabled": {
+          "aidl_id": 16,
+          "binder_transaction": 17,
+          "oneway": true
+        },
+        "dispatchScrollToTop": {
+          "aidl_id": 17,
+          "binder_transaction": 18,
+          "oneway": true
+        },
+        "requestAccessibilityEmbeddedConnection": {
+          "aidl_id": 18,
+          "binder_transaction": 19,
+          "oneway": true
+        }
+      },
+      "thin_methods": []
+    },
+    "android.app.IActivityTaskManager": {
+      "path": "core/java/android/app/IActivityTaskManager.aidl",
+      "snapshot": "source/IActivityTaskManager.aidl.snapshot",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/IActivityTaskManager.aidl",
+      "git_blob_sha1": "b2ce397589aa382ba3b2d858ec7a40c5ac4dff64",
+      "methods": {
+        "startActivity": {
+          "aidl_id": 0,
+          "binder_transaction": 1,
+          "oneway": false
+        },
+        "getActivityClientController": {
+          "aidl_id": 15,
+          "binder_transaction": 16,
+          "oneway": false
+        }
+      },
+      "thin_methods": [
+        {
+          "source_method": "getActivityClientController",
+          "declaration": "IBinder getActivityClientController()"
+        }
+      ]
+    },
+    "android.window.IOnBackInvokedCallback": {
+      "path": "core/java/android/window/IOnBackInvokedCallback.aidl",
+      "snapshot": "source/IOnBackInvokedCallback.aidl.snapshot",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/window/IOnBackInvokedCallback.aidl",
+      "git_blob_sha1": "81ad4b7bd19e7e169469f0ecd30c7a8e0d920fe3",
+      "methods": {
+        "onBackStarted": {
+          "aidl_id": 0,
+          "binder_transaction": 1,
+          "oneway": true
+        },
+        "onBackProgressed": {
+          "aidl_id": 1,
+          "binder_transaction": 2,
+          "oneway": true
+        },
+        "onBackCancelled": {
+          "aidl_id": 2,
+          "binder_transaction": 3,
+          "oneway": true
+        },
+        "onBackInvoked": {
+          "aidl_id": 3,
+          "binder_transaction": 4,
+          "oneway": true
+        },
+        "setTriggerBack": {
+          "aidl_id": 4,
+          "binder_transaction": 5,
+          "oneway": true
+        },
+        "setHandoffHandler": {
+          "aidl_id": 5,
+          "binder_transaction": 6,
+          "oneway": true
+        }
+      },
+      "thin_methods": []
+    }
+  },
+  "wire_sources": [
+    {
+      "path": "core/java/android/content/pm/ActivityInfo.java",
+      "snapshot": "source/ActivityInfo.java",
+      "git_blob_sha1": "88eb29096b47b3974c1fd934d21f0c71a59ebb08",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/pm/ActivityInfo.java"
+    },
+    {
+      "path": "core/java/android/app/servertransaction/ActivityTransactionItem.java",
+      "snapshot": "source/ActivityTransactionItem.java",
+      "git_blob_sha1": "506a158b4d473cbe1c9241eaa5031134b19ad20a",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/servertransaction/ActivityTransactionItem.java"
+    },
+    {
+      "path": "core/java/android/window/ActivityWindowInfo.java",
+      "snapshot": "source/ActivityWindowInfo.java",
+      "git_blob_sha1": "71c500cd1bfac7c8b42c691beb60652a036edfeb",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/window/ActivityWindowInfo.java"
+    },
+    {
+      "path": "core/java/android/content/pm/ApplicationInfo.java",
+      "snapshot": "source/ApplicationInfo.java",
+      "git_blob_sha1": "878a910c87c9680b32af23d18d9f458d6c3b64f6",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/pm/ApplicationInfo.java"
+    },
+    {
+      "path": "core/java/android/os/BaseBundle.java",
+      "snapshot": "source/BaseBundle.java",
+      "git_blob_sha1": "4231b6dfca54cc3987f5c926ac73355d588ff019",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/BaseBundle.java"
+    },
+    {
+      "path": "core/java/android/app/servertransaction/ClientTransaction.java",
+      "snapshot": "source/ClientTransaction.java",
+      "git_blob_sha1": "e726bc9df4d5ea039546f7d8a3ef4c14d42a04d3",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/servertransaction/ClientTransaction.java"
+    },
+    {
+      "path": "core/java/android/content/pm/ComponentInfo.java",
+      "snapshot": "source/ComponentInfo.java",
+      "git_blob_sha1": "893cf86c63514ecbfcbb9aa2894a8059bd3fbef2",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/pm/ComponentInfo.java"
+    },
+    {
+      "path": "core/java/android/content/ComponentName.java",
+      "snapshot": "source/ComponentName.java",
+      "git_blob_sha1": "b578691b14f121720f1ca1c6d63c316889fa8a2e",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/ComponentName.java"
+    },
+    {
+      "path": "core/java/android/content/res/Configuration.java",
+      "snapshot": "source/Configuration.java",
+      "git_blob_sha1": "9aa1b18648f0be3b255790bfa0e100ab9d855a56",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/res/Configuration.java"
+    },
+    {
+      "path": "core/java/android/app/servertransaction/DestroyActivityItem.java",
+      "snapshot": "source/DestroyActivityItem.java",
+      "git_blob_sha1": "4b3d91113ffc4e2bbd75bb085171f0dcd061bd19",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/servertransaction/DestroyActivityItem.java"
+    },
+    {
+      "path": "core/java/android/content/Intent.java",
+      "snapshot": "source/Intent.java",
+      "git_blob_sha1": "0376980afcc05bc6bb7ecd82a854f9cbf231480b",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/Intent.java"
+    },
+    {
+      "path": "core/java/android/app/servertransaction/LaunchActivityItem.java",
+      "snapshot": "source/LaunchActivityItem.java",
+      "git_blob_sha1": "892c76e8a2b39f537d54c54fb2b19fdcd49511d3",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/servertransaction/LaunchActivityItem.java"
+    },
+    {
+      "path": "core/java/android/os/LocaleList.java",
+      "snapshot": "source/LocaleList.java",
+      "git_blob_sha1": "f4dc9e3eb679c4988b878180428f3f2293f70845",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/LocaleList.java"
+    },
+    {
+      "path": "core/java/android/content/pm/PackageItemInfo.java",
+      "snapshot": "source/PackageItemInfo.java",
+      "git_blob_sha1": "c6a7bdd1a82af0c736ec96767c6bf6e91946717f",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/content/pm/PackageItemInfo.java"
+    },
+    {
+      "path": "core/java/android/os/Parcel.java",
+      "snapshot": "source/Parcel.java",
+      "git_blob_sha1": "ddb905096c15ee0d8c5b2615e71dfdec1741b3ee",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Parcel.java"
+    },
+    {
+      "path": "core/java/com/android/internal/util/Parcelling.java",
+      "snapshot": "source/Parcelling.java",
+      "git_blob_sha1": "70c3869d8e23c066cb3659f3c23623af8c1091a4",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/com/android/internal/util/Parcelling.java"
+    },
+    {
+      "path": "core/java/android/app/servertransaction/PauseActivityItem.java",
+      "snapshot": "source/PauseActivityItem.java",
+      "git_blob_sha1": "09fc51bf8e5e0315fd7120a2ba25119350265f55",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/servertransaction/PauseActivityItem.java"
+    },
+    {
+      "path": "core/java/android/app/ProfilerInfo.java",
+      "snapshot": "source/ProfilerInfo.java",
+      "git_blob_sha1": "61e05b90b7bfff769eebd7fa7f7774f471b4e7c0",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/ProfilerInfo.java"
+    },
+    {
+      "path": "core/java/android/app/servertransaction/ResumeActivityItem.java",
+      "snapshot": "source/ResumeActivityItem.java",
+      "git_blob_sha1": "a28791f6684e0bd1daea3315397af0f7164468fc",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/servertransaction/ResumeActivityItem.java"
+    },
+    {
+      "path": "core/java/android/app/servertransaction/StopActivityItem.java",
+      "snapshot": "source/StopActivityItem.java",
+      "git_blob_sha1": "012b82e8b1eb527248208780436a07e39ae211f0",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/servertransaction/StopActivityItem.java"
+    },
+    {
+      "path": "core/java/android/text/TextUtils.java",
+      "snapshot": "source/TextUtils.java",
+      "git_blob_sha1": "67e3c496acf1e3fef97dec27add4bccbb17473cb",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/text/TextUtils.java"
+    },
+    {
+      "path": "core/java/android/app/servertransaction/TopResumedActivityChangeItem.java",
+      "snapshot": "source/TopResumedActivityChangeItem.java",
+      "git_blob_sha1": "0a399d8b83af93bd0fb11444f8d01dca5af5fb48",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/servertransaction/TopResumedActivityChangeItem.java"
+    },
+    {
+      "path": "core/java/android/net/Uri.java",
+      "snapshot": "source/Uri.java",
+      "git_blob_sha1": "2cca62c7dc6ad14aa9854d12cdb9ed612c2f795b",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/net/Uri.java"
+    },
+    {
+      "path": "core/java/android/app/WindowConfiguration.java",
+      "snapshot": "source/WindowConfiguration.java",
+      "git_blob_sha1": "eee7e77e810acf27c7888a29e644703832b91a78",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/WindowConfiguration.java"
+    },
+    {
+      "path": "core/java/android/app/servertransaction/WindowStateResizeItem.java",
+      "snapshot": "source/WindowStateResizeItem.java",
+      "git_blob_sha1": "7983d0bd23957e2cdbd094c0e8aeecd7ecb3ba61",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/servertransaction/WindowStateResizeItem.java"
+    },
+    {
+      "path": "core/java/android/app/servertransaction/WindowStateTransactionItem.java",
+      "snapshot": "source/WindowStateTransactionItem.java",
+      "git_blob_sha1": "646f21ed6234a3a610ccfe8b884882cba21ae992",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/servertransaction/WindowStateTransactionItem.java"
+    },
+    {
+      "path": "core/java/android/window/OnBackInvokedCallbackInfo.java",
+      "snapshot": "source/OnBackInvokedCallbackInfo.java",
+      "git_blob_sha1": "44c7bd9ec61264ce1515108664ee6b4558629ab6",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/window/OnBackInvokedCallbackInfo.java"
+    },
+    {
+      "path": "core/java/android/window/SystemOverrideOnBackInvokedCallback.java",
+      "snapshot": "source/SystemOverrideOnBackInvokedCallback.java",
+      "git_blob_sha1": "3360a199682eb472ac20511a09f32cef103d80a2",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/window/SystemOverrideOnBackInvokedCallback.java"
+    }
+  ]
+}

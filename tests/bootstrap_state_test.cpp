@@ -1,0 +1,340 @@
+#include "common/bootstrap_state.h"
+
+#include <array>
+#include <cerrno>
+#include <csignal>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <fcntl.h>
+#include <linux/memfd.h>
+#include <poll.h>
+#include <string>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include <vector>
+
+#ifndef F_GET_SEALS
+#define F_GET_SEALS 1034
+#endif
+#ifndef F_SEAL_WRITE
+#define F_SEAL_WRITE 0x0008
+#endif
+
+namespace {
+
+int failures = 0;
+int checks = 0;
+
+void Check(bool condition, const char* message) {
+    ++checks;
+    if (!condition) {
+        ++failures;
+        std::fprintf(stderr, "FAIL: %s\n", message);
+    }
+}
+
+execapp::BootstrapState ExampleState(int keepalive = 8) {
+    execapp::BootstrapState state;
+    state.pid = static_cast<int32_t>(getpid());
+    state.uid = static_cast<int32_t>(getuid());
+    state.start_seq = 0x0102030405060708LL;
+    state.binder_keepalive_fds = {keepalive};
+    state.build_id = "test/device/android17:37/example:user/release-keys";
+    state.framework_transactions = execapp::PinnedFrameworkTransactions();
+    // Deliberately different from the compiled profile: prove the handoff
+    // preserves device-derived IDs rather than recreating the pinned table.
+    for (auto& code : state.framework_transactions) code += 7;
+    return state;
+}
+
+bool Parse(std::vector<std::string> arguments, execapp::LaunchOptions* options,
+           std::string* error) {
+    std::vector<char*> argv;
+    for (std::string& arg : arguments) argv.push_back(arg.data());
+    argv.push_back(nullptr);
+    return execapp::ParseLaunchArgs(static_cast<int>(arguments.size()), argv.data(), options, error);
+}
+
+std::vector<std::string> WrappedArgs() {
+    return {"libnative_app.so", "--wrapped", "/system/bin/app_process64",
+            "-Xcompiler-option", "--generate-mini-debug-info", "/system/bin",
+            "--application", "--nice-name=dev.execapp.poc",
+            "com.android.internal.os.WrapperInit", "17", "37",
+            "android.app.ActivityThread", "seq=1234567890123", "--use-deliqueue=true"};
+}
+
+void TestWrapperParsing() {
+    execapp::LaunchOptions options;
+    std::string error;
+    Check(Parse(WrappedArgs(), &options, &error), "parse actual WrapperInit command shape");
+    Check(options.mode == execapp::LaunchMode::Wrapped, "recognize wrapper launch mode");
+    Check(options.wrapper_pid_fd == 17, "read wrapper PID pipe FD");
+    Check(options.wrapper_target_sdk == 37, "read wrapper target SDK");
+    Check(options.state.start_seq == 1234567890123LL, "preserve 64-bit start sequence");
+    Check(options.state.pid == getpid() && static_cast<uid_t>(options.state.uid) == getuid(),
+          "wrapper captures current process identity");
+    Check(options.state.binder_keepalive_fds.empty(), "pre-attach wrapper has no old Binder connection");
+
+    auto args = WrappedArgs();
+    args[9] = "0";
+    Check(Parse(args, &options, &error) && options.wrapper_pid_fd == 0,
+          "accept WrapperInit no-PID-pipe sentinel");
+    for (const char* bad_seq : {"seq=", "seq=0", "seq=-1", "seq=+1", "seq=12junk",
+                               "seq=9223372036854775808", "seq=99999999999999999999999999999999"}) {
+        args = WrappedArgs();
+        args[12] = bad_seq;
+        Check(!Parse(args, &options, &error), "reject invalid start sequence");
+    }
+    args = WrappedArgs();
+    args[12] = "seq=9223372036854775807";
+    Check(Parse(args, &options, &error) && options.state.start_seq == INT64_MAX,
+          "accept maximum positive Java long sequence");
+    args = WrappedArgs();
+    args.push_back("seq=42");
+    Check(!Parse(args, &options, &error), "reject ambiguous duplicate sequence");
+    args = WrappedArgs();
+    args[12] = "startSeq=42";
+    Check(!Parse(args, &options, &error), "do not invent a missing framework sequence");
+    args = WrappedArgs();
+    args[9] = "-3";
+    Check(!Parse(args, &options, &error), "reject negative wrapper PID FD");
+    args = WrappedArgs();
+    args[10] = "0";
+    Check(!Parse(args, &options, &error), "reject zero wrapper target SDK");
+    args = WrappedArgs();
+    args[11] = "not.an.ActivityThread";
+    Check(!Parse(args, &options, &error), "reject unsupported wrapper entry point");
+    args = WrappedArgs();
+    args.push_back("com.android.internal.os.WrapperInit");
+    Check(!Parse(args, &options, &error), "reject duplicate wrapper marker");
+    Check(!Parse({"native"}, &options, &error), "reject absent bootstrap arguments");
+    Check(!Parse({"native", "--start-seq=1"}, &options, &error), "reject unrecognized manual launch");
+    Check(!Parse({"native", "--handoff-fd=-1"}, &options, &error), "reject negative handoff descriptor");
+    Check(!Parse({"native", "--handoff-fd=12", "extra"}, &options, &error),
+          "reject surplus handoff arguments");
+}
+
+void TestPidReport() {
+    int pipe_fds[2];
+    if (pipe(pipe_fds) != 0) {
+        Check(false, "create PID-report test pipe");
+        return;
+    }
+    std::string error;
+    Check(execapp::ReportWrappedPid(pipe_fds[1], static_cast<pid_t>(0x01020304), &error),
+          "report wrapper PID");
+    std::array<uint8_t, 5> bytes{};
+    Check(read(pipe_fds[0], bytes.data(), bytes.size()) == 4, "PID report is exactly four bytes");
+    Check(bytes[0] == 1 && bytes[1] == 2 && bytes[2] == 3 && bytes[3] == 4,
+          "PID report matches Java DataOutputStream big-endian encoding");
+    Check(fcntl(pipe_fds[1], F_GETFD) == -1 && errno == EBADF,
+          "PID-report helper closes its owned write FD");
+    close(pipe_fds[0]);
+    Check(execapp::ReportWrappedPid(0, getpid(), &error), "PID pipe zero is a no-op");
+    Check(!execapp::ReportWrappedPid(-1, getpid(), &error), "reject negative PID-report FD");
+}
+
+int MutableHandoff(const execapp::BootstrapState& state) {
+    const int fd = static_cast<int>(syscall(SYS_memfd_create, "handoff-negative-test", MFD_ALLOW_SEALING));
+    if (fd < 0) return -1;
+    std::string error;
+    if (!execapp::WriteHandoff(fd, state, &error)) {
+        close(fd);
+        return -1;
+    }
+    return fd;
+}
+
+void TestRecord() {
+    const auto expected = ExampleState();
+    std::string error;
+    const int fd = execapp::CreateHandoff(expected, &error);
+    Check(fd >= 0, "create sealed handoff memfd");
+    if (fd < 0) {
+        std::fprintf(stderr, "%s\n", error.c_str());
+        return;
+    }
+    struct stat status {};
+    Check(fstat(fd, &status) == 0 && status.st_size == static_cast<off_t>(execapp::kHandoffSize),
+          "handoff has fixed wire size");
+    Check((fcntl(fd, F_GETFD) & FD_CLOEXEC) == 0, "handoff survives exec");
+    Check((fcntl(fd, F_GET_SEALS) & F_SEAL_WRITE) != 0, "handoff is sealed against writes");
+    Check(lseek(fd, 177, SEEK_SET) == 177, "move handoff seek position");
+    execapp::BootstrapState decoded;
+    Check(execapp::ReadHandoff(fd, &decoded, &error), "read sealed handoff independent of seek offset");
+    Check(decoded.pid == expected.pid && decoded.uid == expected.uid &&
+              decoded.start_seq == expected.start_seq &&
+              decoded.binder_keepalive_fds == expected.binder_keepalive_fds &&
+              decoded.build_id == expected.build_id &&
+              decoded.framework_transactions == expected.framework_transactions,
+          "handoff preserves all fields");
+    uint8_t byte = 0xff;
+    Check(pwrite(fd, &byte, 1, 0) == -1 && errno == EPERM, "kernel rejects sealed handoff mutation");
+    Check(ftruncate(fd, 0) == -1 && errno == EPERM, "kernel rejects sealed handoff truncation");
+    close(fd);
+
+    // Malformed inputs test actual wire boundaries, not only the encoder.
+    for (off_t corrupt_offset : {off_t{0}, off_t{8}, off_t{12}, off_t{35}, off_t{39},
+                                 off_t{360}, off_t{364}, off_t{383}, off_t{387}, off_t{511}}) {
+        const int corrupt_fd = MutableHandoff(expected);
+        Check(corrupt_fd >= 0, "create corrupt-record fixture");
+        if (corrupt_fd < 0) continue;
+        Check(pwrite(corrupt_fd, &byte, 1, corrupt_offset) == 1, "mutate one wire byte");
+        Check(!execapp::ReadHandoff(corrupt_fd, &decoded, &error),
+              "reject corrupt magic, version, size, count, length, or reserved fields");
+        close(corrupt_fd);
+    }
+    int short_fd = MutableHandoff(expected);
+    Check(short_fd >= 0, "create truncated-record fixture");
+    if (short_fd >= 0) {
+        Check(ftruncate(short_fd, execapp::kHandoffSize - 1) == 0, "truncate handoff fixture");
+        Check(!execapp::ReadHandoff(short_fd, &decoded, &error), "reject truncated record");
+        close(short_fd);
+    }
+    auto invalid = expected;
+    invalid.start_seq = 0;
+    Check(execapp::CreateHandoff(invalid, &error) == -1, "do not encode guessed zero sequence");
+    invalid = expected;
+    invalid.binder_keepalive_fds.clear();
+    Check(execapp::CreateHandoff(invalid, &error) == -1, "release record requires old Binder keepalive");
+    invalid = expected;
+    invalid.binder_keepalive_fds.push_back(invalid.binder_keepalive_fds[0]);
+    Check(execapp::CreateHandoff(invalid, &error) == -1, "reject duplicate keepalive FDs");
+    invalid = expected;
+    invalid.build_id.assign(256, 'x');
+    Check(execapp::CreateHandoff(invalid, &error) == -1, "reject oversized build fingerprint");
+    invalid = expected;
+    invalid.framework_transactions[0] = 0;
+    Check(execapp::CreateHandoff(invalid, &error) == -1, "reject missing framework transaction code");
+    invalid = expected;
+    invalid.framework_transactions[1] = invalid.framework_transactions[0];
+    Check(execapp::CreateHandoff(invalid, &error) == -1, "reject ambiguous framework transaction codes");
+}
+
+void TestHandoffIdentity() {
+    int pipe_fds[2];
+    if (pipe(pipe_fds) != 0) {
+        Check(false, "create handoff identity fixture pipe");
+        return;
+    }
+    std::string error;
+    auto state = ExampleState(pipe_fds[1]);
+    int handoff = execapp::CreateHandoff(state, &error);
+    Check(handoff >= 0, "create matching-identity handoff");
+    execapp::LaunchOptions options;
+    const int unsealed = MutableHandoff(state);
+    Check(unsealed >= 0, "create mutable handoff fixture");
+    if (unsealed >= 0) {
+        Check(!Parse({"native", "--handoff-fd=" + std::to_string(unsealed)}, &options, &error),
+              "reject an unsealed launch record before mapping it");
+        close(unsealed);
+    }
+    if (handoff >= 0) {
+        Check(Parse({"native", "--handoff-fd=" + std::to_string(handoff)}, &options, &error),
+              "parse matching process identity and live inherited descriptor");
+        Check(options.mode == execapp::LaunchMode::Handoff && options.handoff_fd == handoff,
+              "expose handoff descriptor without closing it");
+        close(handoff);
+    }
+    ++state.pid;
+    handoff = execapp::CreateHandoff(state, &error);
+    Check(handoff >= 0, "create different-PID handoff fixture");
+    if (handoff >= 0) {
+        Check(!Parse({"native", "--handoff-fd=" + std::to_string(handoff)}, &options, &error),
+              "reject transfer into a different PID");
+        close(handoff);
+    }
+    state = ExampleState(pipe_fds[1]);
+    handoff = execapp::CreateHandoff(state, &error);
+    close(pipe_fds[1]);
+    if (handoff >= 0) {
+        Check(!Parse({"native", "--handoff-fd=" + std::to_string(handoff)}, &options, &error),
+              "reject a keepalive descriptor lost during handoff");
+        close(handoff);
+    }
+    close(pipe_fds[0]);
+}
+
+int HandoffChild(int argc, char** argv) {
+    execapp::LaunchOptions options;
+    std::string error;
+    if (!execapp::ParseLaunchArgs(argc, argv, &options, &error)) {
+        std::fprintf(stderr, "exec handoff child: %s\n", error.c_str());
+        return 101;
+    }
+    if (options.mode != execapp::LaunchMode::Handoff || options.state.binder_keepalive_fds.size() != 1) {
+        return 102;
+    }
+    if (options.state.framework_transactions != ExampleState().framework_transactions) return 108;
+    if (!execapp::InstallFrameworkProtocol(options.state.framework_transactions, &error)) return 109;
+    if (execapp::FrameworkCode(execapp::FrameworkMethod::ActivityManagerAttachApplication) !=
+        ExampleState().framework_transactions[0]) return 110;
+    close(options.handoff_fd);
+    // A pipe stands in for the inherited Linux descriptor here. This checks
+    // exec/FD mechanics; it does not claim to exercise Android's Binder driver.
+    const char result = 'K';
+    return write(options.state.binder_keepalive_fds[0], &result, 1) == 1 ? 0 : 103;
+}
+
+void TestRealExec() {
+    int pipe_fds[2];
+    if (pipe(pipe_fds) != 0) {
+        Check(false, "create real exec fixture pipe");
+        return;
+    }
+    const pid_t child = fork();
+    if (child == -1) {
+        Check(false, "fork real exec test process");
+        close(pipe_fds[0]);
+        close(pipe_fds[1]);
+        return;
+    }
+    if (child == 0) {
+        close(pipe_fds[0]);
+        if (fcntl(pipe_fds[1], F_SETFD, FD_CLOEXEC) != 0) _exit(104);
+        const int keepalive = fcntl(pipe_fds[1], F_DUPFD, 3);
+        if (keepalive < 0) _exit(105);
+        std::string error;
+        const int handoff = execapp::CreateHandoff(ExampleState(keepalive), &error);
+        if (handoff < 0) _exit(106);
+        std::string argument = "--handoff-fd=" + std::to_string(handoff);
+        execl("/proc/self/exe", "bootstrap_state_test", argument.c_str(), nullptr);
+        _exit(107);
+    }
+    close(pipe_fds[1]);
+    pollfd input{pipe_fds[0], POLLIN, 0};
+    int ready;
+    do {
+        ready = poll(&input, 1, 5000);
+    } while (ready < 0 && errno == EINTR);
+    char marker = 0;
+    const bool received = ready > 0 && read(pipe_fds[0], &marker, 1) == 1 && marker == 'K';
+    Check(received, "state, same PID, and non-CLOEXEC duplicate survive a real exec");
+    if (ready <= 0) kill(child, SIGKILL);
+    close(pipe_fds[0]);
+    int status = 0;
+    pid_t waited;
+    do {
+        waited = waitpid(child, &status, 0);
+    } while (waited < 0 && errno == EINTR);
+    Check(waited == child && WIFEXITED(status) && WEXITSTATUS(status) == 0,
+          "real exec child validates handoff and exits successfully");
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    if (argc >= 2 && std::strncmp(argv[1], "--handoff-fd=", 13) == 0) {
+        return HandoffChild(argc, argv);
+    }
+    TestWrapperParsing();
+    TestPidReport();
+    TestRecord();
+    TestHandoffIdentity();
+    TestRealExec();
+    std::printf("bootstrap_state_test: %d checks, %d failures\n", checks, failures);
+    return failures == 0 ? 0 : 1;
+}
