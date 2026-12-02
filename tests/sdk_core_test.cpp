@@ -1,5 +1,5 @@
 #include <javaless/app/activity_session.hpp>
-#include <javaless/graphics/canvas.hpp>
+#include <javaless/graphics/extent.hpp>
 #include <javaless/integration/context.hpp>
 #include "tests/backends/fake/backend.hpp"
 
@@ -7,9 +7,7 @@
 #include <cstddef>
 #include <functional>
 #include <iostream>
-#include <exception>
 #include <memory>
-#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -124,8 +122,6 @@ static_assert(!std::is_copy_assignable_v<view::Window<>>);
 static_assert(!std::is_move_assignable_v<view::Window<>>);
 static_assert(!std::is_constructible_v<content::Context<>, ref<testing::fake::State>>);
 static_assert(!std::is_constructible_v<view::Window<>, ref<testing::fake::State>>);
-static_assert(std::same_as<decltype(graphics::Rect{1,2,3,4}), graphics::Rect<>>);
-static_assert(std::same_as<decltype(graphics::Color{1,2,3}), graphics::Color<>>);
 static_assert(std::same_as<decltype(view::FocusEvent{true}), view::FocusEvent<>>);
 
 void static_backend_tests() noexcept {
@@ -182,6 +178,11 @@ public:
     std::optional<std::string> fail_next;
     std::function<void()> on_start_hook;
     std::optional<ref<content::Context<>>> received_context;
+    // Record the address for forwarding checks; never dereference it after the callback.
+    std::byte* drawn_data = nullptr;
+    std::size_t drawn_size = 0;
+    graphics::Extent<> drawn_extent{};
+    std::size_t drawn_stride = 0;
 
     [[nodiscard]] Status<> on_create(ref<content::Context<>> context) noexcept override {
         received_context.emplace(context);
@@ -195,7 +196,13 @@ public:
     [[nodiscard]] Status<> on_pause() noexcept override { return record("pause"); }
     [[nodiscard]] Status<> on_stop() noexcept override { return record("stop"); }
     [[nodiscard]] Status<> on_destroy() noexcept override { return record("destroy"); }
-    [[nodiscard]] Status<> on_draw(ref<graphics::Canvas<>>) noexcept override {
+    [[nodiscard]] Status<> on_draw(std::span<std::byte> pixels, graphics::Extent<> extent,
+                                    std::size_t stride_bytes) noexcept override {
+        drawn_data = pixels.data();
+        drawn_size = pixels.size();
+        drawn_extent = extent;
+        drawn_stride = stride_bytes;
+        if (!pixels.empty()) pixels.front() = std::byte{0x5a};
         return record("draw");
     }
     [[nodiscard]] Result<bool, Error<>> on_input(ref<const view::InputEvent<>>) noexcept override {
@@ -218,45 +225,6 @@ private:
     }
 };
 
-void canvas_tests() noexcept {
-    std::array<std::byte, 28> storage;
-    storage.fill(std::byte{0xee});
-    auto canvas = graphics::Canvas<>::from_rgba8888(storage, {3, 2}, 16);
-    check(canvas.has_value(), "last row needs visible pixels, not trailing padding");
-    if (!canvas) { return; }
-    check(canvas->extent() == graphics::Extent<>{3, 2} && canvas->stride_bytes() == 16,
-          "canvas retains its pixel extent and byte stride");
-    check(canvas->row(0).size() == 12 && canvas->row(1).data() == storage.data() + 16,
-          "row views exclude padding and honor stride");
-    check(canvas->row(-1).empty() && canvas->row(2).empty(), "invalid rows are empty");
-    canvas->clear({1, 2, 3, 4});
-    check(storage[0] == std::byte{1} && storage[1] == std::byte{2} &&
-              storage[2] == std::byte{3} && storage[3] == std::byte{4},
-          "canvas writes RGBA byte order without alignment assumptions");
-    check(storage[12] == std::byte{0xee} && storage[15] == std::byte{0xee},
-          "drawing does not overwrite row padding");
-    canvas->fill_rect({-2, -1, 4, 3}, {10, 20, 30});
-    check(storage[0] == std::byte{10} && storage[4] == std::byte{10} &&
-              storage[16] == std::byte{10} && storage[20] == std::byte{10} &&
-              storage[8] == std::byte{1} && storage[24] == std::byte{1},
-          "negative rectangles clip to visible pixels in both dimensions");
-    check(storage[3] == std::byte{255}, "color defaults to opaque alpha");
-    const auto before = storage;
-    constexpr auto maximum = std::numeric_limits<std::int32_t>::max();
-    canvas->fill_rect({maximum - 1, maximum - 1, maximum, maximum}, {99, 99, 99});
-    canvas->fill_rect({0, 0, -1, 2}, {99, 99, 99});
-    check(storage == before, "overflowing bounds and negative sizes cannot escape the canvas");
-    check(!graphics::Canvas<>::from_rgba8888(storage, {3, 2}, 11), "undersized stride is rejected");
-    check(!graphics::Canvas<>::from_rgba8888(std::span(storage).first(27), {3, 2}, 16),
-          "one-byte-short storage is rejected");
-    check(!graphics::Canvas<>::from_rgba8888(storage, {0, 2}, 16) &&
-              !graphics::Canvas<>::from_rgba8888(storage, {3, -1}, 16),
-          "nonpositive canvas dimensions are rejected");
-    check(!graphics::Canvas<>::from_rgba8888(storage, {1, 3},
-                                          std::numeric_limits<std::size_t>::max()),
-          "stride multiplication overflow is rejected");
-}
-
 void lifecycle_tests() noexcept {
     static_assert(!std::is_copy_constructible_v<app::ActivitySession<>>);
     static_assert(!std::is_move_constructible_v<app::ActivitySession<>>);
@@ -270,24 +238,28 @@ void lifecycle_tests() noexcept {
     static_assert(!std::is_invocable_v<decltype(&app::ActivitySession<>::input),
                                       app::ActivitySession<>&, view::InputEvent<>&&>);
     static_assert(noexcept(std::declval<app::ActivitySession<>&>().create()));
-    static_assert(noexcept(std::declval<app::ActivitySession<>&>().draw(std::declval<graphics::Canvas<>&>())));
+    static_assert(noexcept(std::declval<app::ActivitySession<>&>().draw(
+        std::declval<std::span<std::byte>>(), std::declval<graphics::Extent<>>(), std::size_t{})));
     RecordingActivity activity;
     testing::fake::State state;
     auto context = integration::ContextAccess::create(state);
     app::ActivitySession<> session(activity, context);
-    std::array<std::byte, 4> pixels{};
-    auto canvas_result = graphics::Canvas<>::from_rgba8888(pixels, {1, 1}, 4);
-    if (!canvas_result) std::terminate();
-    auto canvas = *canvas_result;
+    std::array<std::byte, 28> pixels{};
+    const graphics::Extent<> extent{3, 2};
+    constexpr std::size_t stride_bytes = 16;
     const view::InputEvent<> input = view::FocusEvent<>{true};
 
-    check(!session.resume() && !session.stop() && !session.draw(canvas) && !session.destroy(),
+    check(!session.resume() && !session.stop() && !session.draw(pixels, extent, stride_bytes) && !session.destroy(),
           "a new session cannot dispatch work before creation");
     check(activity.calls.empty(), "invalid transitions do not call the application");
     check(session.create().has_value() && activity.received_context && std::addressof(**activity.received_context) == &context,
           "creation delivers the session's borrowed context");
     check(!session.create(), "creation cannot be repeated");
-    check(session.draw(canvas).has_value(), "a created visible activity can draw before resume");
+    check(session.draw(pixels, extent, stride_bytes).has_value(), "a created visible activity can draw before resume");
+    check(activity.drawn_data == pixels.data() && activity.drawn_size == pixels.size() &&
+              activity.drawn_extent == extent && activity.drawn_stride == stride_bytes,
+          "draw forwards the caller's borrowed bytes, extent and stride unchanged");
+    check(pixels.front() == std::byte{0x5a}, "draw gives the application access to the original writable bytes");
     check(session.resume().has_value(), "first resume starts and resumes the activity");
     check(session.resume().has_value(), "duplicate resume is idempotent");
     check(session.input(input).value_or(false) && session.back().value_or(false),
@@ -296,11 +268,11 @@ void lifecycle_tests() noexcept {
     check(!session.input(input) && !session.back(), "paused activities do not receive active input");
     check(session.resume().has_value(), "resume from pause does not start again");
     check(session.stop().has_value() && session.stop().has_value(), "stop sequences pause and stop once");
-    check(!session.draw(canvas), "stopped activities cannot draw");
+    check(!session.draw(pixels, extent, stride_bytes), "stopped activities cannot draw");
     check(session.resume().has_value(), "resume from stop starts again");
     check(session.destroy().has_value() && session.destroy().has_value(),
           "destroy sequences remaining callbacks and is idempotent");
-    check(!session.input(input) && !session.resume() && !session.draw(canvas),
+    check(!session.input(input) && !session.resume() && !session.draw(pixels, extent, stride_bytes),
           "destroyed activities cannot receive later work");
     const std::vector<std::string> expected{
         "create", "draw", "start", "resume", "input", "back", "pause", "resume",
@@ -349,13 +321,12 @@ void reentry_tests() noexcept {
         check(!session.resume() && !session.destroy(), "callbacks reject recursive lifecycle dispatch");
     };
     check(session.resume().has_value(), "outer transition completes after rejected re-entry");
-    std::array<std::byte, 4> pixels{};
-    auto canvas_result = graphics::Canvas<>::from_rgba8888(pixels, {1, 1}, 4);
-    if (!canvas_result) std::terminate();
-    auto canvas = *canvas_result;
+    std::array<std::byte, 28> pixels{};
+    const graphics::Extent<> extent{3, 2};
+    constexpr std::size_t stride_bytes = 16;
     activity.fail_next = "draw";
-    const auto failed_draw = session.draw(canvas);
-    check(!failed_draw && failed_draw.error().native_code == 73 && session.draw(canvas).has_value(),
+    const auto failed_draw = session.draw(pixels, extent, stride_bytes);
+    check(!failed_draw && failed_draw.error().native_code == 73 && session.draw(pixels, extent, stride_bytes).has_value(),
           "callback guard releases after an expected application failure");
 
     os::Capabilities<> capabilities{os::Capability<>::software_window()};
@@ -368,7 +339,6 @@ void reentry_tests() noexcept {
 
 int main() noexcept {
     static_backend_tests();
-    canvas_tests();
     lifecycle_tests();
     failure_tests();
     reentry_tests();
