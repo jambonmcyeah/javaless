@@ -6,7 +6,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <optional>
-#include <stdexcept>
+#include <exception>
 #include <utility>
 #include <vector>
 
@@ -21,6 +21,10 @@ namespace {
 
 struct FakeNdk {
     int live_buffers = 0;
+    int allocate_calls = 0;
+    int release_calls = 0;
+    std::uint64_t last_lock_usage = 0;
+    int last_acquire_fence = -1;
     int acquire_calls = 0;
     int lock_calls = 0;
     int unlock_calls = 0;
@@ -33,33 +37,39 @@ struct FakeNdk {
     std::optional<std::uint32_t> forced_stride;
 } fake;
 
-void check(bool condition, const char* message) {
-    if (!condition) throw std::runtime_error(message);
+int checks = 0;
+
+void check(bool condition, const char* message) noexcept {
+    ++checks;
+    if (!condition) {
+        std::fprintf(stderr, "Hardware buffer test failed: %s\n", message);
+        std::terminate();
+    }
 }
 
-void reset() {
+void reset() noexcept {
     check(fake.live_buffers == 0, "previous test leaked a buffer reference");
     fake = {};
 }
 
-AHardwareBuffer_Desc rgba_description() {
+AHardwareBuffer_Desc rgba_description() noexcept {
     return {.width = 3, .height = 2, .layers = 1,
             .format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM,
             .usage = AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, .stride = 0, .rfu0 = 0, .rfu1 = 0};
 }
 
-int descriptor() {
+int descriptor() noexcept {
     const int result = open("/dev/null", O_RDONLY | O_CLOEXEC);
     check(result >= 0, "could not open a test fence descriptor");
     return result;
 }
 
-bool is_closed(int descriptor) {
+bool is_closed(int descriptor) noexcept {
     errno = 0;
     return fcntl(descriptor, F_GETFD) == -1 && errno == EBADF;
 }
 
-void owner_and_mapping_lifetimes() {
+void owner_and_mapping_lifetimes() noexcept {
     reset();
     auto allocated = javaless::ndk::HardwareBuffer::allocate(rgba_description());
     check(allocated.has_value(), "allocation failed");
@@ -84,7 +94,7 @@ void owner_and_mapping_lifetimes() {
           "early return did not unlock exactly once synchronously");
 }
 
-void explicit_unlock_transfers_fence() {
+void explicit_unlock_transfers_fence() noexcept {
     reset();
     {
         auto buffer = javaless::ndk::HardwareBuffer::allocate(rgba_description());
@@ -106,7 +116,7 @@ void explicit_unlock_transfers_fence() {
     check(fake.live_buffers == 0, "explicit unlock leaked a buffer reference");
 }
 
-void errors_release_resources() {
+void errors_release_resources() noexcept {
     reset();
     fake.allocate_error = -ENOMEM;
     auto allocation = javaless::ndk::HardwareBuffer::allocate(rgba_description());
@@ -140,7 +150,7 @@ void errors_release_resources() {
           "error cleanup leaked or performed a second unlock");
 }
 
-void format_and_usage_validation() {
+void format_and_usage_validation() noexcept {
     reset();
     {
         auto buffer = javaless::ndk::HardwareBuffer::allocate(rgba_description());
@@ -170,7 +180,7 @@ void format_and_usage_validation() {
           "empty owner allowed buffer access");
 }
 
-void move_assignment_releases_previous_resources() {
+void move_assignment_releases_previous_resources() noexcept {
     reset();
     {
         auto first = javaless::ndk::HardwareBuffer::allocate(rgba_description());
@@ -200,7 +210,8 @@ void move_assignment_releases_previous_resources() {
 
 extern "C" {
 
-int AHardwareBuffer_allocate(const AHardwareBuffer_Desc* description, AHardwareBuffer** output) {
+int AHardwareBuffer_allocate(const AHardwareBuffer_Desc* description, AHardwareBuffer** output) noexcept {
+    ++fake.allocate_calls;
     if (fake.allocate_error != 0) return fake.allocate_error;
     auto* buffer = new AHardwareBuffer;
     buffer->description = *description;
@@ -212,24 +223,28 @@ int AHardwareBuffer_allocate(const AHardwareBuffer_Desc* description, AHardwareB
     return 0;
 }
 
-void AHardwareBuffer_acquire(AHardwareBuffer* buffer) {
+void AHardwareBuffer_acquire(AHardwareBuffer* buffer) noexcept {
     ++buffer->references;
     ++fake.acquire_calls;
 }
 
-void AHardwareBuffer_release(AHardwareBuffer* buffer) {
+void AHardwareBuffer_release(AHardwareBuffer* buffer) noexcept {
+    ++fake.release_calls;
     if (--buffer->references == 0) {
         --fake.live_buffers;
         delete buffer;
     }
 }
 
-void AHardwareBuffer_describe(const AHardwareBuffer* buffer, AHardwareBuffer_Desc* description) {
+void AHardwareBuffer_describe(const AHardwareBuffer* buffer, AHardwareBuffer_Desc* description) noexcept {
     *description = buffer->description;
 }
 
-int AHardwareBuffer_lock(AHardwareBuffer* buffer, std::uint64_t, std::int32_t, const ARect*, void** address) {
+int AHardwareBuffer_lock(AHardwareBuffer* buffer, std::uint64_t usage, std::int32_t fence,
+                         const ARect*, void** address) noexcept {
     ++fake.lock_calls;
+    fake.last_lock_usage = usage;
+    fake.last_acquire_fence = fence;
     if (fake.lock_error != 0) return fake.lock_error;
     check(!buffer->mapped, "double lock reached fake NDK");
     buffer->mapped = true;
@@ -237,7 +252,7 @@ int AHardwareBuffer_lock(AHardwareBuffer* buffer, std::uint64_t, std::int32_t, c
     return 0;
 }
 
-int AHardwareBuffer_unlock(AHardwareBuffer* buffer, std::int32_t* fence) {
+int AHardwareBuffer_unlock(AHardwareBuffer* buffer, std::int32_t* fence) noexcept {
     check(buffer->mapped, "double unlock reached fake NDK");
     buffer->mapped = false;
     ++fake.unlock_calls;
@@ -251,17 +266,12 @@ int AHardwareBuffer_unlock(AHardwareBuffer* buffer, std::int32_t* fence) {
 
 } // extern "C"
 
-int main() {
-    try {
-        owner_and_mapping_lifetimes();
-        explicit_unlock_transfers_fence();
-        errors_release_resources();
-        format_and_usage_validation();
-        move_assignment_releases_previous_resources();
-        std::puts("Hardware buffer ownership and mapping tests passed");
-        return 0;
-    } catch (const std::exception& error) {
-        std::fprintf(stderr, "Hardware buffer test failed: %s\n", error.what());
-        return 1;
-    }
+int main() noexcept {
+    owner_and_mapping_lifetimes();
+    explicit_unlock_transfers_fence();
+    errors_release_resources();
+    format_and_usage_validation();
+    move_assignment_releases_previous_resources();
+    std::printf("Hardware buffer ownership and mapping: %d checks passed\n", checks);
+    return 0;
 }
