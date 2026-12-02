@@ -315,6 +315,14 @@ bool DiscoverFrameworkLayouts(JNIEnv* env, jobject context, NativeParcelLayouts*
                                    std::string* read_error) {
             return snapshot.ReadStaticPrimitive(method, value, read_error);
         };
+        resolver.resolve_class = [&](const SnapshotMethod& context, const std::string& descriptor,
+                                     SnapshotMetadata* value, std::string* read_error) {
+            return snapshot.ResolveClassLiteral(context, descriptor, value, read_error);
+        };
+        resolver.read_class_metadata = [&](SnapshotObjectId receiver, const SnapshotMethod& method,
+                                           SnapshotMetadata* value, std::string* read_error) {
+            return snapshot.ReadClassMetadata(receiver, method, value, read_error);
+        };
         resolver.resolve_virtual = [&](SnapshotObjectId receiver, const SnapshotMethod& method,
                                        SnapshotMethod* resolved, std::string* resolve_error) {
             return snapshot.ResolveVirtualMethod(receiver, method, resolved, resolve_error);

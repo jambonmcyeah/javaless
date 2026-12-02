@@ -63,6 +63,15 @@ resolved helper methods, and public writers provide the installed layout.
    step counts from both the bootstrap reference reader and generated code.
 8. Seal the native artifacts in the handoff and call `execve`.
 
+Public `Object.getClass` and supported `Class` metadata queries are resolved
+through JNI before exec. The compiler requires a retained bootstrap receiver
+or an exact class literal with its defining loader; an object arriving from
+a Parcel cannot be substituted with a startup sample. This avoids compiling
+ART implementation fields such as `Class.primitiveType`, while preserving
+the prohibition on freezing ordinary primitive instance fields. Metadata
+dependencies use semantic values, so probe equivalence does not depend on
+temporary JNI handle identities.
+
 Finite writer probes are a cross-check, not a proof of arbitrary Java program
 equivalence. The extractor accepts a bounded set of reader operations and
 rejects unsupported reachable behavior. It does not treat a coincidentally
@@ -140,6 +149,11 @@ held until discovery returns. Records named `event=framework_layout_stage`
 include `stage`, `phase=begin` or `phase=end`, and elapsed times. End records
 also include `duration_ms`; they mean the operation's scope ended, not that the
 operation succeeded. The existing result/error records establish success.
+
+Compiler failures report the failing method and DEX instruction offset,
+followed by the inlined caller chain. Read the explicit `BOOTSTRAP_FAILED`
+record before interpreting an unmatched stage from a subsequent launch:
+different process IDs are separate attempts.
 
 The stages cover initial JNI snapshot reads, boot-classpath discovery, probe
 object creation, class/archive/DEX reads, LIEF parsing, reader extraction,

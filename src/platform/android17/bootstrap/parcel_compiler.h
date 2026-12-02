@@ -29,6 +29,10 @@ struct ParcelCompileResolver {
     std::function<bool(const SnapshotMethod&, SnapshotValue*, std::string*)> read_static;
     std::function<bool(SnapshotObjectId, const SnapshotMethod&, SnapshotMethod*, std::string*)>
         resolve_virtual;
+    std::function<bool(const SnapshotMethod&, const std::string&, SnapshotMetadata*, std::string*)>
+        resolve_class;
+    std::function<bool(SnapshotObjectId, const SnapshotMethod&, SnapshotMetadata*, std::string*)>
+        read_class_metadata;
 };
 
 struct CompiledParcelReader {

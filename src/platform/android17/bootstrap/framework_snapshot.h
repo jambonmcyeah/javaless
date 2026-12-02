@@ -42,6 +42,15 @@ public:
     // actual reflected method; no Java call to that method is performed.
     bool ResolveVirtualMethod(SnapshotObjectId receiver, const SnapshotMethod& declared,
                               SnapshotMethod* resolved, std::string* error);
+    // Resolve a const-class through the defining method's class loader without
+    // initializing the referenced class. No private ART layout is inspected.
+    bool ResolveClassLiteral(const SnapshotMethod& context, const std::string& descriptor,
+                             SnapshotMetadata* result, std::string* error);
+    // Only Object.getClass and the explicit no-argument Class metadata methods
+    // documented by the implementation are accepted. Arbitrary Java methods
+    // and values derived from an incoming Parcel are not evaluated here.
+    bool ReadClassMetadata(SnapshotObjectId receiver, const SnapshotMethod& method,
+                           SnapshotMetadata* result, std::string* error);
     bool ObjectDescriptor(SnapshotObjectId object, std::string* result,
                           std::string* error);
 

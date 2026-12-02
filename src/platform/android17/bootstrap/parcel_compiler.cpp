@@ -100,12 +100,15 @@ struct Fact {
   uint32_t identity = 0;
   SnapshotObjectId snapshot = 0;
   std::string type;
+  std::string literal_class;
+  std::string literal_owner;
   std::string creator;
   std::string field;
   uint32_t origin = kNone;
   bool operator==(const Fact& other) const {
     return kind == other.kind && number == other.number && identity == other.identity &&
-           snapshot == other.snapshot && type == other.type && creator == other.creator &&
+           snapshot == other.snapshot && type == other.type &&
+           literal_class == other.literal_class && literal_owner == other.literal_owner && creator == other.creator &&
            field == other.field && origin == other.origin;
   }
 };
@@ -214,6 +217,19 @@ class Compiler {
         std::ostringstream location;
         location << MethodName(node.frame->method.key) << " at DEX pc 0x" << std::hex
                  << node.pc / 2 << ": " << exception.what();
+        // A work-list failure is not a C++ call-stack unwind. Preserve the
+        // explicit inlining chain so an unsupported core helper can be traced
+        // back to the framework reader that requested it.
+        if (node.frame->caller) {
+          location << " [inline callers:";
+          for (const Frame* current = node.frame; current->caller; current = current->parent) {
+            if (location.tellp() > 3500) { location << " ..."; break; }
+            location << " " << MethodName(current->parent->method.key) << " at DEX pc 0x"
+                     << current->caller->pc / 2;
+            if (current->parent->caller) location << " <-";
+          }
+          location << "]";
+        }
         throw std::runtime_error(location.str());
       }
     }
@@ -422,8 +438,10 @@ class Compiler {
     return found->second;
   }
   Fact Snapshot(const SnapshotField& field, const Fact& receiver) {
-    if (!field.is_static && (!receiver.snapshot || !ObjectType(field.descriptor)))
+    if (!field.is_static && !receiver.snapshot)
       throw std::runtime_error("cannot snapshot an incoming or unresolved instance field: " + FieldKey(field));
+    if (!field.is_static && !ObjectType(field.descriptor))
+      throw std::runtime_error("cannot freeze a primitive instance field from a bootstrap sample: " + FieldKey(field));
     const auto key = std::make_pair(field.is_static ? 0 : receiver.snapshot, FieldKey(field));
     const auto cached = snapshots_.find(key);
     if (cached != snapshots_.end()) return cached->second;
@@ -459,6 +477,85 @@ class Compiler {
     constants_.insert("field " + FieldKey(field) + "=" + description);
     snapshots_.emplace(key, fact);
     return fact;
+  }
+  Fact MetadataFact(const SnapshotMetadata& metadata, const std::string& type,
+                    const std::string& operation) {
+    if (metadata.dependency.empty() || metadata.dependency.size() > 3072 ||
+        metadata.dependency.find('\0') != std::string::npos)
+      throw std::runtime_error("invalid bounded Class metadata dependency: " + operation);
+    const auto& value = metadata.value;
+    if (ObjectType(type) != (value.kind == SnapshotValue::Kind::Object) ||
+        (type == "Z" && (value.kind != SnapshotValue::Kind::Int32 || value.bits > 1)))
+      throw std::runtime_error("Class metadata returned an incompatible value: " + operation);
+    Fact fact;
+    if (value.kind != SnapshotValue::Kind::Object) {
+      fact = Constant(SignedBits(value.bits));
+    } else if (!value.object) {
+      fact = Constant(0);
+    } else {
+      if (value.runtime_descriptor.empty() || !ObjectType(value.runtime_descriptor))
+        throw std::runtime_error("Class metadata object has no proven runtime type: " + operation);
+      const auto [identity, inserted] = snapshot_identities_.try_emplace(value.object, 0);
+      if (inserted) identity->second = ++identities_;
+      fact.kind = Kind::Object;
+      fact.identity = identity->second;
+      fact.snapshot = value.object;
+      fact.type = value.runtime_descriptor;
+    }
+    constants_.insert("metadata " + operation + " [" + metadata.dependency + "]");
+    return fact;
+  }
+  Fact ClassLiteral(const Fact& literal) {
+    const std::string& descriptor = literal.literal_class;
+    const SnapshotMethod context{literal.literal_owner, {}, {}};
+    const std::string key = context.owner + ":" + descriptor;
+    if (const auto found = class_literals_.find(key); found != class_literals_.end()) return found->second;
+    SnapshotMetadata metadata;
+    std::string error;
+    if (!resolver_.resolve_class ||
+        !resolver_.resolve_class(context, descriptor, &metadata, &error))
+      throw std::runtime_error("bootstrap Class literal resolution failed for " + descriptor + ": " + error);
+    if (!metadata.value.object || metadata.value.runtime_descriptor != "Ljava/lang/Class;")
+      throw std::runtime_error("Class literal did not resolve to a nonnull Class: " + descriptor);
+    const Fact fact = MetadataFact(metadata, "Ljava/lang/Class;", "const-class " + descriptor);
+    class_literals_.emplace(key, fact);
+    return fact;
+  }
+  bool ClassMetadata(Node& node, State& state, const SnapshotMethod& method,
+                     const Signature& signature, const Fact& receiver, bool is_static) {
+    const bool object_class = method.owner == "Ljava/lang/Object;" &&
+      method.name == "getClass" && method.descriptor == "()Ljava/lang/Class;";
+    const bool class_method = method.owner == "Ljava/lang/Class;";
+    if (!object_class && !class_method) return false;
+    const bool boolean_query = (method.name == "isPrimitive" || method.name == "isArray") &&
+      method.descriptor == "()Z";
+    const bool name_query = method.name == "getName" && method.descriptor == "()Ljava/lang/String;";
+    const bool loader_query = method.name == "getClassLoader" &&
+      method.descriptor == "()Ljava/lang/ClassLoader;";
+    if (is_static || (!object_class && !boolean_query && !name_query && !loader_query))
+      throw std::runtime_error("unsupported public Class metadata operation " + MethodName(method));
+    const Fact concrete = !receiver.literal_class.empty() ? ClassLiteral(receiver) : receiver;
+    if (concrete.kind != Kind::Object || !concrete.snapshot ||
+        (class_method && concrete.type != "Ljava/lang/Class;"))
+      throw std::runtime_error("Class metadata depends on an incoming or unresolved receiver: " + MethodName(method));
+    const auto key = std::make_pair(concrete.snapshot, MethodName(method));
+    auto found = metadata_values_.find(key);
+    if (found == metadata_values_.end()) {
+      SnapshotMetadata metadata;
+      std::string error;
+      if (!resolver_.read_class_metadata ||
+          !resolver_.read_class_metadata(concrete.snapshot, method, &metadata, &error))
+        throw std::runtime_error("bootstrap Class metadata resolution failed for " + MethodName(method) + ": " + error);
+      const Fact fact = MetadataFact(metadata, signature.result, MethodName(method));
+      if (object_class && (fact.kind != Kind::Object || fact.type != "Ljava/lang/Class;"))
+        throw std::runtime_error("Object.getClass did not resolve to a nonnull Class");
+      if (name_query && (fact.kind != Kind::Object || fact.type != "Ljava/lang/String;"))
+        throw std::runtime_error("Class.getName did not resolve to a nonnull String");
+      found = metadata_values_.emplace(key, fact).first;
+    }
+    Materialize(node, state, node.frame->result, found->second);
+    Next(node, state);
+    return true;
   }
   Fact IntrinsicStatic(const SnapshotField& field) {
     Fact fact;
@@ -689,6 +786,7 @@ class Compiler {
       else throw std::runtime_error("unsupported Parcel operation " + MethodName(method));
       Next(node, state); return;
     }
+    if (ClassMetadata(node, state, method, signature, receiver, is_static)) return;
     if (virtual_call && receiver.snapshot) {
       SnapshotMethod resolved;
       if (!resolver_.resolve_virtual ||
@@ -698,6 +796,7 @@ class Compiler {
         throw std::runtime_error("concrete helper resolution changed the method signature");
       constants_.insert("dispatch " + MethodName(method) + "=>" + MethodName(resolved));
       method = std::move(resolved);
+      if (ClassMetadata(node, state, method, signature, receiver, is_static)) return;
     }
     if (method.name == "createFromParcel" &&
         method.descriptor == "(Landroid/os/Parcel;)Ljava/lang/Object;" &&
@@ -839,11 +938,23 @@ class Compiler {
       }
       Next(node, state); return;
     }
-    if (opcode == 0x1a || opcode == 0x1b || opcode == 0x1c || opcode == 0x22) {
+    if (opcode == 0x1c) {
+      if (!node.object_identity) node.object_identity = ++identities_;
+      Fact object;
+      object.kind = Kind::Object;
+      object.identity = node.object_identity;
+      object.type = "Ljava/lang/Class;";
+      object.literal_class = Type(node, Word(node, 2));
+      object.literal_owner = node.frame->method.key.owner;
+      // Resolve only when metadata is actually required. A Class argument to
+      // an already modeled Parcel primitive does not need another JNI query.
+      Materialize(node, state, reg(aa), object);
+      Next(node, state); return;
+    }
+    if (opcode == 0x1a || opcode == 0x1b || opcode == 0x22) {
       if (!node.object_identity) node.object_identity = ++identities_;
       Fact object; object.kind = Kind::Object; object.identity = node.object_identity;
-      object.type = opcode == 0x22 ? Type(node, Word(node, 2)) :
-                    opcode == 0x1c ? "Ljava/lang/Class;" : "Ljava/lang/String;";
+      object.type = opcode == 0x22 ? Type(node, Word(node, 2)) : "Ljava/lang/String;";
       Materialize(node, state, reg(aa), object);
       Next(node, state); return;
     }
@@ -981,6 +1092,8 @@ class Compiler {
   std::deque<uint32_t> work_;
   std::map<std::pair<uint32_t, std::string>, uint32_t> fields_;
   std::map<std::pair<SnapshotObjectId, std::string>, Fact> snapshots_;
+  std::map<std::pair<SnapshotObjectId, std::string>, Fact> metadata_values_;
+  std::map<std::string, Fact> class_literals_;
   std::map<SnapshotObjectId, uint32_t> snapshot_identities_;
   std::map<std::string, SnapshotValue> static_values_;
   std::set<std::string> sources_;

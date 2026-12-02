@@ -74,6 +74,55 @@ int main(int argc, char** argv) {
         expect(value.kind == SnapshotValue::Kind::Int64 && value.bits > 0, "primitive invocation output");
         expect(!snapshot.ReadStaticPrimitive({"Ljava/lang/Integer;", "parseInt", "(Ljava/lang/String;)I"}, &value, &error), "reject nonconstant arguments");
 
+        SnapshotMetadata metadata;
+        expect(snapshot.ReadClassMetadata(text, {"Ljava/lang/Object;", "getClass", "()Ljava/lang/Class;"},
+                                          &metadata, &error), "public Object.getClass metadata");
+        expect(metadata.value.kind == SnapshotValue::Kind::Object && metadata.value.object != 0 &&
+               metadata.value.runtime_descriptor == "Ljava/lang/Class;" &&
+               metadata.dependency == "class=Ljava/lang/String;", "retained Class and stable descriptor");
+        const auto string_class = metadata.value.object;
+        expect(snapshot.ReadClassMetadata(string_class, {"Ljava/lang/Class;", "isPrimitive", "()Z"},
+                                          &metadata, &error), "Class.isPrimitive without private fields");
+        expect(metadata.value.bits == 0 && metadata.dependency == "class=Ljava/lang/String; result=0",
+               "reference Class reports a stable false primitive query");
+        expect(snapshot.ReadClassMetadata(string_class, {"Ljava/lang/Class;", "getName", "()Ljava/lang/String;"},
+                                          &metadata, &error), "Class.getName through public API");
+        expect(metadata.value.object != 0 && metadata.value.runtime_descriptor == "Ljava/lang/String;" &&
+               metadata.dependency == "class=Ljava/lang/String; name=java.lang.String", "Class name retained and compared by value");
+        expect(snapshot.ReadClassMetadata(string_class, {"Ljava/lang/Class;", "getClassLoader", "()Ljava/lang/ClassLoader;"},
+                                          &metadata, &error), "Class.getClassLoader through public API");
+        expect(metadata.value.kind == SnapshotValue::Kind::Object && metadata.value.object == 0 &&
+               metadata.dependency == "class=Ljava/lang/String; loader=null", "bootstrap Class loader is represented as null");
+        expect(!snapshot.ReadClassMetadata(text, {"Ljava/lang/Class;", "isPrimitive", "()Z"}, &metadata, &error),
+               "reject non-Class metadata receiver");
+        expect(!snapshot.ReadClassMetadata(0, {"Ljava/lang/Object;", "getClass", "()Ljava/lang/Class;"}, &metadata, &error),
+               "reject null Object.getClass receiver");
+        expect(!snapshot.ReadClassMetadata(string_class, {"Ljava/lang/Class;", "newInstance", "()Ljava/lang/Object;"}, &metadata, &error),
+               "Class metadata cannot instantiate arbitrary Java objects");
+        expect(!snapshot.ReadClassMetadata(text, {"Ljava/lang/String;", "isEmpty", "()Z"}, &metadata, &error),
+               "metadata callback is not a general-purpose Java evaluator");
+
+        const SnapshotMethod literal_context{"Ljava/lang/String;", "unused", "()V"};
+        for (const std::string literal : {"I", "V", "[I", "Ljava/lang/String;"}) {
+            expect(snapshot.ResolveClassLiteral(literal_context, literal, &metadata, &error), "resolve exact Class literal " + literal);
+            expect(metadata.value.object != 0 && metadata.value.runtime_descriptor == "Ljava/lang/Class;" &&
+                   metadata.dependency == "class=" + literal, "Class literal descriptor remains exact");
+            const auto literal_class = metadata.value.object;
+            expect(snapshot.ReadClassMetadata(literal_class, {"Ljava/lang/Class;", "isPrimitive", "()Z"}, &metadata, &error),
+                   "primitive Class literal query");
+            expect(metadata.value.bits == (literal == "I" || literal == "V"), "primitive query matches actual Java Class");
+            expect(snapshot.ReadClassMetadata(literal_class, {"Ljava/lang/Class;", "isArray", "()Z"}, &metadata, &error),
+                   "array Class literal query");
+            expect(metadata.value.bits == (literal == "[I"), "array query matches actual Java Class");
+        }
+        expect(!snapshot.ResolveClassLiteral(literal_context, "[V", &metadata, &error), "reject malformed void array Class literal");
+        expect(!snapshot.ResolveClassLiteral(literal_context, "Lmissing/NoSuchClass;", &metadata, &error),
+               "missing Class literal clears the Java exception");
+        expect(snapshot.ReadField({"Ljava/lang/Integer;", "TYPE", "Ljava/lang/Class;", true}, 0, &value, &error),
+               "capture standard primitive TYPE field");
+        expect(snapshot.ReadClassMetadata(value.object, {"Ljava/lang/Class;", "isPrimitive", "()Z"}, &metadata, &error) &&
+               metadata.value.bits == 1, "Class queries also accept an actual retained Class field");
+
         const std::string root = argv[1];
         std::vector<std::string> entries;
         expect(snapshot.VisitDexEntries(root + "/order.jar", [&](const DexImage& image, std::string*) {

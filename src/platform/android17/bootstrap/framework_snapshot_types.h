@@ -49,6 +49,14 @@ struct SnapshotValue {
     std::string runtime_descriptor;
 };
 
+// Public Class metadata is evaluated before exec, without interpreting ART's
+// private Class fields. The dependency contains stable semantic values, never
+// an object handle, so independent validation probes can compare it exactly.
+struct SnapshotMetadata {
+    SnapshotValue value;
+    std::string dependency;
+};
+
 struct SerializedSample {
     std::string runtime_descriptor;
     std::vector<uint8_t> bytes;

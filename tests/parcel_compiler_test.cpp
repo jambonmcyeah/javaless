@@ -423,6 +423,164 @@ void TestTypedObjectsAndBounds() {
         "unknown Rect override cannot silently use the built-in Rect codec");
 }
 
+void TestPublicClassMetadata() {
+  Fixture fixture;
+  fixture.method_refs[5] = {"Ljava/lang/Object;", "getClass", "()Ljava/lang/Class;"};
+  fixture.method_refs[6] = {"Ljava/lang/Class;", "isPrimitive", "()Z"};
+  fixture.method_refs[7] = {"Ljava/lang/Class;", "getName", "()Ljava/lang/String;"};
+  fixture.method_refs[8] = {"Ljava/lang/Class;", "getClassLoader", "()Ljava/lang/ClassLoader;"};
+  Code code;
+  code.invoke(0x6e, 5, {3}); code.emit({0x000c});
+  code.invoke(0x6e, 6, {0}); code.emit({0x010a});
+  code.invoke(0x6e, 6, {0}); code.emit({0x010a});
+  const auto primitive = code.emit({0x0139, 0});
+  code.invoke(0x6e, 7, {0}); code.emit({0x020c});
+  code.invoke(0x6e, 8, {0}); code.emit({0x020c});
+  code.invoke(0x6e, 1, {4}); code.emit({0x010a});
+  const auto done = code.here(); code.emit({0x000e}); code.branch(primitive, done);
+  fixture.add(fixture.root, 5, 2, code);
+  unsigned private_reads = 0, dispatches = 0, queries = 0;
+  SnapshotObjectId root_id = 17, class_id = 201, name_id = 202;
+  fixture.resolver.read_field = [&](const SnapshotField&, SnapshotObjectId, SnapshotValue*, std::string*) {
+    ++private_reads; return false;
+  };
+  fixture.resolver.resolve_virtual = [&](SnapshotObjectId, const SnapshotMethod&, SnapshotMethod*, std::string*) {
+    ++dispatches; return false;
+  };
+  bool bad_boolean = false;
+  fixture.resolver.read_class_metadata = [&](SnapshotObjectId receiver, const SnapshotMethod& method,
+                                              SnapshotMetadata* value, std::string*) {
+    ++queries;
+    *value = {};
+    value->dependency = "class=" + fixture.root.owner;
+    if (method.name == "getClass") {
+      Check(receiver == root_id, "Object.getClass uses the retained bootstrap receiver");
+      value->value.kind = SnapshotValue::Kind::Object;
+      value->value.object = class_id;
+      value->value.runtime_descriptor = "Ljava/lang/Class;";
+    } else {
+      Check(receiver == class_id, "Class queries use the retained Class returned by Object.getClass");
+      if (method.name == "isPrimitive") {
+        value->value.bits = bad_boolean ? 2 : 0;
+        value->dependency += " result=" + std::to_string(value->value.bits);
+      } else {
+        value->value.kind = SnapshotValue::Kind::Object;
+        if (method.name == "getName") {
+          value->value.object = name_id;
+          value->value.runtime_descriptor = "Ljava/lang/String;";
+          value->dependency += " name=fixture.Record";
+        } else value->dependency += " loader=null";
+      }
+    }
+    return true;
+  };
+  const auto first = Compile(fixture);
+  std::vector<uint8_t> bytes; Word(bytes, 19);
+  Check(Executes(first.program, bytes), "Class metadata controls the correct incoming read branch");
+  Check(private_reads == 0 && dispatches == 0,
+        "Class metadata never inspects ART fields or compiles Class implementation bytecode");
+  Check(queries == 4, "repeated pure Class query is captured once per compilation");
+  root_id = 99; class_id = 901; name_id = 902;
+  CompiledParcelReader second;
+  std::string error;
+  Check(fixture.compile(&second, &error, root_id), "metadata recompiles with independent probe handles");
+  std::vector<uint8_t> first_bytes, second_bytes;
+  Check(parcel_program::EncodeProgram(first.program, &first_bytes, &error) &&
+        parcel_program::EncodeProgram(second.program, &second_bytes, &error) && first_bytes == second_bytes &&
+        first.resolved_constants == second.resolved_constants,
+        "metadata schema and dependency traces never encode opaque object identities");
+  bad_boolean = true;
+  Check(!fixture.compile(&second, &error, root_id) && error.find("incompatible value") != std::string::npos,
+        "metadata resolver cannot inject a non-Boolean branch value");
+}
+
+void TestClassLiteralAndIncomingRejection() {
+  Fixture fixture;
+  fixture.type_refs[1] = "I";
+  fixture.method_refs[5] = {"Ljava/lang/Class;", "isPrimitive", "()Z"};
+  fixture.method_refs[6] = {"Ljava/lang/Object;", "getClass", "()Ljava/lang/Class;"};
+  Code code;
+  code.emit({0x001c, 1}); code.invoke(0x6e, 5, {0}); code.emit({0x000a});
+  const auto skip = code.emit({0x0038, 0});
+  code.invoke(0x6e, 1, {2}); code.emit({0x000a});
+  const auto done = code.here(); code.emit({0x000e}); code.branch(skip, done);
+  fixture.add(fixture.root, 3, 2, code);
+  unsigned literals = 0, queries = 0;
+  fixture.resolver.resolve_class = [&](const SnapshotMethod& context, const std::string& descriptor,
+                                       SnapshotMetadata* value, std::string*) {
+    ++literals;
+    Check(context.owner == fixture.root.owner && descriptor == "I",
+          "const-class retains its exact descriptor and defining class-loader context");
+    *value = {};
+    value->value.kind = SnapshotValue::Kind::Object;
+    value->value.object = 30;
+    value->value.runtime_descriptor = "Ljava/lang/Class;";
+    value->dependency = "class=I";
+    return true;
+  };
+  fixture.resolver.read_class_metadata = [&](SnapshotObjectId receiver, const SnapshotMethod&,
+                                              SnapshotMetadata* value, std::string*) {
+    ++queries;
+    Check(receiver == 30, "primitive Class query uses resolved literal handle");
+    *value = {};
+    value->value.bits = 1;
+    value->dependency = "class=I result=1";
+    return true;
+  };
+  const auto compiled = Compile(fixture);
+  std::vector<uint8_t> bytes; Word(bytes, 71);
+  Check(Executes(compiled.program, bytes) && literals == 1 && queries == 1,
+        "primitive Class literal is evaluated through the public metadata resolver");
+
+  Code incoming;
+  incoming.invoke(0x6e, 2, {2}); incoming.emit({0x000c});
+  incoming.invoke(0x6e, 6, {0}); incoming.emit({0x000c}); incoming.emit({0x000e});
+  fixture.add(fixture.root, 3, 2, incoming);
+  CompiledParcelReader rejected;
+  std::string error;
+  Check(!fixture.compile(&rejected, &error) && error.find("incoming or unresolved receiver") != std::string::npos,
+        "Object.getClass cannot freeze an object read from an incoming Parcel");
+  Check(queries == 1, "incoming objects are rejected before any metadata JNI callback");
+
+  fixture.method_refs[7] = {"Landroid/os/Parcel;", "readSparseArray",
+                           "(Ljava/lang/ClassLoader;Ljava/lang/Class;)Landroid/util/SparseArray;"};
+  Code unused;
+  unused.emit({0x001c, 1}); unused.constant(1, 0);
+  unused.invoke(0x6e, 7, {3, 1, 0}); unused.emit({0x000c}); unused.emit({0x000e});
+  fixture.add(fixture.root, 4, 2, unused);
+  const auto lazy = Compile(fixture);
+  std::vector<uint8_t> empty; Word(empty, -1);
+  Check(Executes(lazy.program, empty) && literals == 1,
+        "an unused Class type argument does not trigger unnecessary JNI resolution");
+}
+
+void TestPrimitiveSnapshotGuardAndCallerChain() {
+  Fixture fixture;
+  const SnapshotMethod first{fixture.root.owner, "levelOne", "(Landroid/os/Parcel;)V"};
+  const SnapshotMethod second{fixture.root.owner, "levelTwo", "(Landroid/os/Parcel;)V"};
+  fixture.method_refs[5] = first;
+  fixture.method_refs[6] = second;
+  Code root; root.invoke(0x70, 5, {1, 2}); root.emit({0x000e});
+  Code nested; nested.invoke(0x70, 6, {1, 2}); nested.emit({0x000e});
+  Code leaf; leaf.emit({0x1052, 1}); leaf.emit({0x000e});
+  fixture.add(fixture.root, 3, 2, root);
+  fixture.add(first, 3, 2, nested);
+  fixture.add(second, 3, 2, leaf);
+  unsigned snapshots = 0;
+  fixture.resolver.read_field = [&](const SnapshotField&, SnapshotObjectId, SnapshotValue*, std::string*) {
+    ++snapshots; return true;
+  };
+  CompiledParcelReader rejected;
+  std::string error;
+  Check(!fixture.compile(&rejected, &error) && error.find("cannot freeze a primitive instance field") != std::string::npos,
+        "ordinary instance primitives remain unfrozen even with a real bootstrap snapshot");
+  Check(snapshots == 0, "primitive-instance rejection happens before JNI access");
+  Check(error.find("levelTwo") != std::string::npos && error.find("[inline callers:") != std::string::npos &&
+        error.find("levelOne") != std::string::npos && error.find("<init>") != std::string::npos &&
+        error.find("at DEX pc 0x0") != std::string::npos,
+        "failure diagnostics retain the leaf and full inline caller chain with instruction locations");
+}
+
 void TestMalformedInputs() {
   Fixture fixture;
   Code bad;
@@ -480,6 +638,9 @@ int main() {
   TestContainerShadow();
   TestStableFactoryCapture();
   TestTypedObjectsAndBounds();
+  TestPublicClassMetadata();
+  TestClassLiteralAndIncomingRejection();
+  TestPrimitiveSnapshotGuardAndCallerChain();
   TestMalformedInputs();
   std::printf("parcel_compiler_test: %d checks, %d failures (synthetic instruction fixtures)\n", checks, failures);
   return failures ? 1 : 0;

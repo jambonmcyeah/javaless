@@ -187,7 +187,8 @@ bool ClassDescriptor(JNIEnv* env, jclass type, std::string* result, std::string*
 bool ClassForDescriptor(JNIEnv* env, const std::string& descriptor, jobject loader,
                         jclass* result, std::string* error) {
     char type = 0;
-    if (!FieldType(descriptor, &type, error)) return false;
+    if (descriptor == "V") type = 'V';
+    else if (!FieldType(descriptor, &type, error)) return false;
     const char* wrapper = nullptr;
     switch (type) {
         case 'Z': wrapper = "java/lang/Boolean"; break;
@@ -198,6 +199,7 @@ bool ClassForDescriptor(JNIEnv* env, const std::string& descriptor, jobject load
         case 'J': wrapper = "java/lang/Long"; break;
         case 'F': wrapper = "java/lang/Float"; break;
         case 'D': wrapper = "java/lang/Double"; break;
+        case 'V': wrapper = "java/lang/Void"; break;
         default: break;
     }
     if (wrapper) {
@@ -550,6 +552,107 @@ bool FrameworkSnapshot::ReadField(const SnapshotField& field, SnapshotObjectId r
 #undef READ_FIELD
     if (!Check(env_, "reading referenced field " + description, error)) return false;
     *result = std::move(value);
+    return true;
+}
+
+bool FrameworkSnapshot::ResolveClassLiteral(const SnapshotMethod& context,
+                                             const std::string& descriptor,
+                                             SnapshotMetadata* result, std::string* error) {
+    DiscoveryStage stage(observer_, "class_literal",
+                         " owner=" + DiscoveryField(context.owner) +
+                         " type=" + DiscoveryField(descriptor));
+    if (!env_ || !result) return Fail(error, "invalid Class literal output");
+    std::string owner;
+    if (!OwnerName(context.owner, &owner, error)) return false;
+    LocalFrame frame(env_);
+    if (!frame.valid(error)) return false;
+    jclass context_class = env_->FindClass(owner.c_str());
+    if (!Require(env_, context_class, "resolving Class literal's defining class", error)) return false;
+    jclass class_class = env_->FindClass("java/lang/Class");
+    if (!Require(env_, class_class, "finding public Class", error)) return false;
+    jmethodID get_loader = env_->GetMethodID(class_class, "getClassLoader", "()Ljava/lang/ClassLoader;");
+    if (!Require(env_, get_loader, "resolving Class.getClassLoader", error)) return false;
+    jobject loader = env_->CallObjectMethod(context_class, get_loader);
+    if (!Check(env_, "reading Class literal's defining loader", error)) return false;
+    jclass resolved = nullptr;
+    if (!ClassForDescriptor(env_, descriptor, loader, &resolved, error)) return false;
+    std::string actual;
+    if (!ClassDescriptor(env_, resolved, &actual, error)) return false;
+    if (actual != descriptor) return Fail(error, "Class literal descriptor changed during resolution");
+    SnapshotMetadata metadata;
+    metadata.value.kind = SnapshotValue::Kind::Object;
+    metadata.value.runtime_descriptor = "Ljava/lang/Class;";
+    if (!Retain(resolved, &metadata.value.object, error)) return false;
+    metadata.dependency = "class=" + actual;
+    *result = std::move(metadata);
+    return true;
+}
+
+bool FrameworkSnapshot::ReadClassMetadata(SnapshotObjectId receiver,
+                                          const SnapshotMethod& method,
+                                          SnapshotMetadata* result, std::string* error) {
+    const std::string member = method.owner + "->" + method.name + method.descriptor;
+    DiscoveryStage stage(observer_, "class_metadata", " member=" + DiscoveryField(member));
+    if (!env_ || !result || !Lookup(receiver))
+        return Fail(error, "Class metadata requires a retained nonnull bootstrap receiver");
+    const bool object_class = method.owner == "Ljava/lang/Object;" &&
+        method.name == "getClass" && method.descriptor == "()Ljava/lang/Class;";
+    const bool boolean_query = method.owner == "Ljava/lang/Class;" &&
+        (method.name == "isPrimitive" || method.name == "isArray") && method.descriptor == "()Z";
+    const bool name_query = method.owner == "Ljava/lang/Class;" && method.name == "getName" &&
+        method.descriptor == "()Ljava/lang/String;";
+    const bool loader_query = method.owner == "Ljava/lang/Class;" && method.name == "getClassLoader" &&
+        method.descriptor == "()Ljava/lang/ClassLoader;";
+    if (!object_class && !boolean_query && !name_query && !loader_query)
+        return Fail(error, "unsupported public Class metadata operation " + member);
+    LocalFrame frame(env_);
+    if (!frame.valid(error)) return false;
+    jobject object = Lookup(receiver);
+    jclass class_class = env_->FindClass("java/lang/Class");
+    if (!Require(env_, class_class, "finding public Class", error)) return false;
+    jclass represented = nullptr;
+    if (object_class) {
+        represented = env_->GetObjectClass(object);
+        if (!Require(env_, represented, "reading Object.getClass metadata", error)) return false;
+    } else {
+        if (!env_->IsInstanceOf(object, class_class))
+            return Fail(error, "Class metadata receiver is not java.lang.Class");
+        represented = static_cast<jclass>(object);
+    }
+    std::string descriptor;
+    if (!ClassDescriptor(env_, represented, &descriptor, error)) return false;
+    SnapshotMetadata metadata;
+    metadata.dependency = "class=" + descriptor;
+    if (object_class) {
+        metadata.value.kind = SnapshotValue::Kind::Object;
+        metadata.value.runtime_descriptor = "Ljava/lang/Class;";
+        if (!Retain(represented, &metadata.value.object, error)) return false;
+    } else {
+        jmethodID query = env_->GetMethodID(class_class, method.name.c_str(), method.descriptor.c_str());
+        if (!Require(env_, query, "resolving public Class metadata " + member, error)) return false;
+        if (boolean_query) {
+            metadata.value.bits = env_->CallBooleanMethod(represented, query) != JNI_FALSE;
+            if (!Check(env_, "reading public Class metadata " + member, error)) return false;
+            metadata.dependency += " result=" + std::to_string(metadata.value.bits);
+        } else {
+            jobject value = env_->CallObjectMethod(represented, query);
+            if (!Check(env_, "reading public Class metadata " + member, error)) return false;
+            metadata.value.kind = SnapshotValue::Kind::Object;
+            if (!Retain(value, &metadata.value.object, error) ||
+                !Describe(value, &metadata.value.runtime_descriptor, error)) return false;
+            if (name_query) {
+                if (!value) return Fail(error, "Class.getName returned null");
+                std::string name;
+                if (!StringBytes(env_, static_cast<jstring>(value), &name, 4096,
+                                 "public Class name", error)) return false;
+                metadata.dependency += " name=" + name;
+            } else {
+                metadata.dependency += value ? " loader=" + metadata.value.runtime_descriptor
+                                             : " loader=null";
+            }
+        }
+    }
+    *result = std::move(metadata);
     return true;
 }
 
