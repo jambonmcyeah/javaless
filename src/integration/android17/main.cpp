@@ -6,8 +6,8 @@
 #include "runtime/framework_calls.h"
 #include "runtime/log.h"
 #include "runtime/platform_binder.h"
-#include "runtime/sdk_input.h"
-#include "runtime/sdk_lifecycle.h"
+#include "integration/android17/sdk_input.h"
+#include "integration/android17/sdk_lifecycle.h"
 #include "runtime/window_session.h"
 #include "protocol_ids.h"
 
@@ -57,10 +57,10 @@ class Runtime final {
   Runtime(const LaunchOptions& options, std::unique_ptr<javaless::app::Activity<>> activity) noexcept
       : options_(options), wake_fd_(eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)),
         backend_state_(*this, "dev.execapp", {
-            Android17Backend::Capability::activity_lifecycle,
-            Android17Backend::Capability::software_window,
-            Android17Backend::Capability::primary_pointer,
-            Android17Backend::Capability::keyboard}),
+            Android17Backend::Capability::activity_lifecycle(),
+            Android17Backend::Capability::software_window(),
+            Android17Backend::Capability::primary_pointer(),
+            Android17Backend::Capability::keyboard()}),
         context_(javaless::integration::ContextAccess::create<>(backend_state_)),
         activity_(std::move(activity)), activity_session_(*activity_, context_),
         window_([this](ClientEvent event) noexcept {
@@ -81,11 +81,11 @@ class Runtime final {
 
   Android17Backend::Status redraw() noexcept {
     if (std::this_thread::get_id() != application_thread_) {
-      return std::unexpected(Android17Backend::Error{Android17Backend::ErrorCode::invalid_state,
+      return std::unexpected(Android17Backend::Error{Android17Backend::ErrorCode::invalid_state(),
                                             "Window.redraw must run on the application thread"});
     }
     if (!window_.exists() || activity_session_.state() == javaless::app::ActivityState<>::destroyed) {
-      return std::unexpected(Android17Backend::Error{Android17Backend::ErrorCode::invalid_state,
+      return std::unexpected(Android17Backend::Error{Android17Backend::ErrorCode::invalid_state(),
                                             "Window.redraw requires a live activity window"});
     }
     redraw_requested_ = true;
@@ -96,14 +96,14 @@ class Runtime final {
   Android17Backend::Status finish() noexcept {
     if (std::this_thread::get_id() != application_thread_ ||
         !controller_.get() || !activity_token_.get()) {
-      return std::unexpected(Android17Backend::Error{Android17Backend::ErrorCode::invalid_state,
+      return std::unexpected(Android17Backend::Error{Android17Backend::ErrorCode::invalid_state(),
           "Context.finish requires a launched activity on the application thread"});
     }
     auto accepted = framework::finishActivity(controller_, activity_token_, 0, 0);
     if (!accepted) return std::unexpected(std::move(accepted.error()));
     EXECAPP_INFO("event=back_finish accepted=%d", *accepted);
     if (!*accepted) {
-      return std::unexpected(Android17Backend::Error{Android17Backend::ErrorCode::invalid_state,
+      return std::unexpected(Android17Backend::Error{Android17Backend::ErrorCode::invalid_state(),
                                                     "The framework rejected finishActivity"});
     }
     return {};

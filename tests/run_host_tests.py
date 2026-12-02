@@ -24,9 +24,9 @@ def run(*args: str | Path) -> None:
 
 
 def main() -> int:
-    compiler = os.environ.get("CXX") or shutil.which("g++") or shutil.which("clang++")
+    compiler = os.environ.get("CXX") or shutil.which("clang++-21") or shutil.which("clang++")
     if not compiler:
-        raise RuntimeError("Host C++23 compiler required for SDK/backend tests")
+        raise RuntimeError("Host Clang with C++23 std::expected is required for SDK/backend tests; set CXX")
     run("python3", "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py", "-v")
     sys.path.insert(0, str(ROOT / "tools"))
     from aosp_dex_dependency import host_inputs
@@ -54,7 +54,8 @@ def main() -> int:
                           "-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=3"]
         # Portable and stable-NDK tests cannot include Android-version internals.
         sdk_test = output / "sdk_core_test"
-        run(*language_flags, "-Iinclude", "src/sdk/graphics/canvas.cpp", "src/sdk/app/activity_session.cpp",
+        selection_flags = ["-I.", '-DJAVALESS_BACKEND_CONFIG="tests/backends/fake/config.hpp"']
+        run(*language_flags, *selection_flags, "-Iinclude",
             "tests/sdk_core_test.cpp", "-o", sdk_test)
         run(sdk_test)
         buffer_test = output / "hardware_buffer_test"
@@ -70,15 +71,15 @@ def main() -> int:
             *ndk_reader_sources, "tests/ndk_host/binder_parcel.cpp", "tests/ndk_parcel_test.cpp",
             *binder_links, "-o", ndk_reader_test)
         run(ndk_reader_test)
-        common = language_flags + ["-Iinclude", "-I" + BACKEND, "-I" + BACKEND + "/protocol", "-Itests/ndk_stub"]
+        common = language_flags + selection_flags + ["-Iinclude", "-Isrc", "-I" + BACKEND, "-I" + BACKEND + "/protocol", "-Itests/ndk_stub"]
         progress_test = output / "discovery_progress_test"
         run(*common, "tests/discovery_progress_test.cpp", "-o", progress_test)
         run(progress_test)
         sdk_input_test = output / "sdk_input_test"
-        run(*common, BACKEND + "/runtime/sdk_input.cpp", "tests/sdk_input_test.cpp", "-o", sdk_input_test)
+        run(*common, "src/integration/android17/sdk_input.cpp", "tests/sdk_input_test.cpp", "-o", sdk_input_test)
         run(sdk_input_test)
         lifecycle_test = output / "sdk_lifecycle_test"
-        run(*common, "src/sdk/app/activity_session.cpp", BACKEND + "/runtime/sdk_lifecycle.cpp",
+        run(*common, "src/integration/android17/sdk_lifecycle.cpp",
             "tests/sdk_lifecycle_test.cpp", "-o", lifecycle_test)
         run(lifecycle_test)
         layout_sources = [BACKEND + "/common/" + name for name in

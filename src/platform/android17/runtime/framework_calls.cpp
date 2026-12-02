@@ -110,7 +110,7 @@ Android17Backend::Result<bool> finishActivity(
   const auto failed = [](std::string message, int native_code = 0) noexcept
       -> Android17Backend::Result<bool> {
     return std::unexpected(Android17Backend::Error{
-        Android17Backend::ErrorCode::platform_error, std::move(message), native_code});
+        Android17Backend::ErrorCode::platform_error(), std::move(message), native_code});
   };
   std::string association_error;
   if (!associateRemote(controller, kActivityClientController, &association_error))
@@ -138,8 +138,8 @@ Android17Backend::Result<bool> finishActivity(
   if (status != STATUS_OK) return failed("finishActivity: reading status failed", status);
   if (!remote.isOk()) {
     const auto code = remote.getExceptionCode() == EX_SECURITY
-        ? Android17Backend::ErrorCode::permission_denied
-        : Android17Backend::ErrorCode::platform_error;
+        ? Android17Backend::ErrorCode::permission_denied()
+        : Android17Backend::ErrorCode::platform_error();
     return std::unexpected(Android17Backend::Error{
         code, remote.getDescription(), remote.getExceptionCode()});
   }

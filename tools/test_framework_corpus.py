@@ -258,7 +258,7 @@ def build_probe(args: argparse.Namespace, directory: Path, report: dict) -> Path
         if path.suffix == ".a":
             raise ValueError("system LLVM corpus build requires shared linking")
         llvm_inputs.append({"path": str(path), "sha256": sha256(path)})
-    compiler = args.cxx or os.environ.get("CXX") or shutil.which("c++") or shutil.which("clang++")
+    compiler = args.cxx or os.environ.get("CXX") or shutil.which("clang++-21") or shutil.which("clang++")
     if not compiler:
         raise ValueError("a host C++23 compiler is required")
     from aosp_dex_dependency import host_inputs

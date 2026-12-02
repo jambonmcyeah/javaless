@@ -1,4 +1,4 @@
-#include "runtime/sdk_lifecycle.h"
+#include "integration/android17/sdk_lifecycle.h"
 
 #include <array>
 #include <cstddef>
