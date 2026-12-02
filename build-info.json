@@ -1,0 +1,33 @@
+{
+  "source_commit": "5f2a4365f8b5ff6df3cbe16301116e01f4f54dd3",
+  "source_tree": "57daba955e2f786ac1f1c9d43c8704402da39b03",
+  "source_checkout_clean_at_publication": true,
+  "build": "bazel build --config=android_arm64 //:apks",
+  "abi": "arm64-v8a",
+  "api": 37,
+  "artifacts": {
+    "apks-debug.apk": {
+      "bytes": 10614111,
+      "sha256": "40d40d5ea70422ac2c5097abdffdf96285df9347073c9fcfe46fa5942df2096d"
+    },
+    "apks-release.apk": {
+      "bytes": 10614111,
+      "sha256": "ff01f4b902c7edafab6a979defc24620dc757e9fd870ac80eb4ab74aad10befe"
+    },
+    "apks-build-report.json": {
+      "bytes": 14433,
+      "sha256": "4eeaf6e940c77b89b6d90d3122f36be7d8f596f68366585fc58c5ce29fa6dcd1"
+    },
+    "apks-generated-aidl.zip": {
+      "bytes": 20161,
+      "sha256": "7afb95e6e84a3a23e7de62a12af530706580c5eb422d3e31210e702650dfb5c9"
+    },
+    "apks-native-libraries.zip": {
+      "bytes": 10559682,
+      "sha256": "3fb406e26cf54492ae3a6073a7ee70ea69138fdb3fa65c0c467f94e2d89e6e26"
+    }
+  },
+  "purpose": "C++23 SDK foundation and live pre-exec discovery diagnostics",
+  "runtime_validation": "not yet device-tested; launch hang is not claimed fixed",
+  "generated_elf_lld_migration_included": false
+}
