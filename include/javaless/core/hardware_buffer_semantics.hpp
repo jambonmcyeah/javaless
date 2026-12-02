@@ -15,8 +15,6 @@ template<class Domain>
 struct HardwareBufferCodes {
     enum class Format { rgba8_unorm, count };
     enum class Usage { cpu_read, cpu_write, gpu_sampled, count };
-    inline static constexpr std::array formats{Format::rgba8_unorm};
-    inline static constexpr std::array usages{Usage::cpu_read, Usage::cpu_write, Usage::gpu_sampled};
 };
 
 template<class Domain>
@@ -83,10 +81,14 @@ struct HardwareBufferDescription {
 
 template<class FromDomain, class ToDomain>
 [[nodiscard]] consteval bool hardware_buffer_codes_correspond() noexcept {
-    constexpr auto from_formats = HardwareBufferCodes<FromDomain>::formats;
-    constexpr auto to_formats = HardwareBufferCodes<ToDomain>::formats;
-    constexpr auto from_usages = HardwareBufferCodes<FromDomain>::usages;
-    constexpr auto to_usages = HardwareBufferCodes<ToDomain>::usages;
+    // Construct proof tables from the fixed semantic names here. A specialized
+    // domain cannot disguise a reordered enum by supplying a different table.
+    constexpr std::array from_formats{HardwareBufferFormat<FromDomain>::rgba8_unorm};
+    constexpr std::array to_formats{HardwareBufferFormat<ToDomain>::rgba8_unorm};
+    constexpr std::array from_usages{HardwareBufferUsageFlag<FromDomain>::cpu_read,
+        HardwareBufferUsageFlag<FromDomain>::cpu_write, HardwareBufferUsageFlag<FromDomain>::gpu_sampled};
+    constexpr std::array to_usages{HardwareBufferUsageFlag<ToDomain>::cpu_read,
+        HardwareBufferUsageFlag<ToDomain>::cpu_write, HardwareBufferUsageFlag<ToDomain>::gpu_sampled};
     if (from_formats.size() != static_cast<std::size_t>(HardwareBufferFormat<FromDomain>::count) ||
         to_formats.size() != static_cast<std::size_t>(HardwareBufferFormat<ToDomain>::count) ||
         from_formats.size() != to_formats.size() ||
