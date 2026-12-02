@@ -45,34 +45,34 @@ struct Message {
   std::map<std::string, ndk::SpAIBinder> services = {};
 };
 
-void require(javaless::Status status, std::string_view operation) {
+void require(jl::Status status, std::string_view operation) {
   if (!status) throw WireError(std::string(operation) + ": " + status.error().message);
 }
 
-class Runtime final : public javaless::content::Context, public javaless::view::Window {
+class Runtime final : public jl::content::Context, public jl::view::Window {
  public:
-  Runtime(const LaunchOptions& options, std::unique_ptr<javaless::app::Activity> activity)
+  Runtime(const LaunchOptions& options, std::unique_ptr<jl::app::Activity> activity)
       : options_(options), wake_fd_(eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)),
         activity_(std::move(activity)), activity_session_(*activity_, *this),
         window_([this](ClientEvent event) {
           Message message{Message::Kind::Window, {}, {}};
           message.events.push_back(std::move(event)); post(std::move(message));
-        }, [this](javaless::graphics::Canvas& canvas) {
+        }, [this](jl::graphics::Canvas& canvas) {
           redraw_requested_ = false;
           return activity_session_.draw(canvas);
         }) {}
 
-  javaless::view::Window& window() override { return *this; }
+  jl::view::Window& window() override { return *this; }
 
-  javaless::graphics::Extent extent() const noexcept override { return window_.extent(); }
+  jl::graphics::Extent extent() const noexcept override { return window_.extent(); }
 
-  javaless::Status redraw() override {
+  jl::Status redraw() override {
     if (std::this_thread::get_id() != application_thread_) {
-      return std::unexpected(javaless::Error{javaless::ErrorCode::invalid_state,
+      return std::unexpected(jl::Error{jl::ErrorCode::invalid_state,
                                             "Window.redraw must run on the application thread"});
     }
-    if (!window_.exists() || activity_session_.state() == javaless::app::ActivityState::destroyed) {
-      return std::unexpected(javaless::Error{javaless::ErrorCode::invalid_state,
+    if (!window_.exists() || activity_session_.state() == jl::app::ActivityState::destroyed) {
+      return std::unexpected(jl::Error{jl::ErrorCode::invalid_state,
                                             "Window.redraw requires a live activity window"});
     }
     redraw_requested_ = true;
@@ -80,22 +80,22 @@ class Runtime final : public javaless::content::Context, public javaless::view::
     return {};
   }
 
-  javaless::Status finish() override {
+  jl::Status finish() override {
     if (std::this_thread::get_id() != application_thread_ ||
         !controller_.get() || !activity_token_.get()) {
-      return std::unexpected(javaless::Error{javaless::ErrorCode::invalid_state,
+      return std::unexpected(jl::Error{jl::ErrorCode::invalid_state,
           "Context.finish requires a launched activity on the application thread"});
     }
     try {
       const bool accepted = framework::finishActivity(controller_, activity_token_, 0, 0);
       EXECAPP_INFO("event=back_finish accepted=%d", accepted);
       if (!accepted) {
-        return std::unexpected(javaless::Error{javaless::ErrorCode::invalid_state,
+        return std::unexpected(jl::Error{jl::ErrorCode::invalid_state,
                                               "The framework rejected finishActivity"});
       }
       return {};
     } catch (const std::exception& error) {
-      return std::unexpected(javaless::Error{javaless::ErrorCode::platform_error, error.what()});
+      return std::unexpected(jl::Error{jl::ErrorCode::platform_error, error.what()});
     }
   }
 
@@ -103,7 +103,7 @@ class Runtime final : public javaless::content::Context, public javaless::view::
   // application ID. General package/component metadata needs a handoff field.
   std::string_view package_name() const noexcept override { return "dev.execapp"; }
 
-  const javaless::os::Capabilities& capabilities() const noexcept override { return capabilities_; }
+  const jl::os::Capabilities& capabilities() const noexcept override { return capabilities_; }
 
   int run() {
     try {
@@ -375,7 +375,7 @@ class Runtime final : public javaless::content::Context, public javaless::view::
   bool input(const InputEvent& event) {
     // The framework may send focus/control notifications before resume. They
     // still receive transport ACKs, but inactive applications get no callbacks.
-    if (activity_session_.state() != javaless::app::ActivityState::resumed) return false;
+    if (activity_session_.state() != jl::app::ActivityState::resumed) return false;
     auto translated = to_sdk_input(event);
     if (!translated) return false;
     auto handled = activity_session_.input(*translated);
@@ -391,7 +391,7 @@ class Runtime final : public javaless::content::Context, public javaless::view::
   }
 
   bool dispatchBack() {
-    if (activity_session_.state() != javaless::app::ActivityState::resumed) return false;
+    if (activity_session_.state() != jl::app::ActivityState::resumed) return false;
     auto handled = activity_session_.back();
     if (!handled) throw WireError("application back: " + handled.error().message);
     if (!*handled) require(finish(), "activity finish");
@@ -405,15 +405,15 @@ class Runtime final : public javaless::content::Context, public javaless::view::
   ndk::SpAIBinder manager_;
   ndk::SpAIBinder controller_;
   ndk::SpAIBinder activity_token_;
-  std::unique_ptr<javaless::app::Activity> activity_;
-  javaless::app::ActivitySession activity_session_;
+  std::unique_ptr<jl::app::Activity> activity_;
+  jl::app::ActivitySession activity_session_;
   WindowSession window_;
   const std::thread::id application_thread_ = std::this_thread::get_id();
-  const javaless::os::Capabilities capabilities_{
-      javaless::os::Capability::activity_lifecycle,
-      javaless::os::Capability::software_window,
-      javaless::os::Capability::primary_pointer,
-      javaless::os::Capability::keyboard};
+  const jl::os::Capabilities capabilities_{
+      jl::os::Capability::activity_lifecycle,
+      jl::os::Capability::software_window,
+      jl::os::Capability::primary_pointer,
+      jl::os::Capability::keyboard};
   std::mutex mutex_;
   std::deque<Message> messages_;
   bool bound_ = false;
@@ -428,7 +428,7 @@ class Runtime final : public javaless::content::Context, public javaless::view::
 }  // namespace
 }  // namespace execapp
 
-int javaless::app::run(int argc, char** argv, std::unique_ptr<Activity> activity) {
+int jl::app::run(int argc, char** argv, std::unique_ptr<Activity> activity) {
   using namespace execapp;
   if (!activity) {
     EXECAPP_ERROR("event=launch_arguments_failed reason=null_activity");

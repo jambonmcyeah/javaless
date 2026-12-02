@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <variant>
 
-namespace javaless::view {
+namespace jl::view {
 
 enum class KeyAction { down, up };
 enum class MotionAction { down, up, move, cancel, pointer_down, pointer_up, hover };
@@ -42,4 +42,4 @@ struct DragEvent {
 using InputEvent = std::variant<KeyEvent, MotionEvent, FocusEvent, TouchModeEvent,
                                 CaptureEvent, DragEvent>;
 
-} // namespace javaless::view
+} // namespace jl::view

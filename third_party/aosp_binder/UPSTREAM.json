@@ -271,8 +271,8 @@
     },
     {
       "path": "upstream/frameworks-native/libs/binder/IServiceManager.cpp",
-      "bytes": 22368,
-      "sha256": "1b73149b9865baf4852c3b3c5d0255d31a45beab1ef16dcfc59d62381ca4b3e1",
+      "bytes": 22362,
+      "sha256": "829a9236bc391b86f6c0a0e966dc7f39374257837eaa88333c9ac79da095042e",
       "upstream": {
         "project": "frameworks-native",
         "revision": "ae266dcb706d083868578cfedce381ef44488a07",
@@ -284,8 +284,8 @@
     },
     {
       "path": "upstream/frameworks-native/libs/binder/IServiceManagerFFI.cpp",
-      "bytes": 1229,
-      "sha256": "df79bfd2fbb2df2d6b27f74b4e5705dfd1eae0af9b5e4b2ce57a65fa965124da",
+      "bytes": 1223,
+      "sha256": "345a78d3063fd85137fdb918eeeb492024c68425cc7b2a19d855bdccc1807d9c",
       "upstream": {
         "project": "frameworks-native",
         "revision": "ae266dcb706d083868578cfedce381ef44488a07",
@@ -1782,8 +1782,8 @@
     },
     {
       "path": "adapters/kernel_service_manager.cpp",
-      "sha256": "0d0fae7755c053c8fbf1ab5076e5307e5bb67592d8a9237b793848cf0115efe3",
-      "bytes": 1223
+      "sha256": "deb981a10b2ba07237efa427327d9c66e5f14752cb7189ade8a7f897c1793166",
+      "bytes": 1211
     },
     {
       "path": "adapters/os.cpp",
@@ -1802,22 +1802,22 @@
     },
     {
       "path": "include/javaless/android17/kernel_service_manager.h",
-      "sha256": "fbb8f14ccb7b9dde409a858ebf218f02db8fdd07e9e126fb69af1981e43946d8",
-      "bytes": 723
+      "sha256": "bd7ec2c36e62227eb070e4352998314a6d4a879e7eca616439764ff3495cb13f",
+      "bytes": 711
     },
     {
       "path": "patches/kernel-service-facade.patch",
-      "sha256": "75f67f410a1ecd636d27675366d36b2b3f51add15f9af61bac9819661fcd0501",
-      "bytes": 43207
+      "sha256": "ae0e654aa7a1bf367e9dc745430ec75417fb0789b2333fbfb83f6aaaf6cc2e5b",
+      "bytes": 43195
     },
     {
       "path": "patches/selected-port.patch",
-      "sha256": "a80eebfb5c23d5f29cf6f9d57be5ff901c3fd2047c60c3af77017b98a6b8641f",
-      "bytes": 92238
+      "sha256": "da16b2c693b0f6b601f558b7df7d59c662a813175f16162a5f851f1bb4919e10",
+      "bytes": 92226
     },
     {
       "path": "services.UPSTREAM.json",
-      "sha256": "5b7a3608188a3637398620f6e51e7f49b8508d5018c3ee48cbff5a64a3dff30a",
+      "sha256": "8199f3e45eaa8ae527adaaea964316003ae73c16f983c4034fbfa1868dccd5dd",
       "bytes": 7173
     },
     {

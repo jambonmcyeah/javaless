@@ -5,7 +5,7 @@
 #include <expected>
 #include <string>
 
-namespace javaless {
+namespace jl {
 
 enum class ErrorCode {
     invalid_argument,
@@ -28,4 +28,4 @@ using Result = std::expected<T, E>;
 
 using Status = Result<void>;
 
-} // namespace javaless
+} // namespace jl

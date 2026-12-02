@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <limits>
 
-namespace javaless::graphics {
+namespace jl::graphics {
 
 Result<Canvas> Canvas::from_rgba8888(std::span<std::byte> storage, Extent extent,
                                     std::size_t stride_bytes) {
@@ -58,4 +58,4 @@ void Canvas::fill_rect(Rect rectangle, Color color) noexcept {
     }
 }
 
-} // namespace javaless::graphics
+} // namespace jl::graphics

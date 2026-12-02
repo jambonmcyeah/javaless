@@ -16,7 +16,7 @@ namespace execapp {
 // The caller consumes the outer AIDL typed-object presence marker first.
 class GraphicsBridge {
 public:
-    using DrawFrame = std::function<javaless::Status(javaless::graphics::Canvas&)>;
+    using DrawFrame = std::function<jl::Status(jl::graphics::Canvas&)>;
 
     GraphicsBridge();
     ~GraphicsBridge();

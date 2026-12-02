@@ -2,8 +2,8 @@
 
 namespace execapp {
 
-std::optional<javaless::view::InputEvent> to_sdk_input(const InputEvent& event) {
-    using namespace javaless::view;
+std::optional<jl::view::InputEvent> to_sdk_input(const InputEvent& event) {
+    using namespace jl::view;
     switch (event.kind) {
         case InputEventKind::Key:
             if (event.action != 0 && event.action != 1) {

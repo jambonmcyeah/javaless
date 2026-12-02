@@ -15,7 +15,7 @@ responsibilities and operations for `Activity`, `Context`, `Window`, services,
 resources, and the `app`, `content`, `view`, `graphics`, `media`, `hardware`, and
 `os` domains.
 The SDK provides C++ value types, ownership, and error handling rather than
-reproducing Java object hierarchies. Public names live in `javaless` and its
+reproducing Java object hierarchies. Public names live in `jl` and its
 domain namespaces. Types use `PascalCase`; functions, variables, enumerators,
 and fields use `snake_case`; private fields end in an underscore.
 
@@ -25,7 +25,7 @@ storage, and `std::string_view` for borrowed text. Use strong types or explicit
 units when two numeric values could be confused. Document the lifetime of every
 borrowed view, handle, callback argument, and returned reference.
 
-Use `std::expected<T, E>` (`javaless::Result<T, E>`) for expected operational
+Use `std::expected<T, E>` (`jl::Result<T, E>`) for expected operational
 failures. Give an API a domain-specific error type. If it has several distinct
 possible error types, use `std::variant<ErrorA, ErrorB, ...>` as `E`; callers can
 handle the alternatives explicitly with `std::visit`. Error alternatives should

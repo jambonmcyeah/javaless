@@ -9,7 +9,7 @@
 #include <memory>
 #include <span>
 
-namespace javaless::ndk {
+namespace jl::ndk {
 
 // Owns an Android sync-fence descriptor. A negative handle means that the work
 // is already complete. release() transfers ownership to a consuming NDK API.
@@ -96,4 +96,4 @@ private:
     detail::HardwareBufferHandle buffer_;
 };
 
-} // namespace javaless::ndk
+} // namespace jl::ndk

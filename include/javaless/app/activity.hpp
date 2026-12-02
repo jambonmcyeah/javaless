@@ -6,7 +6,7 @@
 
 #include <memory>
 
-namespace javaless::app {
+namespace jl::app {
 
 // All callbacks run serially on the platform's application thread. Canvas and
 // input references are valid only until their callbacks return. Returning an
@@ -30,4 +30,4 @@ public:
 // ownership of the activity and returns a process exit status.
 [[nodiscard]] int run(int argc, char** argv, std::unique_ptr<Activity> activity);
 
-} // namespace javaless::app
+} // namespace jl::app

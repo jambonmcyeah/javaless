@@ -11,7 +11,7 @@
 #include <thread>
 #include <variant>
 
-namespace javaless::testing::jni {
+namespace jl::testing::jni {
 
 struct InvalidArgument {
     enum class Reason { null_environment, null_activity, not_an_activity };
@@ -93,4 +93,4 @@ private:
     inline static constexpr os::Capabilities capabilities_{};
 };
 
-} // namespace javaless::testing::jni
+} // namespace jl::testing::jni

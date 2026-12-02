@@ -2,7 +2,7 @@
 
 #include <javaless/app/activity.hpp>
 
-namespace javaless::app {
+namespace jl::app {
 
 enum class ActivityState { constructed, created, started, resumed, paused, stopped, destroyed };
 
@@ -39,4 +39,4 @@ private:
     bool active_ = false;
 };
 
-} // namespace javaless::app
+} // namespace jl::app
