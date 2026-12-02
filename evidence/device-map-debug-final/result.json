@@ -1,0 +1,66 @@
+{
+  "observed_at": "2026-12-02T12:09:28.520947+00:00",
+  "apk": "/workspace/scratch/5f1f6d50b436/android17-exec-poc/build/device-map/x86_64/android17-exec-debug.apk",
+  "apk_sha256": "78942c84980b6d4989fb04ab73dacc7ee3c98f6577096280077c644c90827d9b",
+  "exercise_input": true,
+  "run_marker": "BEGIN run_id=932c1b40bd0d46a6bfe5a6fede81973b",
+  "screen_pixels_verified": true,
+  "sdk": "37",
+  "abi": "x86_64",
+  "apk_abis": [
+    "x86_64"
+  ],
+  "native_abi": "x86_64",
+  "kernel_arch": "x86_64",
+  "is_emulator": true,
+  "fingerprint": "Android/sdk_phone64_x86_64/emu64x:17/CE2A.260420.051.A3/16571990:userdebug/test-keys",
+  "run_marker_observed": true,
+  "native_pid": 4447,
+  "native_entry_count": 1,
+  "mode": "wrapped",
+  "milestones": {
+    "native_entry": true,
+    "attach_returned": true,
+    "native_bound": true,
+    "window_added": true,
+    "window_relayout": true,
+    "frame_submitted": true,
+    "native_launched": true,
+    "native_resumed": true,
+    "touch_toggle": true,
+    "back_finish": true,
+    "native_exit": true
+  },
+  "errors": [],
+  "same_pid_and_start_seq_handoff": false,
+  "rendering_submission_observed": true,
+  "touch_round_trip_observed": true,
+  "touch_toggle_values": [
+    "1",
+    "0"
+  ],
+  "back_finish_accepted": true,
+  "clean_native_exit_observed": true,
+  "diagnostic_errors": [],
+  "screenshots": {
+    "before.png": {
+      "width": 480,
+      "height": 800,
+      "teal": 73868,
+      "purple": 0
+    },
+    "after-touch.png": {
+      "width": 480,
+      "height": 800,
+      "teal": 0,
+      "purple": 73868
+    },
+    "restored.png": {
+      "width": 480,
+      "height": 800,
+      "teal": 73868,
+      "purple": 0
+    }
+  },
+  "success": true
+}

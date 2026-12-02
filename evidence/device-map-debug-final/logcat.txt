@@ -1,0 +1,43 @@
+12-02 21:09:36.793  4412  4412 I ExecAppTest: BEGIN run_id=932c1b40bd0d46a6bfe5a6fede81973b
+12-02 21:09:43.163  4447  4447 I ExecApp : event=native_entry pid=4447 uid=10157 api=37 seq=84 mode=wrapped exe=/data/app/~~7V16nIZS0ykywE35nxtWHQ==/dev.execapp-08TG0_ZF4uzmto0ZV4STLw==/lib/x86_64/libnative_app.so build=Android/sdk_phone64_x86_64/emu64x:17/CE2A.260420.051.A3/16571990:userdebug/test-keys
+12-02 21:09:43.165  4447  4447 I ExecApp : event=framework_protocol source=pinned count=28 attach_application=29 finish_attach_application=31 bind_application=5 schedule_transaction=55
+12-02 21:09:43.228  4447  4453 I ExecApp : event=application_callback method=unknown code=52
+12-02 21:09:43.238  4447  4453 I ExecApp : event=application_callback method=bindApplication code=5
+12-02 21:09:43.269  4447  4453 I ExecApp : event=application_callback method=unknown code=42
+12-02 21:09:43.296  4447  4447 I ExecApp : event=attach_returned pid=4447 seq=84 mode=wrapped
+12-02 21:09:43.306  4447  4447 I ExecApp : event=bound_services count=20 window=1
+12-02 21:09:43.345  4447  4454 I ExecApp : event=application_callback method=scheduleTransaction code=55
+12-02 21:09:43.375  4447  4447 I ExecApp : event=native_bound pid=4447 seq=84 mode=wrapped
+12-02 21:09:43.376  4447  4447 I ExecApp : event=heartbeat pid=4447 bound=1 launched=0 resumed=0 keepalive_fds=0
+12-02 21:09:43.390  4447  4447 I ExecApp : event=lifecycle kind=launch
+12-02 21:09:43.399  4447  4454 I ExecApp : event=application_callback method=scheduleTransaction code=55
+12-02 21:09:43.531  4447  4447 I ExecApp : event=window_added display=0 result=3 input_fd=8
+12-02 21:09:43.614  4447  4447 I ExecApp : event=window_relayout visible=1 width=480 height=728 flags=1 sync=-1 client_surface=1
+12-02 21:09:43.679  4447  4452 I ExecApp : event=application_callback method=scheduleTransaction code=55
+12-02 21:09:43.976  4447  4447 I ExecApp : event=frame_submitted toggled=0 width=480 height=728
+12-02 21:09:43.979  4447  4447 I ExecApp : event=native_launched display=0 ident=267513081
+12-02 21:09:43.979  4447  4447 I ExecApp : event=lifecycle kind=resume
+12-02 21:09:44.008  4447  4447 I ExecApp : event=window_relayout visible=1 width=480 height=728 flags=9 sync=-1 client_surface=1
+12-02 21:09:44.068  4447  4447 I ExecApp : event=frame_submitted toggled=0 width=480 height=728
+12-02 21:09:44.070  4447  4447 I ExecApp : event=native_resumed pid=4447
+12-02 21:09:44.070  4447  4447 I ExecApp : event=lifecycle kind=top-resumed
+12-02 21:09:44.070  4447  4447 I ExecApp : event=lifecycle kind=window-resize
+12-02 21:09:48.773  4447  4447 I ExecApp : event=frame_submitted toggled=1 width=480 height=728
+12-02 21:09:48.773  4447  4447 I ExecApp : event=touch_toggle seq=37 x=240.0 y=376.0 toggled=1
+12-02 21:09:48.774  4447  4447 I ExecApp : event=heartbeat pid=4447 bound=1 launched=1 resumed=1 keepalive_fds=0
+12-02 21:09:51.420  4447  4447 I ExecApp : event=frame_submitted toggled=0 width=480 height=728
+12-02 21:09:51.420  4447  4447 I ExecApp : event=touch_toggle seq=42 x=240.0 y=376.0 toggled=0
+12-02 21:09:53.994  4447  4447 I ExecApp : event=heartbeat pid=4447 bound=1 launched=1 resumed=1 keepalive_fds=0
+12-02 21:09:54.040  4447  4452 I ExecApp : event=application_callback method=scheduleTransaction code=55
+12-02 21:09:54.052  4447  4447 I ExecApp : event=back_finish accepted=1
+12-02 21:09:54.052  4447  4447 I ExecApp : event=lifecycle kind=top-resumed
+12-02 21:09:54.061  4447  4447 I ExecApp : event=lifecycle kind=pause
+12-02 21:09:54.575  4447  4452 I ExecApp : event=application_callback method=scheduleTransaction code=55
+12-02 21:09:54.576  4447  4447 I ExecApp : event=lifecycle kind=window-resize
+12-02 21:09:55.069  4447  4452 I ExecApp : event=application_callback method=unknown code=42
+12-02 21:09:55.814  4447  4454 I ExecApp : event=application_callback method=scheduleTransaction code=55
+12-02 21:09:55.815  4447  4447 I ExecApp : event=lifecycle kind=window-resize
+12-02 21:09:55.848  4447  4454 I ExecApp : event=application_callback method=unknown code=31
+12-02 21:09:56.001  4447  4447 I ExecApp : event=window_relayout visible=0 width=480 height=728 flags=10 sync=-1 client_surface=1
+12-02 21:09:56.017  4447  4447 I ExecApp : event=lifecycle kind=destroy
+12-02 21:09:56.152  4447  4447 I ExecApp : event=native_exit code=0

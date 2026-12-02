@@ -1,0 +1,80 @@
+libgui.so
+   796: 00000000001c32a0    56 OBJECT  GLOBAL DEFAULT    18 _ZTVN7android3gui13LayerMetadataE
+  1037: 0000000000166760    33 FUNC    GLOBAL DEFAULT    15 _ZN7android3gui13LayerMetadataC1Ev
+  1046: 00000000000e3390   959 FUNC    GLOBAL DEFAULT    15 _ZN7android21SurfaceComposerClient20createSurfaceCheckedERKNS_7String8EjjiPNS_2spINS_14SurfaceControlEEEiRKNS4_INS_7IBinderEEERKNS_3gui13LayerMetadataEPj
+  2370: 00000000000fc260    24 FUNC    GLOBAL DEFAULT    15 _ZN7android21SurfaceComposerClient10getDefaultEv
+  2884: 0000000000172bf0   707 FUNC    GLOBAL DEFAULT    15 _ZN7android14SurfaceControl13writeToParcelERNS_6ParcelE
+libutils.so
+   260: 0000000000016180    37 FUNC    GLOBAL PROTECTED  15 _ZN7android7String8D1Ev
+   307: 000000000001ead0   430 FUNC    GLOBAL PROTECTED  15 _ZN7android7String8C1EPKc
+   367: 00000000000105d0   300 FUNC    GLOBAL PROTECTED  15 _ZN7android7String8C1EPKcm
+libbinder_ndk.so
+   439: 000000000001e210     5 FUNC    GLOBAL DEFAULT    16 _Z26AParcel_viewPlatformParcelP7AParcel@@LIBBINDER_NDK_PLATFORM
+
+/workspace/scratch/5f1f6d50b436/bootstrap-review-sources/emulator-libs/libgui.so:	file format elf64-x86-64
+
+Disassembly of section .text:
+
+00000000000fc260 <_ZN7android21SurfaceComposerClient10getDefaultEv>:
+   fc260: 55                           	pushq	%rbp
+   fc261: 48 89 e5                     	movq	%rsp, %rbp
+   fc264: 53                           	pushq	%rbx
+   fc265: 50                           	pushq	%rax
+   fc266: 48 89 fb                     	movq	%rdi, %rbx
+   fc269: e8 12 00 00 00               	callq	0xfc280 <_ZN7android21SurfaceComposerClient10getDefaultEv+0x20>
+   fc26e: 48 89 d8                     	movq	%rbx, %rax
+   fc271: 48 83 c4 08                  	addq	$0x8, %rsp
+   fc275: 5b                           	popq	%rbx
+   fc276: 5d                           	popq	%rbp
+   fc277: c3                           	retq
+   fc278: cc                           	int3
+   fc279: cc                           	int3
+   fc27a: cc                           	int3
+   fc27b: cc                           	int3
+   fc27c: cc                           	int3
+   fc27d: cc                           	int3
+   fc27e: cc                           	int3
+   fc27f: cc                           	int3
+
+/workspace/scratch/5f1f6d50b436/bootstrap-review-sources/emulator-libs/libgui.so:	file format elf64-x86-64
+
+Disassembly of section .text:
+
+0000000000166760 <_ZN7android3gui13LayerMetadataC2Ev>:
+  166760: 48 8b 05 31 16 07 00         	movq	0x71631(%rip), %rax     # 0x1d7d98
+  166767: 48 83 c0 10                  	addq	$0x10, %rax
+  16676b: 48 89 07                     	movq	%rax, (%rdi)
+  16676e: 0f 57 c0                     	xorps	%xmm0, %xmm0
+  166771: 0f 11 47 08                  	movups	%xmm0, 0x8(%rdi)
+  166775: 0f 11 47 18                  	movups	%xmm0, 0x18(%rdi)
+  166779: c7 47 28 00 00 80 3f         	movl	$0x3f800000, 0x28(%rdi) # imm = 0x3F800000
+  166780: c3                           	retq
+  166781: cc                           	int3
+  166782: cc                           	int3
+  166783: cc                           	int3
+  166784: cc                           	int3
+  166785: cc                           	int3
+  166786: cc                           	int3
+  166787: cc                           	int3
+  166788: cc                           	int3
+  166789: cc                           	int3
+  16678a: cc                           	int3
+  16678b: cc                           	int3
+  16678c: cc                           	int3
+  16678d: cc                           	int3
+  16678e: cc                           	int3
+  16678f: cc                           	int3
+SurfaceComposerClient.h sha256=076c8fb85690d8a154559904576c6f4e17f3839aa4d342dcdc16f06dff7ccda4
+SurfaceComposerClient.cpp sha256=048e7e9ee366aca9a3c2b8ab60cc2107ce6aceb071e6dbfd471f30ec770a94c3
+LayerMetadata.h sha256=c73b2ba76cfffd26b126f9fda906c72e3ae4914d5c5058e9a8b7a032cd9192cc
+LayerMetadata.cpp sha256=3955c71aa2f4a52ad7aec62b62b583d6f1e34b340b8bd5f402adb5b01f1fb40c
+String8.h sha256=e8a54e2521d7e01d92ef594c1996250ef2eae231d9293949a7976cfd86d77620
+Parcelable.h sha256=e19eb5f4d2ea855ec2a44dae438798cf51c42daa1bb6a8f7b054864384db5012
+
+Audit notes
+getDefault returns nontrivial sp<SurfaceComposerClient>; never declare it as void*(*)(). Actual x86_64 entry consumes an sret destination pointer in rdi. NDK cross-compilation of a one-pointer struct with user-defined destructor proves sret on x86_64 and aarch64 (latter lowered to x8).
+LayerMetadata's real default constructor writes 48-byte LP64 object representation (8-byte vptr followed by platform libc++ unordered_map). It is not a trivial empty POD. Construct with real C1 and destroy using complete-object virtual destructor at address-point index0; index1 is deleting destructor and must not be called on stack storage. Never use NDK std::__ndk1 to destroy the platform std::__1 map.
+String8 has one pointer and requires its real C1/D1. Both are exported.
+createSurfaceChecked is a nonstatic member: this, String8 reference, u32 width, u32 height, i32 format, output sp slot pointer, i32 flags, const sp<IBinder> reference, const LayerMetadata reference, optional u32 transform hint pointer. Null parent must be represented by a real zero-initialized sp-shaped slot, not a null reference.
+Take separate ASurfaceControl public ownership before releasing output sp ownership; the release id must be the same slot address the native function received. Same applies to getDefault's sret slot.
+Symbol/ABI review does not establish that window surface transfer/transactions render successfully.

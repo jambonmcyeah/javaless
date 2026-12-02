@@ -1,0 +1,76 @@
+Activity Resolver Table:
+  Non-Data Actions:
+      android.intent.action.MAIN:
+        ca35df6 dev.execapp/android.app.NativeActivity filter a7425f7
+          Action: "android.intent.action.MAIN"
+          Category: "android.intent.category.LAUNCHER"
+
+Domain verification status:
+
+Key Set Manager:
+  [dev.execapp]
+      Signing KeySets: 24
+
+Packages:
+  Package [dev.execapp] (c0b0374):
+    appId=10157
+    pccId=-1
+    pkg=Package{b76009d dev.execapp}
+    codePath=/data/app/~~7V16nIZS0ykywE35nxtWHQ==/dev.execapp-08TG0_ZF4uzmto0ZV4STLw==
+    resourcePath=/data/app/~~7V16nIZS0ykywE35nxtWHQ==/dev.execapp-08TG0_ZF4uzmto0ZV4STLw==
+    legacyNativeLibraryDir=/data/app/~~7V16nIZS0ykywE35nxtWHQ==/dev.execapp-08TG0_ZF4uzmto0ZV4STLw==/lib
+    extractNativeLibs=true
+    primaryCpuAbi=x86_64
+    secondaryCpuAbi=null
+    cpuAbiOverride=null
+    versionCode=2 minSdk=37 targetSdk=37
+    minExtensionVersions=[]
+    versionName=0.2-device-protocol
+    hiddenApiEnforcementPolicy=2
+    usesNonSdkApi=false
+    splits=[base]
+    apkSigningVersion=3
+    flags=[ DEBUGGABLE ALLOW_CLEAR_USER_DATA ]
+    privateFlags=[ PRIVATE_FLAG_ACTIVITIES_RESIZE_MODE_RESIZEABLE_VIA_SDK_VERSION ALLOW_AUDIO_PLAYBACK_CAPTURE PRIVATE_FLAG_ALLOW_NATIVE_HEAP_POINTER_TAGGING ]
+    forceQueryable=false
+    pageSizeCompat=0
+    scannedAsStoppedSystemApp=false
+    supportsScreens=[small, medium, large, xlarge, resizeable, anyDensity]
+    timeStamp=2026-12-02 21:09:30
+    lastUpdateTime=2026-12-02 21:09:31
+    installerPackageName=null
+    installerPackageUid=-1
+    initiatingPackageName=com.android.shell
+    originatingPackageName=null
+    packageSource=1
+    appMetadataFilePath=null
+    appMetadataSource=0
+    signatures=PackageSignatures{78c54d8 version:3, signatures:[ab2db8cf], past signatures:[]}
+    installPermissionsFixed=false
+    pkgFlags=[ DEBUGGABLE ALLOW_CLEAR_USER_DATA ]
+    privatePkgFlags=[ PRIVATE_FLAG_ACTIVITIES_RESIZE_MODE_RESIZEABLE_VIA_SDK_VERSION ALLOW_AUDIO_PLAYBACK_CAPTURE PRIVATE_FLAG_ALLOW_NATIVE_HEAP_POINTER_TAGGING ]
+    apexModuleName=null
+    User 0: ceDataInode=352482 deDataInode=49271 pccCeDataInode=0 pccDeDataInode=0 installed=true hidden=false suspended=false appLockEnabled=false distractionFlags=0 stopped=false notLaunched=false enabled=0 instant=false virtual=false quarantined=false
+      installReason=0
+      dataDir=/data/user/0/dev.execapp
+      firstInstallTime=2026-12-02 19:58:53
+      uninstallReason=0
+      overlay paths:
+        /data/resource-cache/com.android.systemui-neutral-bQO5.frro
+        /data/resource-cache/com.android.systemui-accent-UNW3.frro
+        /data/resource-cache/com.android.systemui-dynamic-eEOH.frro
+      runtime permissions:
+
+Queries:
+  system apps queryable: false
+  queries via forceQueryable:
+  queries via package name:
+  queries via component:
+    com.android.settings.intelligence:
+      dev.execapp
+  queryable via interaction:
+    User 0:
+  queryable via uses-library:
+
+Dexopt state:
+  [dev.execapp]

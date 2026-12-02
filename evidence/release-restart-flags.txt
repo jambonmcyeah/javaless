@@ -1,0 +1,9 @@
+Read-only diagnostic command: adb shell su 0 aflags list
+No flags, permissions, SELinux setting, or adbd root mode were changed.
+App restart uses the normal app UID and Binder; it does not invoke su.
+Image: Android/sdk_phone64_x86_64/emu64x:17/CE2A.260420.051.A3/16571990:userdebug/test-keys
+
+android.os.native_framework_prototype                                                                            enabled  - default read-only system
+android.security.prevent_intent_redirect                                                                         enabled  - default read-only system
+android.security.prevent_intent_redirect_abort_or_throw_exception                                                enabled  - default read-only system
+com.android.window.flags.use_client_surface                                                                      enabled  - default read-only system

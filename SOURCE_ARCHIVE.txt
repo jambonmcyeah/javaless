@@ -1,0 +1,1 @@
+Updated source for version0.2-device-protocol. APKs are delivered separately. Build commands are in README.md. DEVICE_PROTOCOL.md and VALIDATION.md describe the phone mapping repair and current emulator results. SHA256SUMS records the separately built prebuilt artifacts.

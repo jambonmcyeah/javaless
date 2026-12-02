@@ -1,0 +1,15 @@
+/android-toolchain.json
+/bazel-*
+/prebuilt/
+/device-evidence/
+/execapp-tests-*/
+__pycache__/
+*.pyc
+*.keystore
+*.jks
+/android-toolchain-*.json
+/build/
+/evidence/
+/*-final.log
+/build-*.log
+/emulator-*.log

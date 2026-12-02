@@ -1,0 +1,124 @@
+{
+  "tag": "android-17.0.0_r1",
+  "sources": [
+    {
+      "snapshot": "window-sources/WindowManager.java",
+      "path": "core/java/android/view/WindowManager.java",
+      "url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/WindowManager.java",
+      "sha256": "acb92d789151e0f0907b44223c7f23c3cbc0332e1687f93ddabc52003a7e85eb",
+      "git_blob": "c1153ecc58331ad2f87f65e761acd27a9b6ee20b"
+    },
+    {
+      "snapshot": "window-sources/WindowRelayoutResult.java",
+      "path": "core/java/android/view/WindowRelayoutResult.java",
+      "url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/WindowRelayoutResult.java",
+      "sha256": "e8e9a2f9163090bea3fb2c4626c47326d41e8acb500dc6e5c0329537bc80b04f",
+      "git_blob": "34e5e738b1b0ffa38e55821bb9892532c1e96f13"
+    },
+    {
+      "snapshot": "window-sources/ClientWindowFrames.java",
+      "path": "core/java/android/window/ClientWindowFrames.java",
+      "url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/window/ClientWindowFrames.java",
+      "sha256": "07cbf4466aa1aab49d234cfb003ac2664f365afe85a1659f147daf1142a7ae5a",
+      "git_blob": "781a9019d1ae97d679a390d2151a2e2c4ca13816"
+    },
+    {
+      "snapshot": "window-sources/InsetsState.java",
+      "path": "core/java/android/view/InsetsState.java",
+      "url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/InsetsState.java",
+      "sha256": "8d20380204e4ba7786cf1ce46c99f07295dd4908c566a9ab6f3cc260680eef08",
+      "git_blob": "61373c241cab50813592193bce4cfe84b746d71f"
+    },
+    {
+      "snapshot": "window-sources/InsetsSource.java",
+      "path": "core/java/android/view/InsetsSource.java",
+      "url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/InsetsSource.java",
+      "sha256": "490b6fa357d2bdfa4374dc610ba41f7807e4363615a30fb25e262f504244f4ba",
+      "git_blob": "8184f306647e9228f7a9e6d958a724877dc63f87"
+    },
+    {
+      "snapshot": "window-sources/InsetsSourceControl.java",
+      "path": "core/java/android/view/InsetsSourceControl.java",
+      "url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/InsetsSourceControl.java",
+      "sha256": "bde38b9a62bee4fffda51ba1088c16ac6e4fe1fc5c43fd53aeed9ac25e5d0669",
+      "git_blob": "00c724a11f0254052d4b17272c3efc515d6621ef"
+    },
+    {
+      "snapshot": "window-sources/InsetsBoundingRect.java",
+      "path": "core/java/android/view/InsetsBoundingRect.java",
+      "url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/InsetsBoundingRect.java",
+      "sha256": "8d3333860759bb9928af9b3b4e8786822550d98d87480c55f625674231d10bc6",
+      "git_blob": "a713efdeba708673dddc30a4e5dbe36756e82c93"
+    },
+    {
+      "snapshot": "window-sources/DisplayCutout.java",
+      "path": "core/java/android/view/DisplayCutout.java",
+      "url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/DisplayCutout.java",
+      "sha256": "326f244094a1903e26b38b45ec35dff2beef216c60f282dcfa024d769daba6e4",
+      "git_blob": "c34da2b9951036876702f1d0a2440f3f07e4085a"
+    },
+    {
+      "snapshot": "window-sources/RoundedCorners.java",
+      "path": "core/java/android/view/RoundedCorners.java",
+      "url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/RoundedCorners.java",
+      "sha256": "633495c9b09a0544289072ef04bdad20e233a4c831d3760fedb5c16e6c8900b3",
+      "git_blob": "1f841bf533643112b088200789ef93aefeec3299"
+    },
+    {
+      "snapshot": "window-sources/RoundedCorner.java",
+      "path": "core/java/android/view/RoundedCorner.java",
+      "url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/RoundedCorner.java",
+      "sha256": "a03043bc3a332facbacfa095c77f5503f7c15e6c6c3534209ed4359a9b20c274",
+      "git_blob": "d10fc44ca19ffe4d54480bab3ddf00bcfb6ccb43"
+    },
+    {
+      "snapshot": "window-sources/PrivacyIndicatorBounds.java",
+      "path": "core/java/android/view/PrivacyIndicatorBounds.java",
+      "url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/PrivacyIndicatorBounds.java",
+      "sha256": "d9f9f56e82278d06eb3f6712b1dbc87bc51d1e52e0a233a44311b8e1c9db349c",
+      "git_blob": "4cf5eda387efddaaeae1d678c6876f474d8f5044"
+    },
+    {
+      "snapshot": "window-sources/DisplayShape.java",
+      "path": "core/java/android/view/DisplayShape.java",
+      "url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/DisplayShape.java",
+      "sha256": "99af6940409981b7856080f7179398bcd9d7fdb6479cdace4f375b3478233bf5",
+      "git_blob": "a12549f7cbe95acd6206c067d71a7d920b4faf83"
+    },
+    {
+      "snapshot": "window-sources/MergedConfiguration.java",
+      "path": "core/java/android/util/MergedConfiguration.java",
+      "url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/util/MergedConfiguration.java",
+      "sha256": "c3a0d5c159d392a4042bf06744cdc76bdbc78cd4ed07c22c63b48ca07098a790",
+      "git_blob": "81b2a7096031c6bbbeb64e76d7f5708ed6d35e9a"
+    },
+    {
+      "snapshot": "window-sources/ImeTracker.java",
+      "path": "core/java/android/view/inputmethod/ImeTracker.java",
+      "url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/inputmethod/ImeTracker.java",
+      "sha256": "e9bd24a1b12351c9e0ea0eef856be48453a5c906c2b7e75391eb41e7091bec00",
+      "git_blob": "3135d85cdab6a570e1d28b4428a42b659c8be48e"
+    },
+    {
+      "snapshot": "window-sources/SurfaceControl.java",
+      "path": "core/java/android/view/SurfaceControl.java",
+      "url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/view/SurfaceControl.java",
+      "sha256": "3b6a7c7e072cf8dadc6e4ecf3d9aca0bac5fc68e2ae9e850a3814759c8dbd938",
+      "git_blob": "c94e6998867525f7b4d910f46cfbf1fe9fa3e0d3"
+    },
+    {
+      "snapshot": "window-sources/WindowStateInsetsControlChangeItem.java",
+      "path": "core/java/android/app/servertransaction/WindowStateInsetsControlChangeItem.java",
+      "url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/app/servertransaction/WindowStateInsetsControlChangeItem.java",
+      "sha256": "1cd90aa6464cc32b7bdcb31836268344a7dae5453a88ea79606723bc4eed199b",
+      "git_blob": "e04a8c6a7bad531227c4c6af8822a58a82fea280"
+    },
+    {
+      "snapshot": "window-sources/TextUtils.java",
+      "path": "core/java/android/text/TextUtils.java",
+      "url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/text/TextUtils.java",
+      "sha256": "fd53998a45330fa0dd1434eb3ae8c081a7a75c8698e57a04bf28663bcb16c354",
+      "git_blob": "67e3c496acf1e3fef97dec27add4bccbb17473cb"
+    }
+  ]
+}

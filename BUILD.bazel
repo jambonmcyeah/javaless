@@ -1,0 +1,72 @@
+load("//build_defs:android_apks.bzl", "android17_apks", "local_host_test")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files(["MODULE.bazel", "tools/build_apk.py"])
+
+config_setting(
+    name = "reflection_start_seq_enabled",
+    define_values = {"reflection_start_seq": "true"},
+)
+
+config_setting(
+    name = "toolkit_frame_rate_fields_disabled",
+    define_values = {"toolkit_frame_rate_fields": "0"},
+)
+
+config_setting(
+    name = "client_surfaces_disabled",
+    define_values = {"client_surfaces": "0"},
+)
+
+config_setting(
+    name = "intent_creator_token_field_disabled",
+    define_values = {"intent_creator_token_field": "0"},
+)
+
+android17_apks(
+    name = "apks",
+    srcs = glob([
+        "src/**/*.cpp",
+        "src/**/*.h",
+        "src/**/*.hpp",
+        "protocol/**/*.aidl",
+        "protocol/**/*.h",
+        "protocol/**/*.json",
+        "apk/**",
+    ], allow_empty = True),
+    application_id = "dev.execapp",
+    reflection_start_seq = select({
+        ":reflection_start_seq_enabled": True,
+        "//conditions:default": False,
+    }),
+    toolkit_frame_rate_fields = select({
+        ":toolkit_frame_rate_fields_disabled": 0,
+        "//conditions:default": 1,
+    }),
+    client_surfaces = select({
+        ":client_surfaces_disabled": 0,
+        "//conditions:default": 1,
+    }),
+    intent_creator_token_field = select({
+        ":intent_creator_token_field_disabled": 0,
+        "//conditions:default": 1,
+    }),
+)
+
+filegroup(name = "debug_apk", srcs = [":apks-debug.apk"])
+filegroup(name = "release_apk", srcs = [":apks-release.apk"])
+filegroup(name = "generated_aidl", srcs = [":apks-generated-aidl.zip"])
+filegroup(name = "native_libraries", srcs = [":apks-native-libraries.zip"])
+
+local_host_test(
+    name = "host_tests",
+    srcs = glob([
+        "src/**",
+        "protocol/**",
+        "tests/**",
+        "apk/**",
+        "tools/*.py",
+    ], allow_empty = True),
+    runner = "tests/run_host_tests.py",
+)

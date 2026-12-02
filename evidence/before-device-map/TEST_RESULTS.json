@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "status": "x86_64 debug and release passed emulator interaction test; ARM64 build only",
+  "device": {
+    "sdk": "37",
+    "native_abi": "x86_64",
+    "kernel_arch": "x86_64",
+    "is_emulator": true,
+    "fingerprint": "Android/sdk_phone64_x86_64/emu64x:17/CE2A.260420.051.A3/16571990:userdebug/test-keys"
+  },
+  "selinux_after_tests": "Enforcing",
+  "host_tests": {
+    "python_tests": 23,
+    "bootstrap_checks": 74,
+    "input_checks": 138,
+    "passed": true
+  },
+  "artifacts": [
+    {
+      "file": "prebuilt/x86_64/android17-exec-debug.apk",
+      "abi": "x86_64",
+      "variant": "debug",
+      "sha256": "7bdb723d3926aaea22a1a21add4f9991dd03f6f5a23ab89933057c4b394dd1a7",
+      "has_dex": false,
+      "debuggable": true,
+      "signature_verified": true,
+      "runtime_tested": true,
+      "result": "evidence/debug-final/result.json",
+      "native_pid": 4459,
+      "success": true,
+      "screen_pixels_verified": true,
+      "touch_toggle_values": [
+        "1",
+        "0"
+      ],
+      "clean_native_exit_observed": true
+    },
+    {
+      "file": "prebuilt/x86_64/android17-exec-release.apk",
+      "abi": "x86_64",
+      "variant": "release",
+      "sha256": "11666c3efd7406e255bbde2667c81a87d2014c940b0d99c8bdb6d25eb3767c1e",
+      "has_dex": false,
+      "debuggable": false,
+      "signature_verified": true,
+      "runtime_tested": true,
+      "result": "evidence/release-final/result.json",
+      "native_pid": 4583,
+      "success": true,
+      "screen_pixels_verified": true,
+      "touch_toggle_values": [
+        "1",
+        "0"
+      ],
+      "clean_native_exit_observed": true
+    },
+    {
+      "file": "prebuilt/arm64-v8a/android17-exec-debug.apk",
+      "abi": "arm64-v8a",
+      "variant": "debug",
+      "sha256": "9540ecea2ebdf594b5f006716c95938abf4c52c369c4df92dcc2583174ae9167",
+      "has_dex": false,
+      "debuggable": true,
+      "signature_verified": true,
+      "runtime_tested": false
+    },
+    {
+      "file": "prebuilt/arm64-v8a/android17-exec-release.apk",
+      "abi": "arm64-v8a",
+      "variant": "release",
+      "sha256": "e20e8a8908e3928d226faef08b2025d1e0978919bd99493961d24020a8a02fd3",
+      "has_dex": false,
+      "debuggable": false,
+      "signature_verified": true,
+      "runtime_tested": false
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+# Optional screenshot verification for tools/run_device.py --exercise-input.
+Pillow>=10

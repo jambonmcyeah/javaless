@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "application_id": "dev.execapp",
+  "platform_api": 37,
+  "native_api": 37,
+  "abi": "arm64-v8a",
+  "native_elf_verification": [
+    {
+      "file": "libbootstrap.so",
+      "elf_class": "ELF64",
+      "machine": "AArch64",
+      "type": "ET_DYN",
+      "interpreter": null,
+      "load_segment_alignments": [
+        16384,
+        16384,
+        16384,
+        16384
+      ],
+      "sha256": "41178255317ee9f4660451e93f301b28361055385c6e75be108c6dc8f383f7d3"
+    },
+    {
+      "file": "libnative_app.so",
+      "elf_class": "ELF64",
+      "machine": "AArch64",
+      "type": "ET_DYN",
+      "interpreter": "/system/bin/linker64",
+      "load_segment_alignments": [
+        16384,
+        16384,
+        16384,
+        16384
+      ],
+      "sha256": "d4fd102b7d72e28fc2d4ee75461c20cf11b890c3d93424a0d11877b133ed7554"
+    }
+  ],
+  "build_tools": "android-37.0",
+  "aidl_backend": "ndk",
+  "generated_aidl_sources": [
+    "src/android/app/IActivityClientController.cpp",
+    "src/android/app/IActivityManager.cpp",
+    "src/android/app/IActivityTaskManager.cpp",
+    "src/android/view/IWindowManager.cpp"
+  ],
+  "signing_mode": "configured-keystore",
+  "reflection_start_seq_enabled": false,
+  "framework_transaction_mapping": {
+    "release": "captured-from-platform-Stub-fields-before-exec",
+    "debug": "pinned-AOSP-wrapper-profile",
+    "handoff": "version-2-sealed-memfd-read-only-mmap"
+  },
+  "wire_feature_flags": {
+    "toolkit_frame_rate_fields": true,
+    "use_client_surface": true,
+    "intent_creator_token_field": true
+  },
+  "runtime_validation": "not-performed-by-build",
+  "variants": [
+    {
+      "variant": "debug",
+      "file": "android17-exec-debug.apk",
+      "sha256": "a0137a5fb9f4e9beb733dc4c5301a3280c36542ae55177ffdae06ea60e1ff37f",
+      "debuggable": true,
+      "min_sdk_version": 37,
+      "target_sdk_version": 37,
+      "manifest_has_code": false,
+      "extract_native_libs": true,
+      "has_dex": false,
+      "has_wrap_sh": true,
+      "signature_verified": true,
+      "zip_alignment_verified": true,
+      "entries": [
+        "AndroidManifest.xml",
+        "META-INF/ANDROIDD.RSA",
+        "META-INF/ANDROIDD.SF",
+        "META-INF/MANIFEST.MF",
+        "lib/arm64-v8a/libbootstrap.so",
+        "lib/arm64-v8a/libnative_app.so",
+        "lib/arm64-v8a/wrap.sh",
+        "resources.arsc"
+      ],
+      "signature_verification": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): false\nVerified using v3 scheme (APK Signature Scheme v3): true\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v3.2 scheme (APK Signature Scheme v3.2): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nV3.0 Signer: certificate DN: CN=Android 17 Exec POC Emulator Test, O=Local, C=US\nV3.0 Signer: certificate SHA-256 digest: 32dac263cde1f62d2f329bf4e0fccc40f5d74b44c03f633c31d9d7f69f948613\nV3.0 Signer: certificate SHA-1 digest: 85330aa37048ee89c6111ef13ee514dc61d42295\nV3.0 Signer: certificate MD5 digest: 23893d3021e72047bc914c64f62a97c9\nV3.0 Signer: key algorithm: RSA\nV3.0 Signer: key size (bits): 2048\nV3.0 Signer: public key SHA-256 digest: 3d4cddbd49930b380cbfb3055a84f4db89ba6b0b764b7172972687163584cdc3\nV3.0 Signer: public key SHA-1 digest: 10c9c133767458aabb5222e59233db6e59e50b6c\nV3.0 Signer: public key MD5 digest: f0410e59c5e4dadaa6055de022b4c42c\n"
+    },
+    {
+      "variant": "release",
+      "file": "android17-exec-release.apk",
+      "sha256": "88d20a03070cef6d62a7fcb4b1b1a808bb6079ab03c0836cc05b4117db234446",
+      "debuggable": false,
+      "min_sdk_version": 37,
+      "target_sdk_version": 37,
+      "manifest_has_code": false,
+      "extract_native_libs": true,
+      "has_dex": false,
+      "has_wrap_sh": false,
+      "signature_verified": true,
+      "zip_alignment_verified": true,
+      "entries": [
+        "AndroidManifest.xml",
+        "META-INF/ANDROIDD.RSA",
+        "META-INF/ANDROIDD.SF",
+        "META-INF/MANIFEST.MF",
+        "lib/arm64-v8a/libbootstrap.so",
+        "lib/arm64-v8a/libnative_app.so",
+        "resources.arsc"
+      ],
+      "signature_verification": "Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): false\nVerified using v3 scheme (APK Signature Scheme v3): true\nVerified using v3.1 scheme (APK Signature Scheme v3.1): false\nVerified using v3.2 scheme (APK Signature Scheme v3.2): false\nVerified using v4 scheme (APK Signature Scheme v4): false\nVerified for SourceStamp: false\nNumber of signers: 1\nV3.0 Signer: certificate DN: CN=Android 17 Exec POC Emulator Test, O=Local, C=US\nV3.0 Signer: certificate SHA-256 digest: 32dac263cde1f62d2f329bf4e0fccc40f5d74b44c03f633c31d9d7f69f948613\nV3.0 Signer: certificate SHA-1 digest: 85330aa37048ee89c6111ef13ee514dc61d42295\nV3.0 Signer: certificate MD5 digest: 23893d3021e72047bc914c64f62a97c9\nV3.0 Signer: key algorithm: RSA\nV3.0 Signer: key size (bits): 2048\nV3.0 Signer: public key SHA-256 digest: 3d4cddbd49930b380cbfb3055a84f4db89ba6b0b764b7172972687163584cdc3\nV3.0 Signer: public key SHA-1 digest: 10c9c133767458aabb5222e59233db6e59e50b6c\nV3.0 Signer: public key MD5 digest: f0410e59c5e4dadaa6055de022b4c42c\n"
+    }
+  ]
+}

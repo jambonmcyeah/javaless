@@ -1,0 +1,7 @@
+common --enable_bzlmod
+common --incompatible_autoload_externally=
+build --verbose_failures
+build --action_env=PATH
+build --action_env=ANDROID17_KEYSTORE_PASSWORD
+build --action_env=ANDROID17_KEY_PASSWORD
+test --test_output=errors
