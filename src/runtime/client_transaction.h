@@ -49,6 +49,8 @@ struct BindServicesResult {
   // Only the documented prefix through the service map is decoded. The
   // remaining configuration/font/shared-memory arguments are not consumed.
   bool prefix_complete = false;
+  // On failure, includes the semantic field, absolute Parcel offsets, and a
+  // bounded window of ordinary int32 words. Successful decodes leave it empty.
   std::string error;
   std::map<std::string, ndk::SpAIBinder> services;
   int32_t consumed_bytes = 0;
@@ -57,6 +59,8 @@ struct BindServicesResult {
 // Extract the service capabilities explicitly passed by system_server in
 // IApplicationThread.bindApplication. The map owns strong Binder references;
 // no reference into the incoming Parcel survives. Restore the entry position.
+// Installed bootstrap reader programs define ApplicationInfo/Configuration;
+// the pinned codecs are used only when no adaptive layouts were installed.
 BindServicesResult decodeBindApplicationServices(const AParcel* parcel);
 
 // The Parcel must be positioned immediately after IApplicationThread's interface

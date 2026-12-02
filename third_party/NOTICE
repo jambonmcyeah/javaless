@@ -1,0 +1,37 @@
+LIEF 1.0.0
+https://github.com/lief-project/LIEF
+Copyright 2017 - 2026 R. Thomas
+Copyright 2017 - 2026 Quarkslab
+Apache License, Version 2.0; see licenses/LIEF.txt.
+
+This build uses the following archives bundled with the pinned LIEF source.
+Checksums and exact archive filenames are recorded in lief.lock.json.
+
+Mbed TLS 4.0.0.r0.gec4044008d and bundled TF-PSA-Crypto
+Apache License, Version 2.0 option selected from the upstream dual license.
+See licenses/mbedtls.txt and licenses/tf-psa-crypto.txt.
+
+spdlog 1.17.0
+Copyright (c) 2016 - present, Gabi Melman and spdlog contributors.
+MIT License; see licenses/spdlog.txt.
+
+fmt bundled with spdlog
+Copyright (c) 2012 - present, Victor Zverovich and {fmt} contributors.
+MIT License; see licenses/fmt.txt.
+
+TartanLlama/expected 1.3.1
+CC0 1.0 Universal; see licenses/expected.txt.
+
+utfcpp 4.0.9
+Boost Software License, Version 1.0; see licenses/utfcpp.txt.
+
+tcbrindle/span b70b0ff
+Copyright Tristan Brindle 2018.
+Boost Software License, Version 1.0; see licenses/tcb-span.txt.
+
+LLVM 17.0.4
+https://llvm.org/
+Resolved from Bazel Central Registry llvm-project 17.0.4.bcr.1.
+Apache License, Version 2.0 with LLVM Exceptions; see licenses/LLVM.txt.
+Only the APK architecture's code generator and its required static components
+are linked into libbootstrap.so. LLVM is not linked into libnative_app.so.

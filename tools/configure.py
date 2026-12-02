@@ -107,6 +107,12 @@ def configure(args: argparse.Namespace) -> dict:
     }
     if java_home:
         config["java_home"] = java_home
+    # Bazel supplies these dependency trees through explicit build edges. These
+    # overrides are only for invoking build_apk.py directly outside Bazel.
+    for kind in ("lief", "llvm"):
+        prefix = getattr(args, kind + "_prefix", None)
+        if prefix:
+            config[kind + "_prefix"] = str(Path(prefix).expanduser().resolve())
     if args.keystore:
         keystore = require_file(Path(args.keystore).expanduser().resolve(), "signing keystore")
         config["signing"] = {
@@ -122,6 +128,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sdk", required=True, help="Android SDK root with platform android-37")
     parser.add_argument("--ndk", required=True, help="NDK root with API 37 native stub libraries")
+    parser.add_argument("--lief-prefix", help="Optional installed dependency override for the direct Python driver")
+    parser.add_argument("--llvm-prefix", help="Optional installed dependency override for the direct Python driver")
     parser.add_argument("--build-tools", help="Exact SDK Build-Tools version (defaults to newest installed 37.x)")
     parser.add_argument("--platform-api", type=int, default=37)
     parser.add_argument("--platform-directory", help="SDK platform directory name; detects android-37 or android-37.0")

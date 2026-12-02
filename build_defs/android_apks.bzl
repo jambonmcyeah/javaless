@@ -1,5 +1,7 @@
 """Local Android actions without direct rules_cc or rules_python dependencies."""
 
+load(":native_dependencies.bzl", "NativeDependencyInfo")
+
 def _android17_apks_impl(ctx):
     outputs = [
         ctx.outputs.debug_apk,
@@ -11,6 +13,13 @@ def _android17_apks_impl(ctx):
     args = ctx.actions.args()
     args.add("--project-root", ".")
     args.add("--toolchain-config", ctx.file._toolchain_config.path)
+    dependencies = []
+    for kind, target in [("lief", ctx.attr.lief_dependency), ("llvm", ctx.attr.llvm_dependency)]:
+        dependency = target[NativeDependencyInfo]
+        if dependency.kind != kind or dependency.platform != "android":
+            fail(kind + " must be the Android native dependency")
+        args.add("--" + kind + "-prefix", dependency.prefix.path)
+        dependencies.append(dependency.prefix)
     args.add("--application-id", ctx.attr.application_id)
     args.add("--toolkit-frame-rate-fields", ctx.attr.toolkit_frame_rate_fields)
     args.add("--client-surfaces", ctx.attr.client_surfaces)
@@ -25,12 +34,12 @@ def _android17_apks_impl(ctx):
     ctx.actions.run(
         executable = ctx.executable._builder,
         arguments = [args],
-        inputs = depset(ctx.files.srcs + ctx.files._toolchain_files + [ctx.file._toolchain_config]),
+        inputs = depset(ctx.files.srcs + ctx.files._toolchain_files + [ctx.file._toolchain_config] + dependencies),
         outputs = outputs,
         mnemonic = "Android17ExecApks",
         progress_message = "Generating NDK AIDL, compiling native code, and signing Android 17 APKs",
         use_default_shell_env = True,
-        execution_requirements = {"no-remote": "1"},
+        execution_requirements = {"no-remote-exec": "1"},
     )
     return [DefaultInfo(files = depset(outputs))]
 
@@ -38,6 +47,8 @@ android17_apks = rule(
     implementation = _android17_apks_impl,
     attrs = {
         "srcs": attr.label_list(allow_files = True),
+        "lief_dependency": attr.label(mandatory = True, providers = [NativeDependencyInfo]),
+        "llvm_dependency": attr.label(mandatory = True, providers = [NativeDependencyInfo]),
         "application_id": attr.string(default = "dev.execapp"),
         "reflection_start_seq": attr.bool(default = False),
         "toolkit_frame_rate_fields": attr.int(default = 1, values = [0, 1]),
@@ -58,18 +69,29 @@ android17_apks = rule(
 
 def _local_host_test_impl(ctx):
     script = ctx.actions.declare_file(ctx.label.name + ".sh")
+    dependencies = []
+    exports = []
+    for kind, target in [("lief", ctx.attr.lief_dependency), ("llvm", ctx.attr.llvm_dependency)]:
+        dependency = target[NativeDependencyInfo]
+        if dependency.kind != kind or dependency.platform != "host":
+            fail(kind + " must be a host native dependency")
+        dependencies.append(dependency.prefix)
+        suffix = "/bin/llvm-config" if kind == "llvm" else ""
+        variable = "LLVM_CONFIG" if kind == "llvm" else "EXECAPP_LIEF_PREFIX"
+        exports.append('export %s="${TEST_SRCDIR}/${TEST_WORKSPACE}/%s%s"' % (variable, dependency.prefix.short_path, suffix))
     ctx.actions.write(
         script,
         """#!/usr/bin/env bash
 set -euo pipefail
 cd "${TEST_SRCDIR}/${TEST_WORKSPACE}"
+%s
 exec python3 "%s"
-""" % ctx.file.runner.short_path,
+""" % ("\n".join(exports), ctx.file.runner.short_path),
         is_executable = True,
     )
     return [DefaultInfo(
         executable = script,
-        runfiles = ctx.runfiles(files = ctx.files.srcs + [ctx.file.runner]),
+        runfiles = ctx.runfiles(files = ctx.files.srcs + [ctx.file.runner] + dependencies),
     )]
 
 local_host_test = rule(
@@ -77,6 +99,8 @@ local_host_test = rule(
     attrs = {
         "srcs": attr.label_list(allow_files = True),
         "runner": attr.label(mandatory = True, allow_single_file = True),
+        "lief_dependency": attr.label(mandatory = True, providers = [NativeDependencyInfo], cfg = "exec"),
+        "llvm_dependency": attr.label(mandatory = True, providers = [NativeDependencyInfo], cfg = "exec"),
     },
     test = True,
 )

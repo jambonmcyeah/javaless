@@ -1,5 +1,6 @@
 #include "common/bootstrap_state.h"
 #include "common/framework_protocol.h"
+#include "bootstrap/framework_discovery.h"
 
 #include <android/log.h>
 #include <android/native_activity.h>
@@ -527,6 +528,12 @@ void ANativeActivity_onCreate(ANativeActivity* activity, void* saved_state, size
     if (!CaptureFrameworkTransactions(activity, &state.framework_transactions, &error)) {
         StopBootstrap(error);
     }
+    std::vector<std::string> layout_diagnostics;
+    const bool layouts_ready = execapp::DiscoverFrameworkLayouts(
+        activity->env, activity->clazz, &state.framework_layouts, &layout_diagnostics, &error);
+    for (const auto& diagnostic : layout_diagnostics)
+        __android_log_print(ANDROID_LOG_INFO, kLogTag, "%s", diagnostic.c_str());
+    if (!layouts_ready) StopBootstrap(error);
     if (!RetainFrameworkBinderFds(&state.binder_keepalive_fds, &error)) StopBootstrap(error);
     state.build_id = BuildFingerprint();
 

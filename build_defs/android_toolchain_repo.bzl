@@ -5,12 +5,12 @@ def _android17_toolchain_repository_impl(ctx):
     config_override = ctx.os.environ.get("ANDROID17_TOOLCHAIN_CONFIG", "")
     config_path = ctx.path(config_override) if config_override else workspace_root.get_child("android-toolchain.json")
     if not config_path.exists:
-        fail("Android toolchain not configured. Run: python3 tools/configure.py --sdk /path/to/sdk --ndk /path/to/ndk")
+        fail("Android toolchain not configured. Run tools/configure.py --sdk /path/to/sdk --ndk /path/to/ndk")
     config = json.decode(ctx.read(config_path))
     if config.get("schema_version") != 1:
         fail("Unsupported android-toolchain.json schema; rerun tools/configure.py")
 
-    for field in ["sdk_root", "ndk_root", "host_tag", "build_tools", "platform_api", "native_api"]:
+    for field in ["sdk_root", "ndk_root", "host_tag", "build_tools", "platform_api", "native_api", "abi"]:
         if field not in config:
             fail("android-toolchain.json is missing " + field)
 
@@ -19,6 +19,8 @@ def _android17_toolchain_repository_impl(ctx):
     local_config = dict(config)
     local_config["sdk_root"] = "sdk"
     local_config["ndk_root"] = "ndk"
+    local_config.pop("lief_prefix", None)
+    local_config.pop("llvm_prefix", None)
 
     # The helper C++ headers ship beside the SDK AIDL compiler, not necessarily
     # inside the NDK. Keep the selected exact header tree as a declared input.
@@ -36,6 +38,17 @@ def _android17_toolchain_repository_impl(ctx):
         local_config["signing"] = local_signing
 
     ctx.file("toolchain.json", json.encode_indent(local_config) + "\n")
+    ctx.file("lief-toolchain.cmake", """# Android input to rules_foreign_cc; host compiler flags are inapplicable.
+foreach(variable CC CXX CFLAGS CXXFLAGS ASMFLAGS)
+  unset(ENV{${variable}})
+endforeach()
+set(ANDROID_ABI %s CACHE STRING "" FORCE)
+set(ANDROID_PLATFORM android-%s CACHE STRING "" FORCE)
+set(ANDROID_STL c++_static CACHE STRING "" FORCE)
+set(CMAKE_C_FLAGS "-ffunction-sections -fdata-sections" CACHE STRING "" FORCE)
+set(CMAKE_CXX_FLAGS "-ffunction-sections -fdata-sections" CACHE STRING "" FORCE)
+include("${CMAKE_CURRENT_LIST_DIR}/ndk/build/cmake/android.toolchain.cmake")
+""" % (config["abi"], config["native_api"]))
     sdk_globs = [
         "sdk/build-tools/" + config["build_tools"] + "/**",
         "sdk/platforms/" + config.get("platform_directory", "android-" + str(config["platform_api"])) + "/android.jar",
@@ -43,14 +56,17 @@ def _android17_toolchain_repository_impl(ctx):
     tool_globs = sdk_globs + [
         "ndk/toolchains/llvm/prebuilt/" + config["host_tag"] + "/**",
         "aidl_cpp_headers/**",
+        "ndk/source.properties",
+        "ndk/build/cmake/**",
+        "ndk/meta/**",
         "jdk/**",
         "signing.keystore",
     ]
     ctx.file("BUILD.bazel", """package(default_visibility = ["//visibility:public"])
-exports_files(["toolchain.json"])
+exports_files(["toolchain.json", "lief-toolchain.cmake"])
 filegroup(
     name = "files",
-    srcs = glob(%s, allow_empty = True) + ["toolchain.json"],
+    srcs = glob(%s, allow_empty = True) + ["toolchain.json", "lief-toolchain.cmake"],
 )
 """ % repr(tool_globs))
 

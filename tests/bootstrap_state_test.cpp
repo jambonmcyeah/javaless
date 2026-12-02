@@ -1,4 +1,5 @@
 #include "common/bootstrap_state.h"
+#include "native_parcel_fixture.h"
 
 #include <array>
 #include <cerrno>
@@ -18,6 +19,14 @@
 
 #ifndef F_GET_SEALS
 #define F_GET_SEALS 1034
+#endif
+#ifndef F_ADD_SEALS
+#define F_ADD_SEALS 1033
+#endif
+#ifndef F_SEAL_SEAL
+#define F_SEAL_SEAL 0x0001
+#define F_SEAL_SHRINK 0x0002
+#define F_SEAL_GROW 0x0004
 #endif
 #ifndef F_SEAL_WRITE
 #define F_SEAL_WRITE 0x0008
@@ -47,7 +56,19 @@ execapp::BootstrapState ExampleState(int keepalive = 8) {
     // Deliberately different from the compiled profile: prove the handoff
     // preserves device-derived IDs rather than recreating the pinned table.
     for (auto& code : state.framework_transactions) code += 7;
+    state.framework_layouts = TestNativeParcelLayouts();
     return state;
+}
+
+bool SameLayouts(const execapp::NativeParcelLayouts& left, const execapp::NativeParcelLayouts& right) {
+    std::vector<uint8_t> left_bytes, right_bytes;
+    std::string error;
+    return execapp::EncodeNativeParcelLayouts(left, &left_bytes, &error) &&
+           execapp::EncodeNativeParcelLayouts(right, &right_bytes, &error) && left_bytes == right_bytes;
+}
+
+bool Seal(int fd) {
+    return fcntl(fd, F_ADD_SEALS, F_SEAL_SEAL | F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_WRITE) == 0;
 }
 
 bool Parse(std::vector<std::string> arguments, execapp::LaunchOptions* options,
@@ -158,8 +179,12 @@ void TestRecord() {
         return;
     }
     struct stat status {};
-    Check(fstat(fd, &status) == 0 && status.st_size == static_cast<off_t>(execapp::kHandoffSize),
-          "handoff has fixed wire size");
+    std::vector<uint8_t> payload;
+    Check(execapp::EncodeNativeParcelLayouts(expected.framework_layouts, &payload, &error),
+          "encode expected handoff programs");
+    Check(fstat(fd, &status) == 0 &&
+              status.st_size == static_cast<off_t>(execapp::kHandoffSize + payload.size()),
+          "handoff has an exact fixed header plus bounded layout payload");
     Check((fcntl(fd, F_GETFD) & FD_CLOEXEC) == 0, "handoff survives exec");
     Check((fcntl(fd, F_GET_SEALS) & F_SEAL_WRITE) != 0, "handoff is sealed against writes");
     Check(lseek(fd, 177, SEEK_SET) == 177, "move handoff seek position");
@@ -169,7 +194,8 @@ void TestRecord() {
               decoded.start_seq == expected.start_seq &&
               decoded.binder_keepalive_fds == expected.binder_keepalive_fds &&
               decoded.build_id == expected.build_id &&
-              decoded.framework_transactions == expected.framework_transactions,
+              decoded.framework_transactions == expected.framework_transactions &&
+              SameLayouts(decoded.framework_layouts, expected.framework_layouts),
           "handoff preserves all fields");
     uint8_t byte = 0xff;
     Check(pwrite(fd, &byte, 1, 0) == -1 && errno == EPERM, "kernel rejects sealed handoff mutation");
@@ -178,21 +204,43 @@ void TestRecord() {
 
     // Malformed inputs test actual wire boundaries, not only the encoder.
     for (off_t corrupt_offset : {off_t{0}, off_t{8}, off_t{12}, off_t{35}, off_t{39},
-                                 off_t{360}, off_t{364}, off_t{383}, off_t{387}, off_t{511}}) {
+                                 off_t{360}, off_t{364}, off_t{368}, off_t{372}, off_t{376},
+                                 off_t{380}, off_t{387}, off_t{511}, off_t{512}, off_t{520},
+                                 off_t{528}}) {
         const int corrupt_fd = MutableHandoff(expected);
         Check(corrupt_fd >= 0, "create corrupt-record fixture");
         if (corrupt_fd < 0) continue;
         Check(pwrite(corrupt_fd, &byte, 1, corrupt_offset) == 1, "mutate one wire byte");
+        Check(Seal(corrupt_fd), "seal corrupt fixture before decoder validation");
+        decoded.start_seq = 91;
         Check(!execapp::ReadHandoff(corrupt_fd, &decoded, &error),
               "reject corrupt magic, version, size, count, length, or reserved fields");
+        Check(decoded.start_seq == 91, "invalid record does not publish partial bootstrap state");
         close(corrupt_fd);
     }
-    int short_fd = MutableHandoff(expected);
-    Check(short_fd >= 0, "create truncated-record fixture");
-    if (short_fd >= 0) {
-        Check(ftruncate(short_fd, execapp::kHandoffSize - 1) == 0, "truncate handoff fixture");
-        Check(!execapp::ReadHandoff(short_fd, &decoded, &error), "reject truncated record");
-        close(short_fd);
+    for (const off_t length : {static_cast<off_t>(execapp::kHandoffSize - 1),
+                               static_cast<off_t>(execapp::kHandoffSize),
+                               status.st_size - 1, status.st_size + 1,
+                               static_cast<off_t>(execapp::kMaxHandoffSize + 1)}) {
+        const int size_fd = MutableHandoff(expected);
+        Check(size_fd >= 0, "create record-size fixture");
+        if (size_fd < 0) continue;
+        Check(ftruncate(size_fd, length) == 0, "change record to an invalid exact size");
+        Check(Seal(size_fd), "seal resized record");
+        Check(!execapp::ReadHandoff(size_fd, &decoded, &error),
+              "reject absent/truncated payload, trailing bytes, and oversized record");
+        close(size_fd);
+    }
+    for (uint8_t version : {uint8_t{2}, uint8_t{3}}) {
+        const int old_version = MutableHandoff(expected);
+        Check(old_version >= 0, "create old-version record fixture");
+        if (old_version < 0) continue;
+        Check(pwrite(old_version, &version, 1, 8) == 1 && Seal(old_version),
+              "write and seal obsolete pre-native version tag");
+        Check(!execapp::ReadHandoff(old_version, &decoded, &error) &&
+                  error.find("unsupported handoff version") != std::string::npos,
+              "v2 and v3 are rejected explicitly without an interpreter fallback");
+        close(old_version);
     }
     auto invalid = expected;
     invalid.start_seq = 0;
@@ -212,6 +260,12 @@ void TestRecord() {
     invalid = expected;
     invalid.framework_transactions[1] = invalid.framework_transactions[0];
     Check(execapp::CreateHandoff(invalid, &error) == -1, "reject ambiguous framework transaction codes");
+    invalid = expected;
+    invalid.framework_layouts = {};
+    Check(execapp::CreateHandoff(invalid, &error) == -1, "v4 requires both native reader images");
+    invalid = expected;
+    invalid.framework_layouts.configuration.capture_count = 0;
+    Check(execapp::CreateHandoff(invalid, &error) == -1, "handoff requires a bounds-producing configuration reader");
 }
 
 void TestHandoffIdentity() {
@@ -228,6 +282,9 @@ void TestHandoffIdentity() {
     const int unsealed = MutableHandoff(state);
     Check(unsealed >= 0, "create mutable handoff fixture");
     if (unsealed >= 0) {
+        execapp::BootstrapState ignored;
+        Check(!execapp::ReadHandoff(unsealed, &ignored, &error),
+              "direct handoff read also requires immutable seals");
         Check(!Parse({"native", "--handoff-fd=" + std::to_string(unsealed)}, &options, &error),
               "reject an unsealed launch record before mapping it");
         close(unsealed);
@@ -272,6 +329,25 @@ int HandoffChild(int argc, char** argv) {
     if (!execapp::InstallFrameworkProtocol(options.state.framework_transactions, &error)) return 109;
     if (execapp::FrameworkCode(execapp::FrameworkMethod::ActivityManagerAttachApplication) !=
         ExampleState().framework_transactions[0]) return 110;
+    if (!SameLayouts(options.state.framework_layouts, ExampleState().framework_layouts)) return 111;
+    if (!execapp::InstallNativeParcelLayouts(options.state.framework_layouts, &error)) return 112;
+    const auto* installed = execapp::GetNativeParcelLayouts();
+    if (!installed || !SameLayouts({installed->application_info.program(), installed->configuration.program()},
+                                  ExampleState().framework_layouts)) return 113;
+    // These callback addresses are created by the replacement image. The
+    // inherited native functions contain only offsets into this function table.
+    const auto callback = +[](execapp::NativeParcelFrame* frame, uint32_t destination, uint32_t flags) -> int32_t {
+        ++*static_cast<int*>(frame->reader);
+        frame->values[destination] = {flags, -1, execapp::kNativeValueInitialized};
+        return 0;
+    };
+    execapp::NativeParcelApi api;
+    api.reads.fill(callback);
+    std::array<execapp::NativeParcelValue, 2> values;
+    int calls = 0;
+    execapp::NativeParcelFrame frame{values.data(), &calls, 2, 0, 65536, 0};
+    if (installed->application_info.entry()(&frame, &api) != 0 || calls != 3) return 114;
+    if (installed->configuration.entry()(&frame, &api) != 0 || calls != 6) return 115;
     close(options.handoff_fd);
     // A pipe stands in for the inherited Linux descriptor here. This checks
     // exec/FD mechanics; it does not claim to exercise Android's Binder driver.

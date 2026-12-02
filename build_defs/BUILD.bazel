@@ -1,1 +1,8 @@
-exports_files(["android_apks.bzl", "android_toolchain_repo.bzl"])
+exports_files([
+    "android_apks.bzl",
+    "android_toolchain_repo.bzl",
+    "lief_build.bzl",
+    "lief_source.bzl",
+    "llvm_source.bzl",
+    "native_dependencies.bzl",
+])

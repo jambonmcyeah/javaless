@@ -1,8 +1,53 @@
 load("//build_defs:android_apks.bzl", "android17_apks", "local_host_test")
+load("//build_defs:llvm_source.bzl", "llvm_source_manifest")
+load("//build_defs:lief_build.bzl", "lief_dependency")
+load("//build_defs:native_dependencies.bzl", "native_android_dependency", "native_host_dependency")
 
 package(default_visibility = ["//visibility:public"])
 
-exports_files(["MODULE.bazel", "tools/build_apk.py"])
+exports_files([
+    "MODULE.bazel",
+    "tools/build_apk.py",
+    "tools/build_lief.py",
+    "tools/build_llvm.py",
+    "tools/expose_source_tree.py",
+    "tools/llvm_embed/CMakeLists.txt",
+    "third_party/lief.lock.json",
+    "third_party/llvm.lock.json",
+])
+
+llvm_source_manifest(name = "llvm_source_manifest")
+
+native_host_dependency(
+    name = "llvm_host",
+    sources = "@execapp_llvm_source//:all_srcs",
+    source_anchor = "@execapp_llvm_source//:src/llvm/CMakeLists.txt",
+    source_manifest = "@execapp_llvm_source//:source.json",
+    lock = "third_party/llvm.lock.json",
+    builder = "tools/build_llvm.py",
+    support_files = ["tools/build_lief.py", "tools/llvm_embed/CMakeLists.txt"],
+)
+
+native_android_dependency(
+    name = "llvm_android",
+    sources = "@execapp_llvm_source//:all_srcs",
+    source_anchor = "@execapp_llvm_source//:src/llvm/CMakeLists.txt",
+    source_manifest = "@execapp_llvm_source//:source.json",
+    lock = "third_party/llvm.lock.json",
+    builder = "tools/build_llvm.py",
+    support_files = ["tools/build_lief.py", "tools/llvm_embed/CMakeLists.txt"],
+    host_tools = ":llvm_host",
+)
+
+lief_dependency(name = "lief_host")
+
+lief_dependency(
+    name = "lief_android",
+    platform = "android",
+    toolchain_config = "@android17_toolchain//:toolchain.json",
+    toolchain_files = "@android17_toolchain//:files",
+    toolchain_file = "@android17_toolchain//:lief-toolchain.cmake",
+)
 
 config_setting(
     name = "reflection_start_seq_enabled",
@@ -34,8 +79,18 @@ android17_apks(
         "protocol/**/*.h",
         "protocol/**/*.json",
         "apk/**",
+        "third_party/lief.lock.json",
+        "third_party/llvm.lock.json",
+        "third_party/NOTICE",
+        "third_party/licenses/**",
+        "tools/build_lief.py",
+        "tools/build_llvm.py",
+        "NOTICE",
+        "LICENSE",
     ], allow_empty = True),
     application_id = "dev.execapp",
+    lief_dependency = ":lief_android",
+    llvm_dependency = ":llvm_android",
     reflection_start_seq = select({
         ":reflection_start_seq_enabled": True,
         "//conditions:default": False,
@@ -67,6 +122,10 @@ local_host_test(
         "tests/**",
         "apk/**",
         "tools/*.py",
+        "third_party/**",
     ], allow_empty = True),
     runner = "tests/run_host_tests.py",
+    lief_dependency = ":lief_host",
+    llvm_dependency = ":llvm_host",
+    timeout = "long",
 )

@@ -22,14 +22,18 @@ import sys
 import tempfile
 import zipfile
 
+from build_lief import verify_install as verify_lief_install
+from build_llvm import verify_install as verify_llvm_install
 
-def run(argv: list[str | Path], *, env: dict[str, str], capture: bool = False) -> str:
+
+def run(argv: list[str | Path], *, env: dict[str, str], capture: bool = False,
+        display_output: bool = True) -> str:
     command = [str(arg) for arg in argv]
     print("+ " + shlex.join(command), flush=True)
     result = subprocess.run(command, env=env, text=True, check=True,
                             stdout=subprocess.PIPE if capture else None,
                             stderr=subprocess.STDOUT if capture else None)
-    if capture and result.stdout:
+    if capture and result.stdout and display_output:
         print(result.stdout, end="" if result.stdout.endswith("\n") else "\n", flush=True)
     return result.stdout or ""
 
@@ -39,12 +43,26 @@ def resolve_config_path(config_path: Path, value: str) -> Path:
     return path if path.is_absolute() else config_path.parent / path
 
 
-def load_toolchain(path: Path) -> tuple[dict, dict[str, Path], dict[str, str]]:
+def load_toolchain(path: Path, project: Path | None = None, *, lief_prefix: Path | None = None,
+                   llvm_prefix: Path | None = None) -> tuple[dict, dict, dict[str, str]]:
     config = json.loads(path.read_text(encoding="utf-8"))
     if config.get("schema_version") != 1 or config.get("platform_api") != 37:
         raise ValueError("Expected tools/configure.py configuration for platform API 37")
     sdk = resolve_config_path(path, config["sdk_root"])
     ndk = resolve_config_path(path, config["ndk_root"])
+    if lief_prefix is None and not config.get("lief_prefix"):
+        raise ValueError("Missing LIEF dependency; build //:apks or pass --lief-prefix to the direct driver")
+    if llvm_prefix is None and not config.get("llvm_prefix"):
+        raise ValueError("Missing LLVM dependency; build //:apks or pass --llvm-prefix to the direct driver")
+    lief = lief_prefix.absolute() if lief_prefix else resolve_config_path(path, config["lief_prefix"])
+    compiler = llvm_prefix.absolute() if llvm_prefix else resolve_config_path(path, config["llvm_prefix"])
+    project = project or Path(__file__).resolve().parents[1]
+    config["lief_build"] = verify_lief_install(lief, ndk=ndk, abi=config.get("abi", "arm64-v8a"),
+                                          api=config["native_api"],
+                                          lock_path=project / "third_party/lief.lock.json")
+    config["llvm_build"] = verify_llvm_install(compiler, ndk=ndk, abi=config.get("abi", "arm64-v8a"),
+                                              api=config["native_api"],
+                                              lock_path=project / "third_party/llvm.lock.json")
     llvm = ndk / "toolchains" / "llvm" / "prebuilt" / config["host_tag"]
     build_tools = sdk / "build-tools" / config["build_tools"]
     paths = {name: build_tools / name for name in ("aidl", "aapt2", "zipalign", "apksigner")}
@@ -56,6 +74,11 @@ def load_toolchain(path: Path) -> tuple[dict, dict[str, Path], dict[str, str]]:
         "sysroot": llvm / "sysroot",
         "android.jar": sdk / "platforms" / config.get("platform_directory", "android-37") / "android.jar",
         "aidl_cpp_headers": resolve_config_path(path, config["aidl_cpp_headers"]),
+        "lief_include": lief / "include",
+        "lief_library": lief / "lib/libLIEF.a",
+        "llvm_include": compiler / "include",
+        "llvm_libraries": [compiler / relative for relative in config["llvm_build"]["static_libraries"]],
+        "llvm_system_libraries": config["llvm_build"]["system_libraries"],
     })
     env = dict(os.environ)
     if config.get("java_home"):
@@ -68,7 +91,7 @@ def load_toolchain(path: Path) -> tuple[dict, dict[str, Path], dict[str, str]]:
         if not keytool:
             raise ValueError("keytool missing; select a JDK with tools/configure.py --java-home")
         paths["keytool"] = Path(keytool)
-    for name in ("aidl", "aapt2", "zipalign", "apksigner", "clang++", "android.jar", "keytool"):
+    for name in ("aidl", "aapt2", "zipalign", "apksigner", "clang++", "readelf", "android.jar", "keytool"):
         if not paths[name].is_file():
             raise ValueError(f"Missing tool input {name}: {paths[name]}")
     return config, paths, env
@@ -151,9 +174,13 @@ def compile_native(project: Path, stage: Path, config: dict, tools: dict, env: d
     output = stage / "native-libraries" / abi
     output.mkdir(parents=True)
     common_sources = sorted((project / "src" / "common").rglob("*.cpp"))
+    # The portable layout IR exists only as a bootstrap compiler input/oracle.
+    # After execve the app carries native machine code and app-owned helpers.
+    runtime_common = [source for source in common_sources
+                      if source.name not in ("parcel_program.cpp", "framework_layouts.cpp")]
     runtime_sources = sorted((project / "src" / "runtime").rglob("*.cpp"))
-    bootstrap = project / "src" / "bootstrap" / "bootstrap.cpp"
-    if not bootstrap.is_file() or not runtime_sources:
+    bootstrap_sources = sorted((project / "src" / "bootstrap").rglob("*.cpp"))
+    if not bootstrap_sources or not runtime_sources:
         raise ValueError("Expected src/bootstrap/bootstrap.cpp and src/runtime/*.cpp")
     flags = [
         tools["clang++"],
@@ -161,10 +188,12 @@ def compile_native(project: Path, stage: Path, config: dict, tools: dict, env: d
         "--sysroot=" + str(tools["sysroot"]),
         "-std=c++17", "-O1", "-g", "-fno-omit-frame-pointer",
         "-Wall", "-Wextra", "-Werror=return-type",
+        "-ffunction-sections", "-fdata-sections",
         f"-DEXECAPP_TOOLKIT_FRAME_RATE_FIELDS={toolkit_frame_rate_fields}",
         f"-DEXECAPP_USE_CLIENT_SURFACE={client_surfaces}",
         f"-DEXECAPP_INTENT_CREATOR_TOKEN_FIELD={intent_creator_token_field}",
         "-static-libstdc++", "-Wl,--no-undefined", "-Wl,--build-id=sha1",
+        "-Wl,--gc-sections", "-Wl,--exclude-libs,ALL",
         "-Wl,-z,max-page-size=16384",
         "-I" + str(project / "src"),
         "-I" + str(project / "protocol"),
@@ -173,9 +202,13 @@ def compile_native(project: Path, stage: Path, config: dict, tools: dict, env: d
     ]
     bootstrap_output = output / "libbootstrap.so"
     native_output = output / "libnative_app.so"
-    run(flags + ["-fPIC", "-shared", bootstrap] + common_sources +
+    run(flags + ["-fPIC", "-shared", "-DLIEF_STATIC", "-isystem", tools["lief_include"],
+                 "-isystem", tools["llvm_include"]] +
+        bootstrap_sources + common_sources +
+        ["-Wl,--start-group", tools["lief_library"]] + tools["llvm_libraries"] +
+        ["-Wl,--end-group"] + tools["llvm_system_libraries"] +
         ["-o", bootstrap_output, "-landroid", "-llog", "-ldl"], env=env)
-    run(flags + ["-fPIE", "-pie"] + common_sources + runtime_sources + aidl_sources +
+    run(flags + ["-fPIE", "-pie"] + runtime_common + runtime_sources + aidl_sources +
         ["-o", native_output, "-lbinder_ndk", "-landroid", "-llog", "-ldl"], env=env)
     # Both have ELF type DYN, but only the executable should have an interpreter.
     if tools["readelf"].is_file():
@@ -186,6 +219,30 @@ def compile_native(project: Path, stage: Path, config: dict, tools: dict, env: d
         if "INTERP" in bootstrap_info:
             raise ValueError("libbootstrap.so must be a loadable DSO, not an executable")
     return bootstrap_output, native_output
+
+
+def verify_runtime_engine(path: Path, tools: dict, env: dict) -> dict:
+    """Audit the actual unstripped replacement executable, including local symbols."""
+    dynamic = run([tools["readelf"], "--dynamic", "--wide", path], env=env, capture=True)
+    dependencies = re.findall(r"\(NEEDED\).*?\[([^\]]+)\]", dynamic)
+    forbidden_libraries = [name for name in dependencies
+                           if re.search(r"llvm|lief|wasm|wamr|wasmtime|wasmer|cranelift", name, re.I)]
+    if forbidden_libraries:
+        raise ValueError("Post-exec runtime depends on compiler/VM libraries: " + ", ".join(forbidden_libraries))
+    symbols = run([tools["readelf"], "--symbols", "--demangle", "--wide", path], env=env,
+                  capture=True, display_output=False)
+    if ".symtab" not in symbols:
+        raise ValueError("Post-exec audit requires the full unstripped symbol table")
+    forbidden = re.compile(r"(?:\b(?:llvm|LLVM|LIEF)::|\bLLVM[A-Z_][A-Za-z_0-9]*|\blief_|"
+                           r"\b(?:wasm_runtime_|wasmtime_|wasmer_|m3_))|"
+                           r"\bexecapp::(?:parcel_program::RunProgram|CompileNativeParcel|"
+                           r"(?:[A-Za-z_][A-Za-z_0-9]*::)*CompileNativeParcel(?:Layouts)?)\b")
+    matches = [line.strip() for line in symbols.splitlines() if forbidden.search(line)]
+    if matches:
+        raise ValueError("Post-exec runtime contains compiler/VM/interpreter symbols: " + "; ".join(matches[:8]))
+    return {"engine": "native-aot", "checked_binary": path.name,
+            "checked_full_symbol_table": True, "dynamic_dependencies": dependencies,
+            "compiler_vm_interpreter_symbols_absent": True}
 
 
 def signing_options(config_path: Path, config: dict, tools: dict, env: dict,
@@ -241,8 +298,13 @@ def package_apk(project: Path, stage: Path, tools: dict, env: dict,
     with zipfile.ZipFile(unsigned, "a") as archive:
         for library in native_libraries:
             add_zip_file(archive, library, "lib/" + abi + "/" + library.name, executable=True)
-        if debuggable:
-            add_zip_file(archive, project / "apk" / "wrap.sh", "lib/" + abi + "/wrap.sh", executable=True)
+        # Both variants must reach NativeActivity's pre-exec discovery. The
+        # optional manual wrapper experiment bypasses it and is not packaged.
+        add_zip_file(archive, project / "NOTICE", "assets/licenses/NOTICE")
+        add_zip_file(archive, project / "LICENSE", "assets/licenses/PROJECT-LICENSE")
+        add_zip_file(archive, project / "third_party/NOTICE", "assets/licenses/THIRD-PARTY-NOTICE")
+        for license_file in sorted((project / "third_party/licenses").glob("*.txt")):
+            add_zip_file(archive, license_file, "assets/licenses/" + license_file.name)
     run([tools["zipalign"], "-f", "-P", "16", "4", unsigned, aligned], env=env)
     run([tools["apksigner"], "sign", "--v4-signing-enabled", "false"] + signing +
         ["--out", output, aligned], env=env)
@@ -254,8 +316,11 @@ def package_apk(project: Path, stage: Path, tools: dict, env: dict,
     if any(name.endswith(".dex") for name in entries):
         raise ValueError(f"Unexpected DEX in {variant} APK")
     has_wrap = "lib/" + abi + "/wrap.sh" in entries
-    if has_wrap != debuggable:
-        raise ValueError("wrap.sh must be present only in the debug variant")
+    if has_wrap:
+        raise ValueError("Adaptive APK variants must start through NativeActivity, without wrap.sh")
+    for dependency in ("LIEF", "LLVM"):
+        if "assets/licenses/" + dependency + ".txt" not in entries:
+            raise ValueError(f"Missing {dependency} license in packaged APK")
     # Verify the compiled, installed manifest rather than only its XML template.
     manifest_dump = run([tools["aapt2"], "dump", "xmltree", "--file", "AndroidManifest.xml", output],
                         env=env, capture=True)
@@ -283,6 +348,7 @@ def package_apk(project: Path, stage: Path, tools: dict, env: dict,
         "extract_native_libs": True,
         "has_dex": False,
         "has_wrap_sh": has_wrap,
+        "startup": "NativeActivity-bootstrap-before-exec",
         "signature_verified": True,
         "zip_alignment_verified": True,
         "entries": entries,
@@ -293,7 +359,8 @@ def package_apk(project: Path, stage: Path, tools: dict, env: dict,
 def build(args: argparse.Namespace) -> None:
     project = args.project_root.resolve()
     config_path = args.toolchain_config.resolve()
-    config, tools, env = load_toolchain(config_path)
+    config, tools, env = load_toolchain(config_path, project, lief_prefix=args.lief_prefix,
+                                       llvm_prefix=args.llvm_prefix)
     abi = config.get("abi", "arm64-v8a")
     if abi not in ("arm64-v8a", "x86_64"):
         raise ValueError(f"Unsupported native ABI: {abi}")
@@ -310,6 +377,7 @@ def build(args: argparse.Namespace) -> None:
                                           args.toolkit_frame_rate_fields, args.client_surfaces,
                                           args.intent_creator_token_field)
         elf_checks = [verify_elf(native_libraries[0], False, abi), verify_elf(native_libraries[1], True, abi)]
+        runtime_engine = verify_runtime_engine(native_libraries[1], tools, env)
         signing, signing_mode = signing_options(config_path, config, tools, env, stage)
         variants = []
         for debuggable, output in ((True, args.debug_apk), (False, args.release_apk)):
@@ -326,14 +394,18 @@ def build(args: argparse.Namespace) -> None:
             "abi": abi,
             "native_elf_verification": elf_checks,
             "build_tools": config["build_tools"],
+            "lief_build": config["lief_build"],
+            "llvm_build": config["llvm_build"],
+            "compiler_scope": "libbootstrap.so-before-exec-only",
+            "runtime_engine": runtime_engine,
             "aidl_backend": "ndk",
             "generated_aidl_sources": [path.relative_to(generated).as_posix() for path in aidl_sources],
             "signing_mode": signing_mode,
             "reflection_start_seq_enabled": args.reflection_start_seq,
             "framework_transaction_mapping": {
                 "release": "captured-from-platform-Stub-fields-before-exec",
-                "debug": "pinned-AOSP-wrapper-profile",
-                "handoff": "version-2-sealed-memfd-read-only-mmap",
+                "debug": "captured-from-platform-Stub-fields-before-exec",
+                "handoff": "sealed-memfd-read-only-mmap",
             },
             "wire_feature_flags": {
                 "toolkit_frame_rate_fields": bool(args.toolkit_frame_rate_fields),
@@ -353,6 +425,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--toolchain-config", type=Path, required=True)
+    parser.add_argument("--lief-prefix", type=Path, help="Bazel-built Android LIEF installation")
+    parser.add_argument("--llvm-prefix", type=Path, help="Bazel-built Android LLVM installation")
     parser.add_argument("--application-id", default="dev.execapp")
     parser.add_argument("--debug-apk", type=Path, required=True)
     parser.add_argument("--release-apk", type=Path, required=True)

@@ -1,5 +1,6 @@
 #include "common/bootstrap_state.h"
 #include "common/framework_protocol.h"
+#include "common/native_parcel.h"
 #include "runtime/activity_restart.h"
 #include "runtime/client_transaction.h"
 #include "runtime/framework_calls.h"
@@ -64,6 +65,12 @@ class Runtime {
                    FrameworkCode(FrameworkMethod::ActivityManagerFinishAttachApplication),
                    FrameworkCode(FrameworkMethod::ApplicationThreadBindApplication),
                    FrameworkCode(FrameworkMethod::ApplicationThreadScheduleTransaction));
+      if (options_.mode == LaunchMode::Handoff) {
+        if (!InstallNativeParcelLayouts(options_.state.framework_layouts, &error)) throw WireError(error);
+        EXECAPP_INFO("event=framework_layouts source=bootstrap execution=native_aot application_info_bytes=%zu configuration_bytes=%zu",
+                     options_.state.framework_layouts.application_info.code.size(),
+                     options_.state.framework_layouts.configuration.code.size());
+      }
       if (!platform_.initialize(&error)) throw WireError(error);
       static const AIBinder_Class* app_class = AIBinder_Class_define(
           protocol::kApplicationThreadDescriptor, onCreate, onDestroy, onTransact);

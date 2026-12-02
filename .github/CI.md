@@ -1,86 +1,162 @@
 # Continuous integration
 
 The [CI workflow](workflows/ci.yml) runs on every push, pull request, and manual
-**Actions → CI → Run workflow** request.
+**Actions → CI → Run workflow** request. Build the same graph locally with
+`bazel test //:host_tests` and, after selecting Android tools,
+`bazel build //:apks`.
 
 ## Checks and artifacts
 
 | Job | What it does | Downloadable artifact |
 | --- | --- | --- |
-| Host tests | Runs all Python tests and compiles/runs the C++ host tests through `tests/run_host_tests.py`. This includes new tests added to that runner. | `host-tests` |
-| Android APKs (arm64-v8a) | Builds and verifies both debug and release APKs for an ARM64 device. | `android17-arm64-v8a` |
-| Android APKs (x86_64) | Builds and verifies both variants for a native x86_64 emulator. | `android17-x86_64` |
+| Host tests | Builds pinned host LIEF and LLVM through Bazel, runs Python/native/compiler tests, then checks JNI snapshots against JDK 21. | `host-tests` |
+| Android APKs (arm64-v8a) | Builds target LIEF/LLVM and both APK variants for an ARM64 phone. | `android17-arm64-v8a` |
+| Android APKs (x86_64) | Builds target LIEF/LLVM and both variants for a native x86_64 emulator. | `android17-x86_64` |
 
 The Android jobs start after the host suite passes. Each successful Android
 artifact contains:
 
 - `android17-exec-debug.apk` and `android17-exec-release.apk`;
-- `build-report.json`, including manifest, DEX absence, APK signature, alignment,
-  native architecture, and executable-interpreter checks;
+- `build-report.json`, including manifest, DEX absence, APK signature,
+  alignment, native architecture, and executable-interpreter checks;
+- LIEF/LLVM build provenance in that report, with source and installation hashes;
 - `native-libraries.zip` with unstripped native libraries, and `generated-aidl.zip`;
 - `toolchain.json` with the installed SDK/NDK package revisions;
-- `SHA256SUMS` and build/configuration logs.
+- `SHA256SUMS`, configuration/build logs, and Bazel build events.
 
 Logs are uploaded after failures when available. Artifacts are retained for 14
-days. Download them from the completed workflow run's **Artifacts** section.
+days. Download APKs from a successful run's **Artifacts** section at the
+[GitHub workflow page](https://github.com/jambonmcyeah/javaless/actions/workflows/ci.yml).
+An artifact containing only logs is not a completed APK build.
+
+## One Bazel dependency graph
+
+LIEF uses `rules_foreign_cc`'s `cmake` rule. Its pinned source archive,
+bundled offline CMake dependencies, options, NDK inputs, headers, and static
+library are tracked by Bazel. A small subsequent action verifies and records
+the installed files; that action does not compile or download anything.
+
+LLVM's source comes from the actual BCR `llvm-project` repository. Declared
+Bazel actions build the selected host and Android components from that tree.
+Android LLVM consumes the host TableGen tools. The APK action consumes both
+target installations directly. There is no separate CI step preparing library
+prefixes, and the Android configurator does not require installed LIEF/LLVM.
+
+Only `libbootstrap.so` links LIEF and LLVM. The packaging driver checks the
+replacement executable's actual dynamic dependencies and symbol table for
+compiler, VM, or reader-interpreter leakage. Both APK variants discover and
+compile framework readers before `execve`; debug does not package the old
+`wrap.sh` shortcut.
 
 ## Toolchain
 
-CI uses Ubuntu 24.04, Python 3.12, and Temurin JDK 21. Android dependencies are
-selected explicitly:
+CI uses Ubuntu 24.04, Python 3.12, and Temurin JDK 21.
 
 | Package | Version |
 | --- | --- |
-| Android command-line tools | 22.0 (build 15859902) |
+| Bazel | 9.3.3, matching `.bazelversion` |
+| rules_foreign_cc | 0.17.0 |
+| LIEF | 1.0.0, commit `d05b3499b6934137e917c009a4df0a9dc8cb11c5` |
+| LLVM BCR module | `llvm-project@17.0.4.bcr.1`, upstream LLVM 17.0.4 |
+| Foreign CMake / Ninja | 3.31.12 / 1.13.2 |
+| Android command-line tools | 22.0, build 15859902 |
 | SDK platform | `platforms;android-37.0` |
 | Build-Tools | `build-tools;37.0.0` |
 | NDK | `ndk;30.0.16248370` |
 | Native target API | 37 |
 
-`sdkmanager --channel=3` makes the exact requested NDK package available even
-while it is published in a preview channel. The configurator checks for API 37
-native Binder libraries and required AIDL helper headers; an unavailable or
-incomplete toolchain fails the job instead of silently selecting another API.
-The wrapper explicitly selects the platform package's
-`optional/libbinder_ndk_cpp` headers. AOSP's
-[SDK packaging manifest](https://android.googlesource.com/platform/development/+/master/build/sdk.atree)
-includes these C++ helpers alongside the platform; the job does not assume that
-the NDK or the hosted runner already provides them.
-Source-layout flags match the defaults documented in the project README.
+The Bazel download is checked against the committed SHA-256 in
+[the checksum file](bazel-linux-x86_64.sha256). Update that file when changing
+`.bazelversion`. GitHub Actions dependencies are pinned to full commit IDs.
+The LIEF and LLVM locks record their source and build selections.
 
-Action revisions are pinned to full commit IDs. The pip download cache is keyed
-by `requirements-test.txt`; the Android SDK cache is keyed by runner platform
-and the selected package versions. Both ABI jobs use the same SDK cache because
-the NDK contains both cross-compilers. APKs and signing material are outside
-that cache.
+`sdkmanager --channel=3` makes the exact requested NDK available while it is
+published in a preview channel. The configurator checks the API 37 native Binder
+libraries and selected AIDL helper headers. CI explicitly uses the platform
+package's `optional/libbinder_ndk_cpp` tree, following the
+[AOSP SDK packaging manifest](https://android.googlesource.com/platform/development/+/master/build/sdk.atree).
+Missing prerequisites fail the build rather than select another API.
+
+Cold LLVM builds are substantial. The workflow permits 180 minutes for host
+tests and 240 minutes for each Android job, with two Bazel actions and two
+CMake compilation workers requested. These are limits, not expected durations.
+
+## Persistent Bazel caches
+
+Every CI invocation goes through [bazel-ci.sh](scripts/bazel-ci.sh), which sets
+two stable directories under the runner's temporary directory:
+
+| Cache | Contents | Reuse |
+| --- | --- | --- |
+| Repository cache | Verified dependency downloads | Shared across host and ABI jobs |
+| Disk action cache | Completed action results and content-addressed output files | Host tools plus each ABI's native installations |
+
+The workflow restores and saves these directories using separate
+`actions/cache/restore` and `actions/cache/save` steps. The save steps run
+after a later failure too, preserving dependency actions that already finished.
+An interrupted CMake action does not save its partially compiled object tree;
+only successful Bazel action outputs are reusable.
+
+Cache keys include the runner platform, pinned dependency/build inputs, and a
+host-toolchain fingerprint. Android keys additionally distinguish ABI and NDK
+revision. Restore prefixes allow older entries to seed a new build; Bazel's own
+action hashes determine which outputs match. An Android job can seed its cache
+from the host job to reuse LLVM tools instead of building them again.
+
+The host fingerprint includes the runner image and compiler, CMake, Ninja,
+Python, and JDK versions. It is also passed into the action environment. The
+action PATH is stable across host and Android jobs. These details matter
+because changing an untracked system compiler must invalidate cached output.
+
+The Bazel output base and CMake temporary build directories are not uploaded.
+The Android SDK has its own cache keyed by exact package versions, and pip has
+its standard requirements cache. Signing keys and credentials are outside all
+cache paths. GitHub can evict old entries when its cache quota is reached;
+the workflow remains correct with an empty cache.
+
+References:
+[Bazel caching](https://bazel.build/remote/caching),
+[GitHub dependency caching](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching),
+[rules_foreign_cc CMake rule](https://bazel-contrib.github.io/rules_foreign_cc/cmake.html).
 
 ## Signing and runtime validation
 
 No repository secrets are required. The workflow token has `contents: read`,
-and checkout credentials are not retained. Each Android job uses the build
-driver's temporary development signing key. Its debug and release APKs share
-that key, but a later run or the other ABI job can have a different certificate.
-Do not expect these artifacts to update an installation signed by another run;
-the existing README explains development keystores and reinstalling the test
-package. APK output is consequently not promised to be byte-for-byte identical
-between runs.
+and checkout credentials are not retained. Each Android build uses a temporary
+development key. Its debug/release APKs share that key; another build can have
+a different certificate. The README explains using a persistent development
+keystore or reinstalling the test package. APK bytes are consequently not
+promised to be identical between runs.
 
-These jobs verify host behavior and produce installable APK containers. They
-do not launch Android, exercise Binder against a physical phone, or prove a
-particular OEM Parcel layout works. Use `tools/run_device.py` with an actual
-API 37 device or native-architecture emulator for those checks.
+Both APKs include project and dependency notices under `assets/licenses/`.
+The workflow checks host behavior and APK contents. It does not prove launch,
+drawing, touch, or Back against a physical phone. Use `tools/run_device.py` on
+an actual API 37 device or native-architecture emulator for those checks.
 
-## Local equivalent
+The supplied framework JAR and other manufacturers' ROMs are separate compiler
+test inputs. They are not committed or required for ordinary CI builds.
+The background OEM corpus work does not gate APK production.
 
-Run the fast checks with:
+## Local commands
+
+After installing the prerequisites in the project README:
 
 ```sh
 python3 -m pip install -r requirements-test.txt
-python3 tests/run_host_tests.py
+bazel test //:host_tests
+python3 tests/run_snapshot_jvm_test.py --require-jdk
+
+python3 tools/configure.py \
+  --sdk "$ANDROID_SDK_ROOT" \
+  --ndk "$ANDROID_SDK_ROOT/ndk/30.0.16248370" \
+  --abi arm64-v8a
+bazel build //:apks
 ```
 
-The Android jobs call the existing `tools/configure.py` and
-`tools/build_apk.py` through [build-android.sh](scripts/build-android.sh).
-For ordinary local builds, follow the README's build commands; the CI wrapper
-expects the SDK version variables, `ABI`, `JAVA_HOME`, and `RUNNER_TEMP` from
-the workflow.
+`python3 tests/run_host_tests.py` remains a lightweight local entry point.
+Its LLVM and LIEF checks run when `LLVM_CONFIG` and `EXECAPP_LIEF_PREFIX` are
+provided; the Bazel host-test target always supplies its built dependencies.
+
+[build-android.sh](scripts/build-android.sh) is the CI equivalent of configuring
+the SDK/NDK and building `//:apks`. It copies the five Bazel outputs to the
+artifact directory and records their hashes.

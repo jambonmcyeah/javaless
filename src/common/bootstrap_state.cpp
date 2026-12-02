@@ -35,11 +35,12 @@ namespace execapp {
 namespace {
 
 constexpr std::array<uint8_t, 8> kMagic = {'A', '1', '7', 'E', 'X', 'E', 'C', 0};
-constexpr uint32_t kVersion = 2;
+constexpr uint32_t kVersion = 4;
 constexpr std::size_t kFdOffset = 40;
 constexpr std::size_t kBuildIdOffset = 104;
 constexpr std::size_t kReservedOffset = 360;
 constexpr std::size_t kProtocolIdsOffset = 384;
+constexpr std::size_t kLayoutHeaderOffset = 368;
 static_assert(kProtocolIdsOffset + 4 * kFrameworkMethodCount <= kHandoffSize);
 constexpr const char* kWrapperClass = "com.android.internal.os.WrapperInit";
 constexpr const char* kActivityThreadClass = "android.app.ActivityThread";
@@ -119,6 +120,9 @@ bool ValidateState(const BootstrapState& state, std::string* error) {
         return Fail(error, "handoff build ID is too long or contains a NUL byte");
     }
     if (!ValidateFrameworkTransactions(state.framework_transactions, error)) return false;
+    if (!ValidateNativeParcelLayouts(state.framework_layouts, error)) return false;
+    if (state.framework_layouts.application_info.architecture != CurrentNativeParcelArchitecture())
+        return Fail(error, "handoff native code architecture does not match this process");
     return true;
 }
 
@@ -138,8 +142,8 @@ bool PwriteAll(int fd, const uint8_t* bytes, std::size_t size, std::string* erro
 }
 
 bool ReadMappedRecord(int fd, uint8_t* bytes, std::size_t size, std::string* error) {
-    // The bootstrap seals the memfd before exec. Import only scalar data from
-    // a read-only mapping; no mapped pointer escapes into the native runtime.
+    // The bootstrap seals the memfd before exec. Copy bounded metadata and
+    // native image bytes from a read-only view; no mapped pointer escapes.
     void* mapping = mmap(nullptr, size, PROT_READ, MAP_PRIVATE, fd, 0);
     if (mapping == MAP_FAILED) return Fail(error, ErrnoMessage("mapping handoff", errno));
     std::memcpy(bytes, mapping, size);
@@ -157,7 +161,12 @@ bool WriteHandoff(int fd, const BootstrapState& state, std::string* error) {
     if (fd < 0) return Fail(error, "handoff FD is negative");
     if (!ValidateState(state, error)) return false;
 
-    std::array<uint8_t, kHandoffSize> record{};
+    std::vector<uint8_t> layouts;
+    if (!EncodeNativeParcelLayouts(state.framework_layouts, &layouts, error)) return false;
+    if (layouts.empty() || layouts.size() > kMaxHandoffSize - kHandoffSize) {
+        return Fail(error, "native framework layouts exceed the handoff payload limit");
+    }
+    std::vector<uint8_t> record(kHandoffSize + layouts.size(), 0);
     std::copy(kMagic.begin(), kMagic.end(), record.begin());
     Put32(record.data() + 8, kVersion);
     Put32(record.data() + 12, static_cast<uint32_t>(record.size()));
@@ -174,9 +183,14 @@ bool WriteHandoff(int fd, const BootstrapState& state, std::string* error) {
               record.begin() + kBuildIdOffset);
     Put32(record.data() + kReservedOffset, kFrameworkProtocolSchemaVersion);
     Put32(record.data() + kReservedOffset + 4, static_cast<uint32_t>(kFrameworkMethodCount));
+    Put32(record.data() + kLayoutHeaderOffset, 1);  // Native code bundle schema version.
+    Put32(record.data() + kLayoutHeaderOffset + 4, static_cast<uint32_t>(kHandoffSize));
+    Put32(record.data() + kLayoutHeaderOffset + 8, static_cast<uint32_t>(layouts.size()));
+    Put32(record.data() + kLayoutHeaderOffset + 12, 2);  // Exactly two native reader images.
     for (std::size_t i = 0; i < kFrameworkMethodCount; ++i) {
         Put32(record.data() + kProtocolIdsOffset + 4 * i, state.framework_transactions[i]);
     }
+    std::copy(layouts.begin(), layouts.end(), record.begin() + kHandoffSize);
 
     if (ftruncate(fd, static_cast<off_t>(record.size())) < 0) {
         return Fail(error, ErrnoMessage("sizing handoff", errno));
@@ -186,15 +200,22 @@ bool WriteHandoff(int fd, const BootstrapState& state, std::string* error) {
 
 bool ReadHandoff(int fd, BootstrapState* state, std::string* error) {
     if (state == nullptr) return Fail(error, "null handoff output");
+    // Establish immutability before reading the size, so no concurrent writer
+    // can change the file between fstat and its read-only mapping.
+    constexpr int required_seals = F_SEAL_SEAL | F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_WRITE;
+    const int seals = fcntl(fd, F_GET_SEALS);
+    if (seals < 0 || (seals & required_seals) != required_seals) {
+        return Fail(error, "handoff read requires an immutable sealed memfd");
+    }
     struct stat status {};
     if (fstat(fd, &status) < 0) {
         return Fail(error, ErrnoMessage("stat handoff", errno));
     }
-    if (!S_ISREG(status.st_mode) || status.st_size != static_cast<off_t>(kHandoffSize)) {
-        return Fail(error, "handoff must be a regular descriptor containing exactly 512 bytes");
+    if (!S_ISREG(status.st_mode) || status.st_size <= static_cast<off_t>(kHandoffSize) ||
+        status.st_size > static_cast<off_t>(kMaxHandoffSize)) {
+        return Fail(error, "handoff must contain a 512-byte header and bounded native-code payload");
     }
-
-    std::array<uint8_t, kHandoffSize> record{};
+    std::vector<uint8_t> record(static_cast<size_t>(status.st_size));
     if (!ReadMappedRecord(fd, record.data(), record.size(), error)) return false;
     if (!std::equal(kMagic.begin(), kMagic.end(), record.begin())) {
         return Fail(error, "handoff magic does not match");
@@ -206,6 +227,13 @@ bool ReadHandoff(int fd, BootstrapState* state, std::string* error) {
     if (Get32(record.data() + kReservedOffset) != kFrameworkProtocolSchemaVersion ||
         Get32(record.data() + kReservedOffset + 4) != kFrameworkMethodCount) {
         return Fail(error, "unsupported framework transaction schema or count");
+    }
+    const uint32_t layout_size = Get32(record.data() + kLayoutHeaderOffset + 8);
+    if (Get32(record.data() + kLayoutHeaderOffset) != 1 ||
+        Get32(record.data() + kLayoutHeaderOffset + 4) != kHandoffSize ||
+        Get32(record.data() + kLayoutHeaderOffset + 12) != 2 ||
+        layout_size == 0 || uint64_t{kHandoffSize} + layout_size != record.size()) {
+        return Fail(error, "unsupported layout schema, count, offset, or exact payload size");
     }
 
     const uint32_t pid = Get32(record.data() + 16);
@@ -225,9 +253,8 @@ bool ReadHandoff(int fd, BootstrapState* state, std::string* error) {
                 record.data() + kBuildIdOffset) ||
         !IsZero(record.data() + kBuildIdOffset + build_length,
                 record.data() + kReservedOffset) ||
-        !IsZero(record.data() + kReservedOffset + 8, record.data() + kProtocolIdsOffset) ||
         !IsZero(record.data() + kProtocolIdsOffset + 4 * kFrameworkMethodCount,
-                record.data() + record.size())) {
+                record.data() + kHandoffSize)) {
         return Fail(error, "handoff padding or reserved fields are not zero");
     }
 
@@ -247,6 +274,8 @@ bool ReadHandoff(int fd, BootstrapState* state, std::string* error) {
     for (std::size_t i = 0; i < kFrameworkMethodCount; ++i) {
         parsed.framework_transactions[i] = Get32(record.data() + kProtocolIdsOffset + 4 * i);
     }
+    if (!DecodeNativeParcelLayouts(record.data() + kHandoffSize, layout_size,
+                                  &parsed.framework_layouts, error)) return false;
     if (!ValidateState(parsed, error)) return false;
     *state = std::move(parsed);
     return true;

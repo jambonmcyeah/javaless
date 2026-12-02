@@ -17,3 +17,15 @@ are recorded in the adjacent JSON source locks and implementation comments.
 
 Generated AIDL proxy source in the prebuilt generated-AIDL ZIP is produced by
 the Android SDK AIDL compiler from the supplied minimal interface declarations.
+
+The pre-exec bootstrap statically links the DEX module of LIEF 1.0.0, pinned to
+commit d05b3499b6934137e917c009a4df0a9dc8cb11c5. LIEF and its bundled support
+dependencies are described in third_party/NOTICE, with upstream license texts
+in third_party/licenses. These notices are also packaged in APK assets/licenses.
+The device framework inspected at startup is not redistributed with this project.
+
+The pre-exec bootstrap also statically links selected LLVM 17.0.4 code-generation
+components from Bazel Central Registry llvm-project 17.0.4.bcr.1. See
+third_party/licenses/LLVM.txt for the Apache 2.0 license with LLVM Exceptions.
+Neither LLVM nor LIEF nor the layout IR interpreter is linked into the
+replacement executable. The generated native readers use app-owned helpers.

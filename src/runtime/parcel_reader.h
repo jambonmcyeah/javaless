@@ -4,10 +4,13 @@
 #include <android/binder_parcel.h>
 
 #include <cstdint>
+#include <iomanip>
 #include <limits>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <unordered_set>
+#include <utility>
 
 namespace execapp {
 
@@ -36,8 +39,62 @@ class ParcelReader {
   int32_t size() const { return AParcel_getDataSize(parcel_); }
   int32_t remaining() const { return size() - position(); }
 
+  // Call immediately before a semantic field, rather than after reading it:
+  // a failed transport read can already have advanced the Parcel cursor.
+  ParcelReader& field(std::string name) {
+    field_name_ = std::move(name);
+    field_start_ = position();
+    return *this;
+  }
+  void clearField() { field_name_.clear(); }
+
   [[noreturn]] void fail(const std::string& message) const {
-    throw WireError(message + " at Parcel byte " + std::to_string(position()));
+    std::string error = message + " at Parcel byte " + std::to_string(position());
+    if (!field_name_.empty()) {
+      error += " [field=" + field_name_ + " field_start=" +
+               std::to_string(field_start_) + "]";
+    }
+    throw WireError(error);
+  }
+
+  // Failure-only, bounded diagnostics. Read ordinary words through the NDK
+  // API; never access Parcel storage or its Binder object table directly.
+  // Words the transport refuses to read are represented by '?'. In particular,
+  // this does not reinterpret or acquire a flattened Binder object.
+  std::string diagnosticWindow(int32_t entry_position) const {
+    const int32_t failure_position = position();
+    struct RestorePosition {
+      const AParcel* parcel;
+      int32_t position;
+      ~RestorePosition() { (void)AParcel_setDataPosition(parcel, position); }
+    } restore{parcel_, failure_position};
+    const int32_t parcel_size = size();
+    // Six words before the failure cursor include the rejected length word;
+    // at most twelve words in total are emitted, all within the argument.
+    const int64_t entry = entry_position < 0 ? 0 : entry_position;
+    const int64_t first_argument_word = (entry + 3) & ~int64_t{3};
+    const int64_t failure_word = static_cast<int64_t>(failure_position) & ~int64_t{3};
+    const int64_t preceding_word = failure_word > 24 ? failure_word - 24 : 0;
+    const int64_t first_word = preceding_word > first_argument_word
+        ? preceding_word : first_argument_word;
+    std::ostringstream out;
+    out << "; parcel_start=" << entry_position << " parcel_size=" << parcel_size
+        << " failure_position=" << failure_position << " window_start=" << first_word
+        << " words=[";
+    for (int32_t i = 0; i < 12 && first_word + 4LL * (i + 1) <= parcel_size; ++i) {
+      if (i) out << ',';
+      int32_t value = 0;
+      if (AParcel_setDataPosition(parcel_, static_cast<int32_t>(first_word + 4LL * i))
+              != STATUS_OK ||
+          AParcel_readInt32(parcel_, &value) != STATUS_OK) {
+        out << '?';
+      } else {
+        out << "0x" << std::hex << std::setw(8) << std::setfill('0')
+            << static_cast<uint32_t>(value) << std::dec;
+      }
+    }
+    out << ']';
+    return out.str();
   }
   void check(binder_status_t status, const char* operation) const {
     if (status != STATUS_OK) fail(std::string(operation) + " status=" + std::to_string(status));
@@ -129,14 +186,20 @@ class ParcelReader {
     return true;
   }
   bool skipStringUnits(int32_t unit_size) {
+    const int32_t length_position = position();
     const int32_t units = i32();
     if (units == -1) return false;
-    if (units < 0 || units > 1024 * 1024) fail("invalid string length");
+    if (units < 0 || units > 1024 * 1024) {
+      fail("invalid string length " + std::to_string(units) + " (length_offset=" +
+           std::to_string(length_position) + ")");
+    }
     const int64_t bytes = (static_cast<int64_t>(units) + 1) * unit_size;
     skipBytes((bytes + 3) & ~int64_t{3});
     return true;
   }
   const AParcel* parcel_;
+  std::string field_name_;
+  int32_t field_start_ = 0;
 };
 
 // These consume object contents, not a preceding writeTypedObject presence marker.

@@ -1,21 +1,84 @@
 #include "runtime/client_transaction.h"
 
+#include "common/native_parcel_reader.h"
+
 #include <algorithm>
+#include <initializer_list>
 #include <utility>
 
 namespace execapp {
+namespace {
+
+class NdkProgramReader final : public parcel_wire::Reader {
+ public:
+  explicit NdkProgramReader(ParcelReader& reader) : reader_(reader) {}
+  int32_t position() const override { return reader_.position(); }
+  int32_t size() const override { return reader_.size(); }
+  int32_t i32() override { return reader_.i32(); }
+  int64_t i64() override { return reader_.i64(); }
+  void skipBytes(int64_t bytes) override { reader_.skipBytes(bytes); }
+  void field(const std::string& name) override { reader_.field(name); }
+  [[noreturn]] void fail(const std::string& message) const override { reader_.fail(message); }
+  void captureRect(const parcel_wire::Rect& value) override {
+    if (captured_) reader_.fail("Configuration program captured bounds more than once");
+    bounds_ = {value.left, value.top, value.right, value.bottom};
+    captured_ = true;
+  }
+  bool captured() const { return captured_; }
+  const WireRect& bounds() const { return bounds_; }
+
+ private:
+  ParcelReader& reader_;
+  WireRect bounds_;
+  bool captured_ = false;
+};
+
+void runFrameworkProgram(ParcelReader& reader, const MappedNativeParcelProgram& program,
+                         bool require_bounds = false, WireRect* output_bounds = nullptr) {
+  NdkProgramReader adapter(reader);
+  const auto result = RunNativeParcel(program, adapter);
+  if (!result.complete) throw WireError(result.error);
+  if (require_bounds && !adapter.captured())
+    reader.fail("Configuration program did not capture window bounds");
+  // Publish typed output only after the entire discovered reader succeeds.
+  if (output_bounds && adapter.captured()) *output_bounds = adapter.bounds();
+  reader.clearField();
+}
+
+}  // namespace
 
 void skipConfiguration(ParcelReader& r, WireRect* window_bounds) {
+  if (const auto* layouts = GetNativeParcelLayouts()) {
+    runFrameworkProgram(r, layouts->configuration, true, window_bounds);
+    return;
+  }
   // Configuration.writeToParcel + WindowConfiguration.writeToParcel, Android 17 r1.
-  r.words(3);  // fontScale, mcc, mnc
-  if (r.boolean()) r.skipString8();  // typed LocaleList
-  r.words(18);  // userSetLocale through compatSmallestScreenWidthDp
-  const WireRect bounds = r.rect();
+  for (const char* field : {"Configuration.fontScale", "Configuration.mcc",
+                           "Configuration.mnc"}) r.field(field).words(1);
+  if (r.field("Configuration.locales.presence").boolean())
+    r.field("Configuration.locales.languageTags").skipString8();
+  for (const char* field : {
+           "Configuration.userSetLocale", "Configuration.touchscreen",
+           "Configuration.keyboard", "Configuration.keyboardHidden",
+           "Configuration.hardKeyboardHidden", "Configuration.navigation",
+           "Configuration.navigationHidden", "Configuration.orientation",
+           "Configuration.screenLayout", "Configuration.colorMode", "Configuration.uiMode",
+           "Configuration.screenWidthDp", "Configuration.screenHeightDp",
+           "Configuration.smallestScreenWidthDp", "Configuration.densityDpi",
+           "Configuration.compatScreenWidthDp", "Configuration.compatScreenHeightDp",
+           "Configuration.compatSmallestScreenWidthDp"}) r.field(field).words(1);
+  const WireRect bounds = r.field("WindowConfiguration.bounds").rect();
   if (window_bounds) *window_bounds = bounds;
-  if (r.boolean()) (void)r.rect();  // appBounds
-  (void)r.rect();  // maxBounds
-  r.words(5);  // windowingMode, activityType, alwaysOnTop, rotation, displayRotation
-  r.words(4);  // assetsSeq, seq, fontWeightAdjustment, grammaticalGender
+  if (r.field("WindowConfiguration.appBounds.presence").boolean())
+    (void)r.field("WindowConfiguration.appBounds").rect();
+  (void)r.field("WindowConfiguration.maxBounds").rect();
+  for (const char* field : {
+           "WindowConfiguration.windowingMode", "WindowConfiguration.activityType",
+           "WindowConfiguration.alwaysOnTop", "WindowConfiguration.rotation",
+           "WindowConfiguration.displayRotation", "Configuration.assetsSeq",
+           "Configuration.seq", "Configuration.fontWeightAdjustment",
+           "Configuration.grammaticalGender"}) r.field(field).words(1);
+  r.clearField();
 }
 
 void skipActivityWindowInfo(ParcelReader& r, WireRect* task_bounds) {
@@ -27,76 +90,139 @@ void skipActivityWindowInfo(ParcelReader& r, WireRect* task_bounds) {
 
 namespace {
 
-void skipPlainCharSequence(ParcelReader& r) {
+struct RestoreParcelPosition {
+  const AParcel* parcel;
+  int32_t position;
+  ~RestoreParcelPosition() { (void)AParcel_setDataPosition(parcel, position); }
+};
+
+void skipPlainCharSequence(ParcelReader& r, const char* field = nullptr) {
   // TextUtils.writeToParcel, *without* an AIDL typed-object presence wrapper.
+  if (field) r.field(std::string(field) + ".kind");
   if (r.i32() != 1) r.fail("Spanned CharSequence is outside this POC's wire subset");
+  if (field) r.field(std::string(field) + ".text");
   r.skipString8();
 }
 
 void skipPackageItemInfo(ParcelReader& r) {
-  r.strings8(2);  // name, packageName
-  r.words(1);  // labelRes
-  skipPlainCharSequence(r);
-  r.words(2);  // icon, logo
-  r.skipBundle();
-  r.words(2);  // banner, showUserIcon
-  (void)r.boolean();  // archived
+  r.field("PackageItemInfo.name").skipString8();
+  r.field("PackageItemInfo.packageName").skipString8();
+  r.field("PackageItemInfo.labelRes").words(1);
+  skipPlainCharSequence(r, "PackageItemInfo.nonLocalizedLabel");
+  r.field("PackageItemInfo.icon").words(1);
+  r.field("PackageItemInfo.logo").words(1);
+  r.field("PackageItemInfo.metaData").skipBundle();
+  r.field("PackageItemInfo.banner").words(1);
+  r.field("PackageItemInfo.showUserIcon").words(1);
+  (void)r.field("PackageItemInfo.isArchived").boolean();
 }
 
 void skipApplicationInfo(ParcelReader& r) {
   // ApplicationInfo is squashable. A nonzero offset must reference an actual,
   // previously decoded ApplicationInfo body in this same Parcel.
-  const int32_t relative = r.i32();
+  const int32_t relative = r.field("ApplicationInfo.squashedReference").i32();
   const int32_t body_position = r.position();
   if (relative != 0) {
     if (relative < 0 || relative > body_position || (relative & 3) != 0 ||
         !r.parsed_application_info_positions.count(body_position - relative)) {
       r.fail("invalid/unseen squashed ApplicationInfo reference");
     }
+    r.clearField();
+    return;
+  }
+  if (const auto* layouts = GetNativeParcelLayouts()) {
+    runFrameworkProgram(r, layouts->application_info);
+    r.parsed_application_info_positions.insert(body_position);
     return;
   }
   skipPackageItemInfo(r);
-  r.strings8(4);  // taskAffinity, permission, processName, className
-  r.words(7);  // theme/flags/privateFlags/privateFlagsExt + width limits
-  if (r.boolean()) { (void)r.i64(); (void)r.i64(); }  // storageUuid
-  r.strings8(4);  // scan/source/public dirs
-  r.stringArray8(); r.stringArray8(); r.stringArray8();  // split names/source/public
-  r.requireEmptyList("ApplicationInfo.splitDependencies");
-  r.strings8(3);  // native library directories
-  (void)r.boolean();  // nativeLibraryRootRequiresIsa
-  r.strings8(2);  // ABIs
-  r.stringArray8(); r.stringArray8();  // resourceDirs, overlayPaths
-  r.strings8(2);  // seInfo, seInfoUser
-  r.stringArray8();  // sharedLibraryFiles
-  r.requireEmptyList("ApplicationInfo.sharedLibraryInfos");
-  r.requireEmptyList("ApplicationInfo.optionalSharedLibraryInfos");
-  r.strings8(3);  // data directories
-  r.words(4);  // uid, pccUid, minSdkVersion, targetSdkVersion
-  (void)r.i64();  // version
-  r.words(3);  // enabled, enabledSetting, installLocation
-  r.strings8(2);  // manageSpaceActivityName, backupAgentName
-  r.words(5);  // backup process, description, UI, full backup, extraction rules
-  (void)r.boolean();  // crossProfile
-  r.words(3);  // network security config, category, target sandbox
-  r.skipString8();  // classLoaderName
-  r.stringArray8();  // splitClassLoaderNames
-  r.words(1);  // compileSdkVersion
-  r.strings8(2);  // compileSdkVersionCodename, appComponentFactory
-  r.words(4);  // icon, round icon, hidden API policy, hiddenUntilInstalled
-  r.strings8(3);  // zygote preload name/library/function
-  r.words(3);  // GWP-ASan, MTE, nativeHeapZeroInitialized
-  const int32_t raw_storage_access = r.i32();  // Parcelling.BuiltIn.ForBoolean
-  if (raw_storage_access < -1 || raw_storage_access > 1) r.fail("invalid nullable Boolean");
-  (void)r.i64();  // createTimestamp
-  const int32_t process_classes = r.count("process-class map", false);
-  for (int32_t i = 0; i < process_classes; ++i) {
-    r.skipString16(); r.skipString16();
+  for (const char* field : {"ApplicationInfo.taskAffinity", "ApplicationInfo.permission",
+                           "ApplicationInfo.processName", "ApplicationInfo.className"})
+    r.field(field).skipString8();
+  for (const char* field : {
+           "ApplicationInfo.theme", "ApplicationInfo.flags", "ApplicationInfo.privateFlags",
+           "ApplicationInfo.privateFlagsExt", "ApplicationInfo.requiresSmallestWidthDp",
+           "ApplicationInfo.compatibleWidthLimitDp", "ApplicationInfo.largestWidthLimitDp"})
+    r.field(field).words(1);
+  if (r.field("ApplicationInfo.storageUuid.presence").boolean()) {
+    (void)r.field("ApplicationInfo.storageUuid.mostSignificantBits").i64();
+    (void)r.field("ApplicationInfo.storageUuid.leastSignificantBits").i64();
   }
-  r.words(3);  // locale config, cross UID activity switch, page size flags
-  (void)r.boolean(); (void)r.boolean();  // app lock supported/enabled
-  r.requireEmptyList("ApplicationInfo.unalignedNativeLibraries");
-  r.stringArray16();  // known embedding certificate set
+  for (const char* field : {
+           "ApplicationInfo.scanSourceDir", "ApplicationInfo.scanPublicSourceDir",
+           "ApplicationInfo.sourceDir", "ApplicationInfo.publicSourceDir"})
+    r.field(field).skipString8();
+  r.field("ApplicationInfo.splitNames").stringArray8();
+  r.field("ApplicationInfo.splitSourceDirs").stringArray8();
+  r.field("ApplicationInfo.splitPublicSourceDirs").stringArray8();
+  r.field("ApplicationInfo.splitDependencies").requireEmptyList("ApplicationInfo.splitDependencies");
+  for (const char* field : {
+           "ApplicationInfo.nativeLibraryDir", "ApplicationInfo.secondaryNativeLibraryDir",
+           "ApplicationInfo.nativeLibraryRootDir"}) r.field(field).skipString8();
+  (void)r.field("ApplicationInfo.nativeLibraryRootRequiresIsa").boolean();
+  r.field("ApplicationInfo.primaryCpuAbi").skipString8();
+  r.field("ApplicationInfo.secondaryCpuAbi").skipString8();
+  r.field("ApplicationInfo.resourceDirs").stringArray8();
+  r.field("ApplicationInfo.overlayPaths").stringArray8();
+  r.field("ApplicationInfo.seInfo").skipString8();
+  r.field("ApplicationInfo.seInfoUser").skipString8();
+  r.field("ApplicationInfo.sharedLibraryFiles").stringArray8();
+  r.field("ApplicationInfo.sharedLibraryInfos").requireEmptyList("ApplicationInfo.sharedLibraryInfos");
+  r.field("ApplicationInfo.optionalSharedLibraryInfos")
+      .requireEmptyList("ApplicationInfo.optionalSharedLibraryInfos");
+  for (const char* field : {
+           "ApplicationInfo.dataDir", "ApplicationInfo.deviceProtectedDataDir",
+           "ApplicationInfo.credentialProtectedDataDir"}) r.field(field).skipString8();
+  for (const char* field : {
+           "ApplicationInfo.uid", "ApplicationInfo.pccUid", "ApplicationInfo.minSdkVersion",
+           "ApplicationInfo.targetSdkVersion"}) r.field(field).words(1);
+  (void)r.field("ApplicationInfo.longVersionCode").i64();
+  for (const char* field : {"ApplicationInfo.enabled", "ApplicationInfo.enabledSetting",
+                           "ApplicationInfo.installLocation"}) r.field(field).words(1);
+  r.field("ApplicationInfo.manageSpaceActivityName").skipString8();
+  r.field("ApplicationInfo.backupAgentName").skipString8();
+  for (const char* field : {
+           "ApplicationInfo.backupAgentProcess", "ApplicationInfo.descriptionRes",
+           "ApplicationInfo.uiOptions", "ApplicationInfo.fullBackupContent",
+           "ApplicationInfo.dataExtractionRulesRes"}) r.field(field).words(1);
+  (void)r.field("ApplicationInfo.crossProfile").boolean();
+  for (const char* field : {"ApplicationInfo.networkSecurityConfigRes", "ApplicationInfo.category",
+                           "ApplicationInfo.targetSandboxVersion"}) r.field(field).words(1);
+  r.field("ApplicationInfo.classLoaderName").skipString8();
+  r.field("ApplicationInfo.splitClassLoaderNames").stringArray8();
+  r.field("ApplicationInfo.compileSdkVersion").words(1);
+  r.field("ApplicationInfo.compileSdkVersionCodename").skipString8();
+  r.field("ApplicationInfo.appComponentFactory").skipString8();
+  for (const char* field : {
+           "ApplicationInfo.iconRes", "ApplicationInfo.roundIconRes",
+           "ApplicationInfo.hiddenApiPolicy", "ApplicationInfo.hiddenUntilInstalled"})
+    r.field(field).words(1);
+  for (const char* field : {
+           "ApplicationInfo.zygotePreloadName", "ApplicationInfo.zygotePreloadNativeLib",
+           "ApplicationInfo.zygotePreloadNativeFunc"}) r.field(field).skipString8();
+  for (const char* field : {"ApplicationInfo.gwpAsanMode", "ApplicationInfo.memtagMode",
+                           "ApplicationInfo.nativeHeapZeroInitialized"}) r.field(field).words(1);
+  const int32_t raw_storage_access =
+      r.field("ApplicationInfo.requestRawExternalStorageAccess").i32();
+  if (raw_storage_access < -1 || raw_storage_access > 1) r.fail("invalid nullable Boolean");
+  (void)r.field("ApplicationInfo.createTimestamp").i64();
+  const int32_t process_classes =
+      r.field("ApplicationInfo.appClassNamesByProcess.count").count("process-class map", false);
+  for (int32_t i = 0; i < process_classes; ++i) {
+    const std::string entry = "ApplicationInfo.appClassNamesByProcess[" + std::to_string(i) + "]";
+    r.field(entry + ".processName").skipString16();
+    r.field(entry + ".className").skipString16();
+  }
+  for (const char* field : {
+           "ApplicationInfo.localeConfigRes", "ApplicationInfo.allowCrossUidActivitySwitchFromBelow",
+           "ApplicationInfo.pageSizeAppCompatFlags"}) r.field(field).words(1);
+  (void)r.field("ApplicationInfo.isAppLockSupported").boolean();
+  (void)r.field("ApplicationInfo.isAppLockEnabled").boolean();
+  r.field("ApplicationInfo.unalignedNativeLibraries")
+      .requireEmptyList("ApplicationInfo.unalignedNativeLibraries");
+  r.field("ApplicationInfo.knownActivityEmbeddingCerts").stringArray16();
   r.parsed_application_info_positions.insert(body_position);
+  r.clearField();
 }
 
 void skipComponentInfo(ParcelReader& r) {
@@ -270,61 +396,80 @@ BindServicesResult decodeBindApplicationServices(const AParcel* parcel) {
   if (!parcel) { result.error = "null Parcel"; return result; }
   ParcelReader r(parcel);
   const int32_t start = r.position();
+  const RestoreParcelPosition restore{parcel, start};
   try {
-    (void)r.string16();  // package/process name
-    if (!r.boolean()) r.fail("null bindApplication ApplicationInfo");
+    (void)r.field("bindApplication.packageName").string16();
+    if (!r.field("bindApplication.info.presence").boolean())
+      r.fail("null bindApplication ApplicationInfo");
     skipApplicationInfo(r);
-    r.skipString16(); r.skipString16();  // SDK sandbox volume UUID/package
-    if (r.boolean()) r.fail("SDK sandbox binding is outside this POC's manifest");
-    if (r.boolean()) {
+    r.field("bindApplication.sdkSandboxClientAppVolumeUuid").skipString16();
+    r.field("bindApplication.sdkSandboxClientAppPackage").skipString16();
+    if (r.field("bindApplication.isSdkInSandbox").boolean())
+      r.fail("SDK sandbox binding is outside this POC's manifest");
+    if (r.field("bindApplication.providerList.presence").boolean()) {
       // ProviderInfoList.writeToParcel writes one typed-list count. This
       // manifest has no providers; reject elements instead of guessing layouts.
-      r.requireEmptyList("bindApplication providers");
+      r.field("bindApplication.providerList.count").requireEmptyList("bindApplication providers");
     }
-    r.requireNull("bindApplication instrumentation ComponentName");
-    r.requireNull("bindApplication ProfilerInfo");
-    r.requireNull("bindApplication instrumentation arguments");
-    if (r.binder().get() || r.binder().get())
+    r.field("bindApplication.testName.presence")
+        .requireNull("bindApplication instrumentation ComponentName");
+    r.field("bindApplication.profilerInfo.presence").requireNull("bindApplication ProfilerInfo");
+    r.field("bindApplication.testArguments.presence")
+        .requireNull("bindApplication instrumentation arguments");
+    if (r.field("bindApplication.testWatcher").binder().get() ||
+        r.field("bindApplication.uiAutomationConnection").binder().get())
       r.fail("instrumentation Binder is outside this POC's manifest");
-    r.words(1);  // debugMode
-    (void)r.boolean(); (void)r.boolean();  // Binder tracking/allocation tracking
-    (void)r.boolean(); (void)r.boolean();  // restricted backup/persistent
-    if (!r.boolean()) r.fail("null bindApplication Configuration");
+    r.field("bindApplication.debugMode").words(1);
+    (void)r.field("bindApplication.enableBinderTracking").boolean();
+    (void)r.field("bindApplication.trackAllocation").boolean();
+    (void)r.field("bindApplication.restrictedBackupMode").boolean();
+    (void)r.field("bindApplication.persistent").boolean();
+    if (!r.field("bindApplication.config.presence").boolean())
+      r.fail("null bindApplication Configuration");
     skipConfiguration(r);
-    if (!r.boolean()) r.fail("null bindApplication CompatibilityInfo");
+    if (!r.field("bindApplication.compatInfo.presence").boolean())
+      r.fail("null bindApplication CompatibilityInfo");
     // CompatibilityInfo.writeToParcel, pinned in bind-sources-lock.json.
-    r.words(6);  // compatibility flags, density and four scale floats
-    if (r.boolean()) {
-      r.words(1);  // CameraCompatibilityInfo.rotateAndCropRotation
-      (void)r.boolean(); (void)r.boolean();  // sensor orientation/letterbox
-      r.words(1);  // displayRotationSandbox
-      (void)r.boolean();  // allowTransformInverseDisplay
+    for (const char* field : {
+             "CompatibilityInfo.compatibilityFlags", "CompatibilityInfo.applicationDensity",
+             "CompatibilityInfo.applicationScale", "CompatibilityInfo.applicationInvertedScale",
+             "CompatibilityInfo.applicationDensityScale",
+             "CompatibilityInfo.applicationDensityInvertedScale"}) r.field(field).words(1);
+    if (r.field("CompatibilityInfo.cameraCompatibilityInfo.presence").boolean()) {
+      r.field("CameraCompatibilityInfo.rotateAndCropRotation").words(1);
+      (void)r.field("CameraCompatibilityInfo.shouldOverrideSensorOrientation").boolean();
+      (void)r.field("CameraCompatibilityInfo.shouldLetterboxForCameraCompat").boolean();
+      r.field("CameraCompatibilityInfo.displayRotationSandbox").words(1);
+      (void)r.field("CameraCompatibilityInfo.shouldAllowTransformInverseDisplay").boolean();
     }
-    const int32_t displays = r.count("override density display IDs");
-    if (displays > 0) r.words(displays);
+    const int32_t displays = r.field("CompatibilityInfo.overrideDensityDisplayIds.count")
+        .count("override density display IDs");
+    if (displays > 0) r.field("CompatibilityInfo.overrideDensityDisplayIds").words(displays);
 
     // AIDL's Map uses Parcel.writeMap: entry count, then writeValue(key/value).
     // String and IBinder values are not length-prefixed. This is not a Bundle.
-    const int32_t count = r.count("bindApplication service map", true, 128);
+    const int32_t count =
+        r.field("bindApplication.services.count").count("bindApplication service map", true, 128);
     constexpr int32_t kValueNull = -1, kValueString = 0, kValueBinder = 15;
     for (int32_t i = 0; i < count; ++i) {
-      if (r.i32() != kValueString) r.fail("service map key is not a String");
-      const std::string name = r.string16();
+      const std::string entry = "bindApplication.services[" + std::to_string(i) + "]";
+      if (r.field(entry + ".key.type").i32() != kValueString)
+        r.fail("service map key is not a String");
+      const std::string name = r.field(entry + ".key").string16();
       if (name.empty() || name.size() > 256) r.fail("invalid service map name");
-      const int32_t type = r.i32();
+      const int32_t type = r.field(entry + ".value.type").i32();
       ndk::SpAIBinder service;
-      if (type == kValueBinder) service = r.binder();
+      if (type == kValueBinder) service = r.field(entry + ".value").binder();
       else if (type != kValueNull) r.fail("service map value is not an IBinder");
       if (!result.services.emplace(name, std::move(service)).second)
         r.fail("duplicate service map name");
     }
     result.prefix_complete = true;
   } catch (const WireError& error) {
-    result.error = error.what();
     result.services.clear();  // Never publish a partially decoded capability map.
+    result.error = std::string(error.what()) + r.diagnosticWindow(start);
   }
   result.consumed_bytes = r.position() - start;
-  (void)AParcel_setDataPosition(parcel, start);
   return result;
 }
 

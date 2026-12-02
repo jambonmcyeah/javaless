@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Called by CI after installing the exact SDK/NDK packages in ci.yml.
+# Configure Android tools, then build the complete APK dependency graph.
 set -euo pipefail
-
 : "${ANDROID_SDK_ROOT:?Android SDK root is required}"
 : "${ANDROID_PLATFORM:?Android platform directory is required}"
 : "${ANDROID_BUILD_TOOLS:?Build-Tools version is required}"
@@ -9,17 +8,14 @@ set -euo pipefail
 : "${JAVA_HOME:?JDK root is required}"
 : "${RUNNER_TEMP:?Temporary directory is required}"
 : "${ABI:?Native ABI is required}"
-
 case "$ABI" in
   arm64-v8a|x86_64) ;;
   *) printf 'Unsupported ABI: %s\n' "$ABI" >&2; exit 2 ;;
 esac
-
 output="build/ci-$ABI"
-toolchain_config="$RUNNER_TEMP/android-toolchain-$ABI.json"
+export ANDROID17_TOOLCHAIN_CONFIG="$RUNNER_TEMP/android-toolchain-$ABI.json"
 mkdir -p "$output"
-
-python tools/configure.py \
+python3 tools/configure.py \
   --sdk "$ANDROID_SDK_ROOT" \
   --ndk "$ANDROID_SDK_ROOT/ndk/$ANDROID_NDK" \
   --platform-directory "$ANDROID_PLATFORM" \
@@ -29,15 +25,12 @@ python tools/configure.py \
   --abi "$ABI" \
   --java-home "$JAVA_HOME" \
   --aidl-cpp-headers "$ANDROID_SDK_ROOT/platforms/$ANDROID_PLATFORM/optional/libbinder_ndk_cpp" \
-  --output "$toolchain_config" \
+  --output "$ANDROID17_TOOLCHAIN_CONFIG" \
   2>&1 | tee "$output/configure.log"
-
-# Reports retain exact installed package revisions and toolchain paths.
-python - "$toolchain_config" "$output/toolchain.json" <<'PY'
+python3 - "$ANDROID17_TOOLCHAIN_CONFIG" "$output/toolchain.json" <<'PY'
 import json
 from pathlib import Path
 import sys
-
 config = json.loads(Path(sys.argv[1]).read_text())
 sdk = Path(config["sdk_root"])
 packages = {
@@ -51,22 +44,31 @@ config["installed_package_properties"] = {
 }
 Path(sys.argv[2]).write_text(json.dumps(config, indent=2) + "\n")
 PY
-
-# The build driver creates a temporary development key and deletes it at exit.
-python tools/build_apk.py \
-  --toolchain-config "$toolchain_config" \
-  --debug-apk "$output/android17-exec-debug.apk" \
-  --release-apk "$output/android17-exec-release.apk" \
-  --build-report "$output/build-report.json" \
-  --generated-aidl "$output/generated-aidl.zip" \
-  --native-libraries "$output/native-libraries.zip" \
-  --toolkit-frame-rate-fields 1 \
-  --client-surfaces 1 \
-  --intent-creator-token-field 1 \
+# LIEF and LLVM compile as dependencies of this single Bazel target.
+bash .github/scripts/bazel-ci.sh build //:apks \
+  --build_event_json_file="$PWD/$output/bazel-events.json" \
   2>&1 | tee "$output/build.log"
-
-(
-  cd "$output"
-  sha256sum android17-exec-debug.apk android17-exec-release.apk \
-    build-report.json generated-aidl.zip native-libraries.zip > SHA256SUMS
-)
+python3 - "$output" <<'PY'
+import hashlib
+from pathlib import Path
+import shutil
+import sys
+output = Path(sys.argv[1])
+artifacts = {
+    "apks-debug.apk": "android17-exec-debug.apk",
+    "apks-release.apk": "android17-exec-release.apk",
+    "apks-build-report.json": "build-report.json",
+    "apks-generated-aidl.zip": "generated-aidl.zip",
+    "apks-native-libraries.zip": "native-libraries.zip",
+}
+checksums = []
+for source, target in artifacts.items():
+    destination = output / target
+    shutil.copyfile(Path("bazel-bin") / source, destination)
+    digest = hashlib.sha256()
+    with destination.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    checksums.append(f"{digest.hexdigest()}  {target}")
+(output / "SHA256SUMS").write_text("\n".join(checksums) + "\n")
+PY

@@ -1,0 +1,339 @@
+#include "bootstrap/framework_discovery.h"
+
+#include "bootstrap/framework_snapshot.h"
+#include "bootstrap/lief_catalog.h"
+#include "bootstrap/parcel_compiler.h"
+#include "bootstrap/parcel_native_compiler.h"
+#include "common/parcel_memory_reader.h"
+#include "common/native_parcel_reader.h"
+
+#include <algorithm>
+#include <array>
+#include <exception>
+#include <iomanip>
+#include <map>
+#include <sstream>
+#include <utility>
+
+namespace execapp {
+namespace {
+
+constexpr size_t kMaxDiagnosticLines = 128;
+constexpr size_t kMaxDiagnosticBytes = 1024;
+constexpr size_t kMaxTraceEntries = 256;
+constexpr size_t kMaxTraceBytes = 4096;
+constexpr size_t kMaxClassRequests = 64;
+constexpr size_t kMaxTraceLogEntries = 16;
+
+bool Fail(std::string* error, const std::string& message) {
+    if (error) *error = message;
+    return false;
+}
+
+class Diagnostics {
+public:
+    explicit Diagnostics(std::vector<std::string>* output) : output_(output) {
+        if (output_) output_->clear();
+    }
+    void Add(std::string line) {
+        if (!output_) return;
+        for (char& byte : line) if (byte == '\n' || byte == '\r' || byte == '\t') byte = ' ';
+        if (line.size() > kMaxDiagnosticBytes) {
+            line.resize(kMaxDiagnosticBytes - 3);
+            line += "...";
+        }
+        if (output_->size() < kMaxDiagnosticLines) {
+            output_->push_back(std::move(line));
+        } else {
+            ++omitted_;
+            output_->back() = "event=framework_layout_diagnostics_omitted lines=" + std::to_string(omitted_);
+        }
+    }
+private:
+    std::vector<std::string>* output_;
+    size_t omitted_ = 0;
+};
+
+bool NormalizeTrace(const std::vector<std::string>& source, std::vector<std::string>* result,
+                    const char* description, std::string* error) {
+    if (source.size() > kMaxTraceEntries)
+        return Fail(error, std::string(description) + " exceeds the dependency trace bound");
+    for (const auto& entry : source) {
+        if (entry.empty() || entry.size() > kMaxTraceBytes || entry.find('\0') != std::string::npos)
+            return Fail(error, std::string(description) + " contains an invalid dependency trace");
+    }
+    *result = source;
+    std::sort(result->begin(), result->end());
+    result->erase(std::unique(result->begin(), result->end()), result->end());
+    return true;
+}
+
+// This is a compact diagnostic identity, not an authenticity check. Approval
+// compares the complete encoded program and complete dependency traces below;
+// it never relies on fingerprint equality.
+std::string SchemaFingerprint(const std::vector<uint8_t>& program,
+                              const std::vector<std::string>& sources,
+                              const std::vector<std::string>& constants) {
+    uint64_t hash = UINT64_C(14695981039346656037);
+    const auto byte = [&](uint8_t value) { hash = (hash ^ value) * UINT64_C(1099511628211); };
+    const auto length = [&](size_t value) {
+        for (unsigned i = 0; i < 8; ++i) byte(static_cast<uint8_t>(uint64_t{value} >> (i * 8)));
+    };
+    length(program.size());
+    for (uint8_t value : program) byte(value);
+    for (const auto* trace : {&sources, &constants}) {
+        length(trace->size());
+        for (const auto& entry : *trace) {
+            length(entry.size());
+            for (unsigned char value : entry) byte(value);
+        }
+    }
+    std::ostringstream text;
+    text << std::hex << std::setfill('0') << std::setw(16) << hash;
+    return text.str();
+}
+
+void LogTrace(Diagnostics& diagnostics, const std::string& name, const char* kind,
+              const std::vector<std::string>& trace) {
+    const size_t count = std::min(trace.size(), kMaxTraceLogEntries);
+    for (size_t i = 0; i < count; ++i)
+        diagnostics.Add("event=framework_layout_dependency name=" + name + " kind=" + kind +
+                        " value=" + trace[i]);
+    if (count < trace.size())
+        diagnostics.Add("event=framework_layout_dependency_omitted name=" + name + " kind=" +
+                        kind + " count=" + std::to_string(trace.size() - count));
+}
+
+bool ValidateOracle(const parcel_program::Program& program,
+                    const MappedNativeParcelProgram& native, bool application_info,
+                    const SerializedSample& sample, uint32_t* steps, std::string* error) {
+    try {
+        if (sample.writer_end < 0 || static_cast<size_t>(sample.writer_end) != sample.bytes.size())
+            return Fail(error, "public writer returned an incomplete sample");
+        ParcelMemoryReader reader(sample.bytes);
+        const int32_t prefix = application_info ? 4 : 0;
+        // A new Parcel cannot refer backwards to a previously squashed object.
+        // Keep this wrapper word outside the compiled constructor body, exactly
+        // as the incoming Binder adapter does when handling readSquashed.
+        if (application_info && reader.i32() != 0)
+            return Fail(error, "fresh ApplicationInfo writer emitted a nonzero squash offset");
+        const auto result = parcel_program::RunProgram(program, reader);
+        if (!result.complete) return Fail(error, result.error);
+        if (reader.position() != sample.writer_end || result.consumed_bytes != sample.writer_end - prefix)
+            return Fail(error, "native reader consumed " + std::to_string(reader.position()) +
+                        " of " + std::to_string(sample.writer_end) + " public-writer bytes");
+        ParcelMemoryReader native_reader(sample.bytes);
+        if (application_info && native_reader.i32() != 0)
+            return Fail(error, "invalid ApplicationInfo native oracle prefix");
+        const auto native_result = RunNativeParcel(native, native_reader);
+        if (!native_result.complete) return Fail(error, native_result.error);
+        if (native_reader.position() != sample.writer_end ||
+            native_result.consumed_bytes != result.consumed_bytes ||
+            native_result.steps != result.steps ||
+            native_result.registers.size() != result.registers.size() ||
+            native_reader.has_bounds != reader.has_bounds ||
+            (reader.has_bounds &&
+             (native_reader.bounds.left != reader.bounds.left ||
+              native_reader.bounds.top != reader.bounds.top ||
+              native_reader.bounds.right != reader.bounds.right ||
+              native_reader.bounds.bottom != reader.bounds.bottom)))
+            return Fail(error, "generated native reader disagrees with its pre-exec reference oracle");
+        for (size_t i = 0; i < result.registers.size(); ++i) {
+            const auto& a = result.registers[i];
+            const auto& b = native_result.registers[i];
+            if (a.number != b.number || a.length != b.length ||
+                a.is_object != b.is_object || a.initialized != b.initialized)
+                return Fail(error, "generated native reader register mismatch at " + std::to_string(i));
+        }
+        *steps = native_result.steps;
+        return true;
+    } catch (const std::exception& exception) {
+        return Fail(error, exception.what());
+    }
+}
+
+struct CompiledProbe {
+    CompiledParcelReader reader;
+    std::vector<uint8_t> encoding;
+    std::vector<std::string> sources;
+    std::vector<std::string> constants;
+};
+
+bool CompileProbe(LiefCatalog& catalog, const ParcelCompileResolver& resolver,
+                  const SnapshotMethod& method, SnapshotObjectId receiver, const char* name,
+                  CompiledProbe* probe, std::string* error) {
+    if (!CompileParcelReader(catalog, resolver, method, receiver, &probe->reader, error)) return false;
+    probe->reader.program.name = name;
+    if (!parcel_program::EncodeProgram(probe->reader.program, &probe->encoding, error) ||
+        !NormalizeTrace(probe->reader.source_methods, &probe->sources, "DEX source methods", error) ||
+        !NormalizeTrace(probe->reader.resolved_constants, &probe->constants, "resolved constants", error))
+        return false;
+    return !probe->sources.empty() || Fail(error, "compiled reader has no framework DEX source trace");
+}
+
+bool DiscoverOne(FrameworkSnapshot& snapshot, LiefCatalog& catalog,
+                 const ParcelCompileResolver& resolver, const SnapshotMethod& method,
+                 const char* name, SnapshotObjectId actual, bool application_info,
+                 NativeParcelProgram* program, Diagnostics& diagnostics, std::string* error) {
+    std::string descriptor;
+    std::string reason;
+    if (!snapshot.ObjectDescriptor(actual, &descriptor, &reason))
+        return Fail(error, std::string(name) + " actual object: " + reason);
+    SnapshotObjectId defaults = 0;
+    SnapshotObjectId copy = 0;
+    if (!snapshot.CreateDefaultObject(descriptor, &defaults, &reason))
+        return Fail(error, std::string(name) + " default probe: " + reason);
+    if (!snapshot.CreateCopyObject(actual, &copy, &reason))
+        return Fail(error, std::string(name) + " copy probe: " + reason);
+    const std::array<std::pair<const char*, SnapshotObjectId>, 3> objects{{
+        {"actual", actual}, {"default", defaults}, {"copy", copy},
+    }};
+    CompiledProbe reference;
+    NativeParcelProgram native_program;
+    MappedNativeParcelProgram native_mapping;
+    for (size_t i = 0; i < objects.size(); ++i) {
+        const auto& object = objects[i];
+        const std::string phase = std::string(name) + " " + object.first + " probe";
+        CompiledProbe candidate;
+        if (!CompileProbe(catalog, resolver, method, object.second, name, &candidate, &reason))
+            return Fail(error, phase + " compile: " + reason);
+        if (i == 0) {
+            reference = std::move(candidate);
+            if (!CompileNativeParcel(reference.reader.program, &native_program, &reason) ||
+                !native_mapping.Load(native_program, &reason))
+                return Fail(error, phase + " native compilation: " + reason);
+        } else {
+            if (candidate.encoding != reference.encoding)
+                return Fail(error, phase + " changes the native reader program; instance-specific specialization is unsupported");
+            if (candidate.sources != reference.sources || candidate.constants != reference.constants)
+                return Fail(error, phase + " changes resolved framework gates or helper dependencies");
+        }
+        SerializedSample sample;
+        if (!snapshot.Serialize(object.second, &sample, &reason))
+            return Fail(error, phase + " serialize: " + reason);
+        if (sample.runtime_descriptor != descriptor)
+            return Fail(error, phase + " changed the concrete validation class");
+        uint32_t steps = 0;
+        if (!ValidateOracle(reference.reader.program, native_mapping, application_info, sample, &steps, &reason))
+            return Fail(error, phase + " validate: " + reason);
+        diagnostics.Add("event=framework_layout_probe name=" + std::string(name) + " probe=" +
+                        object.first + " class=" + descriptor + " bytes=" +
+                        std::to_string(sample.bytes.size()) + " steps=" + std::to_string(steps) +
+                        " result=exact native_reference=equal");
+    }
+    const std::string fingerprint = SchemaFingerprint(reference.encoding, reference.sources, reference.constants);
+    diagnostics.Add("event=framework_layout_compiled name=" + std::string(name) +
+                    " schema_fnv1a64=" + fingerprint +
+                    " instructions=" + std::to_string(reference.reader.program.instructions.size()) +
+                    " registers=" + std::to_string(reference.reader.program.register_count) +
+                    " native_bytes=" + std::to_string(native_program.code.size()) +
+                    " sources=" + std::to_string(reference.sources.size()) +
+                    " dependencies=" + std::to_string(reference.constants.size()) + " probes=3");
+    LogTrace(diagnostics, name, "source", reference.sources);
+    LogTrace(diagnostics, name, "constant", reference.constants);
+    *program = std::move(native_program);
+    return true;
+}
+
+}  // namespace
+
+bool DiscoverFrameworkLayouts(JNIEnv* env, jobject context, NativeParcelLayouts* layouts,
+                              std::vector<std::string>* output, std::string* error) {
+    if (!env || !context || !layouts) return Fail(error, "framework discovery requires JNI Context and output");
+    *layouts = {};
+    if (error) error->clear();
+    Diagnostics diagnostics(output);
+    diagnostics.Add("event=framework_layout_discovery scope=ApplicationInfo,Configuration phase=before_exec");
+    try {
+        FrameworkSnapshot snapshot(env);
+        std::string reason;
+        if (!snapshot.Initialize(context, &reason)) return Fail(error, "framework snapshot: " + reason);
+        BootClasspath boot;
+        if (!snapshot.DiscoverBootClasspath(&boot, &reason)) return Fail(error, "framework boot classpath: " + reason);
+        diagnostics.Add("event=framework_layout_classpath source=" + boot.source +
+                        " entries=" + std::to_string(boot.entries.size()));
+
+        LiefCatalog catalog;
+        // A failed or successful lookup is scanned at most once. The catalog's
+        // requested-class mode caches retained units but activates only the
+        // requested definition, preserving actual boot-path shadowing rules.
+        std::map<std::string, std::string> class_attempts;
+        size_t archive_scans = 0;
+        size_t image_visits = 0;
+        catalog.SetClassLoader([&](const std::string& owner, std::string* load_error) {
+            const auto prior = class_attempts.find(owner);
+            if (prior != class_attempts.end())
+                return prior->second.empty() || Fail(load_error, prior->second);
+            if (class_attempts.size() >= kMaxClassRequests)
+                return Fail(load_error, "framework class request limit reached while resolving " + owner);
+            auto attempt = class_attempts.emplace(owner, "class scan incomplete: " + owner).first;
+            for (const auto& archive : boot.entries) {
+                ++archive_scans;
+                bool found = false;
+                std::string scan_error;
+                const bool scanned = snapshot.VisitDexEntries(archive,
+                    [&](const DexImage& image, std::string* parse_error) {
+                        ++image_visits;
+                        if (!catalog.AddImage(image, owner, &found, parse_error)) return DexVisitResult::Error;
+                        if (!found) return DexVisitResult::Continue;
+                        diagnostics.Add("event=framework_layout_class class=" + owner +
+                                        " source=" + image.source_path + "!/" + image.entry_name);
+                        return DexVisitResult::Stop;
+                    }, &scan_error);
+                if (!scanned) {
+                    attempt->second = "cannot resolve " + owner + " from " + archive + ": " + scan_error;
+                    return Fail(load_error, attempt->second);
+                }
+                if (found) {
+                    attempt->second.clear();
+                    return true;
+                }
+            }
+            attempt->second = "installed boot classpath has no readable DEX definition for " + owner +
+                              "; stripped or unavailable framework bytecode cannot be compiled";
+            return Fail(load_error, attempt->second);
+        });
+
+        ParcelCompileResolver resolver;
+        resolver.read_field = [&](const SnapshotField& field, SnapshotObjectId receiver,
+                                  SnapshotValue* value, std::string* read_error) {
+            return snapshot.ReadField(field, receiver, value, read_error);
+        };
+        resolver.read_static = [&](const SnapshotMethod& method, SnapshotValue* value,
+                                   std::string* read_error) {
+            return snapshot.ReadStaticPrimitive(method, value, read_error);
+        };
+        resolver.resolve_virtual = [&](SnapshotObjectId receiver, const SnapshotMethod& method,
+                                       SnapshotMethod* resolved, std::string* resolve_error) {
+            return snapshot.ResolveVirtualMethod(receiver, method, resolved, resolve_error);
+        };
+
+        NativeParcelLayouts discovered;
+        if (!DiscoverOne(snapshot, catalog, resolver,
+                         {"Landroid/content/pm/ApplicationInfo;", "<init>", "(Landroid/os/Parcel;)V"},
+                         kApplicationInfoLayoutName, snapshot.application_info(), true,
+                         &discovered.application_info, diagnostics, &reason) ||
+            !DiscoverOne(snapshot, catalog, resolver,
+                         {"Landroid/content/res/Configuration;", "readFromParcel", "(Landroid/os/Parcel;)V"},
+                         kConfigurationLayoutName, snapshot.configuration(), false,
+                         &discovered.configuration, diagnostics, &reason))
+            return Fail(error, "framework discovery: " + reason);
+
+        std::vector<uint8_t> encoded;
+        if (!EncodeNativeParcelLayouts(discovered, &encoded, &reason))
+            return Fail(error, "framework layout handoff validation: " + reason);
+        diagnostics.Add("event=framework_layout_discovery result=validated layouts=2 probes=6"
+                        " encoded_bytes=" + std::to_string(encoded.size()) +
+                        " retained_dex=" + std::to_string(catalog.retained_images()) +
+                        " retained_bytes=" + std::to_string(catalog.retained_bytes()) +
+                        " class_requests=" + std::to_string(class_attempts.size()) +
+                        " archive_scans=" + std::to_string(archive_scans) +
+                        " image_visits=" + std::to_string(image_visits));
+        *layouts = std::move(discovered);
+        return true;
+    } catch (const std::exception& exception) {
+        return Fail(error, std::string("framework discovery failed before exec: ") + exception.what());
+    }
+}
+
+}  // namespace execapp

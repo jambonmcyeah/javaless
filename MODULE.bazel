@@ -1,5 +1,20 @@
 module(name = "android17_exec_poc", version = "0.1.0")
 
+bazel_dep(name = "llvm-project", version = "17.0.4.bcr.1", repo_name = "llvm_project")
+bazel_dep(name = "rules_foreign_cc", version = "0.17.0")
+
+foreign_tools = use_extension("@rules_foreign_cc//foreign_cc:extensions.bzl", "tools")
+foreign_tools.cmake(version = "3.31.12", mode = "binary")
+foreign_tools.ninja(version = "1.13.2", mode = "binary")
+
+# Resolve LLVM through BCR before the explicit native dependency build. The
+# CMake driver consumes this repository's actual source tree, not another fetch.
+llvm_bcr_source = use_repo_rule("//build_defs:llvm_source.bzl", "llvm_bcr_source")
+llvm_bcr_source(name = "execapp_llvm_source")
+
+lief_source = use_repo_rule("//build_defs:lief_source.bzl", "lief_source")
+lief_source(name = "execapp_lief_source")
+
 # Local SDK/NDK inputs only. Run tools/configure.py before building Android APKs.
 # This repository is evaluated lazily, so //:host_tests needs no Android tools.
 android17_toolchain_repository = use_repo_rule(

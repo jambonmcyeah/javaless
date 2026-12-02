@@ -1,18 +1,48 @@
-# Android 17 exec / Binder POC — device transaction mapping
+# javaless — Android 17 exec / Binder experiment
 
 A deliberately version-specific C++ Android app. It replaces its process image
 with a native executable, implements its own application-thread Binder endpoint,
 creates a WindowManager window, displays a hardware buffer, and handles touch
 and Back without starting a Java VM after exec.
 
-**Both x86_64 APK variants passed a real Android 17 emulator run:** launch,
+**The archived x86_64 APK variants passed a real Android 17 emulator run:** launch,
 visible teal rectangle and white cross, touch to purple, second touch back to
 teal, and Back followed by a clean native process exit. The release experiment
 also preserved its PID and start sequence across exec and recreated its activity
 through Binder in that same process. See [VALIDATION.md](VALIDATION.md) for the
-exact build, hashes, screenshots, logs, and limits of the evidence.
+exact build, hashes, screenshots, logs, and limits of the evidence. Those APKs
+predate the adaptive reader work below; their results do not validate the new
+LIEF/LLVM bootstrap on another device.
 
 ## Artifacts and scope
+
+### Device-derived native Parcel readers
+
+Both newly built variants now enter through the platform's NativeActivity.
+Before `execve`, the C++ bootstrap uses LIEF to inspect the installed framework's
+DEX reader methods, follows supported control flow and concrete helper calls,
+and uses LLVM to compile the extracted Parcel operations into native code for
+the APK's architecture. The initial adaptive payloads are `ApplicationInfo`
+and `Configuration`, including their relevant superclass/nested readers.
+
+The bootstrap compares actual, default, and copy objects' public Parcel writer
+output against both its bounded reference reader and the generated native
+function. Unknown reachable operations, unavailable framework bytecode, or
+different per-instance schemas stop discovery before exec with a named error.
+There are no manufacturer-name or build-fingerprint schema switches.
+
+Handoff v4 carries native code and diagnostic metadata in a sealed memfd. The
+replacement process maps sealed code read/execute and supplies fresh pointers
+to its own C++ Parcel helpers. **LIEF, LLVM, JNI, and the reference interpreter
+are bootstrap-only; there is no WASM or other added execution engine after
+exec.** See [DEVICE_LAYOUTS.md](DEVICE_LAYOUTS.md) for the ABI, validation,
+diagnosis, and remaining compatibility limits.
+
+Builds and APK downloads are published through the repository's
+[GitHub Actions workflow](https://github.com/jambonmcyeah/javaless/actions/workflows/ci.yml).
+Choose a successful run's `android17-arm64-v8a` artifact for an ARM64 phone or
+`android17-x86_64` for a native x86_64 emulator. The heavy dependency and Android
+builds run in CI; see [.github/CI.md](.github/CI.md).
 
 ### Version 0.2: capture the installed framework's transaction IDs
 
@@ -20,14 +50,15 @@ A physical Nothing phone reached the ARM64 executable, but the original pinned
 `attachApplication` code dispatched to `unbroadcastIntent`. Version 0.2 reads
 28 named `Stub.TRANSACTION_*` fields and checks 18 outgoing Java method
 signatures during the existing NativeActivity JNI bootstrap. It puts the plain
-integer table in a sealed 512-byte memfd. After exec the native process verifies
+integer table in a sealed memfd (the original format was 512 bytes). After exec the native process verifies
 the seals, imports the record through a read-only mmap, and uses the table for
 all outgoing methods and incoming callbacks. There is no VM after exec.
 
 See [DEVICE_PROTOCOL.md](DEVICE_PROTOCOL.md) for the phone diagnosis, mapping
-format, validation, and update commands. The release path captures the device's
-IDs; the earlier debug wrapper still uses the pinned AOSP profile. Method
-numbering adapts, but argument and Parcelable layouts remain version-specific.
+format, validation, and update commands. Both current variants capture the
+device's IDs. The archived debug wrapper used a pinned AOSP profile. Other
+private argument layouts outside the two adaptive payloads remain subject to
+the scope limits documented below.
 
 | Artifact directory | Architecture | Runtime validation |
 | --- | --- | --- |
@@ -89,8 +120,8 @@ After binding, the native process allows a short opportunity for normal replay.
 If no launch has arrived, it sends one explicit `startActivity` request for its
 own component with `NEW_TASK | CLEAR_TASK`. This recreates its own task. The new
 launch and all later lifecycle/input events are handled by the native endpoint.
-The request is never repeated with guessed wire layouts. The debug wrapper does
-not need this step.
+The request is never repeated with guessed wire layouts. Both current variants
+use this handoff route; the archived debug wrapper did not need this step.
 
 ### 4. Test the real native architecture and displayed pixels
 
@@ -109,15 +140,17 @@ and a clean native exit.
 
 | Variant | Earliest app-owned startup hook | Behavior |
 | --- | --- | --- |
-| Debug | Packaged `wrap.sh` | Execs the native PIE before the wrapped `app_process` command runs its Java application entry point; reports its real PID through the wrapper pipe |
-| Release | Framework `android.app.NativeActivity` native callback | Briefly uses the existing platform Java framework to enter the callback, captures the start sequence, retains Binder keepalive FDs, then execs in the same PID |
+| Debug | Framework `android.app.NativeActivity` native callback | Captures framework state, discovers and compiles native readers, then execs in the same PID; `android:debuggable=true` |
+| Release | Framework `android.app.NativeActivity` native callback | Performs the same discovery, validation, and same-PID exec; `android:debuggable=false` |
 
 Neither APK contains application-authored Java/Kotlin or DEX. After exec the
 runtime does not create a VM, call Java, or retain a companion framework host
 process. A retained Binder driver FD is not a retained Java address space.
-The release path uses public JNI and version-specific field access only during
-its pre-exec bootstrap; direct JNI succeeded on the tested image. The existing
-reflection experiment remains disabled by default.
+JNI and exact framework member access occur only during the pre-exec bootstrap.
+The old `wrap.sh` remains available as a manual pinned-profile experiment, but
+is not packaged into current APKs because it bypasses discovery. The optional
+start-sequence reflection experiment remains disabled by default; it is
+separate from public reflection used to resolve actual helper implementations.
 
 The native runtime uses NDK Binder, hardware-buffer and surface APIs, plus a
 small private C++ bridge. The build tools themselves use a host JDK for signing.
@@ -126,8 +159,15 @@ not compiled into the app.
 
 ## Build
 
-The repair was built with SDK Platform 37.0, Build-Tools 37.0.0, and NDK
+The build uses SDK Platform 37.0, Build-Tools 37.0.0, and NDK
 30.0.16248370. Python 3 and a JDK providing `java` and `keytool` are required.
+Use the Bazel version in `.bazelversion`. Bazel builds LIEF through
+`rules_foreign_cc`'s CMake rule and resolves the pinned `llvm-project` source
+through the Bazel Central Registry. Their host tools and target static libraries
+are dependencies of the tests and APK build; no separate library installation
+is needed. The Android configurator records the local SDK, NDK, and signing
+tools. See [.github/CI.md](.github/CI.md) and
+[third_party/README.md](third_party/README.md) for dependency pins and caching.
 
 ```sh
 sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;30.0.16248370"
@@ -136,6 +176,8 @@ python3 tools/configure.py \
   --sdk "$ANDROID_SDK_ROOT" \
   --ndk "$ANDROID_SDK_ROOT/ndk/30.0.16248370" \
   --abi x86_64
+
+bazel build //:apks
 ```
 
 For ARM64, configure with `--abi arm64-v8a`. This is also the default. The
@@ -143,32 +185,22 @@ configurator accepts both `android-37` and `android-37.0` platform directories
 and extracted Build-Tools directories such as `android-37.0`. Use `--java-home`
 or `--aidl-cpp-headers` for nonstandard installations.
 
-The existing Bazel wrapper is available:
+The host tests build the same pinned LIEF and LLVM dependencies for the build
+machine and do not require an Android SDK:
 
 ```sh
-bazel build //:apks
 bazel test //:host_tests
 ```
 
-The repair's APKs were built through the underlying SDK/NDK driver directly:
-
-```sh
-python3 tools/build_apk.py \
-  --toolchain-config android-toolchain.json \
-  --debug-apk build/local/android17-exec-debug.apk \
-  --release-apk build/local/android17-exec-release.apk \
-  --build-report build/local/build-report.json \
-  --generated-aidl build/local/generated-aidl.zip \
-  --native-libraries build/local/native-libraries.zip
-
-python3 tests/run_host_tests.py
-```
-
-The driver runs the SDK AIDL NDK generator, cross-compiles both ELF images,
+The APK action runs the SDK AIDL NDK generator, cross-compiles both ELF images,
 links the manifest with `aapt2`, aligns the APK, signs it, and checks the compiled
 manifest and signature. The native payload has an executable interpreter
 (`/system/bin/linker64`) despite its APK-friendly `libnative_app.so` filename.
 Both payloads use 16 KiB ELF load-segment alignment.
+
+The first LLVM build is substantial. CI restores Bazel's repository and action
+caches so completed dependency builds can be reused when their inputs match.
+Download installable APKs from the successful GitHub Actions run linked above.
 
 ### Signing during iterative work
 
@@ -250,8 +282,14 @@ read-only platform flags are retained in `evidence/release-restart-flags.txt`.
 
 | Source | Responsibility |
 | --- | --- |
-| `src/bootstrap/bootstrap.cpp` | NativeActivity startup, start-sequence capture, Binder FD retention and exec |
+| `src/bootstrap/bootstrap.cpp` | NativeActivity startup, discovery, start-sequence capture, Binder FD retention and exec |
+| `src/bootstrap/framework_snapshot.*` | Pre-exec framework objects, exact member resolution and public ZIP/Parcel access |
+| `src/bootstrap/lief_catalog.*`, `parcel_compiler.*` | LIEF-backed DEX metadata and bounded reader extraction |
+| `src/bootstrap/parcel_native_compiler.*` | Bootstrap-only LLVM code generation and relocation-free text extraction |
+| `src/bootstrap/framework_discovery.*` | Probe equivalence and native/reference writer-oracle validation |
 | `src/common/bootstrap_state.*` | Sealed handoff, argument validation, PID pipe |
+| `src/common/native_parcel.*` | Native artifact validation, sealed RX loading and immutable installation |
+| `src/common/native_parcel_reader.*`, `parcel_wire.*` | App-owned native Parcel helpers and generated-code entry ABI |
 | `src/common/framework_protocol.*` | Validated immutable table of device transaction IDs |
 | `src/runtime/framework_calls.*` | Native framework calls using the captured table |
 | `src/runtime/main.cpp` | Native application-thread endpoint, main loop and lifecycle acknowledgments |
@@ -271,7 +309,7 @@ other OEM/QPR builds need their own runtime validation.
 
 ## Provenance
 
-The protocol is pinned to AOSP `android-17.0.0_r1`. Reference source snapshots,
+The remaining reference protocol is pinned to AOSP `android-17.0.0_r1`. Reference source snapshots,
 method IDs, and checksum locks are under `protocol/`; read `protocol/README.md`
 for their roles. The original input's README, validation record, and build
 report remain under `evidence/original/`. Baseline failures and the successful

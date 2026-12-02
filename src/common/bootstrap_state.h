@@ -1,6 +1,7 @@
 #pragma once
 
 #include "common/framework_protocol.h"
+#include "common/native_parcel.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -10,11 +11,15 @@
 
 namespace execapp {
 
-// Wire format v2 is 512 bytes, encoded explicitly as little-endian integers.
+// Wire format v4 has a 512-byte header and a required bounded native-code
+// payload, encoded explicitly as little-endian integers. Earlier records are
+// not accepted. Generated text is relocation-free and architecture checked.
 // It contains no addresses, JNI references, or Binder handles. Binder descriptor
 // numbers refer only to inherited Linux FDs that must remain open until exit.
-// The final region holds the installed framework's 28 transaction numbers.
+// The header holds the installed framework's 28 transaction numbers; the
+// payload carries the two compiled native reader images and diagnostic labels.
 constexpr std::size_t kHandoffSize = 512;
+constexpr std::size_t kMaxHandoffSize = kHandoffSize + kMaxNativeLayoutsBytes;
 constexpr std::size_t kMaxBinderKeepaliveFds = 16;
 constexpr std::size_t kMaxBuildIdBytes = 255;
 
@@ -25,6 +30,7 @@ struct BootstrapState {
     std::vector<int> binder_keepalive_fds;
     std::string build_id;
     FrameworkTransactionIds framework_transactions{};
+    NativeParcelLayouts framework_layouts;
 };
 
 enum class LaunchMode {
@@ -54,9 +60,10 @@ bool ParseLaunchArgs(int argc, char* const argv[], LaunchOptions* result,
 // failure. This needs to run promptly, before Binder/runtime initialization.
 bool ReportWrappedPid(int fd, pid_t pid, std::string* error);
 
-// Write uses pwrite; Read maps the record PROT_READ, copies its validated scalar
-// data, and unmaps it. The FD's seek position is irrelevant. Read checks the
-// record, not the live process identity or descriptor ownership.
+// Write uses pwrite; Read maps the record PROT_READ, copies its validated
+// metadata and native text, and unmaps it. The FD's seek position is irrelevant. Read checks the
+// record and its immutable seals, not the live process identity or descriptor
+// ownership. No pointer into the mapping survives the read.
 bool WriteHandoff(int fd, const BootstrapState& state, std::string* error);
 bool ReadHandoff(int fd, BootstrapState* state, std::string* error);
 

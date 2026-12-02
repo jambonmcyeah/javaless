@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "name": "LLVM",
+  "module": "llvm-project",
+  "module_version": "17.0.4.bcr.1",
+  "llvm_version": "17.0.4",
+  "registry": "https://bcr.bazel.build",
+  "archive_url": "https://github.com/bazel-contrib/llvm-project-redist/releases/download/llvmorg-17.0.4.bcr.1/llvm-project-17.0.4.bcr.1.bzl.tar.zst",
+  "archive_integrity": "sha256-gtqfNq+WA7BvU75HjcNGGblXf9knddbynazNP9DMLMw=",
+  "license": "Apache-2.0 WITH LLVM-exception",
+  "cmake_minimum": "3.20",
+  "components": [
+    "core",
+    "support",
+    "object",
+    "target",
+    "mc",
+    "codegen",
+    "asmprinter",
+    "selectiondag",
+    "nativecodegen"
+  ]
+}
