@@ -7,7 +7,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
-#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -44,22 +43,22 @@ inline constexpr std::size_t default_max_parcel_string_bytes = 1024 * 1024;
 class Parcel final {
 public:
     Parcel() noexcept = default;
-    ~Parcel() noexcept = default;
+    ~Parcel() noexcept;
     Parcel(const Parcel&) = delete;
     Parcel& operator=(const Parcel&) = delete;
-    Parcel(Parcel&& other) noexcept = default;
-    Parcel& operator=(Parcel&& other) noexcept = default;
+    Parcel(Parcel&& other) noexcept;
+    Parcel& operator=(Parcel&& other) noexcept;
 
     [[nodiscard]] static ParcelResult<Parcel> create() noexcept;
     // Object-free, in-memory Parcel bytes only. Rejects unaligned lengths:
     // AParcel_unmarshal would otherwise silently append alignment padding.
     [[nodiscard]] static ParcelResult<Parcel> from_bytes(std::span<const std::uint8_t> bytes) noexcept;
-    [[nodiscard]] AParcel* native_handle() const noexcept { return parcel_.get(); }
-    [[nodiscard]] AParcel* release() noexcept { return parcel_.release(); }
+    [[nodiscard]] AParcel* native_handle() const noexcept { return parcel_; }
+    [[nodiscard]] AParcel* release() noexcept;
 
 private:
     explicit Parcel(AParcel* parcel) noexcept : parcel_(parcel) {}
-    std::unique_ptr<AParcel, decltype([](AParcel* parcel) noexcept { AParcel_delete(parcel); })> parcel_;
+    AParcel* parcel_ = nullptr;
 };
 
 static_assert(sizeof(Parcel) == sizeof(AParcel*));
@@ -81,6 +80,9 @@ public:
     [[nodiscard]] ParcelResult<bool> read_bool() noexcept;
     [[nodiscard]] ParcelResult<float> read_float() noexcept;
     [[nodiscard]] ParcelResult<double> read_double() noexcept;
+    // UTF-8 result, converted by the public NDK API. max_bytes excludes NUL.
+    // Strings require a two-byte-aligned cursor; malformed non-null strings
+    // cannot become successful null results through NDK's allocator callback.
     [[nodiscard]] ParcelResult<std::optional<std::string>> read_string(
         std::size_t max_bytes = default_max_parcel_string_bytes) noexcept;
 
@@ -108,6 +110,8 @@ public:
     [[nodiscard]] ParcelResult<void> write_bool(bool value) noexcept;
     [[nodiscard]] ParcelResult<void> write_float(float value) noexcept;
     [[nodiscard]] ParcelResult<void> write_double(double value) noexcept;
+    // max_bytes excludes NUL. A bounded temporary copy provides the C string
+    // required by NDK; UTF-8/UTF-16 wire conversion remains with the platform.
     [[nodiscard]] ParcelResult<void> write_string(std::optional<std::string_view> value,
         std::size_t max_bytes = default_max_parcel_string_bytes) noexcept;
 
