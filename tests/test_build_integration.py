@@ -58,7 +58,7 @@ class BuildIntegrationTests(unittest.TestCase):
             "llvm_version": llvm_lock["llvm_version"], "archive_integrity": llvm_lock["archive_integrity"],
             "lock_sha256": build_lief.sha256(build_llvm.LOCK_FILE),
             "target": self.manifest["target"], "native_target": "AArch64",
-            "include_directory": "include", "static_libraries": ["lib/libLLVMCore.a"],
+            "include_directory": "include", "static_libraries": ["lib/libLLVMCore.a"], "debug_information": False,
             "library_sha256": {"lib/libLLVMCore.a": build_lief.sha256(self.llvm_prefix / "lib/libLLVMCore.a")},
             "headers_sha256": build_lief.headers_sha256(self.llvm_prefix / "include"),
             "system_libraries": ["-ldl", "-lm"], "tool_sha256": {},
@@ -146,6 +146,24 @@ class BuildIntegrationTests(unittest.TestCase):
         self.write(self.llvm_prefix / "llvm-build.json", json.dumps(self.llvm_manifest))
         with self.assertRaisesRegex(ValueError, "wrong architecture"):
             verify()
+
+    def test_llvm_debug_policy_checks_effective_ndk_flag_order(self):
+        directory = self.root / "llvm-configure"
+        commands = directory / "compile_commands.json"
+        self.write(commands, json.dumps([
+            {"command": "clang++ -g -DANDROID -g0 -O3 -c input.cpp"},
+            {"arguments": ["clang", "-g", "-g0", "-O3", "-c", "input.c"]},
+        ]))
+        build_llvm.verify_debug_policy(directory)
+        for flags in ("-g -O3", "-g0 -g", "-g0 -gline-tables-only", "-O3"):
+            with self.subTest(flags=flags):
+                commands.write_text(json.dumps([{"command": "clang++ " + flags + " -c input.cpp"}]))
+                with self.assertRaisesRegex(ValueError, "does not disable debug information"):
+                    build_llvm.verify_debug_policy(directory)
+        self.llvm_manifest.pop("debug_information")
+        self.write(self.llvm_prefix / "llvm-build.json", json.dumps(self.llvm_manifest))
+        with self.assertRaisesRegex(ValueError, "debug_information"):
+            build_llvm.verify_install(self.llvm_prefix, ndk=self.ndk, abi="arm64-v8a", api=37)
 
     def test_all_bootstrap_sources_link_compilers_and_ir_only_before_exec(self):
         project = self.root / "project"

@@ -35,6 +35,8 @@ class SystemLlvmTests(unittest.TestCase):
     def write_tools(self, *, tblgen_version: str | None = None):
         config = self.installed / "bin/llvm-config"
         values = {"--version": self.version, "--includedir": str(self.installed / "include"),
+                  "--cppflags": "-I" + str(self.installed / "include") + " -D_GNU_SOURCE -D__STDC_CONSTANT_MACROS",
+                  "--host-target": "x86_64-unknown-linux-gnu",
                   "--bindir": str(self.installed / "bin"), "--libfiles": str(self.installed / "lib/libLLVM-17.so"),
                   "--system-libs": ""}
         config.write_text(f"#!{sys.executable}\nimport sys\nvalues={values!r}\n"
@@ -60,6 +62,9 @@ class SystemLlvmTests(unittest.TestCase):
                                           "--libs", "core", "codegen", "nativecodegen", "object"], text=True)
         self.assertEqual(result.splitlines(), [str(relocated / "include"), str(relocated / "lib/libLLVM-17.so")])
         self.assertTrue((relocated / "lib/libLLVM-17.so.1").is_file())
+        flags = subprocess.check_output([str(relocated / "bin/llvm-config"), "--cppflags", "--host-target"], text=True)
+        self.assertEqual(flags.splitlines(), ["-I" + str(relocated / "include") + " -D_GNU_SOURCE -D__STDC_CONSTANT_MACROS",
+                                             "x86_64-unknown-linux-gnu"])
 
     def test_rejects_wrong_major_and_mixed_tools(self):
         self.version = "18.1.8"

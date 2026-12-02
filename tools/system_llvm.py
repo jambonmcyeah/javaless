@@ -100,6 +100,12 @@ def configure(config: Path, output: Path) -> dict:
     system_flags = shlex.split(query(config, "--link-shared", "--system-libs", *COMPONENTS))
     if any(flag != "-pthread" and not re.fullmatch(r"-l[A-Za-z0-9_+.-]+", flag) for flag in system_flags):
         raise ValueError("Unsupported system LLVM link flags")
+    cpp_flags = [flag for flag in shlex.split(query(config, "--cppflags")) if flag != "-I" + str(include)]
+    if any(not re.fullmatch(r"-[DU][A-Za-z_][A-Za-z0-9_]*(?:=[^\r\n]*)?", flag) for flag in cpp_flags):
+        raise ValueError("Unsupported system LLVM preprocessor flags")
+    host_target = query(config, "--host-target")
+    if not re.fullmatch(r"[A-Za-z0-9_.+-]+", host_target):
+        raise ValueError("Invalid system LLVM host target")
     output.mkdir(parents=True, exist_ok=True)
     headers = files_under(include)
     for relative, path in headers.items():
@@ -127,7 +133,8 @@ def configure(config: Path, output: Path) -> dict:
         "schema_version": 1, "name": "LLVM", "origin": "system",
         "llvm_version": version, "tablegen_version": match.group(1),
         "required_major": REQUIRED_MAJOR, "host_system": platform.system(),
-        "host_machine": platform.machine(), "include_directory": "include",
+        "host_machine": platform.machine(), "host_target": host_target, "include_directory": "include",
+        "preprocessor_flags": cpp_flags,
         "shared_libraries": list(dict.fromkeys(library_paths)),
         "system_libraries": system_flags,
         "library_sha256": {relative: sha256(path) for relative, path in sorted(library_files.items())},
@@ -185,6 +192,8 @@ values = {
     "--version": manifest["llvm_version"], "--prefix": str(root),
     "--includedir": str(root / "include"), "--libdir": str(root / "lib"),
     "--bindir": str(root / "bin"), "--shared-mode": "shared",
+    "--host-target": manifest["host_target"],
+    "--cppflags": shlex.join(["-I" + str(root / "include"), *manifest["preprocessor_flags"]]),
     "--ldflags": shlex.join(["-L" + str(root / "lib")]),
     "--libs": shlex.join([str(root / path) for path in manifest["shared_libraries"]]),
     "--libfiles": shlex.join([str(root / path) for path in manifest["shared_libraries"]]),

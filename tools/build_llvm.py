@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -43,6 +44,23 @@ def native_target(target: dict) -> str:
     raise ValueError(f"Unsupported LLVM native architecture: {architecture}")
 
 
+def verify_debug_policy(directory: Path) -> None:
+    """Check generated compiler commands, including NDK-injected defaults.
+
+    The NDK prepends -g even for Release. An explicit later -g0 keeps temporary
+    objects, installed archives, and the Bazel cache within a useful disk size.
+    """
+    commands = json.loads((directory / "compile_commands.json").read_text())
+    if not commands:
+        raise ValueError("LLVM configuration did not export compiler commands")
+    mode = re.compile(r"-g(?:[0-3]|gdb[0-3]?|line-tables-only|line-directives-only|full)?$")
+    for command in commands:
+        arguments = command.get("arguments") or shlex.split(command["command"])
+        modes = [argument for argument in arguments if mode.fullmatch(argument)]
+        if not modes or modes[-1] != "-g0":
+            raise ValueError("LLVM compiler command does not disable debug information after NDK defaults")
+
+
 def source_metadata(source: Path, manifest: Path, lock: dict) -> dict:
     metadata = json.loads(manifest.read_text(encoding="utf-8"))
     for key in ("module", "module_version", "llvm_version", "archive_integrity"):
@@ -66,7 +84,8 @@ def verify_install(prefix: Path, *, ndk: Path | None = None, abi: str | None = N
     expected = {"schema_version": 1, "name": "LLVM", "module_version": lock["module_version"],
                 "llvm_version": lock["llvm_version"], "archive_integrity": lock["archive_integrity"],
                 "lock_sha256": sha256(lock_path), "target": expected_target,
-                "native_target": native_target(expected_target), "include_directory": "include"}
+                "native_target": native_target(expected_target), "include_directory": "include",
+                "debug_information": False}
     for key, value in expected.items():
         if manifest.get(key) != value:
             raise ValueError(f"LLVM installation {key} does not match this source/target; rebuild it")
@@ -134,8 +153,9 @@ def build(source: Path, source_manifest: Path, output: Path, *, ndk: Path | None
             "EXECAPP_LLVM_SOURCE": str(source), "EXECAPP_LLVM_TARGET": architecture,
             "CMAKE_BUILD_TYPE": "Release", "CMAKE_INSTALL_PREFIX": str(output),
             "CMAKE_INSTALL_LIBDIR": "lib", "CMAKE_POSITION_INDEPENDENT_CODE": "ON",
-            "CMAKE_C_FLAGS": "-ffunction-sections -fdata-sections",
-            "CMAKE_CXX_FLAGS": "-ffunction-sections -fdata-sections",
+            "CMAKE_C_FLAGS": "-g0 -ffunction-sections -fdata-sections",
+            "CMAKE_CXX_FLAGS": "-g0 -ffunction-sections -fdata-sections",
+            "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
             "BUILD_SHARED_LIBS": "OFF", "LLVM_BUILD_LLVM_DYLIB": "OFF", "LLVM_LINK_LLVM_DYLIB": "OFF",
             "LLVM_ENABLE_PROJECTS": "", "LLVM_ENABLE_RUNTIMES": "", "LLVM_INCLUDE_RUNTIMES": "OFF",
             "LLVM_TARGETS_TO_BUILD": architecture, "LLVM_TARGET_ARCH": architecture,
@@ -169,6 +189,7 @@ def build(source: Path, source_manifest: Path, output: Path, *, ndk: Path | None
         generator = "Ninja" if shutil.which("ninja") else "Unix Makefiles"
         run([cmake, "-S", ROOT / "tools/llvm_embed", "-B", work, "-G", generator] +
             [f"-D{key}={value}" for key, value in sorted(options.items())], env=env)
+        verify_debug_policy(work)
         run([cmake, "--build", work, "--target", "execapp_llvm", "--parallel", str(jobs)], env=env)
         for component in ("execapp-llvm", "llvm-headers"):
             run([cmake, "--install", work, "--component", component], env=env, capture=True)
@@ -178,7 +199,7 @@ def build(source: Path, source_manifest: Path, output: Path, *, ndk: Path | None
         "schema_version": 1, "name": "LLVM", "module_version": lock["module_version"],
         "llvm_version": lock["llvm_version"], "archive_integrity": lock["archive_integrity"],
         "lock_sha256": sha256(lock_path), "target": target, "native_target": architecture,
-        "include_directory": "include", "static_libraries": libraries,
+        "include_directory": "include", "static_libraries": libraries, "debug_information": False,
         "library_sha256": {relative: sha256(output / relative) for relative in libraries},
         "system_libraries": system_libraries, "headers_sha256": headers_sha256(output / "include"),
         "tool_sha256": {relative: sha256(output / relative) for relative in
