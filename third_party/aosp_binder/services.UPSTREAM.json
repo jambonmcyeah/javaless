@@ -9,8 +9,8 @@
   "files": [
     {
       "path": "upstream/frameworks-native/libs/binder/IServiceManager.cpp",
-      "bytes": 22368,
-      "sha256": "1b73149b9865baf4852c3b3c5d0255d31a45beab1ef16dcfc59d62381ca4b3e1",
+      "bytes": 22362,
+      "sha256": "829a9236bc391b86f6c0a0e966dc7f39374257837eaa88333c9ac79da095042e",
       "upstream": {
         "project": "frameworks-native",
         "revision": "ae266dcb706d083868578cfedce381ef44488a07",
@@ -22,8 +22,8 @@
     },
     {
       "path": "upstream/frameworks-native/libs/binder/IServiceManagerFFI.cpp",
-      "bytes": 1229,
-      "sha256": "df79bfd2fbb2df2d6b27f74b4e5705dfd1eae0af9b5e4b2ce57a65fa965124da",
+      "bytes": 1223,
+      "sha256": "345a78d3063fd85137fdb918eeeb492024c68425cc7b2a19d855bdccc1807d9c",
       "upstream": {
         "project": "frameworks-native",
         "revision": "ae266dcb706d083868578cfedce381ef44488a07",
@@ -111,14 +111,14 @@
   "adaptations": [
     {
       "path": "adapters/kernel_service_manager.cpp",
-      "bytes": 1223,
-      "sha256": "0d0fae7755c053c8fbf1ab5076e5307e5bb67592d8a9237b793848cf0115efe3",
+      "bytes": 1211,
+      "sha256": "deb981a10b2ba07237efa427327d9c66e5f14752cb7189ade8a7f897c1793166",
       "purpose": "Project-owned noexcept/expected adapter to the real ProcessState kernel context object; no alternate backend or service stub."
     },
     {
       "path": "include/javaless/android17/kernel_service_manager.h",
-      "bytes": 723,
-      "sha256": "fbb8f14ccb7b9dde409a858ebf218f02db8fdd07e9e126fb69af1981e43946d8",
+      "bytes": 711,
+      "sha256": "bd7ec2c36e62227eb070e4352998314a6d4a879e7eca616439764ff3495cb13f",
       "purpose": "Project-owned noexcept/expected adapter to the real ProcessState kernel context object; no alternate backend or service stub."
     }
   ],
