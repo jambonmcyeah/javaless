@@ -58,7 +58,11 @@ def verify_debug_policy(directory: Path) -> None:
         arguments = command.get("arguments") or shlex.split(command["command"])
         modes = [argument for argument in arguments if mode.fullmatch(argument)]
         if not modes or modes[-1] != "-g0":
-            raise ValueError("LLVM compiler command does not disable debug information after NDK defaults")
+            source = command.get("file", "<unknown source>")
+            flags = shlex.join(modes) if modes else "<none>"
+            raise ValueError(
+                "LLVM compiler command does not disable debug information after NDK defaults: "
+                f"{source} (debug flags in order: {flags}; expected final -g0)")
 
 
 def source_metadata(source: Path, manifest: Path, lock: dict) -> dict:
@@ -155,6 +159,8 @@ def build(source: Path, source_manifest: Path, output: Path, *, ndk: Path | None
             "CMAKE_INSTALL_LIBDIR": "lib", "CMAKE_POSITION_INDEPENDENT_CODE": "ON",
             "CMAKE_C_FLAGS": "-g0 -ffunction-sections -fdata-sections",
             "CMAKE_CXX_FLAGS": "-g0 -ffunction-sections -fdata-sections",
+            # LLVM's x86 BLAKE3 sources use ASM, which does not inherit C/CXX flags.
+            "CMAKE_ASM_FLAGS": "-g0",
             "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
             "BUILD_SHARED_LIBS": "OFF", "LLVM_BUILD_LLVM_DYLIB": "OFF", "LLVM_LINK_LLVM_DYLIB": "OFF",
             "LLVM_ENABLE_PROJECTS": "", "LLVM_ENABLE_RUNTIMES": "", "LLVM_INCLUDE_RUNTIMES": "OFF",
