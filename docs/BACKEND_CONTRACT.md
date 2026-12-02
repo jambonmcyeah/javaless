@@ -12,14 +12,14 @@ for example, `<javaless/content/context.hpp>` defines `jl::content::Context`.
 
 | Location | Responsibility | Allowed project dependencies |
 | --- | --- | --- |
-| `include/javaless/{app,content,graphics,os,view}/` and portable implementation under `src/sdk/` or `src/frontends/` | Frontend templates, application policy, lifecycle sequencing, canvas operations, public values | Other frontend headers, neutral core, generic backend contracts and the selection seam |
+| `include/javaless/{app,content,graphics,os,view}/` and portable implementation under `src/sdk/` or `src/frontends/` | Frontend templates, application policy, lifecycle sequencing, public values | Other frontend headers, neutral core, generic backend contracts and the selection seam |
 | `include/javaless/core/`, excluding `error.hpp` | Neutral `ref`, `Result`, domain-tagged semantic definitions and compile requirements | Neutral core and the C++ standard library |
 | `include/javaless/core/error.hpp` | Frontend `Error<T>`, `ErrorCode<T>` and `Status<T>` | Neutral semantic definitions and selected provider |
 | `include/javaless/backend/*.hpp` | Provider concepts and the single selection seam | Neutral core and generic contracts; only `selected.hpp` includes the configured composition header |
 | `include/javaless/backend/ndk/`, `src/platform/ndk/` | Version-independent NDK resource and Parcel adapters | Neutral types, generic contracts and actual NDK APIs |
 | `include/javaless/backend/jni/`, `src/platform/jni/` | Version-independent JNI state and provider | Neutral types, generic contracts and actual JNI APIs |
 | `include/javaless/backend/android17/`, `src/platform/android17/` | Android 17 provider, private framework protocol, discovery and platform mechanics | Neutral contracts, shared backend components and this version's private implementation |
-| `include/javaless/integration/`, `src/integration/android17/` | Context construction, application entry, lifecycle/input adaptation and Canvas conversion | The frontend and the selected backend, with explicit domain conversions |
+| `include/javaless/integration/`, `src/integration/android17/` | Context construction, application entry, lifecycle/input adaptation and mapped-frame handoff | The frontend and the selected backend, with explicit domain conversions |
 
 NDK and JNI code are backend implementations. Neither depends on a particular
 Android-version backend. Android 17 composes the shared NDK component with its
@@ -27,10 +27,14 @@ private framework adaptation. A future version implements the same contracts;
 it does not add version branches throughout the frontend.
 
 Private window/graphics code uses backend-domain extents and frame descriptors.
-The Android integration creates the frontend `Canvas<>` when invoking the
-application. The backend does not expose a frontend `Canvas`, activity session,
-or frontend error through its own interface. Bootstrap and post-exec linkage
-restrictions remain separate requirements in [ARCHITECTURE.md](ARCHITECTURE.md).
+The Android integration invokes the application's draw callback with a borrowed
+`std::span<std::byte>`, a frontend `Extent<>` value and the actual row stride in
+bytes. The current software-window path supplies RGBA8888 pixels. The mapping
+remains valid until the callback returns; the application must not retain the
+span. The SDK has no Canvas, rectangle-fill routine or other software renderer.
+The demo's pixel drawing is local to `examples/demo/main.cpp`. The backend does
+not expose a frontend activity session or frontend error through its interface.
+Bootstrap and post-exec linkage restrictions remain separate requirements in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## One provider composition per artifact
 
@@ -60,7 +64,7 @@ is ill-formed; consistent compilation and dependencies are still a build-graph
 responsibility. The lexical boundary checker cannot prove cross-translation-unit
 configuration equality.
 
-`Context<T>`, `Window<T>`, `Activity<T>`, `ActivitySession<T>`, `Canvas<T>` and
+`Context<T>`, `Window<T>`, `Activity<T>`, `ActivitySession<T>`, `Extent<T>` and
 `HardwareBuffer<T>` all take the **provider composition** as `T`. Hardware types
 select their implementation through `T::HardwareBuffer`, `T::RgbaMapping` and
 `T::SyncFence`; they do not assign a different meaning to `T` in another
@@ -79,7 +83,7 @@ public:
 ```
 
 Class template argument deduction is available where the declaration and
-arguments support it, such as a `Color` value initialized from its channels.
+arguments support it, such as an `Extent` value initialized from its dimensions.
 It does not make a class-template name an ordinary type in a base class,
 `ref` argument or nested static-member expression. Use `Activity<>`,
 `ref<Context<>>`, and `ErrorCode<>::invalid_argument()` in those positions, or
@@ -218,9 +222,11 @@ lookup, function table or virtual backend call.
 
 Application callbacks remain virtual application policy. `Activity<T>` and
 `ActivitySession<T>` encode the provider in their types, so a callback cannot
-silently acquire the context type from a different provider. Canvas operations
-and lifecycle sequencing are template definitions rather than precompiled
-objects whose default backend could differ from the application’s selection.
+silently acquire the context type from a different provider. Lifecycle
+sequencing is a template definition rather than a precompiled object whose
+default backend could differ from the application’s selection. Draw dispatch
+forwards the pixel span, extent and stride; rendering algorithms belong to the
+application or to an actual platform drawing API adapter.
 
 ## Architecture checks and evidence limits
 

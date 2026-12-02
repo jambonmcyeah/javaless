@@ -30,7 +30,8 @@ public:
     [[nodiscard]] Status<T> pause() noexcept;
     [[nodiscard]] Status<T> stop() noexcept;
     [[nodiscard]] Status<T> destroy() noexcept;
-    [[nodiscard]] Status<T> draw(ref<graphics::Canvas<T>> canvas) noexcept;
+    [[nodiscard]] Status<T> draw(std::span<std::byte> pixels, graphics::Extent<T> extent,
+                                 std::size_t stride_bytes) noexcept;
     [[nodiscard]] Result<bool, Error<T>> input(ref<const view::InputEvent<T>> event) noexcept;
     [[nodiscard]] Result<bool, Error<T>> back() noexcept;
 
@@ -204,13 +205,14 @@ Status<T> ActivitySession<T>::destroy() noexcept {
 }
 
 template<backend::ContextBackend T>
-Status<T> ActivitySession<T>::draw(ref<graphics::Canvas<T>> canvas) noexcept {
+Status<T> ActivitySession<T>::draw(std::span<std::byte> pixels, graphics::Extent<T> extent,
+                                     std::size_t stride_bytes) noexcept {
     if (active_ || state_ == ActivityState<T>::constructed || state_ == ActivityState<T>::stopped ||
         state_ == ActivityState<T>::destroyed) {
         return detail::invalid<T>("Drawing requires a visible activity without an active callback");
     }
     const detail::CallbackScope scope(active_);
-    return activity_->on_draw(canvas);
+    return activity_->on_draw(pixels, extent, stride_bytes);
 }
 
 template<backend::ContextBackend T>

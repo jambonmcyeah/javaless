@@ -3,7 +3,7 @@
 #include <javaless/backend/contracts.hpp>
 #include <javaless/core/error.hpp>
 #include <javaless/core/ref.hpp>
-#include <javaless/graphics/canvas.hpp>
+#include <javaless/graphics/extent.hpp>
 
 namespace jl::content {
 template<backend::ContextBackend T>
