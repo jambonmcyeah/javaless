@@ -10,7 +10,7 @@ namespace javaless::ndk {
 namespace {
 
 Error platform_error(std::string operation, int status) noexcept {
-    return {ErrorCode::platform_error,
+    return {ErrorCode::platform_error(),
             std::move(operation) + " failed: " + std::to_string(status), status};
 }
 
@@ -76,7 +76,7 @@ void RgbaMapping::reset() noexcept {
 
 Result<SyncFence> RgbaMapping::unlock() noexcept {
     if (!buffer_.native_handle()) {
-        return std::unexpected(Error{ErrorCode::invalid_state, "Hardware buffer is not mapped"});
+        return std::unexpected(Error{ErrorCode::invalid_state(), "Hardware buffer is not mapped"});
     }
     auto retained_buffer = std::move(buffer_);
     bytes_ = {};
@@ -116,7 +116,7 @@ Result<HardwareBuffer> HardwareBuffer::allocate(const AHardwareBuffer_Desc& desc
         return std::unexpected(platform_error("AHardwareBuffer_allocate", status));
     }
     if (!buffer.native_handle()) {
-        return std::unexpected(Error{ErrorCode::platform_error,
+        return std::unexpected(Error{ErrorCode::platform_error(),
                                      "AHardwareBuffer_allocate returned a null buffer"});
     }
     return buffer;
@@ -124,7 +124,7 @@ Result<HardwareBuffer> HardwareBuffer::allocate(const AHardwareBuffer_Desc& desc
 
 Result<AHardwareBuffer_Desc> HardwareBuffer::description() const noexcept {
     if (!buffer_) {
-        return std::unexpected(Error{ErrorCode::invalid_state, "Hardware buffer is empty"});
+        return std::unexpected(Error{ErrorCode::invalid_state(), "Hardware buffer is empty"});
     }
     AHardwareBuffer_Desc result{};
     AHardwareBuffer_describe(buffer_, &result);
@@ -137,13 +137,13 @@ Result<RgbaMapping> HardwareBuffer::lock_rgba8888(std::uint64_t usage, int acqui
         return std::unexpected(descriptor.error());
     }
     if (descriptor->layers != 1 || descriptor->format != AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM) {
-        return std::unexpected(Error{ErrorCode::not_supported,
+        return std::unexpected(Error{ErrorCode::not_supported(),
                                      "RGBA mapping requires a single-layer RGBA8888 buffer"});
     }
     constexpr std::uint64_t cpu_usage = AHARDWAREBUFFER_USAGE_CPU_READ_MASK |
                                        AHARDWAREBUFFER_USAGE_CPU_WRITE_MASK;
     if ((usage & ~cpu_usage) != 0 || (usage & AHARDWAREBUFFER_USAGE_CPU_WRITE_MASK) == 0) {
-        return std::unexpected(Error{ErrorCode::invalid_argument,
+        return std::unexpected(Error{ErrorCode::invalid_argument(),
                                      "Writable RGBA mapping requires CPU write usage and only CPU flags"});
     }
     constexpr std::size_t pixel_bytes = 4;
@@ -151,11 +151,11 @@ Result<RgbaMapping> HardwareBuffer::lock_rgba8888(std::uint64_t usage, int acqui
     const auto stride_pixels = static_cast<std::size_t>(descriptor->stride);
     if (descriptor->width == 0 || descriptor->height == 0 ||
         descriptor->stride < descriptor->width || stride_pixels > max_size / pixel_bytes) {
-        return std::unexpected(Error{ErrorCode::platform_error, "Invalid hardware buffer dimensions"});
+        return std::unexpected(Error{ErrorCode::platform_error(), "Invalid hardware buffer dimensions"});
     }
     const auto stride_bytes = stride_pixels * pixel_bytes;
     if (descriptor->height > max_size / stride_bytes) {
-        return std::unexpected(Error{ErrorCode::platform_error, "Hardware buffer mapping is too large"});
+        return std::unexpected(Error{ErrorCode::platform_error(), "Hardware buffer mapping is too large"});
     }
     AHardwareBuffer_acquire(buffer_);
     HardwareBuffer retained_buffer{buffer_};
@@ -166,7 +166,7 @@ Result<RgbaMapping> HardwareBuffer::lock_rgba8888(std::uint64_t usage, int acqui
     }
     if (!address) {
         static_cast<void>(AHardwareBuffer_unlock(buffer_, nullptr));
-        return std::unexpected(Error{ErrorCode::platform_error,
+        return std::unexpected(Error{ErrorCode::platform_error(),
                                      "AHardwareBuffer_lock returned a null mapping"});
     }
     return RgbaMapping{std::move(retained_buffer),

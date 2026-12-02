@@ -40,7 +40,7 @@ using HardwareBufferUsageFlag = semantic::HardwareBufferUsageFlag<NdkDomain>;
 
 // Owns an Android sync-fence descriptor. A negative handle means that the work
 // is already complete. release() transfers ownership to a consuming NDK API.
-class JAVALESS_TRIVIAL_ABI SyncFence {
+class [[clang::trivial_abi]] SyncFence {
 public:
     using Domain = NdkDomain;
     SyncFence() noexcept = default;
@@ -51,8 +51,8 @@ public:
     SyncFence& operator=(SyncFence&& other) noexcept;
 
     [[nodiscard]] static SyncFence adopt(int owned_descriptor) noexcept;
-    [[nodiscard]] int native_handle() const noexcept { return descriptor_; }
-    [[nodiscard]] bool has_fence() const noexcept { return descriptor_ >= 0; }
+    [[nodiscard]] [[clang::always_inline]] inline int native_handle() const noexcept { return descriptor_; }
+    [[nodiscard]] [[clang::always_inline]] inline bool has_fence() const noexcept { return descriptor_ >= 0; }
     [[nodiscard]] int release() noexcept;
 
 private:
@@ -69,7 +69,7 @@ class RgbaMapping;
 // Owns one NDK hardware-buffer reference. native_handle() borrows that reference.
 // Allocation supports the NDK's formats; the mapping API below is limited to
 // single-layer RGBA8888 images, not producer windows or graphics swapchains.
-class JAVALESS_TRIVIAL_ABI HardwareBuffer {
+class [[clang::trivial_abi]] HardwareBuffer {
 public:
     using Domain = NdkDomain;
     using Mapping = RgbaMapping;
@@ -85,7 +85,7 @@ public:
         const AHardwareBuffer_Desc& description) noexcept;
     [[nodiscard]] static Result<HardwareBuffer> allocate(
         ref<const HardwareBufferDescription> description) noexcept;
-    [[nodiscard]] AHardwareBuffer* native_handle() const noexcept { return buffer_; }
+    [[nodiscard]] [[clang::always_inline]] inline AHardwareBuffer* native_handle() const noexcept { return buffer_; }
     [[nodiscard]] Result<AHardwareBuffer_Desc> description() const noexcept;
     [[nodiscard]] Result<HardwareBufferDescription> describe() const noexcept;
 
@@ -111,7 +111,7 @@ private:
 // unlock() to obtain an asynchronous release fence instead. Spans are borrowed
 // until unlock(), destruction, or move assignment. They must never be retained
 // by an application callback beyond that callback's frame.
-class JAVALESS_TRIVIAL_ABI RgbaMapping {
+class [[clang::trivial_abi]] RgbaMapping {
 public:
     using Domain = NdkDomain;
     using Fence = SyncFence;
@@ -121,8 +121,8 @@ public:
     RgbaMapping(RgbaMapping&& other) noexcept;
     RgbaMapping& operator=(RgbaMapping&& other) noexcept;
 
-    [[nodiscard]] std::span<std::byte> bytes() const noexcept { return bytes_; }
-    [[nodiscard]] std::size_t stride_bytes() const noexcept { return stride_bytes_; }
+    [[nodiscard]] [[clang::always_inline]] inline std::span<std::byte> bytes() const noexcept { return bytes_; }
+    [[nodiscard]] [[clang::always_inline]] inline std::size_t stride_bytes() const noexcept { return stride_bytes_; }
     // Ends this mapping even if the platform reports an unlock error.
     [[nodiscard]] Result<SyncFence> unlock() noexcept;
 
@@ -139,14 +139,11 @@ private:
 
 namespace detail {
 
-[[nodiscard]] inline Result<std::uint64_t> hardware_buffer_usage(HardwareBufferUsage usage) noexcept {
-    if (!usage.valid()) {
-        return std::unexpected(Error{ErrorCode::invalid_argument, "Unknown hardware buffer usage"});
-    }
+[[nodiscard]] [[clang::always_inline]] inline constexpr std::uint64_t hardware_buffer_usage(HardwareBufferUsage usage) noexcept {
     std::uint64_t native = 0;
-    if (usage.supports(HardwareBufferUsageFlag::cpu_read)) native |= AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN;
-    if (usage.supports(HardwareBufferUsageFlag::cpu_write)) native |= AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN;
-    if (usage.supports(HardwareBufferUsageFlag::gpu_sampled)) native |= AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
+    if (usage.supports(HardwareBufferUsageFlag::cpu_read())) native |= AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN;
+    if (usage.supports(HardwareBufferUsageFlag::cpu_write())) native |= AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN;
+    if (usage.supports(HardwareBufferUsageFlag::gpu_sampled())) native |= AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
     return native;
 }
 
@@ -155,16 +152,15 @@ namespace detail {
 inline Result<HardwareBuffer> HardwareBuffer::allocate(
     ref<const HardwareBufferDescription> description) noexcept {
     if (description->width == 0 || description->height == 0 || description->layers == 0) {
-        return std::unexpected(Error{ErrorCode::invalid_argument, "Hardware buffer dimensions must be nonzero"});
+        return std::unexpected(Error{ErrorCode::invalid_argument(), "Hardware buffer dimensions must be nonzero"});
     }
-    if (description->format != HardwareBufferFormat::rgba8_unorm) {
-        return std::unexpected(Error{ErrorCode::not_supported, "Unsupported hardware buffer format"});
+    if (description->format != HardwareBufferFormat::rgba8_unorm()) {
+        return std::unexpected(Error{ErrorCode::not_supported(), "Unsupported hardware buffer format"});
     }
-    auto usage = detail::hardware_buffer_usage(description->usage);
-    if (!usage) return std::unexpected(std::move(usage.error()));
+    const auto usage = detail::hardware_buffer_usage(description->usage);
     const AHardwareBuffer_Desc native{
         .width = description->width, .height = description->height, .layers = description->layers,
-        .format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, .usage = *usage,
+        .format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, .usage = usage,
         .stride = 0, .rfu0 = 0, .rfu1 = 0,
     };
     return allocate(native);
@@ -174,26 +170,25 @@ inline Result<HardwareBufferDescription> HardwareBuffer::describe() const noexce
     auto native = description();
     if (!native) return std::unexpected(std::move(native.error()));
     if (native->format != AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM) {
-        return std::unexpected(Error{ErrorCode::not_supported, "Unsupported hardware buffer format"});
+        return std::unexpected(Error{ErrorCode::not_supported(), "Unsupported hardware buffer format"});
     }
     constexpr std::uint64_t supported = AHARDWAREBUFFER_USAGE_CPU_READ_MASK |
         AHARDWAREBUFFER_USAGE_CPU_WRITE_MASK | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
     if ((native->usage & ~supported) != 0) {
-        return std::unexpected(Error{ErrorCode::not_supported, "Hardware buffer has unsupported usage flags"});
+        return std::unexpected(Error{ErrorCode::not_supported(), "Hardware buffer has unsupported usage flags"});
     }
     HardwareBufferUsage usage;
-    usage.set(HardwareBufferUsageFlag::cpu_read, (native->usage & AHARDWAREBUFFER_USAGE_CPU_READ_MASK) != 0);
-    usage.set(HardwareBufferUsageFlag::cpu_write, (native->usage & AHARDWAREBUFFER_USAGE_CPU_WRITE_MASK) != 0);
-    usage.set(HardwareBufferUsageFlag::gpu_sampled, (native->usage & AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE) != 0);
+    usage.set(HardwareBufferUsageFlag::cpu_read(), (native->usage & AHARDWAREBUFFER_USAGE_CPU_READ_MASK) != 0);
+    usage.set(HardwareBufferUsageFlag::cpu_write(), (native->usage & AHARDWAREBUFFER_USAGE_CPU_WRITE_MASK) != 0);
+    usage.set(HardwareBufferUsageFlag::gpu_sampled(), (native->usage & AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE) != 0);
     return HardwareBufferDescription{native->width, native->height, native->layers,
-        HardwareBufferFormat::rgba8_unorm, usage, native->stride};
+        HardwareBufferFormat::rgba8_unorm(), usage, native->stride};
 }
 
 inline Result<RgbaMapping> HardwareBuffer::lock_rgba8888(HardwareBufferUsage usage,
     std::optional<ref<const SyncFence>> acquire_fence) const noexcept {
-    auto native_usage = detail::hardware_buffer_usage(usage);
-    if (!native_usage) return std::unexpected(std::move(native_usage.error()));
-    return lock_rgba8888(*native_usage, acquire_fence ? acquire_fence->get().native_handle() : -1);
+    const auto native_usage = detail::hardware_buffer_usage(usage);
+    return lock_rgba8888(native_usage, acquire_fence ? acquire_fence->get().native_handle() : -1);
 }
 
 static_assert(sizeof(HardwareBuffer) == sizeof(AHardwareBuffer*));

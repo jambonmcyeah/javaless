@@ -21,7 +21,7 @@ class HardwareBuffer;
 // Window<T>. Every owner contains its associated backend by value; there is no
 // provider object, dynamic backend dispatch, or public backend-owner accessor.
 template<backend::HardwareBufferProvider T>
-class JAVALESS_TRIVIAL_ABI SyncFence final {
+class [[clang::trivial_abi]] SyncFence final {
     using BackendFence = typename T::SyncFence;
 
 public:
@@ -33,7 +33,7 @@ public:
     SyncFence& operator=(SyncFence&&) noexcept = default;
 
     // Presence only: a nonempty fence can already be signaled.
-    [[nodiscard]] bool has_fence() const noexcept { return backend_.has_fence(); }
+    [[nodiscard]] [[clang::always_inline]] inline bool has_fence() const noexcept { return backend_.has_fence(); }
 
 private:
     template<class> friend class javaless::ref;
@@ -49,7 +49,7 @@ private:
 };
 
 template<backend::HardwareBufferProvider T>
-class JAVALESS_TRIVIAL_ABI RgbaMapping final {
+class [[clang::trivial_abi]] RgbaMapping final {
     using BackendMapping = typename T::RgbaMapping;
 
 public:
@@ -61,8 +61,8 @@ public:
 
     // The mapping retains its storage independently of the original buffer.
     // Returned spans remain valid until unlock, destruction, or move assignment.
-    [[nodiscard]] std::span<std::byte> bytes() const noexcept { return backend_.bytes(); }
-    [[nodiscard]] std::size_t stride_bytes() const noexcept { return backend_.stride_bytes(); }
+    [[nodiscard]] [[clang::always_inline]] inline std::span<std::byte> bytes() const noexcept { return backend_.bytes(); }
+    [[nodiscard]] [[clang::always_inline]] inline std::size_t stride_bytes() const noexcept { return backend_.stride_bytes(); }
     [[nodiscard]] Result<SyncFence<T>, Error<T>> unlock() noexcept {
         auto fence = backend_.unlock();
         if (!fence) {
@@ -78,7 +78,7 @@ private:
 };
 
 template<backend::HardwareBufferProvider T>
-class JAVALESS_TRIVIAL_ABI HardwareBuffer final {
+class [[clang::trivial_abi]] HardwareBuffer final {
     using BackendBuffer = typename T::HardwareBuffer;
 
 public:
