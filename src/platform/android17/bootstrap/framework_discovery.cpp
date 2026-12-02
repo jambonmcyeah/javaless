@@ -4,7 +4,7 @@
 #include "bootstrap/dex_catalog.h"
 #include "bootstrap/parcel_compiler.h"
 #include "bootstrap/parcel_native_compiler.h"
-#include "common/parcel_memory_reader.h"
+#include <javaless/ndk/parcel.hpp>
 #include "common/native_parcel_reader.h"
 
 #include <android/binder_parcel.h>
@@ -15,7 +15,6 @@
 #include <expected>
 #include <iomanip>
 #include <map>
-#include <memory>
 #include <sstream>
 #include <string_view>
 #include <utility>
@@ -85,64 +84,52 @@ void LogTrace(Diagnostics& diagnostics, const std::string& name, const char* kin
                         kind + " count=" + std::to_string(trace.size() - count));
 }
 
-bool ValidateOracle(const parcel_program::Program& program,
-                    const MappedNativeParcelProgram& native, bool application_info,
-                    const SerializedSample& sample, uint32_t* steps, std::string* error) {
-    try {
-        if (sample.writer_end < 0 || static_cast<size_t>(sample.writer_end) != sample.bytes.size())
-            return Fail(error, "public writer returned an incomplete sample");
-        ParcelMemoryReader reader(sample.bytes);
-        const int32_t prefix = application_info ? 4 : 0;
-        // A new Parcel cannot refer backwards to a previously squashed object.
-        // Keep this wrapper word outside the compiled constructor body, exactly
-        // as the incoming Binder adapter does when handling readSquashed.
-        if (application_info && reader.i32() != 0)
-            return Fail(error, "fresh ApplicationInfo writer emitted a nonzero squash offset");
-        const auto result = parcel_program::RunProgram(program, reader);
-        if (!result.complete) return Fail(error, result.error);
-        if (reader.position() != sample.writer_end || result.consumed_bytes != sample.writer_end - prefix)
-            return Fail(error, "native reader consumed " + std::to_string(reader.position()) +
-                        " of " + std::to_string(sample.writer_end) + " public-writer bytes");
-        std::unique_ptr<AParcel, decltype(&AParcel_delete)> parcel(AParcel_create(), &AParcel_delete);
-        if (!parcel) return Fail(error, "creating NDK serializer oracle Parcel failed");
-        if (!sample.bytes.empty() &&
-            AParcel_unmarshal(parcel.get(), sample.bytes.data(), sample.bytes.size()) != STATUS_OK)
-            return Fail(error, "unmarshalling Binder-free NDK serializer oracle failed");
-        // unmarshal populates the buffer with writeInplace and leaves its cursor
-        // at the end. Always reset explicitly before calling the generated DSO.
-        if (AParcel_getDataSize(parcel.get()) != sample.writer_end ||
-            AParcel_setDataPosition(parcel.get(), 0) != STATUS_OK)
-            return Fail(error, "resetting NDK serializer oracle cursor failed");
-        if (application_info) {
-            int32_t squash = -1;
-            if (AParcel_readInt32(parcel.get(), &squash) != STATUS_OK || squash != 0)
-                return Fail(error, "invalid ApplicationInfo native oracle prefix");
-        }
-        const auto native_result = RunNativeParcel(native, parcel.get());
-        if (!native_result.complete) return Fail(error, native_result.error);
-        if (AParcel_getDataPosition(parcel.get()) != sample.writer_end ||
-            native_result.consumed_bytes != result.consumed_bytes ||
-            native_result.steps != result.steps ||
-            native_result.registers.size() != result.registers.size() ||
-            native_result.has_bounds != reader.has_bounds ||
-            (reader.has_bounds &&
-             (native_result.bounds.left != reader.bounds.left ||
-              native_result.bounds.top != reader.bounds.top ||
-              native_result.bounds.right != reader.bounds.right ||
-              native_result.bounds.bottom != reader.bounds.bottom)))
-            return Fail(error, "generated native reader disagrees with its pre-exec reference oracle");
-        for (size_t i = 0; i < result.registers.size(); ++i) {
-            const auto& a = result.registers[i];
-            const auto& b = native_result.registers[i];
-            if (a.number != b.number || a.length != b.length ||
-                a.is_object != b.is_object || a.initialized != b.initialized)
-                return Fail(error, "generated native reader register mismatch at " + std::to_string(i));
-        }
-        *steps = native_result.steps;
-        return true;
-    } catch (const std::exception& exception) {
-        return Fail(error, exception.what());
+std::expected<std::uint32_t, std::string> ValidateOracle(
+    const parcel_program::Program& program, const MappedNativeParcelProgram& native,
+    bool application_info, const SerializedSample& sample) noexcept {
+    if (sample.writer_end < 0 || static_cast<std::size_t>(sample.writer_end) != sample.bytes.size())
+        return std::unexpected("public writer returned an incomplete sample");
+    auto parcel = javaless::ndk::Parcel::from_bytes(sample.bytes);
+    if (!parcel) return std::unexpected(std::string(parcel.error().message()));
+    javaless::ndk::ParcelReader reader(parcel->native_handle());
+    const std::int32_t prefix = application_info ? 4 : 0;
+    // A new Parcel cannot refer back to a previously squashed object. Keep
+    // this prefix outside both compiled constructor bodies.
+    if (application_info) {
+        const auto squash = reader.read_i32();
+        if (!squash || *squash != 0)
+            return std::unexpected("fresh ApplicationInfo writer emitted an invalid squash offset");
     }
+    const auto result = parcel_program::RunProgram(program, reader);
+    if (!result.complete) return std::unexpected(result.error);
+    if (reader.position() != sample.writer_end || result.consumed_bytes != sample.writer_end - prefix)
+        return std::unexpected("reference reader consumed " + std::to_string(reader.position()) +
+            " of " + std::to_string(sample.writer_end) + " public-writer bytes");
+    // Both executions use the same public NDK Parcel and exact sample bytes.
+    // Rewind its cursor before entering the generated DSO.
+    const auto rewind = reader.set_position(prefix);
+    if (!rewind) return std::unexpected(std::string(rewind.error().message()));
+    const auto native_result = RunNativeParcel(native, parcel->native_handle());
+    if (!native_result.complete) return std::unexpected(native_result.error);
+    if (reader.position() != sample.writer_end ||
+        native_result.consumed_bytes != result.consumed_bytes ||
+        native_result.steps != result.steps ||
+        native_result.registers.size() != result.registers.size() ||
+        native_result.has_bounds != result.has_bounds ||
+        (result.has_bounds &&
+         (native_result.bounds.left != result.bounds.left ||
+          native_result.bounds.top != result.bounds.top ||
+          native_result.bounds.right != result.bounds.right ||
+          native_result.bounds.bottom != result.bounds.bottom)))
+        return std::unexpected("generated native reader disagrees with its pre-exec reference oracle");
+    for (std::size_t i = 0; i < result.registers.size(); ++i) {
+        const auto& a = result.registers[i];
+        const auto& b = native_result.registers[i];
+        if (a.number != b.number || a.length != b.length ||
+            a.is_object != b.is_object || a.initialized != b.initialized)
+            return std::unexpected("generated native reader register mismatch at " + std::to_string(i));
+    }
+    return native_result.steps;
 }
 
 struct CompiledProbe {
@@ -228,7 +215,10 @@ bool DiscoverOne(FrameworkSnapshot& snapshot, DexCatalog& catalog,
             return Fail(error, phase + " changed the concrete validation class");
         uint32_t steps = 0;
         DiscoveryStage oracle_stage(observer, "validate_oracle", probe_detail);
-        if (!ValidateOracle(reference.reader.program, native_mapping, application_info, sample, &steps, &reason))
+        const auto validated = ValidateOracle(reference.reader.program, native_mapping, application_info, sample);
+        if (!validated) reason = validated.error();
+        else steps = *validated;
+        if (!validated)
             return Fail(error, phase + " validate: " + reason);
         oracle_stage.Finish(" steps=" + std::to_string(steps));
         diagnostics.Add("event=framework_layout_probe name=" + std::string(name) + " probe=" +

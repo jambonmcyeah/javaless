@@ -32,7 +32,6 @@ import tempfile
 import zipfile
 
 from system_llvm import verify_install as verify_system_llvm
-from native_host_inputs import merge_host_inputs
 
 
 # Preserve Bazel's declared runfiles paths instead of following tool symlinks
@@ -48,9 +47,8 @@ SOURCES = [BACKEND / name for name in (
     "bootstrap/parcel_dex_compiler.cpp", "bootstrap/dex_instruction_decoder.cpp", "bootstrap/parcel_native_compiler.cpp",
     "bootstrap/native_elf_linker.cpp",
     "common/parcel_program.cpp", "common/parcel_wire.cpp", "common/framework_layouts.cpp",
-    "common/owned_parcel_reader.cpp", "common/parcel_memory_reader.cpp",
-    "common/native_parcel.cpp", "common/native_parcel_reader.cpp", "common/ndk_parcel_reader.cpp",
-)] + [ROOT / "tests/parcel_compiler_framework_smoke.cpp"]
+    "common/native_parcel.cpp", "common/native_parcel_reader.cpp",
+)] + [ROOT / "tests/parcel_compiler_framework_smoke.cpp", ROOT / "src/platform/ndk/parcel.cpp"]
 
 
 @dataclass(frozen=True)
@@ -265,8 +263,7 @@ def build_probe(args: argparse.Namespace, directory: Path, report: dict) -> Path
         raise ValueError("a host C++23 compiler is required")
     from aosp_dex_dependency import host_inputs
     dex = host_inputs(args.aosp_dex_manifest, ROOT)
-    binder_dependency = host_inputs(args.aosp_binder_manifest, ROOT)
-    dependencies = merge_host_inputs(dex, binder_dependency)
+    dependencies = dex
     dependency_includes = [argument for path in dependencies["include_roots"] for argument in ("-isystem", str(path))]
     dependency_defines = ["-D" + value for value in dependencies["defines"]]
     fixture_directory = directory / "native-elf-fixtures"
@@ -291,7 +288,7 @@ def build_probe(args: argparse.Namespace, directory: Path, report: dict) -> Path
     defines = [flag for flag in shlex.split(llvm("--cppflags")) if flag.startswith("-D")]
     command = [compiler, "-std=c++23", "-O1", "-Wall", "-Wextra", "-Werror", "-pedantic",
                "-ffunction-sections", "-fdata-sections", "-pthread",
-               "-I" + str(BACKEND), "-I" + str(ROOT / "tests/ndk_stub"),
+               "-I" + str(ROOT / "include"), "-I" + str(BACKEND), "-I" + str(ROOT / "tests/ndk_stub"),
                "-isystem", include, *dependency_includes, *dependency_defines,
                *defines, *(str(path) for path in SOURCES), str(embedded),
                *(str(path) for path in dependencies["libraries"]), *dependencies["link_flags"],
@@ -312,8 +309,6 @@ def build_probe(args: argparse.Namespace, directory: Path, report: dict) -> Path
                 "system_libraries": manifest["lld_system_libraries"],
                 "libraries": [{"path": str(path), "sha256": sha256(path)} for path in lld_libraries]},
         "aosp_dex": {"manifest_sha256": sha256(args.aosp_dex_manifest), "provenance": dex["manifest"]},
-        "aosp_binder": {"manifest_sha256": sha256(args.aosp_binder_manifest),
-                        "provenance": binder_dependency["manifest"]},
         "sources": [{"path": str(path.relative_to(ROOT)), "sha256": sha256(path)} for path in SOURCES],
     })
     print(f"Building C++23 host probe with system LLVM/LLD {report['llvm']['version']}", flush=True)
