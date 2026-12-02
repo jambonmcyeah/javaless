@@ -9,7 +9,7 @@ The [CI workflow](workflows/ci.yml) runs on every push, pull request, and manual
 
 | Job | What it does | Downloadable artifact |
 | --- | --- | --- |
-| Host tests | Builds selected AOSP DEX/Binder/libutils and shared libbase, uses system LLVM/LLD 17, runs Python/native/SDK/compiler tests and the Nothing/Pixel framework corpus, tests optional RPC/TLS explicitly, then checks JNI snapshots against JDK 21. | `host-tests` |
+| Host tests | Compiles with Clang 21, builds selected AOSP DEX/Binder/libutils and shared libbase, links system LLVM/LLD 17, runs Python/native/SDK/compiler tests and the Nothing/Pixel framework corpus, tests optional RPC/TLS explicitly, then checks JNI snapshots and the reference backend against JDK 21. | `host-tests` |
 | Android APKs (arm64-v8a) | Builds target bootstrap dependencies, the standalone service facade, and both APK variants for ARM64. | `android17-arm64-v8a` |
 | Android APKs (x86_64) | Builds target bootstrap dependencies, the standalone service facade, and both variants for native x86_64. | `android17-x86_64` |
 
@@ -19,7 +19,7 @@ artifact contains:
 - `android17-exec-debug.apk` and `android17-exec-release.apk`;
 - `build-report.json`, including manifest, DEX absence, APK signature,
   alignment, native architecture, and executable-interpreter checks;
-- AOSP DEX/Binder/libutils/libbase and LLVM/LLD build provenance in that report, with source, build-definition,
+- AOSP DEX and LLVM/LLD build provenance in that report, with source, build-definition,
   and compiled-library hashes;
 - `native-libraries.zip` with unstripped native libraries, and `generated-aidl.zip`;
 - `toolchain.json` with the installed SDK/NDK package revisions;
@@ -106,7 +106,9 @@ An APK bootstrap-only action embeds the selected ABI/API NDK Binder link stub.
 The generated readers import the public platform Binder library; the stub is
 not a substitute runtime library and does not enter the replacement executable.
 
-Only `libbootstrap.so` links AOSP DEX, vendored Binder/support, LLVM, and LLD. The packaging driver checks the
+Only `libbootstrap.so` links AOSP DEX, LLVM, and LLD. Both process stages use the
+platform NDK Parcel API; the app no longer links the vendored Binder port. Its
+standalone service and host-test targets remain available. The packaging driver checks the
 replacement executable's actual dynamic dependencies and symbol table for
 compiler, VM, reader-interpreter, or vendored Binder/support leakage. Existing
 private graphics calls use libraries supplied by the phone; this audit does not
@@ -116,7 +118,11 @@ compile framework readers before `execve`; debug does not package the old
 
 ## Toolchain
 
-CI uses Ubuntu 24.04, Python 3.12, and Temurin JDK 21.
+CI uses Ubuntu 24.04, Python 3.12, and Temurin JDK 21. Host C++ compilation uses
+Clang 21 with the installed GCC 14 standard library. The setup script compiles
+and executes a C++23 `std::expected` and Clang-attribute probe before enabling
+the cache. This compiler is separate from the installed LLVM/LLD 17 libraries
+used by the host native reader compiler and Android TableGen actions.
 
 Android configurations select the installed JDK's runtime and compilation
 toolchains explicitly, including `@local_jdk//:all`; setting only a Java runtime
@@ -132,6 +138,7 @@ project host tests use the Python 3.12 installed by the workflow.
 | rules_cc | 0.2.19 |
 | Optional Binder RPC/TLS | `boringssl@0.20261105.0`; disabled in default app builds |
 | AOSP DEX | Selected Android 17 r1 sources; exact component commits in `third_party/aosp_dex/UPSTREAM.json` |
+| Host C/C++ compiler | Clang 21 with the installed GCC 14 standard library |
 | Android LLVM BCR module | `llvm-project@17.0.4.bcr.1`, upstream LLVM 17.0.4 |
 | Host LLVM/LLD | Matching system LLVM/LLD 17; actual files and versions recorded |
 | Android command-line tools | 22.0, build 15859902 |
@@ -240,7 +247,10 @@ After installing the prerequisites in the project README:
 
 ```sh
 python3 -m pip install -r requirements-test.txt
+# Install Clang 21 and a C++23-capable standard library first; CI uses
+# .github/scripts/setup-system-llvm.sh for the pinned Ubuntu setup.
 sudo apt-get install llvm-17-dev llvm-17 liblld-17-dev zlib1g-dev libzstd-dev  # Ubuntu 24.04
+export CC=clang-21 CXX=clang++-21
 export EXECAPP_LLVM_CONFIG=/usr/bin/llvm-config-17
 bazel test //:host_tests //third_party/aosp_dex:memory_loader_test //third_party/aosp_dex:source_integrity_test
 python3 tests/run_snapshot_jvm_test.py --require-jdk
@@ -253,8 +263,10 @@ bazel build --config=android_arm64 //:apks
 ```
 
 `python3 tests/run_host_tests.py` remains a local entry point after
-`bazel build //:dex_host`. It reads the verified AOSP archive manifest from
-`bazel-bin/dex_host-build.json`, or the path in `EXECAPP_DEX_MANIFEST`.
+`bazel build //:dex_host //:binder_host`. It reads the verified AOSP archive manifests from
+`bazel-bin/dex_host-build.json` and `bazel-bin/binder_host-build.json`, or the
+paths in `EXECAPP_DEX_MANIFEST` and `EXECAPP_BINDER_MANIFEST`. The Binder
+archive is used by the real-Parcel host adapter, not linked into the app.
 Its native LLVM/LLD and framework corpus checks require `LLVM_CONFIG` and
 `EXECAPP_SYSTEM_LLVM_PREFIX` from a verified `tools/system_llvm.py configure`
 installation. The Bazel host-test target supplies all these inputs and always
