@@ -22,11 +22,11 @@ template<>
 struct ErrorCodes<semantic_test::SwappedErrorDomain> {
     class [[clang::trivial_abi]] Code final {
     public:
-        [[nodiscard]] static consteval Code invalid_argument() noexcept { return Code(Value::invalid_argument); }
-        [[nodiscard]] static consteval Code invalid_state() noexcept { return Code(Value::invalid_state); }
-        [[nodiscard]] static consteval Code not_supported() noexcept { return Code(Value::not_supported); }
-        [[nodiscard]] static consteval Code permission_denied() noexcept { return Code(Value::permission_denied); }
-        [[nodiscard]] static consteval Code platform_error() noexcept { return Code(Value::platform_error); }
+        [[nodiscard]] static constexpr Code invalid_argument() noexcept { return Code(Value::invalid_argument); }
+        [[nodiscard]] static constexpr Code invalid_state() noexcept { return Code(Value::invalid_state); }
+        [[nodiscard]] static constexpr Code not_supported() noexcept { return Code(Value::not_supported); }
+        [[nodiscard]] static constexpr Code permission_denied() noexcept { return Code(Value::permission_denied); }
+        [[nodiscard]] static constexpr Code platform_error() noexcept { return Code(Value::platform_error); }
         friend constexpr bool operator==(Code, Code) noexcept = default;
     private:
         friend struct detail::ErrorCodeAccess;
