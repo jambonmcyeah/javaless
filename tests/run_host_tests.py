@@ -55,6 +55,9 @@ def main() -> int:
         reference_test = output / "ref_test"
         run(*language_flags, "-Iinclude", "tests/ref_test.cpp", "-o", reference_test)
         run(reference_test)
+        semantic_test = output / "semantic_contract_test"
+        run(*language_flags, "-Iinclude", "tests/semantic_contract_test.cpp", "-o", semantic_test)
+        run(semantic_test)
         ndk_reader_sources = ["src/platform/ndk/parcel.cpp"]
         ndk_reader_test = output / "ndk_parcel_test"
         run(*language_flags, "-Iinclude", "-Itests/ndk_host", *binder_includes, *binder_defines,

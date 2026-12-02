@@ -26,9 +26,28 @@ cc_library(
     hdrs = [
         "include/javaless/core/build.hpp",
         "include/javaless/core/ref.hpp",
+        "include/javaless/core/semantic.hpp",
+        "include/javaless/core/hardware_buffer_semantics.hpp",
     ],
     strip_include_prefix = "include",
     copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
+)
+
+cc_library(
+    name = "backend_contracts",
+    hdrs = [
+        "include/javaless/backend/contracts.hpp",
+        "include/javaless/backend/hardware_buffer_types.hpp",
+    ],
+    strip_include_prefix = "include",
+    deps = [":core"],
+)
+
+cc_test(
+    name = "semantic_contract_test",
+    srcs = ["tests/semantic_contract_test.cpp"],
+    copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
+    deps = [":backend_contracts"],
 )
 
 cc_library(
@@ -75,9 +94,11 @@ cc_library(
     srcs = glob(["src/sdk/**/*.cpp"]),
     hdrs = glob(["include/javaless/**/*.hpp"], exclude = [
         "include/javaless/ndk/**",
-        "include/javaless/backend/ndk/**",
+        "include/javaless/backend/**",
         "include/javaless/core/build.hpp",
         "include/javaless/core/ref.hpp",
+        "include/javaless/core/semantic.hpp",
+        "include/javaless/core/hardware_buffer_semantics.hpp",
     ]),
     strip_include_prefix = "include",
     copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
