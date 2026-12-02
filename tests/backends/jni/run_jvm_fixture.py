@@ -45,10 +45,10 @@ def main() -> int:
         server = java_home / "lib/server"
         subprocess.run([
             compiler, "-std=c++23", "-O1", "-g0", "-Wall", "-Wextra", "-Werror", "-pedantic", "-pthread",
-            "-I", str(root / "include"), "-I", str(java_home / "include"),
+            "-I", str(root / "include"), "-I", str(root),
+            '-DJAVALESS_BACKEND_CONFIG="javaless/backend/jni/config.hpp"', "-I", str(java_home / "include"),
             "-I", str(java_home / "include/linux"),
-            str(backend / "jni_backend.cpp"), str(backend / "backend_jvm_test.cpp"),
-            str(root / "src/sdk/app/activity_session.cpp"),
+            str(root / "src/platform/jni/context.cpp"), str(backend / "backend_jvm_test.cpp"),
             "-L", str(server), f"-Wl,-rpath,{server}", "-ljvm", "-o", str(executable),
         ], check=True, timeout=120)
         completed = subprocess.run([str(executable), str(classes)], text=True,

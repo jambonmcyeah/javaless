@@ -1,6 +1,7 @@
-#include "jni_backend.hpp"
+#include <javaless/backend/jni/context.hpp>
 
 #include <javaless/app/activity_session.hpp>
+#include <javaless/integration/context.hpp>
 
 #include <array>
 #include <cstdio>
@@ -14,7 +15,7 @@
 
 namespace {
 
-namespace reference = javaless::testing::jni;
+namespace reference = javaless::backend::jni;
 int checks = 0;
 int failures = 0;
 
@@ -33,49 +34,49 @@ void require(bool condition, const char* description) noexcept {
     }
 }
 
-void clean(JNIEnv& environment) noexcept {
-    require(!environment.ExceptionCheck(), "unexpected pending Java exception in harness");
+void clean(javaless::ref<JNIEnv> environment) noexcept {
+    require(!environment->ExceptionCheck(), "unexpected pending Java exception in harness");
 }
 
-[[nodiscard]] jfieldID field(JNIEnv& environment, jobject object,
+[[nodiscard]] jfieldID field(javaless::ref<JNIEnv> environment, jobject object,
         const char* name, const char* signature) noexcept {
-    jclass type = environment.GetObjectClass(object);
+    jclass type = environment->GetObjectClass(object);
     clean(environment);
     require(type != nullptr, "fixture class");
-    jfieldID id = environment.GetFieldID(type, name, signature);
+    jfieldID id = environment->GetFieldID(type, name, signature);
     clean(environment);
-    environment.DeleteLocalRef(type);
+    environment->DeleteLocalRef(type);
     require(id != nullptr, name);
     return id;
 }
 
-[[nodiscard]] jint integer(JNIEnv& environment, jobject object, const char* name) noexcept {
-    const jint value = environment.GetIntField(object, field(environment, object, name, "I"));
+[[nodiscard]] jint integer(javaless::ref<JNIEnv> environment, jobject object, const char* name) noexcept {
+    const jint value = environment->GetIntField(object, field(environment, object, name, "I"));
     clean(environment);
     return value;
 }
 
-void set_integer(JNIEnv& environment, jobject object, const char* name, jint value) noexcept {
-    environment.SetIntField(object, field(environment, object, name, "I"), value);
+void set_integer(javaless::ref<JNIEnv> environment, jobject object, const char* name, jint value) noexcept {
+    environment->SetIntField(object, field(environment, object, name, "I"), value);
     clean(environment);
 }
 
-void set_boolean(JNIEnv& environment, jobject object, const char* name, bool value) noexcept {
-    environment.SetBooleanField(object, field(environment, object, name, "Z"), value ? JNI_TRUE : JNI_FALSE);
+void set_boolean(javaless::ref<JNIEnv> environment, jobject object, const char* name, bool value) noexcept {
+    environment->SetBooleanField(object, field(environment, object, name, "Z"), value ? JNI_TRUE : JNI_FALSE);
     clean(environment);
 }
 
-[[nodiscard]] jobject object_field(JNIEnv& environment, jobject object,
+[[nodiscard]] jobject object_field(javaless::ref<JNIEnv> environment, jobject object,
         const char* name, const char* signature) noexcept {
-    jobject value = environment.GetObjectField(object, field(environment, object, name, signature));
+    jobject value = environment->GetObjectField(object, field(environment, object, name, signature));
     clean(environment);
     require(value != nullptr, name);
     return value;
 }
 
-void set_object(JNIEnv& environment, jobject object, const char* name,
+void set_object(javaless::ref<JNIEnv> environment, jobject object, const char* name,
         const char* signature, jobject value) noexcept {
-    environment.SetObjectField(object, field(environment, object, name, signature), value);
+    environment->SetObjectField(object, field(environment, object, name, signature), value);
     clean(environment);
 }
 
@@ -90,67 +91,72 @@ template<class T>
     return error && error->operation == operation;
 }
 
-class FrontendProbe final : public javaless::app::Activity {
+class FrontendProbe final : public javaless::app::Activity<> {
 public:
-    [[nodiscard]] javaless::Status on_create(javaless::ref<javaless::content::Context> context) noexcept override {
+    [[nodiscard]] javaless::Status<> on_create(javaless::ref<javaless::content::Context<>> context) noexcept override {
         received_context.emplace(context);
         package = context->package_name();
         size = context->window()->extent();
         return context->window()->redraw();
     }
-    std::optional<javaless::ref<javaless::content::Context>> received_context;
+    std::optional<javaless::ref<javaless::content::Context<>>> received_context;
     std::string_view package;
-    javaless::graphics::Extent size{};
+    javaless::graphics::Extent<> size{};
 };
 
-void exercise(JNIEnv& environment) noexcept {
-    using reference::Backend;
-    using javaless::graphics::Extent;
-    static_assert(noexcept(Backend::create(nullptr, nullptr)));
-    static_assert(noexcept(std::declval<Backend&>().finish()));
-    static_assert(noexcept(std::declval<Backend&>().refresh_window()));
-    static_assert(std::is_nothrow_destructible_v<Backend>);
-    static_assert(!std::is_move_constructible_v<Backend>);
+void exercise(javaless::ref<JNIEnv> environment) noexcept {
+    using reference::State;
+    using Extent = javaless::graphics::Extent<>;
+    using BackendExtent = reference::Types::Extent;
+    static_assert(noexcept(State::create(nullptr, nullptr)));
+    static_assert(noexcept(reference::Provider::finish(std::declval<javaless::ref<State>>())));
+    static_assert(!std::same_as<Extent, BackendExtent>);
+    static_assert(!std::is_polymorphic_v<State>);
+    static_assert(!std::is_polymorphic_v<javaless::content::Context<>>);
+    static_assert(noexcept(std::declval<State&>().refresh_window()));
+    static_assert(std::is_nothrow_destructible_v<State>);
+    static_assert(!std::is_move_constructible_v<State>);
 
-    require(environment.PushLocalFrame(48) == JNI_OK, "test local frame");
-    jclass activity_class = environment.FindClass("android/app/Activity");
+    require(environment->PushLocalFrame(48) == JNI_OK, "test local frame");
+    jclass activity_class = environment->FindClass("android/app/Activity");
     clean(environment);
     require(activity_class != nullptr, "Activity fixture class");
-    jmethodID constructor = environment.GetMethodID(activity_class, "<init>", "()V");
+    jmethodID constructor = environment->GetMethodID(activity_class, "<init>", "()V");
     clean(environment);
     require(constructor != nullptr, "Activity fixture constructor");
-    jobject activity = environment.NewObjectA(activity_class, constructor, nullptr);
+    jobject activity = environment->NewObjectA(activity_class, constructor, nullptr);
     clean(environment);
     require(activity != nullptr, "Activity fixture instance");
     jobject window = object_field(environment, activity, "window", "Landroid/view/Window;");
     jobject view = object_field(environment, window, "decorView", "Landroid/view/View;");
 
-    check(failed_as<std::unique_ptr<Backend>, reference::InvalidArgument>(Backend::create(nullptr, activity)),
+    check(failed_as<std::unique_ptr<State>, reference::InvalidArgument>(State::create(nullptr, activity)),
           "null JNIEnv is an ordinary factory error");
-    check(failed_as<std::unique_ptr<Backend>, reference::InvalidArgument>(Backend::create(&environment, nullptr)),
+    check(failed_as<std::unique_ptr<State>, reference::InvalidArgument>(State::create(&environment.get(), nullptr)),
           "null Activity is an ordinary factory error");
-    jstring wrong_type = environment.NewStringUTF("not an Activity");
+    jstring wrong_type = environment->NewStringUTF("not an Activity");
     clean(environment);
-    check(failed_as<std::unique_ptr<Backend>, reference::InvalidArgument>(Backend::create(&environment, wrong_type)),
+    check(failed_as<std::unique_ptr<State>, reference::InvalidArgument>(State::create(&environment.get(), wrong_type)),
           "factory validates the Activity type before invocation");
 
     set_boolean(environment, activity, "throwPackage", true);
-    check(java_failure(Backend::create(&environment, activity), "Activity.getPackageName"),
+    check(java_failure(State::create(&environment.get(), activity), "Activity.getPackageName"),
           "factory translates a real Java exception");
-    check(!environment.ExceptionCheck(), "failed factory clears its Java exception");
+    check(!environment->ExceptionCheck(), "failed factory clears its Java exception");
     set_boolean(environment, activity, "throwPackage", false);
     set_object(environment, activity, "packageName", "Ljava/lang/String;", nullptr);
-    check(failed_as<std::unique_ptr<Backend>, reference::NullJavaObject>(Backend::create(&environment, activity)),
+    check(failed_as<std::unique_ptr<State>, reference::NullJavaObject>(State::create(&environment.get(), activity)),
           "null package name is reported without invoking string JNI on null");
-    jstring package = environment.NewStringUTF("org.javaless.jnifixture");
+    jstring package = environment->NewStringUTF("org.javaless.jnifixture");
     clean(environment);
     set_object(environment, activity, "packageName", "Ljava/lang/String;", package);
 
     {
-        auto result = Backend::create(&environment, activity);
+        auto result = State::create(&environment.get(), activity);
         require(result.has_value(), "valid JNI backend");
         auto backend = std::move(*result);
-        javaless::ref<javaless::content::Context> frontend = *backend;
+        auto context = javaless::integration::ContextAccess::create(*backend);
+        javaless::ref<javaless::content::Context<>> frontend = context;
         auto frontend_window = frontend->window();
         check(frontend->package_name() == "org.javaless.jnifixture", "package comes from Activity.getPackageName");
         check(frontend_window->extent() == Extent{640, 480}, "initial extent comes from Java View getters");
@@ -164,29 +170,25 @@ void exercise(JNIEnv& environment) noexcept {
               "shared Window redraw really invokes View.invalidate");
         check(frontend->finish().has_value() && integer(environment, activity, "finishCalls") == 1,
               "shared Context finish really invokes Activity.finish");
-        bool capabilities_empty = true;
-        for (int index = 0; index < static_cast<int>(javaless::os::Capability::count); ++index) {
-            capabilities_empty = capabilities_empty && !frontend->capabilities()->supports(
-                static_cast<javaless::os::Capability>(index));
-        }
+        const bool capabilities_empty = frontend->capabilities() == javaless::os::Capabilities<>{};
         check(capabilities_empty, "partial facade does not advertise renderer, lifecycle, input or services");
 
         FrontendProbe probe;
-        javaless::app::ActivitySession session(probe, frontend);
+        javaless::app::ActivitySession<> session(probe, frontend);
         check(session.create().has_value() && probe.received_context && std::addressof(**probe.received_context) == std::addressof(*frontend) &&
                   probe.package == frontend->package_name() && probe.size == Extent{640, 480},
-              "unchanged portable ActivitySession can deliver the JNI Context to a frontend");
+              "statically selected ActivitySession can deliver the JNI Context to a frontend");
         check(integer(environment, view, "invalidateCalls") == 2, "frontend callback reaches the same real Java View");
         check(session.destroy().has_value(), "explicit test-driven lifecycle completes");
 
         set_integer(environment, view, "width", 800);
         set_integer(environment, view, "height", 600);
         auto resized = backend->refresh_window();
-        check(resized && *resized == Extent{800, 600} && frontend_window->extent() == *resized,
+        check(resized && *resized == BackendExtent{800, 600} && frontend_window->extent() == Extent{800, 600},
               "explicit refresh updates the shared Window extent");
         set_boolean(environment, view, "throwWidth", true);
         check(java_failure(backend->refresh_window(), "View.getWidth"), "width exception identifies the actual failing method");
-        check(!environment.ExceptionCheck() && frontend_window->extent() == Extent{800, 600},
+        check(!environment->ExceptionCheck() && frontend_window->extent() == Extent{800, 600},
               "width failure clears pending exception and preserves the last good extent");
         set_boolean(environment, view, "throwWidth", false);
         set_integer(environment, view, "width", 999);
@@ -195,12 +197,12 @@ void exercise(JNIEnv& environment) noexcept {
         check(frontend_window->extent() == Extent{800, 600}, "height failure never partially commits width");
         set_boolean(environment, view, "throwHeight", false);
         set_integer(environment, view, "height", -1);
-        check(failed_as<Extent, reference::InvalidExtent>(backend->refresh_window()), "negative Java dimensions are rejected");
+        check(failed_as<BackendExtent, reference::InvalidExtent>(backend->refresh_window()), "negative Java dimensions are rejected");
         check(frontend_window->extent() == Extent{800, 600}, "invalid dimensions preserve cached extent");
         set_integer(environment, view, "width", 0);
         set_integer(environment, view, "height", 0);
         auto unlaid = backend->refresh_window();
-        check(unlaid && *unlaid == Extent{0, 0}, "not-yet-laid-out zero size is retained honestly");
+        check(unlaid && *unlaid == BackendExtent{0, 0}, "not-yet-laid-out zero size is retained honestly");
 
         set_boolean(environment, activity, "throwWindow", true);
         check(java_failure(backend->request_redraw(), "Activity.getWindow"), "window lookup exception is translated");
@@ -218,26 +220,26 @@ void exercise(JNIEnv& environment) noexcept {
         set_boolean(environment, view, "throwInvalidate", true);
         check(java_failure(backend->request_redraw(), "View.invalidate"), "detailed redraw preserves its Java error alternative");
         const auto redraw = frontend_window->redraw();
-        check(!redraw && redraw.error().code == javaless::ErrorCode::platform_error &&
+        check(!redraw && redraw.error().code == javaless::ErrorCode<>::platform_error() &&
                   redraw.error().message.find("View.invalidate") != std::string::npos,
               "shared Window maps a Java failure into its existing Status contract");
-        check(!environment.ExceptionCheck(), "failed redraw does not leave a pending Java exception");
+        check(!environment->ExceptionCheck(), "failed redraw does not leave a pending Java exception");
         set_boolean(environment, view, "throwInvalidate", false);
         check(frontend_window->redraw().has_value(), "redraw can succeed after a Java failure");
         set_boolean(environment, activity, "throwFinish", true);
         check(java_failure(backend->request_finish(), "Activity.finish"), "detailed finish preserves its Java error alternative");
         const auto finish = frontend->finish();
-        check(!finish && finish.error().code == javaless::ErrorCode::platform_error,
+        check(!finish && finish.error().code == javaless::ErrorCode<>::platform_error(),
               "shared Context reports failed Java finish");
         set_boolean(environment, activity, "throwFinish", false);
 
-        jclass exception_class = environment.FindClass("java/lang/IllegalStateException");
+        jclass exception_class = environment->FindClass("java/lang/IllegalStateException");
         clean(environment);
         require(exception_class != nullptr, "exception class");
         const jint before = integer(environment, activity, "finishCalls");
-        require(environment.ThrowNew(exception_class, "already pending") == JNI_OK, "set pending fixture exception");
+        require(environment->ThrowNew(exception_class, "already pending") == JNI_OK, "set pending fixture exception");
         check(java_failure(backend->request_finish(), "backend entry"), "pre-existing pending exception is consumed before method invocation");
-        check(!environment.ExceptionCheck() && integer(environment, activity, "finishCalls") == before,
+        check(!environment->ExceptionCheck() && integer(environment, activity, "finishCalls") == before,
               "pending-exception rejection makes no finish call");
 
         bool rejected_thread = false;
@@ -248,12 +250,12 @@ void exercise(JNIEnv& environment) noexcept {
         check(rejected_thread, "foreign unattached thread is rejected before using JNIEnv");
         check(integer(environment, activity, "finishCalls") == before, "thread rejection makes no Java call");
 
-        environment.DeleteLocalRef(activity);
+        environment->DeleteLocalRef(activity);
         activity = nullptr;
         check(frontend->finish().has_value(), "owned global Activity reference survives deletion of caller's local reference");
     }
     clean(environment);
-    environment.PopLocalFrame(nullptr);
+    environment->PopLocalFrame(nullptr);
 }
 
 } // namespace
