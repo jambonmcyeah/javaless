@@ -49,7 +49,7 @@ namespace detail {
 
 template<class T>
 [[nodiscard]] inline std::unexpected<Error<T>> invalid(std::string message) noexcept {
-    return std::unexpected(Error<T>{ErrorCode<T>::invalid_state, std::move(message)});
+    return std::unexpected(Error<T>{ErrorCode<T>::invalid_state(), std::move(message)});
 }
 
 class CallbackScope {

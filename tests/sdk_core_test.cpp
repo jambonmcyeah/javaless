@@ -22,13 +22,22 @@ namespace semantic_test { struct SwappedErrorDomain {}; }
 namespace javaless::semantic {
 template<>
 struct ErrorCodes<semantic_test::SwappedErrorDomain> {
-    // Deliberately reversed semantic order: equal ordinal sets are insufficient.
-    enum class Code : int {
-        invalid_state, invalid_argument, not_supported, permission_denied, platform_error, count,
-    };
-    inline static constexpr std::array members{
-        Code::invalid_state, Code::invalid_argument, Code::not_supported,
-        Code::permission_denied, Code::platform_error,
+    class JAVALESS_TRIVIAL_ABI Code final {
+    public:
+        [[nodiscard]] static consteval Code invalid_argument() noexcept { return Code(Value::invalid_argument); }
+        [[nodiscard]] static consteval Code invalid_state() noexcept { return Code(Value::invalid_state); }
+        [[nodiscard]] static consteval Code not_supported() noexcept { return Code(Value::not_supported); }
+        [[nodiscard]] static consteval Code permission_denied() noexcept { return Code(Value::permission_denied); }
+        [[nodiscard]] static consteval Code platform_error() noexcept { return Code(Value::platform_error); }
+        friend constexpr bool operator==(Code, Code) noexcept = default;
+    private:
+        friend struct detail::ErrorCodeAccess;
+        // Equal ordinal sets, deliberately reversed semantic order.
+        enum class Value {
+            invalid_state, invalid_argument, not_supported, permission_denied, platform_error, count,
+        };
+        explicit constexpr Code(Value value) noexcept : value_(value) {}
+        Value value_;
     };
 };
 }
@@ -82,6 +91,23 @@ static_assert(semantic::capabilities_correspond<testing::fake::Domain,
                                                semantic::FrontendDomain<Backend>>());
 static_assert(!std::same_as<Error<>, testing::fake::Backend::Error>);
 static_assert(!std::same_as<ErrorCode<>, testing::fake::Backend::ErrorCode>);
+template<class T>
+concept IntegerCastable = requires(T code) { static_cast<int>(code); };
+static_assert(!std::is_enum_v<ErrorCode<>>);
+static_assert(!std::is_default_constructible_v<ErrorCode<>>);
+static_assert(!std::is_constructible_v<ErrorCode<>, int>);
+static_assert(!IntegerCastable<ErrorCode<>>);
+static_assert(!std::is_enum_v<os::Capability<>>);
+static_assert(!std::is_default_constructible_v<os::Capability<>>);
+static_assert(!std::is_constructible_v<os::Capability<>, int>);
+static_assert(!IntegerCastable<os::Capability<>>);
+static_assert(std::is_trivially_copyable_v<ErrorCode<>>);
+static_assert(std::is_trivially_copyable_v<os::Capability<>>);
+static_assert(ErrorCode<>::invalid_state() == ErrorCode<>::invalid_state());
+static_assert(ErrorCode<>::invalid_state() != ErrorCode<>::platform_error());
+static_assert(os::Capability<>::vulkan() != os::Capability<>::software_window());
+static_assert(semantic::map_error_code<semantic::FrontendDomain<Backend>, testing::fake::Domain>(
+                  testing::fake::Backend::ErrorCode::platform_error()) == ErrorCode<>::platform_error());
 static_assert(!std::same_as<graphics::Extent<>, testing::fake::Backend::Extent>);
 static_assert(!std::same_as<os::Capabilities<>, testing::fake::Backend::Capabilities>);
 static_assert(!std::same_as<Error<>, Error<OtherProvider>>);
@@ -116,11 +142,11 @@ void static_backend_tests() noexcept {
           "frontend invokes the selected backend operations directly");
     using BackendCode = testing::fake::Backend::ErrorCode;
     constexpr std::array pairs{
-        std::pair{BackendCode::invalid_argument, ErrorCode<>::invalid_argument},
-        std::pair{BackendCode::invalid_state, ErrorCode<>::invalid_state},
-        std::pair{BackendCode::not_supported, ErrorCode<>::not_supported},
-        std::pair{BackendCode::permission_denied, ErrorCode<>::permission_denied},
-        std::pair{BackendCode::platform_error, ErrorCode<>::platform_error},
+        std::pair{BackendCode::invalid_argument(), ErrorCode<>::invalid_argument()},
+        std::pair{BackendCode::invalid_state(), ErrorCode<>::invalid_state()},
+        std::pair{BackendCode::not_supported(), ErrorCode<>::not_supported()},
+        std::pair{BackendCode::permission_denied(), ErrorCode<>::permission_denied()},
+        std::pair{BackendCode::platform_error(), ErrorCode<>::platform_error()},
     };
     for (const auto& [backend_code, frontend_code] : pairs) {
         state.redraw_error.emplace(testing::fake::Backend::Error{
@@ -132,12 +158,12 @@ void static_backend_tests() noexcept {
               "each named backend error maps without losing diagnostics");
     }
     auto caps = context.capabilities();
-    caps.set(os::Capability<>::vulkan);
-    check(caps.supports(os::Capability<>::vulkan) &&
-          !context.capabilities().supports(os::Capability<>::vulkan),
+    caps.set(os::Capability<>::vulkan());
+    check(caps.supports(os::Capability<>::vulkan()) &&
+          !context.capabilities().supports(os::Capability<>::vulkan()),
           "frontend capability values never alias backend-domain storage");
-    state.capabilities.set(testing::fake::Backend::Capability::software_window);
-    check(context.capabilities().supports(os::Capability<>::software_window),
+    state.capabilities.set(testing::fake::Backend::Capability::software_window());
+    check(context.capabilities().supports(os::Capability<>::software_window()),
           "backend capability updates cross the typed boundary");
     auto explicit_context = integration::ContextAccess::create<OtherProvider>(state);
     static_assert(std::same_as<decltype(explicit_context.finish()), Status<OtherProvider>>);
@@ -186,7 +212,7 @@ private:
         calls.emplace_back(name);
         if (fail_next == name) {
             fail_next.reset();
-            return std::unexpected(Error<>{ErrorCode<>::platform_error, std::string(name), 73});
+            return std::unexpected(Error<>{ErrorCode<>::platform_error(), std::string(name), 73});
         }
         return {};
     }
@@ -332,10 +358,9 @@ void reentry_tests() noexcept {
     check(!failed_draw && failed_draw.error().native_code == 73 && session.draw(canvas).has_value(),
           "callback guard releases after an expected application failure");
 
-    os::Capabilities<> capabilities{os::Capability<>::software_window};
-    check(capabilities.supports(os::Capability<>::software_window) &&
-              !capabilities.supports(os::Capability<>::vulkan) &&
-              !capabilities.supports(static_cast<os::Capability<>>(999)),
+    os::Capabilities<> capabilities{os::Capability<>::software_window()};
+    check(capabilities.supports(os::Capability<>::software_window()) &&
+              !capabilities.supports(os::Capability<>::vulkan()),
           "capabilities advertise only explicitly implemented features");
 }
 

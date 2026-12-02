@@ -45,7 +45,7 @@ public:
         }
         if (!context_) {
             return std::unexpected(javaless::Error<>{
-                javaless::ErrorCode<>::invalid_state, "Input requires an active demo context"});
+                javaless::ErrorCode<>::invalid_state(), "Input requires an active demo context"});
         }
         toggled_ = !toggled_;
         if (auto result = (*context_)->window()->redraw(); !result) {
@@ -57,7 +57,7 @@ public:
     [[nodiscard]] javaless::Result<bool, javaless::Error<>> on_back() noexcept override {
         if (!context_) {
             return std::unexpected(javaless::Error<>{
-                javaless::ErrorCode<>::invalid_state, "Back requires an active demo context"});
+                javaless::ErrorCode<>::invalid_state(), "Back requires an active demo context"});
         }
         if (auto result = (*context_)->finish(); !result) {
             return std::unexpected(result.error());

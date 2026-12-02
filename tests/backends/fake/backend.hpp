@@ -13,7 +13,7 @@ using Types = backend::ContextTypes<Domain>;
 struct State final {
     Types::Extent extent{3, 2};
     std::string_view package_name = "test.sdk";
-    Types::Capabilities capabilities{Types::Capability::activity_lifecycle};
+    Types::Capabilities capabilities{Types::Capability::activity_lifecycle()};
     int redraw_calls = 0;
     int finish_calls = 0;
     std::optional<Types::Error> redraw_error;
