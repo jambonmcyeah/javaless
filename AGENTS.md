@@ -24,13 +24,25 @@
 - Keep the portable public SDK in `include/javaless/` and its implementation in
   `src/sdk/`. Neither may depend on Android private interfaces, JNI, ART DEX APIs, LLVM,
   platform headers, transaction numbers, or device-specific Parcel layouts.
-- The SDK has two logical layers: a shared frontend and a lean version-specific
-  backend. Frontend APIs, policies, ownership, errors, and stable NDK wrappers
-  are shared across Android versions. A backend owns only the version-specific
-  protocol, discovery, and private platform adaptation. Implement Android 17
-  only for now; keep a narrow contract so later backends reuse the frontend.
-  Do not add speculative implementations for other Android versions or spread
-  version switches through shared APIs.
+- The SDK has two logical layers: a shared frontend and backend implementations.
+  Frontend APIs and common policy are independent of a platform implementation.
+  Public NDK wrappers and the JNI reference backend are version-independent
+  **backend code**. Private framework protocols, discovery, and adaptation are
+  Android-version-specific backend code. Implement Android 17 only for now;
+  later versions must reuse the frontend through the same documented concepts.
+- Public frontend types are templates with a default `T = Backend`. Select the
+  single provider composition for an executable/library through `using Backend
+  = ...` in its shared configuration. `T` means that same composition throughout
+  the API, including resource facades; it must not secretly mean a different
+  component in each namespace. Use compile-time dispatch and inline forwarding,
+  not a runtime backend selector, virtual backend interface, or function table.
+- Frontend and backend domain types, including errors, must be distinct. Share
+  neutral semantic definitions and derive corresponding values with templates,
+  `constexpr`, or `consteval`; do not assign fixed numeric error identities.
+  Verify semantic correspondence before a direct cast. Keep unavoidable
+  conversions small and inline, move diagnostics, and never expose a backend
+  type in a frontend public signature. Keep integration glue at an explicit
+  boundary instead of making either layer depend on the other's domain types.
 - Aim for **zero-cost abstractions**: callers should not pay for unused
   features, and a useful abstraction should compile to the equivalent direct
   operation where practical. Prefer value types, RAII, views and compile-time
@@ -42,9 +54,19 @@
   `std::expected<T, E>`; when an operation has several distinct error types,
   use `std::variant<...>` as `E`. Do not collapse typed failures into exceptions
   or a universal string-only error.
-- Public C++ wrappers around stable NDK APIs belong in `include/javaless/ndk/`,
-  with implementations in `src/platform/ndk/`. Prefer these wrappers whenever
-  an existing usable NDK API supplies the required operation.
+- Use `ref<T>` consistently for borrowed SDK objects. Ordinary data-owning
+  objects use reference storage; audited single-native-identity owners use a
+  non-owning union facade without retain/release, allocation, or an extra
+  pointer indirection. A nested frontend/backend resource owner must preserve
+  this property through both layers. Use effective `[[clang::trivial_abi]]`
+  annotations and verify the generated ABI; size assertions alone are not proof.
+  A borrowed facade must not release, move out, or take ownership of its resource.
+- Use domain owners directly and destroy their single resource in the destructor
+  when that is simplest. Do not add redundant `Handle` aliases or wrapper layers.
+  Stable NDK adapters belong to the shared backend, outside Android-version
+  directories. Prefer them whenever an existing usable native API supplies the
+  operation. Parcel reading/writing uses the NDK implementation; do not restore
+  a parallel handwritten in-memory Parcel reader or an owned libbinder adapter.
 - Isolate Android-version-specific code under `src/platform/android17/`,
   including bootstrap discovery, private Binder adapters, wire formats, AIDL
   snapshots, input transport, private ABI assumptions, and source locks.

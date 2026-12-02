@@ -111,6 +111,10 @@ void test_ownership_and_borrowing() noexcept {
     static_assert(std::is_nothrow_move_constructible_v<Parcel>);
     static_assert(std::is_nothrow_move_assignable_v<Parcel>);
     static_assert(std::is_nothrow_destructible_v<Parcel>);
+    static_assert(javaless::ResourceReferenceOwner<Parcel>);
+    static_assert(sizeof(javaless::ref<Parcel>) == sizeof(AParcel*));
+    static_assert(!std::is_constructible_v<javaless::ref<Parcel>, Parcel&&>);
+    static_assert(!std::is_copy_constructible_v<Parcel>);
     static_assert(std::is_trivially_copyable_v<ParcelReader>);
     static_assert(std::is_trivially_copyable_v<ParcelWriter>);
     static_assert(noexcept(Parcel::create()));
@@ -163,9 +167,17 @@ void test_ownership_and_borrowing() noexcept {
     {
         auto owner = create_parcel();
         {
-            ParcelReader reader(owner.native_handle());
-            ParcelWriter writer(owner.native_handle());
+            javaless::ref borrow(owner);
+            const javaless::ref<const Parcel> constant_borrow(borrow);
+            auto copied_borrow = borrow;
+            check(borrow->native_handle() == owner.native_handle() &&
+                  copied_borrow->native_handle() == owner.native_handle() &&
+                  constant_borrow->native_handle() == owner.native_handle(),
+                  "resource references copy only the native Parcel identity");
+            ParcelReader reader(constant_borrow);
+            ParcelWriter writer(borrow);
             check(reader.size() == 0 && writer.size() == 0, "empty views expose actual zero size");
+            check(live_parcels() == before + 1, "copying resource references does not allocate a Parcel");
         }
         check(live_parcels() == before + 1, "destroying borrowed views does not delete their owner");
     }

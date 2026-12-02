@@ -47,7 +47,6 @@ python3 tools/test_framework_corpus.py \
   --llvm-config /path/to/declared-llvm/bin/llvm-config \
   --system-llvm-prefix /path/to/declared-llvm \
   --aosp-dex-manifest bazel-bin/dex_host-build.json \
-  --aosp-binder-manifest bazel-bin/binder_host-build.json \
   --output evidence/framework-corpus.json
 ```
 

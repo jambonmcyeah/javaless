@@ -4,7 +4,7 @@
 Example:
   python3 tools/test_framework_corpus.py --llvm-config /declared/llvm/bin/llvm-config \
     --aosp-dex-manifest bazel-bin/dex_host-build.json \
-    --aosp-binder-manifest bazel-bin/binder_host-build.json --framework nothing=/path/to/framework.jar \
+    --framework nothing=/path/to/framework.jar \
     --framework pixel=/path/to/other/framework.jar --output evidence/corpus.json
 
 This extracts ZIP entries with Python's standard library; AOSP libdexfile parses and verifies DEX.
@@ -411,10 +411,6 @@ def main(argv: list[str] | None = None) -> int:
                         help="verified LLVM/LLD declaration; defaults to LLVM_CONFIG's parent prefix")
     parser.add_argument("--aosp-dex-manifest", type=Path, required=True,
                         help="native Bazel host DEX provenance (bazel-bin/dex_host-build.json)")
-    binder_manifest_environment = os.environ.get("EXECAPP_BINDER_MANIFEST")
-    parser.add_argument("--aosp-binder-manifest", type=Path,
-                        default=Path(binder_manifest_environment) if binder_manifest_environment else None,
-                        help="native Bazel Binder provenance; defaults to EXECAPP_BINDER_MANIFEST")
     parser.add_argument("--framework", action="append", type=parse_framework, default=[],
                         metavar="LABEL=JAR", help="repeat for each developer-provided framework")
     parser.add_argument("--manifest", type=Path,
@@ -424,8 +420,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--timeout", type=float, default=120, help="per-framework seconds")
     parser.add_argument("--build-timeout", type=float, default=600, help="host compile seconds")
     args = parser.parse_args(argv)
-    if args.aosp_binder_manifest is None:
-        parser.error("--aosp-binder-manifest or EXECAPP_BINDER_MANIFEST is required")
     manifest = args.manifest or (DEFAULT_MANIFEST if not args.framework else None)
     try:
         fixtures = load_manifest(manifest) if manifest else []

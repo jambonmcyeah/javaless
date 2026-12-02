@@ -1,6 +1,7 @@
 #pragma once
 
 #include <javaless/core/build.hpp>
+#include <javaless/core/ref.hpp>
 
 #include <android/binder_parcel.h>
 
@@ -40,7 +41,7 @@ inline constexpr std::size_t default_max_parcel_string_bytes = 1024 * 1024;
 
 // Owns exactly one public NDK AParcel. Unexpected dependency/allocation
 // exceptions terminate at the noexcept boundary; reported failures stay typed.
-class Parcel final {
+class JAVALESS_TRIVIAL_ABI Parcel final {
 public:
     Parcel() noexcept = default;
     ~Parcel() noexcept;
@@ -57,11 +58,24 @@ public:
     [[nodiscard]] AParcel* release() noexcept;
 
 private:
+    template<class> friend class ::javaless::ref;
+    Parcel(detail::BorrowedReferenceTag, const Parcel& owner) noexcept : parcel_(owner.parcel_) {}
     explicit Parcel(AParcel* parcel) noexcept : parcel_(parcel) {}
     AParcel* parcel_ = nullptr;
 };
 
 static_assert(sizeof(Parcel) == sizeof(AParcel*));
+
+} // namespace javaless::ndk
+
+namespace javaless {
+template<>
+inline constexpr bool enable_resource_ref<ndk::Parcel> = true;
+static_assert(ResourceReferenceOwner<ndk::Parcel>);
+static_assert(sizeof(ref<ndk::Parcel>) == sizeof(AParcel*));
+} // namespace javaless
+
+namespace javaless::ndk {
 
 // Borrows the parcel and its mutable cursor. Lifetime and exclusive cursor/data
 // access belong to the caller. The initial read limit never grows; changing the
@@ -69,6 +83,7 @@ static_assert(sizeof(Parcel) == sizeof(AParcel*));
 class ParcelReader final {
 public:
     explicit ParcelReader(const AParcel* parcel) noexcept;
+    explicit ParcelReader(ref<const Parcel> parcel) noexcept : ParcelReader(parcel->native_handle()) {}
     [[nodiscard]] const AParcel* native_handle() const noexcept { return parcel_; }
     [[nodiscard]] std::int32_t position() const noexcept;
     [[nodiscard]] std::int32_t size() const noexcept { return limit_; }
@@ -101,6 +116,7 @@ private:
 class ParcelWriter final {
 public:
     explicit ParcelWriter(AParcel* parcel) noexcept : parcel_(parcel) {}
+    explicit ParcelWriter(ref<Parcel> parcel) noexcept : ParcelWriter(parcel->native_handle()) {}
     [[nodiscard]] AParcel* native_handle() const noexcept { return parcel_; }
     [[nodiscard]] std::int32_t position() const noexcept;
     [[nodiscard]] std::int32_t size() const noexcept;

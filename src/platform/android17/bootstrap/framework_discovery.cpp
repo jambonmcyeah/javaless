@@ -91,7 +91,7 @@ std::expected<std::uint32_t, std::string> ValidateOracle(
         return std::unexpected("public writer returned an incomplete sample");
     auto parcel = javaless::ndk::Parcel::from_bytes(sample.bytes);
     if (!parcel) return std::unexpected(std::string(parcel.error().message()));
-    javaless::ndk::ParcelReader reader(parcel->native_handle());
+    javaless::ndk::ParcelReader reader(*parcel);
     const std::int32_t prefix = application_info ? 4 : 0;
     // A new Parcel cannot refer back to a previously squashed object. Keep
     // this prefix outside both compiled constructor bodies.

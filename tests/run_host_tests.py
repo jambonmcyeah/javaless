@@ -186,7 +186,6 @@ def main() -> int:
             report = Path(os.environ.get("EXECAPP_FRAMEWORK_CORPUS_REPORT", str(evidence_directory / "framework-corpus.json")))
             arguments = ["python3", "tools/test_framework_corpus.py", "--llvm-config", llvm_config,
                          "--system-llvm-prefix", system_prefix, "--aosp-dex-manifest", dex_manifest,
-                         "--aosp-binder-manifest", binder_manifest,
                          "--cxx", compiler, "--output", report,
                          "--manifest", "tests/frameworks/manifest.json"]
             for fixture in fixtures:

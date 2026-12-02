@@ -19,6 +19,33 @@ reproducing Java object hierarchies. Public names live in `javaless` and its
 domain namespaces. Types use `PascalCase`; functions, variables, enumerators,
 and fields use `snake_case`; private fields end in an underscore.
 
+Frontend domain types are templates with a default provider parameter,
+`template<class T = Backend>`. One common `using Backend = ...` declaration
+selects the provider composition for each executable or library. The meaning of
+`T` is consistent across `Activity`, `Context`, `Window`, resource facades, and
+their domain values and errors. A resource facade selects its implementation
+through an associated type of that provider. Neutral utilities such as `ref<T>`
+and `Result<Value, ErrorType>` do not acquire an unrelated backend parameter.
+
+Defaults permit `HardwareBuffer<>` without spelling the provider. Class template
+argument deduction may also permit ordinary declarations without `<>`, but
+static member calls, base classes, and nested template arguments still need a
+template-id or an explicit application alias. Do not promise that conversion
+operators or default arguments make every C++ type context deducible.
+
+Frontend and backend types stay distinct, including error codes, errors, and
+descriptors. Generate corresponding domain-specific types from neutral semantic
+definitions when possible. Error values have no fixed numeric ABI; derive their
+correspondence at compile time instead of assigning magic numbers. A direct cast
+requires a compile-time proof that the named meanings correspond. Otherwise use
+a small inline semantic mapping. Preserve useful native diagnostic values as
+payloads and move owned diagnostics rather than allocating a second copy.
+
+Document backend requirements as C++ concepts that the frontend actually
+consumes. Select one provider at build time; use direct static calls and inline
+forwarding so the compiler can remove adaptation. Keep common frontend policy,
+backend mechanics, and the explicit application integration boundary separate.
+
 Prefer small, typed contracts. Use scoped enums instead of unrelated integers,
 `std::variant` for closed event alternatives, `std::span` for borrowed contiguous
 storage, and `std::string_view` for borrowed text. Use strong types or explicit
@@ -30,9 +57,10 @@ failures. Give an API a domain-specific error type. If it has several distinct
 possible error types, use `std::variant<ErrorA, ErrorB, ...>` as `E`; callers can
 handle the alternatives explicitly with `std::visit`. Error alternatives should
 carry the useful data for their case. A function with no success payload uses
-`std::expected<void, E>`. The existing `Result<T>` default and `Status` alias keep
-their common `Error` type during gradual migration; they do not require new APIs
-to flatten distinct typed failures into one generic message.
+`std::expected<void, E>`. Explicitly preserve the selected provider in frontend
+errors, such as `Status<T>` or `Result<Value, Error<T>>`; an explicitly selected
+provider must not silently return the default provider's error type. Do not
+flatten distinct typed failures into one generic message.
 
 Check fallible return values, retain useful
 native error codes, and explain the failed operation. Unsupported operations,
@@ -102,12 +130,31 @@ declare their nonthrowing behavior.
 
 Use RAII for file descriptors, native handles, mappings, buffers, fences,
 subscriptions, streams, and locks. An owning resource should be move-only unless
-shared ownership is an intentional part of its contract. Prefer `std::unique_ptr`
-with a native deleter or a small purpose-built handle class. Use `std::shared_ptr`
-only when multiple independent owners are necessary.
+shared ownership is an intentional part of its contract. A domain wrapper that
+owns one native object can release that object directly in its destructor. Avoid
+redundant `Handle` aliases and layers that merely obscure the domain type. When a
+smart pointer is useful, a stateless lambda deleter expressed with `decltype` can
+avoid a separate named deleter type. Use `std::shared_ptr` only when multiple
+independent owners are necessary.
 
-Raw pointers and references may represent borrowed objects or C interoperability;
-they do not imply ownership. Avoid manual `new`/`delete`, naked owning descriptors,
+Use `ref<T>` consistently for borrowed SDK objects. It stores an actual reference
+for ordinary data-owning types. Audited wrappers around one native resource
+identity instead store a non-owning facade in a union and suppress its destructor.
+Creating, copying, and destroying that borrow must not allocate, retain, release,
+or add a pointer-to-owner indirection. This applies equally when a frontend owner
+contains a backend owner by value. Annotate all required owner and borrow levels
+with `JAVALESS_TRIVIAL_ABI` and inspect generated code for supported Clang ABIs;
+pointer-sized storage by itself does not establish a native-pointer call ABI.
+
+Resource borrows expose const owner access so ownership cannot be released or
+moved out. They still permit resource operations declared const by the owner.
+The actual owner must outlive each use. An ordinary object's reference retains
+its original binding, and assignment writes through where permitted. Never
+silently rebind it. Use `->`, `*`, or `get()` where C++ cannot forward dot syntax
+or template argument deduction. Standard library views and C interop pointers
+retain their native conventions.
+
+Avoid manual `new`/`delete`, naked owning descriptors,
 paired cleanup scattered across callers, and implicit ownership transfers. Name
 an explicit `release` or `adopt` operation when transferring ownership. A moved
 resource must remain safely destructible. Destructors do not throw.
@@ -155,8 +202,9 @@ portable interfaces.
 ## Android and dependency boundaries
 
 `src/sdk/` and the portable public headers compile on a host without an Android
-SDK. Stable NDK wrappers live in `include/javaless/ndk/` and
-`src/platform/ndk/`; they use public native APIs and C++ ownership/error handling.
+SDK with a host provider. Stable NDK wrappers are backend implementations under
+the backend include tree and `src/platform/ndk/`; they use public native APIs and
+their own domain types and ownership/error handling.
 Prefer those wrappers to reimplementing existing native APIs through Binder.
 An available API is useful only if its required objects can actually be obtained
 after exec; a JNI-derived pointer is not an acquisition strategy.
@@ -166,6 +214,9 @@ snapshots, parsing quirks, and device discovery belong in
 `src/platform/android17/`. A future platform version adds a separate backend
 without teaching the portable SDK about its wire format. NDK wrappers may gate
 public API availability, but they may not import private framework definitions.
+The JNI reference backend is also version-independent. Application integration
+may include both layers to translate callbacks and compose an executable; that
+glue must not be mislabeled as a pure frontend or backend implementation.
 
 AOSP DEX/LLVM/LLD and any semantic discovery representation belong to the pre-exec
 compiler path. The runtime boundary is audited from the linked executable, not
