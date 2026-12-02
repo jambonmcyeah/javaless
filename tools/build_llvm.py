@@ -20,6 +20,7 @@ import sys
 import tempfile
 
 from build_lief import headers_sha256, run, sha256, target_description
+from system_llvm import verify_install as verify_system_llvm
 
 
 ROOT = Path(__file__).absolute().parents[1]
@@ -118,11 +119,12 @@ def build(source: Path, source_manifest: Path, output: Path, *, ndk: Path | None
     architecture = native_target(target)
     if jobs < 1:
         raise ValueError("Build parallelism must be positive")
+    host_manifest = None
     if ndk:
         if host_tools is None:
             raise ValueError("An Android LLVM build requires the Bazel host LLVM dependency")
         host_tools = host_tools.absolute()
-        verify_install(host_tools, lock_path=lock_path)
+        host_manifest = verify_system_llvm(host_tools)
     output.mkdir(parents=True, exist_ok=True)
     # Only installed archives/headers/tools are cached by Bazel, not this large
     # CMake object tree. A source or build-option change creates a new action.
@@ -182,6 +184,12 @@ def build(source: Path, source_manifest: Path, output: Path, *, ndk: Path | None
         "tool_sha256": {relative: sha256(output / relative) for relative in
                         (("bin/llvm-config", "bin/llvm-tblgen") if ndk is None else ())},
     }
+    if host_manifest is not None:
+        manifest["host_tools"] = {
+            "origin": "system", "llvm_version": host_manifest["llvm_version"],
+            "tablegen_version": host_manifest["tablegen_version"],
+            "manifest_sha256": sha256(host_tools / "llvm-system.json"),
+        }
     (output / "llvm-build.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     verify_install(output, ndk=ndk, abi=abi, api=api, lock_path=lock_path)
     print(f"Built LLVM {lock['llvm_version']} from BCR {lock['module_version']} for {architecture}: {output}")

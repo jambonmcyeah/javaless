@@ -11,6 +11,9 @@ NativeDependencyInfo = provider(
     doc = "A complete, cached native dependency installation.",
     fields = {
         "prefix": "Tree artifact containing the installed headers, tools, and libraries.",
+        "root": "Execution path of the installation root.",
+        "runfiles_root": "Installation root relative to the test workspace runfiles directory.",
+        "files": "Depset of all declared installation files or its tree artifact.",
         "manifest": "Execution path of the build manifest inside prefix.",
         "kind": "Dependency name: llvm or lief.",
         "platform": "Build platform: host or android.",
@@ -40,9 +43,9 @@ def _build_native_dependency(ctx, android):
         direct_inputs += ctx.files.toolchain_files
         host = ctx.attr.host_tools[NativeDependencyInfo]
         if host.kind != "llvm" or host.platform != "host":
-            fail("host_tools must be produced by native_host_dependency(kind = \"llvm\")")
-        args.add("--host-tools-prefix", host.prefix.path)
-        direct_inputs.append(host.prefix)
+            fail("host_tools must provide a host LLVM installation")
+        args.add("--host-tools-prefix", host.root)
+        direct_inputs += host.files.to_list()
 
     platform = "android" if android else "host"
     ctx.actions.run(
@@ -63,6 +66,9 @@ def _build_native_dependency(ctx, android):
         DefaultInfo(files = depset([prefix]), runfiles = ctx.runfiles(files = [prefix])),
         NativeDependencyInfo(
             prefix = prefix,
+            root = prefix.path,
+            runfiles_root = prefix.short_path,
+            files = depset([prefix]),
             manifest = prefix.path + "/" + ctx.attr.kind + "-build.json",
             kind = ctx.attr.kind,
             platform = platform,
@@ -90,6 +96,30 @@ native_host_dependency = rule(
     implementation = _native_host_dependency_impl,
     attrs = _common_attrs(),
     doc = "Build and cache a host LLVM installation without an Android SDK dependency.",
+)
+
+def _system_llvm_dependency_impl(ctx):
+    files = depset(ctx.files.files + [ctx.file.manifest])
+    return [
+        DefaultInfo(files = files, runfiles = ctx.runfiles(transitive_files = files)),
+        NativeDependencyInfo(
+            prefix = None,
+            root = ctx.file.manifest.dirname,
+            runfiles_root = ctx.file.manifest.short_path[:-len("/llvm-system.json")],
+            files = files,
+            manifest = ctx.file.manifest.path,
+            kind = "llvm",
+            platform = "host",
+        ),
+    ]
+
+system_llvm_dependency = rule(
+    implementation = _system_llvm_dependency_impl,
+    attrs = {
+        "files": attr.label(default = Label("@execapp_system_llvm//:files")),
+        "manifest": attr.label(default = Label("@execapp_system_llvm//:llvm-system.json"), allow_single_file = True),
+    },
+    doc = "Use the installed host LLVM shared library and tools without compiling LLVM.",
 )
 
 _android_attrs = _common_attrs()
@@ -143,6 +173,9 @@ def _native_foreign_install_impl(ctx):
         DefaultInfo(files = depset([prefix]), runfiles = ctx.runfiles(files = [prefix])),
         NativeDependencyInfo(
             prefix = prefix,
+            root = prefix.path,
+            runfiles_root = prefix.short_path,
+            files = depset([prefix]),
             manifest = prefix.path + "/lief-build.json",
             kind = "lief",
             platform = ctx.attr.platform,

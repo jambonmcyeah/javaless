@@ -1,7 +1,7 @@
 load("//build_defs:android_apks.bzl", "android17_apks", "local_host_test")
 load("//build_defs:llvm_source.bzl", "llvm_source_manifest")
 load("//build_defs:lief_build.bzl", "lief_dependency")
-load("//build_defs:native_dependencies.bzl", "native_android_dependency", "native_host_dependency")
+load("//build_defs:native_dependencies.bzl", "native_android_dependency", "system_llvm_dependency")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -10,6 +10,7 @@ exports_files([
     "tools/build_apk.py",
     "tools/build_lief.py",
     "tools/build_llvm.py",
+    "tools/system_llvm.py",
     "tools/expose_source_tree.py",
     "tools/llvm_embed/CMakeLists.txt",
     "third_party/lief.lock.json",
@@ -18,15 +19,7 @@ exports_files([
 
 llvm_source_manifest(name = "llvm_source_manifest")
 
-native_host_dependency(
-    name = "llvm_host",
-    sources = "@execapp_llvm_source//:all_srcs",
-    source_anchor = "@execapp_llvm_source//:src/llvm/CMakeLists.txt",
-    source_manifest = "@execapp_llvm_source//:source.json",
-    lock = "third_party/llvm.lock.json",
-    builder = "tools/build_llvm.py",
-    support_files = ["tools/build_lief.py", "tools/llvm_embed/CMakeLists.txt"],
-)
+system_llvm_dependency(name = "llvm_host")
 
 native_android_dependency(
     name = "llvm_android",
@@ -35,7 +28,7 @@ native_android_dependency(
     source_manifest = "@execapp_llvm_source//:source.json",
     lock = "third_party/llvm.lock.json",
     builder = "tools/build_llvm.py",
-    support_files = ["tools/build_lief.py", "tools/llvm_embed/CMakeLists.txt"],
+    support_files = ["tools/build_lief.py", "tools/system_llvm.py", "tools/llvm_embed/CMakeLists.txt"],
     host_tools = ":llvm_host",
 )
 
@@ -85,6 +78,7 @@ android17_apks(
         "third_party/licenses/**",
         "tools/build_lief.py",
         "tools/build_llvm.py",
+        "tools/system_llvm.py",
         "NOTICE",
         "LICENSE",
     ], allow_empty = True),

@@ -8,6 +8,7 @@ from pathlib import Path
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 
 
@@ -61,16 +62,22 @@ def main() -> int:
         run(parcel_test)
         # The LLVM compiler is used only before exec. Host-only arithmetic,
         # loop/budget, failure and wire-helper comparisons are optional locally;
-        # CI provides LLVM_CONFIG for its pinned host installation.
+        # Bazel supplies the recorded system LLVM installation (not a source build).
         llvm_config = os.environ.get("LLVM_CONFIG")
         if llvm_config:
+            system_prefix = os.environ.get("EXECAPP_SYSTEM_LLVM_PREFIX")
+            if system_prefix:
+                sys.path.insert(0, str(ROOT / "tools"))
+                from system_llvm import verify_install
+                manifest = verify_install(Path(system_prefix))
+                print("Host LLVM: system " + manifest["llvm_version"], flush=True)
             def llvm_value(*arguments: str) -> str:
                 return subprocess.check_output([llvm_config, *arguments], text=True).strip()
 
             llvm_include = llvm_value("--includedir")
             llvm_library = llvm_value("--libdir")
             llvm_flags = shlex.split(llvm_value(
-                "--ldflags", "--libs", "core", "codegen", "nativecodegen", "object", "--system-libs"))
+                "--link-shared", "--ldflags", "--libs", "core", "codegen", "nativecodegen", "object", "--system-libs"))
             llvm_test = output / "parcel_native_compiler_test"
             run(*common, "-isystem", llvm_include,
                 "src/bootstrap/parcel_native_compiler.cpp", "tests/parcel_native_compiler_test.cpp",

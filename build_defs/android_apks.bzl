@@ -19,7 +19,7 @@ def _android17_apks_impl(ctx):
         if dependency.kind != kind or dependency.platform != "android":
             fail(kind + " must be the Android native dependency")
         args.add("--" + kind + "-prefix", dependency.prefix.path)
-        dependencies.append(dependency.prefix)
+        dependencies += dependency.files.to_list()
     args.add("--application-id", ctx.attr.application_id)
     args.add("--toolkit-frame-rate-fields", ctx.attr.toolkit_frame_rate_fields)
     args.add("--client-surfaces", ctx.attr.client_surfaces)
@@ -75,10 +75,12 @@ def _local_host_test_impl(ctx):
         dependency = target[NativeDependencyInfo]
         if dependency.kind != kind or dependency.platform != "host":
             fail(kind + " must be a host native dependency")
-        dependencies.append(dependency.prefix)
+        dependencies += dependency.files.to_list()
         suffix = "/bin/llvm-config" if kind == "llvm" else ""
         variable = "LLVM_CONFIG" if kind == "llvm" else "EXECAPP_LIEF_PREFIX"
-        exports.append('export %s="${TEST_SRCDIR}/${TEST_WORKSPACE}/%s%s"' % (variable, dependency.prefix.short_path, suffix))
+        exports.append('export %s="${TEST_SRCDIR}/${TEST_WORKSPACE}/%s%s"' % (variable, dependency.runfiles_root, suffix))
+        if kind == "llvm":
+            exports.append('export EXECAPP_SYSTEM_LLVM_PREFIX="${TEST_SRCDIR}/${TEST_WORKSPACE}/%s"' % dependency.runfiles_root)
     ctx.actions.write(
         script,
         """#!/usr/bin/env bash

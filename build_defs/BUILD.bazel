@@ -5,4 +5,5 @@ exports_files([
     "lief_source.bzl",
     "llvm_source.bzl",
     "native_dependencies.bzl",
+    "system_llvm.bzl",
 ])

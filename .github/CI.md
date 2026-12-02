@@ -9,7 +9,7 @@ The [CI workflow](workflows/ci.yml) runs on every push, pull request, and manual
 
 | Job | What it does | Downloadable artifact |
 | --- | --- | --- |
-| Host tests | Builds pinned host LIEF and LLVM through Bazel, runs Python/native/compiler tests, then checks JNI snapshots against JDK 21. | `host-tests` |
+| Host tests | Builds pinned host LIEF, uses system LLVM 17, runs Python/native/compiler tests, then checks JNI snapshots against JDK 21. | `host-tests` |
 | Android APKs (arm64-v8a) | Builds target LIEF/LLVM and both APK variants for an ARM64 phone. | `android17-arm64-v8a` |
 | Android APKs (x86_64) | Builds target LIEF/LLVM and both variants for a native x86_64 emulator. | `android17-x86_64` |
 
@@ -36,11 +36,21 @@ bundled offline CMake dependencies, options, NDK inputs, headers, and static
 library are tracked by Bazel. A small subsequent action verifies and records
 the installed files; that action does not compile or download anything.
 
-LLVM's source comes from the actual BCR `llvm-project` repository. Declared
-Bazel actions build the selected host and Android components from that tree.
-Android LLVM consumes the host TableGen tools. The APK action consumes both
-target installations directly. There is no separate CI step preparing library
-prefixes, and the Android configurator does not require installed LIEF/LLVM.
+Android LLVM's source comes from the actual BCR `llvm-project` repository.
+A declared Bazel action builds only the selected Android components from that
+tree. Host tests link the installed LLVM 17 shared library, and Android generation
+uses its `llvm-tblgen`. CI installs Ubuntu 24.04's `llvm-17-dev` and `llvm-17`
+packages from the signed Ubuntu archive; no host LLVM source build runs.
+
+`@execapp_system_llvm` exposes only public headers, selected shared libraries,
+`llvm-config`, and TableGen as Bazel inputs. It records their actual version and
+SHA-256 hashes in `llvm-system.json`; changing them invalidates dependent actions.
+Both tools must report the same LLVM 17 version. The system patch release may
+differ from Android's pinned 17.0.4; Android provenance records this distinction
+and the host manifest hash. A relocatable query adapter keeps host test include
+and library paths inside their declared runfiles. The APK action consumes target
+installations directly, and the Android configurator still needs only SDK/NDK
+and signing tools.
 
 Only `libbootstrap.so` links LIEF and LLVM. The packaging driver checks the
 replacement executable's actual dynamic dependencies and symbol table for
@@ -57,7 +67,8 @@ CI uses Ubuntu 24.04, Python 3.12, and Temurin JDK 21.
 | Bazel | 9.3.3, matching `.bazelversion` |
 | rules_foreign_cc | 0.17.0 |
 | LIEF | 1.0.0, commit `d05b3499b6934137e917c009a4df0a9dc8cb11c5` |
-| LLVM BCR module | `llvm-project@17.0.4.bcr.1`, upstream LLVM 17.0.4 |
+| Android LLVM BCR module | `llvm-project@17.0.4.bcr.1`, upstream LLVM 17.0.4 |
+| Host LLVM | System LLVM 17; Ubuntu 24.04 provides 17.0.6, actual files/version recorded |
 | Foreign CMake / Ninja | 3.31.12 / 1.13.2 |
 | Android command-line tools | 22.0, build 15859902 |
 | SDK platform | `platforms;android-37.0` |
@@ -77,7 +88,7 @@ package's `optional/libbinder_ndk_cpp` tree, following the
 [AOSP SDK packaging manifest](https://android.googlesource.com/platform/development/+/master/build/sdk.atree).
 Missing prerequisites fail the build rather than select another API.
 
-Cold LLVM builds are substantial. The workflow permits 180 minutes for host
+Cold Android LLVM builds are substantial. The workflow permits 180 minutes for host
 tests and 240 minutes for each Android job, with two Bazel actions and two
 CMake compilation workers requested. These are limits, not expected durations.
 
@@ -89,7 +100,7 @@ two stable directories under the runner's temporary directory:
 | Cache | Contents | Reuse |
 | --- | --- | --- |
 | Repository cache | Verified dependency downloads | Shared across host and ABI jobs |
-| Disk action cache | Completed action results and content-addressed output files | Host tools plus each ABI's native installations |
+| Disk action cache | Completed action results and content-addressed output files | Host LIEF/tests plus each ABI's native installations |
 
 The workflow restores and saves these directories using separate
 `actions/cache/restore` and `actions/cache/save` steps. The save steps run
@@ -100,11 +111,12 @@ only successful Bazel action outputs are reusable.
 Cache keys include the runner platform, pinned dependency/build inputs, and a
 host-toolchain fingerprint. Android keys additionally distinguish ABI and NDK
 revision. Restore prefixes allow older entries to seed a new build; Bazel's own
-action hashes determine which outputs match. An Android job can seed its cache
-from the host job to reuse LLVM tools instead of building them again.
+action hashes determine which outputs match. Android jobs may seed their cache
+from host results. System LLVM files are installed by apt and declared directly;
+they are not compiled or stored as a Bazel action output.
 
 The host fingerprint includes the runner image and compiler, CMake, Ninja,
-Python, and JDK versions. It is also passed into the action environment. The
+Python, JDK, and system LLVM versions. It is also passed into the action environment. The
 action PATH is stable across host and Android jobs. These details matter
 because changing an untracked system compiler must invalidate cached output.
 
@@ -143,6 +155,8 @@ After installing the prerequisites in the project README:
 
 ```sh
 python3 -m pip install -r requirements-test.txt
+sudo apt-get install llvm-17-dev llvm-17  # Ubuntu 24.04
+export EXECAPP_LLVM_CONFIG=/usr/bin/llvm-config-17
 bazel test //:host_tests
 python3 tests/run_snapshot_jvm_test.py --require-jdk
 
@@ -155,7 +169,12 @@ bazel build //:apks
 
 `python3 tests/run_host_tests.py` remains a lightweight local entry point.
 Its LLVM and LIEF checks run when `LLVM_CONFIG` and `EXECAPP_LIEF_PREFIX` are
-provided; the Bazel host-test target always supplies its built dependencies.
+provided; the Bazel host-test target always supplies host LIEF and system LLVM.
+Set `EXECAPP_LLVM_CONFIG` for a nonstandard LLVM 17 installation. Without it,
+the repository searches for `llvm-config-17` on PATH. Local builds can retain
+completed Android LLVM/LIEF outputs between invocations with
+`--disk_cache=/absolute/path/to/bazel-actions` and verified downloads with
+`--repository_cache=/absolute/path/to/bazel-repository`.
 
 [build-android.sh](scripts/build-android.sh) is the CI equivalent of configuring
 the SDK/NDK and building `//:apks`. It copies the five Bazel outputs to the

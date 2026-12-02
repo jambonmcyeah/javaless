@@ -44,6 +44,9 @@ jobs:
         name: "Install test dependencies"
         run: "python3 -m pip install -r requirements-test.txt"
       -
+        name: "Install system LLVM 17 for host tests and TableGen"
+        run: "bash .github/scripts/setup-system-llvm.sh"
+      -
         name: "Set up pinned Bazel"
         id: "bazel"
         run: "bash .github/scripts/setup-bazel.sh"
@@ -134,6 +137,9 @@ jobs:
         with:
           distribution: "temurin"
           java-version: "21"
+      -
+        name: "Install system LLVM 17 for TableGen"
+        run: "bash .github/scripts/setup-system-llvm.sh"
       -
         name: "Set up pinned Bazel"
         id: "bazel"

@@ -163,9 +163,12 @@ The build uses SDK Platform 37.0, Build-Tools 37.0.0, and NDK
 30.0.16248370. Python 3 and a JDK providing `java` and `keytool` are required.
 Use the Bazel version in `.bazelversion`. Bazel builds LIEF through
 `rules_foreign_cc`'s CMake rule and resolves the pinned `llvm-project` source
-through the Bazel Central Registry. Their host tools and target static libraries
-are dependencies of the tests and APK build; no separate library installation
-is needed. The Android configurator records the local SDK, NDK, and signing
+through the Bazel Central Registry for Android. Host tests and Android TableGen
+use an installed LLVM 17 development package (`llvm-17-dev llvm-17` on Ubuntu
+24.04). Set `EXECAPP_LLVM_CONFIG` to its `llvm-config` when it is not available
+as `llvm-config-17` on PATH. Bazel declares its actual headers, shared libraries,
+tools, version and hashes; it does not rebuild host LLVM. Target static libraries
+remain dependencies of the APK build. The Android configurator records the local SDK, NDK, and signing
 tools. See [.github/CI.md](.github/CI.md) and
 [third_party/README.md](third_party/README.md) for dependency pins and caching.
 
@@ -185,8 +188,8 @@ configurator accepts both `android-37` and `android-37.0` platform directories
 and extracted Build-Tools directories such as `android-37.0`. Use `--java-home`
 or `--aidl-cpp-headers` for nonstandard installations.
 
-The host tests build the same pinned LIEF and LLVM dependencies for the build
-machine and do not require an Android SDK:
+The host tests build pinned LIEF and link system LLVM 17. They do not require
+an Android SDK:
 
 ```sh
 bazel test //:host_tests
@@ -198,7 +201,7 @@ manifest and signature. The native payload has an executable interpreter
 (`/system/bin/linker64`) despite its APK-friendly `libnative_app.so` filename.
 Both payloads use 16 KiB ELF load-segment alignment.
 
-The first LLVM build is substantial. CI restores Bazel's repository and action
+The first Android LLVM build is substantial. CI restores Bazel's repository and action
 caches so completed dependency builds can be reused when their inputs match.
 Download installable APKs from the successful GitHub Actions run linked above.
 

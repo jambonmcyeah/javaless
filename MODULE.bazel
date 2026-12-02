@@ -15,6 +15,11 @@ llvm_bcr_source(name = "execapp_llvm_source")
 lief_source = use_repo_rule("//build_defs:lief_source.bzl", "lief_source")
 lief_source(name = "execapp_lief_source")
 
+# Host LLVM is the installed development package; Android LLVM remains the
+# exact BCR source above. Actual host headers, shared library and tools are inputs.
+system_llvm_repository = use_repo_rule("//build_defs:system_llvm.bzl", "system_llvm_repository")
+system_llvm_repository(name = "execapp_system_llvm")
+
 # Local SDK/NDK inputs only. Run tools/configure.py before building Android APKs.
 # This repository is evaluated lazily, so //:host_tests needs no Android tools.
 android17_toolchain_repository = use_repo_rule(
