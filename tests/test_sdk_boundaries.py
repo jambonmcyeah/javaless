@@ -1,0 +1,66 @@
+"""Regression cases for SDK code reaching through a version/NDK boundary."""
+
+import importlib.util
+import os
+from pathlib import Path
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = importlib.util.spec_from_file_location("check_sdk_boundaries", ROOT / "tools/check_sdk_boundaries.py")
+CHECKER = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(CHECKER)
+
+
+class SdkBoundaryTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix="sdk-boundary-", dir=os.environ.get("TEST_TMPDIR"))
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+
+    def write(self, relative, text):
+        path = self.root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def test_portable_api_and_explicit_ndk_wrapper_can_build_separately(self):
+        self.write("include/javaless/core/result.hpp", "#include <expected>\n")
+        self.write("src/sdk/context.cpp", '#include "javaless/core/result.hpp"\n')
+        self.write("include/javaless/ndk/buffer.hpp", '#include <android/hardware_buffer.h>\n#include "javaless/core/result.hpp"\n')
+        self.write("src/platform/ndk/buffer.cpp", '#include "javaless/ndk/buffer.hpp"\n')
+        self.write("src/platform/android17/runtime.cpp", '#include "private_protocol.h"\n')
+        self.assertEqual(CHECKER.check(self.root), [])
+
+    def test_core_cannot_include_ndk_even_through_public_wrapper(self):
+        self.write("include/javaless/ndk/buffer.hpp", "#include <android/hardware_buffer.h>\n")
+        for dependency in ("android/native_window.h", "javaless/ndk/buffer.hpp", "jni.h"):
+            self.write("src/sdk/window.cpp", f"#include <{dependency}>\n")
+            with self.subTest(dependency=dependency):
+                self.assertTrue(CHECKER.check(self.root))
+
+    def test_relative_path_escape_and_private_forward_declarations_are_rejected(self):
+        self.write("src/platform/android17/wire.hpp", "// private\n")
+        self.write("src/sdk/window.cpp", '#include "../platform/android17/wire.hpp"\n')
+        self.assertTrue(CHECKER.check(self.root))
+        self.write("src/sdk/window.cpp", "struct AParcel;\n")
+        self.assertTrue(CHECKER.check(self.root))
+
+    def test_ndk_wrappers_cannot_depend_on_an_android_version_backend(self):
+        self.write("src/platform/android17/wire.hpp", "// private\n")
+        self.write("src/platform/ndk/buffer.cpp", '#include "../android17/wire.hpp"\n')
+        self.assertTrue(CHECKER.check(self.root))
+
+    def test_nonliteral_include_and_old_version_roots_are_rejected(self):
+        self.write("include/javaless/app.hpp", "#include PRIVATE_BACKEND_HEADER\n")
+        self.assertTrue(CHECKER.check(self.root))
+        (self.root / "include/javaless/app.hpp").unlink()
+        self.write("src/runtime/main.cpp", "// misplaced old backend\n")
+        self.assertTrue(CHECKER.check(self.root))
+
+    def test_repository_respects_its_dependency_boundaries(self):
+        self.assertEqual(CHECKER.check(ROOT), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

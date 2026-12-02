@@ -1,0 +1,111 @@
+{
+  "id": "pixel-6",
+  "url": "https://dl.google.com/developers/android/cinnamonbun/images/ota/oriole_beta-ota-cp21.260330.011.a1-efa92aa3.zip",
+  "source_page": "https://developer.android.com/about/versions/17/download-ota?hl=en",
+  "status": "api37-metadata-verified",
+  "requests": [
+    {
+      "status": 206,
+      "content_range": "bytes 3049109841-3049175376/3049175377",
+      "content_length": "65536",
+      "etag": "\"5fb6696\""
+    },
+    {
+      "status": 206,
+      "content_range": "bytes 3049109820-3049175376/3049175377",
+      "content_length": "65557",
+      "etag": "\"5fb6696\""
+    },
+    {
+      "status": 206,
+      "content_range": "bytes 0-737/3049175377",
+      "content_length": "738",
+      "etag": "\"5fb6696\""
+    },
+    {
+      "status": 206,
+      "content_range": "bytes 3049170783-3049170990/3049175377",
+      "content_length": "208",
+      "etag": "\"5fb6696\""
+    }
+  ],
+  "archive_size": 3049175377,
+  "members": [
+    {
+      "name": "META-INF/com/android/metadata",
+      "size": 675,
+      "compressed_size": 675,
+      "compression": 0,
+      "crc32": "52a3f70a"
+    },
+    {
+      "name": "META-INF/com/android/metadata.pb",
+      "size": 1120,
+      "compressed_size": 1120,
+      "compression": 0,
+      "crc32": "ad3e1ad6"
+    },
+    {
+      "name": "apex_info.pb",
+      "size": 1695,
+      "compressed_size": 1695,
+      "compression": 0,
+      "crc32": "4220808c"
+    },
+    {
+      "name": "care_map.pb",
+      "size": 669,
+      "compressed_size": 669,
+      "compression": 0,
+      "crc32": "4d8dacbe"
+    },
+    {
+      "name": "payload.bin",
+      "size": 3049166375,
+      "compressed_size": 3049166375,
+      "compression": 0,
+      "crc32": "4d6f36aa"
+    },
+    {
+      "name": "payload_properties.txt",
+      "size": 156,
+      "compressed_size": 156,
+      "compression": 0,
+      "crc32": "7765ac04"
+    },
+    {
+      "name": "META-INF/com/android/otacert",
+      "size": 2090,
+      "compressed_size": 1553,
+      "compression": 8,
+      "crc32": "8f48b834"
+    }
+  ],
+  "META-INF/com/android/metadata": {
+    "sha256": "502aae9a44c181ac144abd14c9ef3855c39daf5d7344fe13edca088473e015eb",
+    "size": 675,
+    "values": {
+      "ota-property-files": "payload_metadata.bin:4408:189023,payload.bin:4408:3049166375,payload_properties.txt:3049170835:156,apex_info.pb:1962:1695,care_map.pb:3698:669,metadata:63:675,metadata.pb:800:1120                        ",
+      "ota-required-cache": "0",
+      "ota-streaming-property-files": "payload.bin:4408:3049166375,payload_properties.txt:3049170835:156,apex_info.pb:1962:1695,care_map.pb:3698:669,metadata:63:675,metadata.pb:800:1120                          ",
+      "ota-type": "AB",
+      "post-build": "google/oriole_beta/oriole:17/CP21.260330.011.A1/15501256:user/release-keys",
+      "post-build-incremental": "15501256",
+      "post-sdk-level": "37",
+      "post-security-patch-level": "2026-04-05",
+      "post-timestamp": "1779864751",
+      "pre-device": "oriole"
+    }
+  },
+  "payload_properties.txt": {
+    "sha256": "0e061add8201e390507a32e7695d983a97b1fc819780ec6393efb30de404bd87",
+    "size": 156,
+    "values": {
+      "FILE_HASH": "0qx28frRUYghBlQaYjBrmY1PpTqLtL7kbpp5F3+gZZg=",
+      "FILE_SIZE": "3049166375",
+      "METADATA_HASH": "NW9sbbpVyGL5QAkijOhuTDaivO40AaGJA3utFqpGjK8=",
+      "METADATA_SIZE": "188500"
+    }
+  },
+  "verified_sdk_level": 37
+}

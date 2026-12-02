@@ -69,6 +69,7 @@ std::vector<uint8_t> Key(uint32_t seq = 0xa1b2c3d4) {
     Put32(packet, 68, 1);  // action = UP
     Put32(packet, 72, 0x20);  // flags = CANCELED
     Put32(packet, 76, 4);  // keyCode = BACK
+    Put32(packet, 88, 3);  // repeatCount
     return packet;
 }
 
@@ -182,6 +183,7 @@ void TestKeyAndAck() {
           "deliver exactly one key callback");
     Check(decoded.key_code == 4 && decoded.action == 1 && decoded.flags == 0x20,
           "decode key action, BACK code, and canceled flag at correct offsets");
+    Check(decoded.repeat_count == 3, "decode key repeat count at the source-pinned offset");
     Check(decoded.event_id == 777 && decoded.event_time_ns == 1234567890123LL,
           "decode event identity and 64-bit timestamp");
     CheckAck(pair, 0xa1b2c3d4, true, before, after);

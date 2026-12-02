@@ -3,13 +3,13 @@
 The [CI workflow](workflows/ci.yml) runs on every push, pull request, and manual
 **Actions → CI → Run workflow** request. Build the same graph locally with
 `bazel test //:host_tests` and, after selecting Android tools,
-`bazel build //:apks`.
+`bazel build --config=android_arm64 //:apks` (or `android_x86_64`).
 
 ## Checks and artifacts
 
 | Job | What it does | Downloadable artifact |
 | --- | --- | --- |
-| Host tests | Builds pinned host LIEF, uses system LLVM 17, runs Python/native/compiler tests, then checks JNI snapshots against JDK 21. | `host-tests` |
+| Host tests | Builds pinned host LIEF, uses system LLVM 17, runs Python/native/SDK/compiler tests and the committed Nothing/Pixel framework corpus, then checks JNI snapshots against JDK 21. | `host-tests` |
 | Android APKs (arm64-v8a) | Builds target LIEF/LLVM and both APK variants for an ARM64 phone. | `android17-arm64-v8a` |
 | Android APKs (x86_64) | Builds target LIEF/LLVM and both variants for a native x86_64 emulator. | `android17-x86_64` |
 
@@ -31,6 +31,28 @@ An artifact containing only logs is not a completed APK build.
 
 ## One Bazel dependency graph
 
+`rules_android_ndk` 0.1.3 resolves the NDK C++ toolchain for the explicit
+`android_arm64` and `android_x86_64` platforms. Native SDK libraries, the bootstrap
+DSO, and the replacement PIE are ordinary `cc_library`/`cc_binary` targets. A
+small pinned patch loads C++ rules/providers explicitly for Bazel 9; it preserves
+the upstream NDK toolchain configuration. NDK registration is limited to Android
+configurations, so host tests remain independent of Android installations.
+
+`rules_android` 0.8.1 resolves the installed SDK and supplies `AndroidSdkInfo`.
+Each framework AIDL input has its own `--lang=ndk` generation action, with
+declared C++ sources and I/Bn/Bp headers. Native compilation consumes these
+outputs and the SDK's Binder C++ helper headers. Resource compilation, native
+ELF auditing, assembly, alignment, signing, and final APK verification are
+separate actions using SDK-provided tools.
+
+The final packaging rule is a small native adapter. The pinned upstream
+[`android_binary` implementation](https://github.com/bazelbuild/rules_android/blob/v0.8.1/rules/android_binary/impl.bzl)
+generates Java inputs and enters a DEX/R8 pipeline; it has no `has_code`/no-DEX
+switch. This project instead consumes the official
+[`AndroidSdkInfo` tools](https://github.com/bazelbuild/rules_android/blob/v0.8.1/rules/android_sdk.bzl)
+and verifies `hasCode=false`, no app DEX, and exactly the two required ELF images.
+It does not run a Java packaging pipeline and strip its DEX afterward.
+
 LIEF uses `rules_foreign_cc`'s `cmake` rule. Its pinned source archive,
 bundled offline CMake dependencies, options, NDK inputs, headers, and static
 library are tracked by Bazel. A small subsequent action verifies and records
@@ -48,9 +70,10 @@ SHA-256 hashes in `llvm-system.json`; changing them invalidates dependent action
 Both tools must report the same LLVM 17 version. The system patch release may
 differ from Android's pinned 17.0.4; Android provenance records this distinction
 and the host manifest hash. A relocatable query adapter keeps host test include
-and library paths inside their declared runfiles. The APK action consumes target
-installations directly, and the Android configurator still needs only SDK/NDK
-and signing tools.
+and library paths inside their declared runfiles. A CcInfo adapter verifies target
+installation manifests, headers, and libraries, then exposes their include
+trees and declared linker response files to ordinary native targets. The
+packaging action receives compiled ELF files and does not compile C++ itself.
 
 Only `libbootstrap.so` links LIEF and LLVM. The packaging driver checks the
 replacement executable's actual dynamic dependencies and symbol table for
@@ -62,9 +85,18 @@ compile framework readers before `execve`; debug does not package the old
 
 CI uses Ubuntu 24.04, Python 3.12, and Temurin JDK 21.
 
+Android configurations select the installed JDK's runtime and compilation
+toolchains explicitly, including `@local_jdk//:all`; setting only a Java runtime
+version would still let the upstream default compilation toolchain fetch a
+second JDK. A full JDK with `javac` is required for SDK helper actions.
+Upstream SDK Python helpers retain their declared managed Python runtime;
+project host tests use the Python 3.12 installed by the workflow.
+
 | Package | Version |
 | --- | --- |
 | Bazel | 9.3.3, matching `.bazelversion` |
+| rules_android / rules_android_ndk | 0.8.1 / 0.1.3 with the Bazel 9 explicit-load patch |
+| rules_cc | 0.2.18 |
 | rules_foreign_cc | 0.17.0 |
 | LIEF | 1.0.0, commit `d05b3499b6934137e917c009a4df0a9dc8cb11c5` |
 | Android LLVM BCR module | `llvm-project@17.0.4.bcr.1`, upstream LLVM 17.0.4 |
@@ -135,6 +167,10 @@ versions, and pip has its standard requirements cache. Signing keys and
 credentials are outside all cache paths. GitHub can evict old entries when its
 cache quota is reached; the workflow remains correct with an empty cache.
 
+Native dependency actions receive a separate NDK-only toolchain description.
+SDK packaging tools, Java files, and signing configuration are outside those
+inputs, so changing those settings alone does not rebuild target LLVM or LIEF.
+
 References:
 [setup-bazel inputs and caching](https://github.com/bazel-contrib/setup-bazel/tree/f34d6a05eae3c24acab7fa54587492daeaeffdab),
 [setup-android inputs](https://github.com/android-actions/setup-android/tree/be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd),
@@ -145,20 +181,27 @@ References:
 ## Signing and runtime validation
 
 No repository secrets are required. The workflow token has `contents: read`,
-and checkout credentials are not retained. Each Android build uses a temporary
-development key. Its debug/release APKs share that key; another build can have
-a different certificate. The README explains using a persistent development
-keystore or reinstalling the test package. APK bytes are consequently not
-promised to be identical between runs.
+and checkout credentials are not retained. Without a configured keystore, the
+Bazel packaging rule uses `rules_android`'s public development key for both
+variants and records `bazel-development-key` in the report. The non-debuggable
+APK is still a development artifact. An explicit private keystore and password
+environment variables remain supported. The standalone Python builder retains
+its temporary-development-key behavior; installing over an APK with a different
+certificate requires a deliberate uninstall first. APK bytes are not promised
+to be identical between runs.
 
 Both APKs include project and dependency notices under `assets/licenses/`.
 The workflow checks host behavior and APK contents. It does not prove launch,
 drawing, touch, or Back against a physical phone. Use `tools/run_device.py` on
 an actual API 37 device or native-architecture emulator for those checks.
 
-The supplied framework JAR and other manufacturers' ROMs are separate compiler
-test inputs. They are not committed or required for ordinary CI builds.
-The background OEM corpus work does not gate APK production.
+The authorized Nothing and Pixel framework JARs are committed under
+[`tests/frameworks`](../tests/frameworks/README.md). The host test target verifies
+their manifest hashes and compiles `ApplicationInfo` and `Configuration` readers
+using real LIEF and system LLVM. It maps the emitted host code executable, but
+does not execute it against real Parcel writers. The JSON corpus report is
+included in `host-tests` inside Bazel's `test.outputs/outputs.zip`. These tests
+are part of CI; obtaining additional ROMs does not gate APK production.
 
 ## Local commands
 
@@ -175,7 +218,7 @@ python3 tools/configure.py \
   --sdk "$ANDROID_SDK_ROOT" \
   --ndk "$ANDROID_SDK_ROOT/ndk/30.0.16248370" \
   --abi arm64-v8a
-bazel build //:apks
+bazel build --config=android_arm64 //:apks
 ```
 
 `python3 tests/run_host_tests.py` remains a lightweight local entry point.

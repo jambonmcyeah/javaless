@@ -10,11 +10,11 @@ ROOT = Path(__file__).absolute().parents[1]
 
 class WindowSourceTests(unittest.TestCase):
     def test_pinned_window_source_bytes(self):
-        lock = json.loads((ROOT / "protocol/window-sources-lock.json").read_text())
+        lock = json.loads((ROOT / "src/platform/android17/protocol/window-sources-lock.json").read_text())
         self.assertEqual(lock["tag"], "android-17.0.0_r1")
         for source in lock["sources"]:
             with self.subTest(source=source["path"]):
-                data = (ROOT / "protocol" / source["snapshot"]).read_bytes()
+                data = (ROOT / "src/platform/android17/protocol" / source["snapshot"]).read_bytes()
                 self.assertEqual(hashlib.sha256(data).hexdigest(), source["sha256"])
                 blob = b"blob " + str(len(data)).encode() + b"\0" + data
                 self.assertEqual(hashlib.sha1(blob).hexdigest(), source["git_blob"])

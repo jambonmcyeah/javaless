@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "scope": "Android17 host source/native-codegen fixtures, not device writer oracles",
+  "fixture_update_policy": "Add a new labelled fixture for a new ROM; update hash/provenance deliberately if correcting an existing fixture.",
+  "fixtures": [
+    {
+      "label": "nothing-metroid",
+      "path": "nothing-metroid/framework.jar",
+      "bytes": 49408066,
+      "sha256": "f895a34ff052f4db5d1ca08616f3aba8465d3c5becf1383135e0978a78077379",
+      "api_level": 37,
+      "dex": [
+        {
+          "entry": "classes.dex",
+          "bytes": 9838804,
+          "sha256": "16dfac7ac6076f93c7e153dfcfcc2592d8efffee37e54455ef22d181c272bb86"
+        },
+        {
+          "entry": "classes2.dex",
+          "bytes": 9542224,
+          "sha256": "e2282dcb18b553beea06e21e326ed89752eb63c22ac357010792f72996029783"
+        },
+        {
+          "entry": "classes3.dex",
+          "bytes": 9424804,
+          "sha256": "9fdd0d752028971d7ffad99e5d01ef0e21aee18edf2619e2fa43910e070c481f"
+        },
+        {
+          "entry": "classes4.dex",
+          "bytes": 9772116,
+          "sha256": "e71d1f1b7416a01e3c38532d730c6a239227c4d908f38dc357497c6fac0b2534"
+        },
+        {
+          "entry": "classes5.dex",
+          "bytes": 10785980,
+          "sha256": "8555176dcc452a9661d3183ed09db28767699086417dfd26582baf87b08f6389"
+        }
+      ],
+      "origin": {
+        "kind": "user_supplied_file",
+        "device": "Nothing Metroid",
+        "api_evidence": "User-supplied ExecApp native_entry log reports api=37 and the fingerprint below. The uploaded JAR itself does not independently prove device/build identity.",
+        "reported_fingerprint": "Nothing/Metroid/Metroid:17/CQ2A.260522.002-CP2A.260605.016/2609242115:user/release-keys",
+        "independent_rom_extraction": false,
+        "framework_build_identity_verified": false
+      }
+    },
+    {
+      "label": "pixel-6",
+      "path": "pixel-6/framework.jar",
+      "bytes": 48701389,
+      "sha256": "f21872d85155266f6db6ae6c4b29f9718768f3a2961b4635ad325e44a661e5ad",
+      "api_level": 37,
+      "dex": [
+        {
+          "entry": "classes.dex",
+          "bytes": 9852356,
+          "sha256": "96c1cdeeab0d6c489fc5e3df809ddea0c6c8d337b8e76c93b144a0d0e8c27970"
+        },
+        {
+          "entry": "classes2.dex",
+          "bytes": 9484112,
+          "sha256": "24da060d4552b57fedc8d1b6a597a024cb0c26253d0b1a27cceb07df5bd841e2"
+        },
+        {
+          "entry": "classes3.dex",
+          "bytes": 9301264,
+          "sha256": "d25427e5652705047656883076d6e2b5fd32ac9bb34259d402d667eabf49f2d2"
+        },
+        {
+          "entry": "classes4.dex",
+          "bytes": 9180336,
+          "sha256": "8fcab4b4702703422af1efd0059f76d4f762eb0a25e09454c21b053727056b24"
+        },
+        {
+          "entry": "classes5.dex",
+          "bytes": 10839264,
+          "sha256": "9b1fa28b21fefee5095cbefa552a9ae65f0cc3eed1ce02ac9ded13592a1373d3"
+        }
+      ],
+      "origin": {
+        "kind": "official_ota_range_extraction",
+        "device": "Google Pixel 6 (oriole)",
+        "source_page": "https://developer.android.com/about/versions/17/download-ota?hl=en",
+        "source_url": "https://dl.google.com/developers/android/cinnamonbun/images/ota/oriole_beta-ota-cp21.260330.011.a1-efa92aa3.zip",
+        "ota_fingerprint": "google/oriole_beta/oriole:17/CP21.260330.011.A1/15501256:user/release-keys",
+        "ota_metadata_sdk": 37,
+        "extracted_system_build_prop_sdk": 37,
+        "operation_hashes_verified": true,
+        "whole_rom_sha256_verified": false,
+        "whole_partition_sha256_verified": false,
+        "provenance_file": "pixel-6/provenance.json",
+        "extraction_file": "pixel-6/extraction.json",
+        "build_properties_file": "pixel-6/build.prop"
+      }
+    }
+  ]
+}

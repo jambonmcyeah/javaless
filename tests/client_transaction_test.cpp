@@ -375,6 +375,66 @@ void TestAdaptiveReaders(AIBinder& window) {
   Check(bounds.left == 1 && bounds.top == 2 && bounds.right == 3 && bounds.bottom == 4,
         "failed Configuration never publishes partially decoded bounds");
 }
+
+Fixture MakeStartFixture(AIBinder* token, bool followed_by_stop = false) {
+  Writer writer(12);
+  writer.word("transaction.present", 1);
+  writer.word("transaction.count", followed_by_stop ? 2 : 1);
+  writer.string16("start.class", "android.app.servertransaction.StartActivityItem");
+  writer.binder("start.token", token);
+  writer.word("start.sceneTransitionInfo", 0);
+  if (followed_by_stop) {
+    writer.string16("stop.class", "android.app.servertransaction.StopActivityItem");
+    writer.binder("stop.token", token);
+  }
+  return std::move(writer.fixture);
+}
+
+void TestStartTransaction() {
+  AIBinder activity{19, 1};
+  for (const bool followed_by_stop : {false, true}) {
+    auto fixture = MakeStartFixture(&activity, followed_by_stop);
+    {
+      const auto result = execapp::decodeClientTransaction(&fixture.parcel);
+      Check(result.complete && result.error.empty(), "pinned StartActivityItem layout is decoded");
+      Check(result.events.size() == (followed_by_stop ? 2u : 1u), "start consumes exactly its own payload");
+      if (!result.events.empty()) {
+        Check(result.events[0].kind == execapp::ClientEventKind::Start &&
+                  result.events[0].token.get() == &activity && result.events[0].payload_complete,
+              "start publishes a complete event with its actual activity token");
+      }
+      if (followed_by_stop && result.events.size() == 2) {
+        Check(result.events[1].kind == execapp::ClientEventKind::Stop,
+              "start preserves the boundary of the following stop item");
+      }
+      Check(result.consumed_bytes == static_cast<int32_t>(fixture.parcel.bytes.size()) - fixture.entry,
+            "start transaction consumes all and only its argument bytes");
+      Check(fixture.parcel.position == fixture.entry, "successful start decoding restores caller position");
+    }
+    Check(activity.references == 1, "start result releases its Binder references");
+  }
+  auto check_failure = [&](Fixture& fixture, const char* diagnostic, const char* description) {
+    {
+      const auto result = execapp::decodeClientTransaction(&fixture.parcel);
+      Check(!result.complete && Contains(result.error, diagnostic), description);
+      Check(fixture.parcel.position == fixture.entry, "failed start decoding restores caller position");
+    }
+    Check(activity.references == 1, "failed start result does not leak Binder references");
+  };
+  auto nonnull_scene = MakeStartFixture(&activity);
+  nonnull_scene.patch("start.sceneTransitionInfo", 1);
+  check_failure(nonnull_scene, "StartActivityItem.sceneTransitionInfo",
+                "unsupported scene-transition data is rejected without guessing its length");
+  auto truncated = MakeStartFixture(&activity);
+  truncated.parcel.bytes.resize(static_cast<size_t>(truncated.offset("start.sceneTransitionInfo") + 3));
+  check_failure(truncated, "StartActivityItem.sceneTransitionInfo",
+                "truncated StartActivityItem presence word is rejected with its field context");
+  auto trailing = MakeStartFixture(&activity);
+  trailing.parcel.bytes.insert(trailing.parcel.bytes.end(), 4, 0);
+  check_failure(trailing, "trailing bytes", "unexpected vendor tail after start is rejected");
+  auto null_token = MakeStartFixture(nullptr);
+  check_failure(null_token, "required Binder is null", "StartActivityItem must carry a real activity token");
+}
 }  // namespace
 
 int main() {
@@ -455,6 +515,7 @@ int main() {
   const auto null_parcel = decodeBindApplicationServices(nullptr);
   Check(!null_parcel.prefix_complete && null_parcel.services.empty(), "null Parcel rejected safely");
   TestAdaptiveReaders(window);
+  TestStartTransaction();
   std::printf("client_transaction_test: %d checks, %d failures (synthetic source-derived fixtures)\n",
               checks, failures);
   return failures ? 1 : 0;

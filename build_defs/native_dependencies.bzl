@@ -125,8 +125,8 @@ system_llvm_dependency = rule(
 _android_attrs = _common_attrs()
 _android_attrs.update({
     "host_tools": attr.label(mandatory = True, providers = [NativeDependencyInfo], cfg = "exec"),
-    "toolchain_config": attr.label(default = Label("@android17_toolchain//:toolchain.json"), allow_single_file = True),
-    "toolchain_files": attr.label(default = Label("@android17_toolchain//:files")),
+    "toolchain_config": attr.label(default = Label("@android17_toolchain//:native-toolchain.json"), allow_single_file = True),
+    "toolchain_files": attr.label(default = Label("@android17_toolchain//:native_dependency_files")),
 })
 
 native_android_dependency = rule(

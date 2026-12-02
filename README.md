@@ -1,9 +1,30 @@
-# javaless — Android 17 exec / Binder experiment
+# javaless — C++23 Android SDK and exec / Binder experiment
 
 A deliberately version-specific C++ Android app. It replaces its process image
 with a native executable, implements its own application-thread Binder endpoint,
 creates a WindowManager window, displays a hardware buffer, and handles touch
 and Back without starting a Java VM after exec.
+
+The project is now being organized as a **C++23 SDK** with Android-like domains,
+explicit ownership, and `std::expected` errors. The first portable pieces are
+activity lifecycle sequencing, context/window contracts, typed input events,
+and a bounds-checked RGBA canvas. The demo lives in `examples/demo/`; its drawing
+and touch policy are separate from the Android backend. Stable hardware-buffer
+APIs have an owning C++ NDK wrapper.
+
+The target scope is a **full native SDL3 port**, including graphics, audio and
+capture, camera, IME, controllers/HID/haptics, sensors, storage/providers,
+permissions, clipboard, and system events. That port is not implemented yet.
+[docs/SDL3_PORT.md](docs/SDL3_PORT.md) defines the complete acceptance matrix and
+current gaps. In particular, the existing software surface is not an
+EGL/Vulkan-capable `ANativeWindow` producer.
+
+The repository's required standards are in [AGENTS.md](AGENTS.md) and
+[docs/CODE_STANDARDS.md](docs/CODE_STANDARDS.md). The portable SDK uses
+`include/javaless/` and `src/sdk/`; stable NDK wrappers use
+`include/javaless/ndk/` and `src/platform/ndk/`; Android 17 private framework code
+and source snapshots are isolated under `src/platform/android17/`.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for dependency and process boundaries.
 
 **The archived x86_64 APK variants passed a real Android 17 emulator run:** launch,
 visible teal rectangle and white cross, touch to purple, second touch back to
@@ -154,13 +175,14 @@ separate from public reflection used to resolve actual helper implementations.
 
 The native runtime uses NDK Binder, hardware-buffer and surface APIs, plus a
 small private C++ bridge. The build tools themselves use a host JDK for signing.
-Java files under `protocol/` are reference snapshots for wire layouts and are
+Java files under `src/platform/android17/protocol/` are reference snapshots for wire layouts and are
 not compiled into the app.
 
 ## Build
 
 The build uses SDK Platform 37.0, Build-Tools 37.0.0, and NDK
-30.0.16248370. Python 3 and a JDK providing `java` and `keytool` are required.
+30.0.16248370. Python 3 and a full JDK 21 providing `java`, `javac`, and `keytool`
+are required. Set `JAVA_HOME` to that JDK.
 Use the Bazel version in `.bazelversion`. Bazel builds LIEF through
 `rules_foreign_cc`'s CMake rule and resolves the pinned `llvm-project` source
 through the Bazel Central Registry for Android. Host tests and Android TableGen
@@ -173,17 +195,18 @@ tools. See [.github/CI.md](.github/CI.md) and
 [third_party/README.md](third_party/README.md) for dependency pins and caching.
 
 ```sh
-sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;30.0.16248370"
+sdkmanager --channel=3 "platforms;android-37.0" "build-tools;37.0.0" "ndk;30.0.16248370"
 
 python3 tools/configure.py \
   --sdk "$ANDROID_SDK_ROOT" \
   --ndk "$ANDROID_SDK_ROOT/ndk/30.0.16248370" \
   --abi x86_64
 
-bazel build //:apks
+bazel build --config=android_x86_64 //:apks
 ```
 
-For ARM64, configure with `--abi arm64-v8a`. This is also the default. The
+For ARM64, configure with `--abi arm64-v8a` and build with
+`--config=android_arm64`. ARM64 is the configurator's default ABI. The
 configurator accepts both `android-37` and `android-37.0` platform directories
 and extracted Build-Tools directories such as `android-37.0`. Use `--java-home`
 or `--aidl-cpp-headers` for nonstandard installations.
@@ -195,21 +218,51 @@ an Android SDK:
 bazel test //:host_tests
 ```
 
-The APK action runs the SDK AIDL NDK generator, cross-compiles both ELF images,
-links the manifest with `aapt2`, aligns the APK, signs it, and checks the compiled
-manifest and signature. The native payload has an executable interpreter
+The build uses the documented `rules_android_ndk` toolchain integration for
+ordinary `cc_library` and `cc_binary` targets. `rules_android` resolves the SDK
+tools. Each thin framework AIDL interface has a declared `aidl --lang=ndk` action;
+its generated headers and C++ sources feed the native targets. Separate cached
+SDK actions package, align, sign, and verify the APKs. The native payload has an executable interpreter
 (`/system/bin/linker64`) despite its APK-friendly `libnative_app.so` filename.
 Both payloads use 16 KiB ELF load-segment alignment.
+
+The final native packaging adapter consumes the official `AndroidSdkInfo`
+provider. Stock `android_binary` in pinned `rules_android` 0.8.1 includes a
+Java/DEX pipeline, so it does not implement this project's strict no-app-DEX
+container. The adapter keeps that container explicit and verifies its exact
+contents. See [.github/CI.md](.github/CI.md) for the source references and graph.
 
 The first Android LLVM build is substantial. CI restores Bazel's repository and action
 caches so completed dependency builds can be reused when their inputs match.
 Download installable APKs from the successful GitHub Actions run linked above.
 
+### Diagnose a launch that has not reached exec
+
+Capture both the bootstrap and replacement-process log tags:
+
+```powershell
+adb logcat -d -v threadtime -s ExecAppBootstrap:V ExecApp:V AndroidRuntime:E NativeActivity:V linker:E libc:E
+```
+
+`ExecAppBootstrap` covers discovery, compilation, and the handoff. `ExecApp`
+starts in the replacement executable. A log ending at
+`framework_transactions_captured` has completed transaction discovery but has
+not yet confirmed framework layout compilation or `execve`. See
+[DEVICE_LAYOUTS.md](DEVICE_LAYOUTS.md) for discovery diagnostics and evidence
+limits. The automated device verifier already collects both tags.
+
+For a native backtrace on an unrooted device, use a debuggable APK with Android
+Studio's LLDB attachment where the device supports `run-as`. Direct shell access
+to `debuggerd` can require root. Before `execve`, attach to `dev.execapp` with
+the Native Only debugger, pause, and run `thread backtrace all`. See the
+[Android Studio debugger documentation](https://developer.android.com/studio/debug).
+
 ### Signing during iterative work
 
-By default, a build creates a temporary development key for both variants. A
-later build may therefore have a different certificate. For repeated update
-installs, configure a development keystore using `--keystore` and `--key-alias`
+By default, the Bazel build uses `rules_android`'s public development key for
+both variants. The non-debuggable variant is still a development artifact.
+The standalone Python build retains its temporary-key behavior. For a private
+development certificate, configure a keystore using `--keystore` and `--key-alias`
 and supply `ANDROID17_KEYSTORE_PASSWORD` (optionally `ANDROID17_KEY_PASSWORD`).
 Alternatively, uninstall only the old `dev.execapp` test package before changing
 certificates; uninstalling removes that installation's app data. The test runner
@@ -285,22 +338,25 @@ read-only platform flags are retained in `evidence/release-restart-flags.txt`.
 
 | Source | Responsibility |
 | --- | --- |
-| `src/bootstrap/bootstrap.cpp` | NativeActivity startup, discovery, start-sequence capture, Binder FD retention and exec |
-| `src/bootstrap/framework_snapshot.*` | Pre-exec framework objects, exact member resolution and public ZIP/Parcel access |
-| `src/bootstrap/lief_catalog.*`, `parcel_compiler.*` | LIEF-backed DEX metadata and bounded reader extraction |
-| `src/bootstrap/parcel_native_compiler.*` | Bootstrap-only LLVM code generation and relocation-free text extraction |
-| `src/bootstrap/framework_discovery.*` | Probe equivalence and native/reference writer-oracle validation |
-| `src/common/bootstrap_state.*` | Sealed handoff, argument validation, PID pipe |
-| `src/common/native_parcel.*` | Native artifact validation, sealed RX loading and immutable installation |
-| `src/common/native_parcel_reader.*`, `parcel_wire.*` | App-owned native Parcel helpers and generated-code entry ABI |
-| `src/common/framework_protocol.*` | Validated immutable table of device transaction IDs |
-| `src/runtime/framework_calls.*` | Native framework calls using the captured table |
-| `src/runtime/main.cpp` | Native application-thread endpoint, main loop and lifecycle acknowledgments |
-| `src/runtime/client_transaction.*` | Bound service-map prefix and launch/lifecycle decoding |
-| `src/runtime/activity_restart.*` | One native activity recreation after release handoff |
-| `src/runtime/window_session.*` | Window creation, relayout, input channel, Back callback and drawing acknowledgment |
-| `src/runtime/graphics_bridge.*` | Private SurfaceControl adapter and native buffer rendering |
-| `src/runtime/input_channel.*` | InputTransport packets and FINISHED acknowledgments |
+| `src/platform/android17/bootstrap/bootstrap.cpp` | NativeActivity startup, discovery, start-sequence capture, Binder FD retention and exec |
+| `src/platform/android17/bootstrap/framework_snapshot.*` | Pre-exec framework objects, exact member resolution and public ZIP/Parcel access |
+| `src/platform/android17/bootstrap/lief_catalog.*`, `parcel_compiler.*` | LIEF-backed DEX metadata and bounded reader extraction |
+| `src/platform/android17/bootstrap/parcel_native_compiler.*` | Bootstrap-only LLVM code generation and relocation-free text extraction |
+| `src/platform/android17/bootstrap/framework_discovery.*` | Probe equivalence and native/reference writer-oracle validation |
+| `src/platform/android17/common/bootstrap_state.*` | Sealed handoff, argument validation, PID pipe |
+| `src/platform/android17/common/native_parcel.*` | Native artifact validation, sealed RX loading and immutable installation |
+| `src/platform/android17/common/native_parcel_reader.*`, `parcel_wire.*` | App-owned native Parcel helpers and generated-code entry ABI |
+| `src/platform/android17/common/framework_protocol.*` | Validated immutable table of device transaction IDs |
+| `src/platform/android17/runtime/framework_calls.*` | Native framework calls using the captured table |
+| `src/platform/android17/runtime/main.cpp` | Native application-thread endpoint, main loop and lifecycle acknowledgments |
+| `src/platform/android17/runtime/client_transaction.*` | Bound service-map prefix and launch/lifecycle decoding |
+| `src/platform/android17/runtime/activity_restart.*` | One native activity recreation after release handoff |
+| `src/platform/android17/runtime/window_session.*` | Window creation, relayout, input channel, Back callback and drawing acknowledgment |
+| `src/platform/android17/runtime/graphics_bridge.*` | Private SurfaceControl adapter and native buffer rendering |
+| `src/platform/android17/runtime/input_channel.*` | InputTransport packets and FINISHED acknowledgments |
+| `src/sdk/`, `include/javaless/` | Portable C++23 lifecycle, canvas, public contracts and value types |
+| `src/platform/ndk/`, `include/javaless/ndk/` | Stable NDK wrappers with RAII ownership |
+| `examples/demo/main.cpp` | Demo activity, drawing and touch policy |
 | `tools/run_device.py` | Emulator/device evidence collection and interaction checks |
 
 The supported app remains one fixed activity per native process, with no
@@ -313,7 +369,7 @@ other OEM/QPR builds need their own runtime validation.
 ## Provenance
 
 The remaining reference protocol is pinned to AOSP `android-17.0.0_r1`. Reference source snapshots,
-method IDs, and checksum locks are under `protocol/`; read `protocol/README.md`
+method IDs, and checksum locks are under `src/platform/android17/protocol/`; read `src/platform/android17/protocol/README.md`
 for their roles. The original input's README, validation record, and build
 report remain under `evidence/original/`. Baseline failures and the successful
 runs are preserved separately so that a later build cannot be mistaken for the

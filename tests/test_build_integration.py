@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import shlex
 import sys
 import tempfile
 import unittest
@@ -132,6 +133,47 @@ class BuildIntegrationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "--lief-prefix"):
             build_apk.load_toolchain(path, ROOT)
 
+    def test_official_bazel_configuration_uses_the_same_local_tools(self):
+        project = self.root / "project with spaces"
+        project.mkdir()
+        sdk = self.root / "sdk's path"
+        ndk = self.root / "selected ndk"
+        ndk.mkdir()
+        java = self.root / "java with spaces"
+        configuration_path = project / "selected toolchain.json"
+        config = {
+            "sdk_root": str(sdk), "ndk_root": str(ndk),
+            "java_home": str(java), "platform_directory": "android-37.0",
+        }
+        configure.write_bazel_configuration(project, config, configuration_path)
+        self.assertEqual((project / "android-ndk").resolve(), ndk.resolve())
+        lines = (project / "android-toolchain.bazelrc").read_text().splitlines()
+        arguments = [shlex.split(line) for line in lines if not line.startswith("#")]
+        for name in ("android_arm64", "android_x86_64"):
+            selected = [line[1] for line in arguments if line[0] == "build:" + name]
+            self.assertEqual(selected, [
+                "--@androidsdk//:api_level=37.0",
+                "--repo_env=ANDROID_HOME=" + str(sdk),
+                "--repo_env=ANDROID17_TOOLCHAIN_CONFIG=" + str(configuration_path.resolve()),
+                "--repo_env=JAVA_HOME=" + str(java),
+            ])
+        replacement = self.root / "updated ndk"
+        replacement.mkdir()
+        configure.write_bazel_configuration(project, config | {"ndk_root": str(replacement)},
+                                             configuration_path)
+        self.assertEqual((project / "android-ndk").resolve(), replacement.resolve())
+
+    def test_official_bazel_configuration_preserves_user_directory(self):
+        project = self.root / "project"
+        existing = project / "android-ndk"
+        existing.mkdir(parents=True)
+        self.write(existing / "keep.txt", "user data\n")
+        with self.assertRaisesRegex(ValueError, "Refusing to replace non-symlink"):
+            configure.write_bazel_configuration(project, {"ndk_root": str(self.ndk)},
+                                                 project / "toolchain.json")
+        self.assertEqual((existing / "keep.txt").read_text(), "user data\n")
+        self.assertFalse((project / "android-toolchain.bazelrc").exists())
+
     def test_llvm_install_checks_architecture_and_component_hashes(self):
         def verify():
             return build_llvm.verify_install(self.llvm_prefix, ndk=self.ndk, abi="arm64-v8a", api=37)
@@ -167,9 +209,12 @@ class BuildIntegrationTests(unittest.TestCase):
 
     def test_all_bootstrap_sources_link_compilers_and_ir_only_before_exec(self):
         project = self.root / "project"
+        backend = project / "src/platform/android17"
         for name in ("bootstrap/bootstrap.cpp", "bootstrap/discovery.cpp", "common/common.cpp", "runtime/main.cpp",
                      "common/parcel_program.cpp", "common/framework_layouts.cpp", "common/parcel_wire.cpp"):
-            self.write(project / "src" / name, "// compile command fixture\n")
+            self.write(backend / name, "// compile command fixture\n")
+        for name in ("src/sdk/graphics/canvas.cpp", "src/platform/ndk/hardware_buffer.cpp", "examples/demo/main.cpp"):
+            self.write(project / name, "// compile command fixture\n")
         stage = self.root / "stage"
         generated = self.root / "generated"
         tools = {"clang++": self.root / "clang++", "sysroot": self.root / "sysroot",
@@ -181,22 +226,31 @@ class BuildIntegrationTests(unittest.TestCase):
         with mock.patch.object(build_apk, "run", side_effect=lambda argv, **kwargs: commands.append(argv) or ""):
             build_apk.compile_native(project, stage, {"abi": "arm64-v8a", "native_api": 37},
                                      tools, {}, generated, [], 1, 1, 1)
-        self.assertEqual(len(commands), 2)
-        bootstrap, native = commands
-        self.assertIn(project / "src/bootstrap/bootstrap.cpp", bootstrap)
-        self.assertIn(project / "src/bootstrap/discovery.cpp", bootstrap)
+        self.assertEqual(len(commands), 5)
+        bootstrap, native = commands[-2:]
+        for command in commands:
+            self.assertIn("-std=c++23", command)
+        for command in commands[:-2]:
+            self.assertIn("-I" + str(project / "include"), command)
+            self.assertNotIn("-I" + str(backend), command)
+            self.assertNotIn("-I" + str(backend / "protocol"), command)
+            self.assertNotIn("-I" + str(generated / "include"), command)
+            self.assertIn("-c", command)
+            self.assertIn(command[-1], native)
+        self.assertIn(backend / "bootstrap/bootstrap.cpp", bootstrap)
+        self.assertIn(backend / "bootstrap/discovery.cpp", bootstrap)
         self.assertIn(tools["lief_library"], bootstrap)
         self.assertNotIn(tools["lief_library"], native)
         self.assertIn(tools["llvm_libraries"][0], bootstrap)
         self.assertNotIn(tools["llvm_libraries"][0], native)
         for source in ("parcel_program.cpp", "framework_layouts.cpp"):
-            self.assertIn(project / "src/common" / source, bootstrap)
-            self.assertNotIn(project / "src/common" / source, native)
-        self.assertIn(project / "src/common/parcel_wire.cpp", native)
+            self.assertIn(backend / "common" / source, bootstrap)
+            self.assertNotIn(backend / "common" / source, native)
+        self.assertIn(backend / "common/parcel_wire.cpp", native)
         self.assertIn("-fPIC", bootstrap)
         self.assertIn("-pie", native)
         self.assertIn("-Wl,--gc-sections", bootstrap)
-        self.assertLess(bootstrap.index(project / "src/bootstrap/discovery.cpp"), bootstrap.index(tools["lief_library"]))
+        self.assertLess(bootstrap.index(backend / "bootstrap/discovery.cpp"), bootstrap.index(tools["lief_library"]))
 
     def test_runtime_binary_gate_rejects_compilers_vm_interpreter_and_stripping(self):
         dynamic = "0x0000000000000001 (NEEDED) Shared library: [libc.so]\n"

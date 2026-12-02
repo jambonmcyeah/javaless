@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "metadata_sdk": 37,
+  "system_build_prop_sdk": 37,
+  "library_versions": {
+    "android-payload-dumper": "2.3.0",
+    "dissect.extfs": "3.15"
+  },
+  "whole_rom_sha256_verified": false,
+  "whole_partition_sha256_verified": false,
+  "operation_hashes_verified": true,
+  "fetched_bytes": 19832492,
+  "range_requests": 36,
+  "decoded_operation_count": 30,
+  "outputs": [
+    {
+      "source_path": "/system/build.prop",
+      "output": "build.prop",
+      "size": 5690,
+      "sha256": "cbe7c3fee03df032d87e33015119eed0652bac143fd33f87b38e44ab8126ef54"
+    },
+    {
+      "source_path": "/system/framework/framework.jar",
+      "output": "framework.jar",
+      "size": 48701389,
+      "sha256": "f21872d85155266f6db6ae6c4b29f9718768f3a2961b4635ad325e44a661e5ad",
+      "dex_entries": [
+        {
+          "name": "classes.dex",
+          "size": 9852356,
+          "sha256": "96c1cdeeab0d6c489fc5e3df809ddea0c6c8d337b8e76c93b144a0d0e8c27970"
+        },
+        {
+          "name": "classes2.dex",
+          "size": 9484112,
+          "sha256": "24da060d4552b57fedc8d1b6a597a024cb0c26253d0b1a27cceb07df5bd841e2"
+        },
+        {
+          "name": "classes3.dex",
+          "size": 9301264,
+          "sha256": "d25427e5652705047656883076d6e2b5fd32ac9bb34259d402d667eabf49f2d2"
+        },
+        {
+          "name": "classes4.dex",
+          "size": 9180336,
+          "sha256": "8fcab4b4702703422af1efd0059f76d4f762eb0a25e09454c21b053727056b24"
+        },
+        {
+          "name": "classes5.dex",
+          "size": 10839264,
+          "sha256": "9b1fa28b21fefee5095cbefa552a9ae65f0cc3eed1ce02ac9ded13592a1373d3"
+        }
+      ],
+      "readable_dex": true
+    }
+  ]
+}

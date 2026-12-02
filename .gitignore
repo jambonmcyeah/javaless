@@ -1,4 +1,6 @@
 /android-toolchain.json
+/android-toolchain.bazelrc
+/android-ndk
 /bazel-*
 /prebuilt/
 /device-evidence/

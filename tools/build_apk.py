@@ -14,28 +14,16 @@ import json
 import os
 from pathlib import Path
 import re
-import shlex
 import shutil
-import struct
 import subprocess
 import sys
 import tempfile
 import zipfile
 
+import apk_common
+from apk_common import add_zip_file, run, verify_elf
 from build_lief import verify_install as verify_lief_install
 from build_llvm import verify_install as verify_llvm_install
-
-
-def run(argv: list[str | Path], *, env: dict[str, str], capture: bool = False,
-        display_output: bool = True) -> str:
-    command = [str(arg) for arg in argv]
-    print("+ " + shlex.join(command), flush=True)
-    result = subprocess.run(command, env=env, text=True, check=True,
-                            stdout=subprocess.PIPE if capture else None,
-                            stderr=subprocess.STDOUT if capture else None)
-    if capture and result.stdout and display_output:
-        print(result.stdout, end="" if result.stdout.endswith("\n") else "\n", flush=True)
-    return result.stdout or ""
 
 
 def resolve_config_path(config_path: Path, value: str) -> Path:
@@ -97,14 +85,6 @@ def load_toolchain(path: Path, project: Path | None = None, *, lief_prefix: Path
     return config, paths, env
 
 
-def add_zip_file(archive: zipfile.ZipFile, path: Path, name: str, executable: bool = False) -> None:
-    info = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
-    info.create_system = 3
-    info.external_attr = ((0o100755 if executable else 0o100644) << 16)
-    info.compress_type = zipfile.ZIP_DEFLATED
-    archive.writestr(info, path.read_bytes())
-
-
 def zip_tree(root: Path, output: Path) -> None:
     with zipfile.ZipFile(output, "w") as archive:
         for path in sorted(root.rglob("*")):
@@ -113,52 +93,18 @@ def zip_tree(root: Path, output: Path) -> None:
                              executable=bool(path.stat().st_mode & 0o111))
 
 
-def verify_elf(path: Path, executable: bool, abi: str = "arm64-v8a") -> dict:
-    """Check the built bytes, including every PT_LOAD's 16 KiB alignment."""
-    data = path.read_bytes()
-    if len(data) < 64 or data[:6] != b"\x7fELF\x02\x01":
-        raise ValueError(f"Expected a little-endian ELF64 file: {path}")
-    fields = struct.unpack_from("<16sHHIQQQIHHHHHH", data)
-    elf_type, machine, phoff, phsize, phcount = fields[1], fields[2], fields[5], fields[9], fields[10]
-    expected_machine, machine_name = {"arm64-v8a": (183, "AArch64"), "x86_64": (62, "x86-64")}[abi]
-    if elf_type != 3 or machine != expected_machine:
-        raise ValueError(f"Expected a {machine_name} ET_DYN image: {path}")
-    if phsize != 56 or phoff + phsize * phcount > len(data):
-        raise ValueError(f"Invalid ELF program header table: {path}")
-    interpreter = None
-    load_alignments = []
-    for index in range(phcount):
-        kind, _, offset, _, _, size, _, alignment = struct.unpack_from("<IIQQQQQQ", data, phoff + index * phsize)
-        if kind == 1:
-            if alignment < 16384 or alignment & (alignment - 1):
-                raise ValueError(f"ELF PT_LOAD is not aligned for 16 KiB pages: {path}")
-            load_alignments.append(alignment)
-        if kind == 3:
-            if offset + size > len(data):
-                raise ValueError(f"Invalid ELF interpreter segment: {path}")
-            interpreter = data[offset:offset + size].rstrip(b"\0").decode("ascii")
-    if not load_alignments or bool(interpreter) != executable:
-        raise ValueError(f"Unexpected executable/DSO ELF program headers: {path}")
-    if executable and interpreter != "/system/bin/linker64":
-        raise ValueError(f"Unexpected Android executable interpreter: {interpreter}")
-    return {
-        "file": path.name, "elf_class": "ELF64", "machine": machine_name, "type": "ET_DYN",
-        "interpreter": interpreter, "load_segment_alignments": load_alignments,
-        "sha256": hashlib.sha256(data).hexdigest(),
-    }
-
-
 def generate_aidl(project: Path, stage: Path, tools: dict, env: dict) -> tuple[Path, list[Path]]:
     generated = stage / "generated-aidl"
     headers = generated / "include"
     sources = generated / "src"
     headers.mkdir(parents=True)
     sources.mkdir(parents=True)
-    aidl_files = sorted((project / "protocol").rglob("*.aidl"))
+    protocol = project / "src/platform/android17/protocol"
+    aidl_files = sorted(protocol.rglob("*.aidl"))
     if not aidl_files:
-        raise ValueError("No protocol/*.aidl inputs found")
+        raise ValueError("No src/platform/android17/protocol/*.aidl inputs found")
     for aidl_file in aidl_files:
-        run([tools["aidl"], "--lang=ndk", "-I" + str(project / "protocol"),
+        run([tools["aidl"], "--lang=ndk", "-I" + str(protocol),
              "-h", headers, "-o", sources, aidl_file], env=env)
     cpp_files = sorted(sources.rglob("*.cpp"))
     if not cpp_files or not list(headers.rglob("*.h")):
@@ -173,30 +119,50 @@ def compile_native(project: Path, stage: Path, config: dict, tools: dict, env: d
     target = {"arm64-v8a": "aarch64-linux-android", "x86_64": "x86_64-linux-android"}[abi]
     output = stage / "native-libraries" / abi
     output.mkdir(parents=True)
-    common_sources = sorted((project / "src" / "common").rglob("*.cpp"))
+    backend = project / "src/platform/android17"
+    common_sources = sorted((backend / "common").rglob("*.cpp"))
     # The portable layout IR exists only as a bootstrap compiler input/oracle.
     # After execve the app carries native machine code and app-owned helpers.
     runtime_common = [source for source in common_sources
                       if source.name not in ("parcel_program.cpp", "framework_layouts.cpp")]
-    runtime_sources = sorted((project / "src" / "runtime").rglob("*.cpp"))
-    bootstrap_sources = sorted((project / "src" / "bootstrap").rglob("*.cpp"))
+    runtime_sources = sorted((backend / "runtime").rglob("*.cpp"))
+    bootstrap_sources = sorted((backend / "bootstrap").rglob("*.cpp"))
     if not bootstrap_sources or not runtime_sources:
-        raise ValueError("Expected src/bootstrap/bootstrap.cpp and src/runtime/*.cpp")
-    flags = [
+        raise ValueError("Expected bootstrap and runtime sources under src/platform/android17")
+    compile_flags = [
         tools["clang++"],
         f"--target={target}{config['native_api']}",
         "--sysroot=" + str(tools["sysroot"]),
-        "-std=c++17", "-O1", "-g", "-fno-omit-frame-pointer",
+        "-std=c++23", "-O1", "-g", "-fno-omit-frame-pointer",
         "-Wall", "-Wextra", "-Werror=return-type",
         "-ffunction-sections", "-fdata-sections",
-        f"-DEXECAPP_TOOLKIT_FRAME_RATE_FIELDS={toolkit_frame_rate_fields}",
-        f"-DEXECAPP_USE_CLIENT_SURFACE={client_surfaces}",
-        f"-DEXECAPP_INTENT_CREATOR_TOKEN_FIELD={intent_creator_token_field}",
+    ]
+    link_flags = [
         "-static-libstdc++", "-Wl,--no-undefined", "-Wl,--build-id=sha1",
         "-Wl,--gc-sections", "-Wl,--exclude-libs,ALL",
         "-Wl,-z,max-page-size=16384",
-        "-I" + str(project / "src"),
-        "-I" + str(project / "protocol"),
+    ]
+    # Portable SDK and application sources compile with the public API only.
+    # NDK wrappers use that same API plus the NDK's own system headers. Backend
+    # private include roots are added only to Android-version translation units.
+    portable_sources = sorted((project / "src/sdk").rglob("*.cpp"))
+    ndk_sources = sorted((project / "src/platform/ndk").rglob("*.cpp"))
+    example = project / "examples/demo/main.cpp"
+    if not portable_sources or not ndk_sources or not example.is_file():
+        raise ValueError("Expected portable SDK, stable NDK wrappers, and examples/demo/main.cpp")
+    objects = []
+    for source in portable_sources + ndk_sources + [example]:
+        obj = (stage / "native-objects" / source.relative_to(project)).with_suffix(".o")
+        obj.parent.mkdir(parents=True, exist_ok=True)
+        run(compile_flags + ["-I" + str(project / "include"), "-fPIE", "-c", source, "-o", obj], env=env)
+        objects.append(obj)
+    flags = compile_flags + link_flags + [
+        f"-DEXECAPP_TOOLKIT_FRAME_RATE_FIELDS={toolkit_frame_rate_fields}",
+        f"-DEXECAPP_USE_CLIENT_SURFACE={client_surfaces}",
+        f"-DEXECAPP_INTENT_CREATOR_TOKEN_FIELD={intent_creator_token_field}",
+        "-I" + str(project / "include"),
+        "-I" + str(backend),
+        "-I" + str(backend / "protocol"),
         "-I" + str(generated / "include"),
         "-I" + str(tools["aidl_cpp_headers"]),
     ]
@@ -208,7 +174,7 @@ def compile_native(project: Path, stage: Path, config: dict, tools: dict, env: d
         ["-Wl,--start-group", tools["lief_library"]] + tools["llvm_libraries"] +
         ["-Wl,--end-group"] + tools["llvm_system_libraries"] +
         ["-o", bootstrap_output, "-landroid", "-llog", "-ldl"], env=env)
-    run(flags + ["-fPIE", "-pie"] + runtime_common + runtime_sources + aidl_sources +
+    run(flags + ["-fPIE", "-pie"] + objects + runtime_common + runtime_sources + aidl_sources +
         ["-o", native_output, "-lbinder_ndk", "-landroid", "-llog", "-ldl"], env=env)
     # Both have ELF type DYN, but only the executable should have an interpreter.
     if tools["readelf"].is_file():
@@ -222,27 +188,8 @@ def compile_native(project: Path, stage: Path, config: dict, tools: dict, env: d
 
 
 def verify_runtime_engine(path: Path, tools: dict, env: dict) -> dict:
-    """Audit the actual unstripped replacement executable, including local symbols."""
-    dynamic = run([tools["readelf"], "--dynamic", "--wide", path], env=env, capture=True)
-    dependencies = re.findall(r"\(NEEDED\).*?\[([^\]]+)\]", dynamic)
-    forbidden_libraries = [name for name in dependencies
-                           if re.search(r"llvm|lief|wasm|wamr|wasmtime|wasmer|cranelift", name, re.I)]
-    if forbidden_libraries:
-        raise ValueError("Post-exec runtime depends on compiler/VM libraries: " + ", ".join(forbidden_libraries))
-    symbols = run([tools["readelf"], "--symbols", "--demangle", "--wide", path], env=env,
-                  capture=True, display_output=False)
-    if ".symtab" not in symbols:
-        raise ValueError("Post-exec audit requires the full unstripped symbol table")
-    forbidden = re.compile(r"(?:\b(?:llvm|LLVM|LIEF)::|\bLLVM[A-Z_][A-Za-z_0-9]*|\blief_|"
-                           r"\b(?:wasm_runtime_|wasmtime_|wasmer_|m3_))|"
-                           r"\bexecapp::(?:parcel_program::RunProgram|CompileNativeParcel|"
-                           r"(?:[A-Za-z_][A-Za-z_0-9]*::)*CompileNativeParcel(?:Layouts)?)\b")
-    matches = [line.strip() for line in symbols.splitlines() if forbidden.search(line)]
-    if matches:
-        raise ValueError("Post-exec runtime contains compiler/VM/interpreter symbols: " + "; ".join(matches[:8]))
-    return {"engine": "native-aot", "checked_binary": path.name,
-            "checked_full_symbol_table": True, "dynamic_dependencies": dependencies,
-            "compiler_vm_interpreter_symbols_absent": True}
+    """Keep the direct driver audit API and its injectable command runner."""
+    return apk_common.verify_runtime_engine(path, tools, env, runner=run)
 
 
 def signing_options(config_path: Path, config: dict, tools: dict, env: dict,

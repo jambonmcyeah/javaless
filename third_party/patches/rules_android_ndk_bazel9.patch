@@ -1,0 +1,23 @@
+diff --git a/BUILD.ndk_clang.tpl b/BUILD.ndk_clang.tpl
+--- a/BUILD.ndk_clang.tpl
++++ b/BUILD.ndk_clang.tpl
+@@ -1,5 +1,7 @@
+ """Declarations for the NDK's Clang directory."""
+ 
++load("@rules_cc//cc/toolchains:cc_toolchain.bzl", "cc_toolchain")
++load("@rules_cc//cc/toolchains:cc_toolchain_suite.bzl", "cc_toolchain_suite")
+ load("@@{repository_name}//:ndk_cc_toolchain_config.bzl", "ndk_cc_toolchain_config_rule")
+ load("//:target_systems.bzl", "TARGET_SYSTEM_NAMES")
+ 
+diff --git a/ndk_cc_toolchain_config.bzl b/ndk_cc_toolchain_config.bzl
+--- a/ndk_cc_toolchain_config.bzl
++++ b/ndk_cc_toolchain_config.bzl
+@@ -14,6 +14,8 @@
+ 
+ """Toolchain command-line configuration logic."""
+ 
++load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
++load("@rules_cc//cc/toolchains:cc_toolchain_config_info.bzl", "CcToolchainConfigInfo")
+ load("@bazel_tools//tools/build_defs/cc:action_names.bzl", action = "ACTION_NAMES")
+ load(
+     "@bazel_tools//tools/cpp:cc_toolchain_config_lib.bzl",

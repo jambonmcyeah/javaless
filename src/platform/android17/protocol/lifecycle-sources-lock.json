@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "tag": "android-17.0.0_r1",
+  "frameworks_base_commit": "94b4c163b7dfe5ce3607f7bb8456f9573f7de57d",
+  "sources": [
+    {
+      "path": "core/java/android/app/servertransaction/TransactionExecutor.java",
+      "snapshot": "lifecycle-sources/TransactionExecutor.java",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/94b4c163b7dfe5ce3607f7bb8456f9573f7de57d/core/java/android/app/servertransaction/TransactionExecutor.java",
+      "git_blob_sha1": "3a23e6b1b0a656c01844a9d40ac8a3c9bd4e2744",
+      "sha256": "dc376140d47dc733199c85b4ac42380f207c5230a84b12319e4329bd8f8c7595"
+    },
+    {
+      "path": "core/java/android/app/servertransaction/TransactionExecutorHelper.java",
+      "snapshot": "lifecycle-sources/TransactionExecutorHelper.java",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/94b4c163b7dfe5ce3607f7bb8456f9573f7de57d/core/java/android/app/servertransaction/TransactionExecutorHelper.java",
+      "git_blob_sha1": "96ed6854405f127080fd41bd477880588d4f3fe2",
+      "sha256": "59c836ac13c73c8071b775ce5417edf764d7cde738b174e299b382a6da2b0153"
+    },
+    {
+      "path": "core/java/android/app/servertransaction/StartActivityItem.java",
+      "snapshot": "lifecycle-sources/StartActivityItem.java",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/94b4c163b7dfe5ce3607f7bb8456f9573f7de57d/core/java/android/app/servertransaction/StartActivityItem.java",
+      "git_blob_sha1": "6bae92b1e0a4f187bf50bc61543c9a3fdb5d5273",
+      "sha256": "4efe2cc6f0bfb9ca3cb3f3a694fb59931e6161c8b2892940017b3b390b51f95d"
+    },
+    {
+      "path": "core/java/android/app/servertransaction/ActivityLifecycleItem.java",
+      "snapshot": "lifecycle-sources/ActivityLifecycleItem.java",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/94b4c163b7dfe5ce3607f7bb8456f9573f7de57d/core/java/android/app/servertransaction/ActivityLifecycleItem.java",
+      "git_blob_sha1": "778f13470f4bfd0bb52b51ea27455b3022c32ec3",
+      "sha256": "4ef937b5a566d789b2b6f9d019a1c3ffa62f44429e3216e5625e5000a81a9397"
+    }
+  ]
+}

@@ -20,7 +20,7 @@ import sys
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-DEFAULT_LOCK = ROOT / "protocol/android17-lock.json"
+DEFAULT_LOCK = ROOT / "src/platform/android17/protocol/android17-lock.json"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -138,7 +138,7 @@ def parse_aidl(source: str) -> Interface:
 
 def source_path(aosp: pathlib.Path | None, entry: dict) -> pathlib.Path:
     if aosp is None:
-        return ROOT / "protocol" / entry["snapshot"]
+        return ROOT / "src/platform/android17/protocol" / entry["snapshot"]
     framework = aosp / "frameworks/base"
     return (framework if framework.is_dir() else aosp) / entry["path"]
 
@@ -222,7 +222,7 @@ def generate(lock: dict, out: pathlib.Path) -> list[pathlib.Path]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--lock", type=pathlib.Path, default=DEFAULT_LOCK)
-    parser.add_argument("--out", type=pathlib.Path, default=ROOT / "protocol")
+    parser.add_argument("--out", type=pathlib.Path, default=ROOT / "src/platform/android17/protocol")
     parser.add_argument("--aosp", type=pathlib.Path,
                         help="AOSP tree or frameworks/base root; verify exact pinned source blobs")
     parser.add_argument("--from-lock", action="store_true",

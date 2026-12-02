@@ -144,6 +144,25 @@ class MilestoneEvidenceTests(unittest.TestCase):
         self.assertFalse(device.has_color({"teal": 500, "purple": 1000}, "teal"))
         self.assertTrue(device.has_color({"teal": 10000, "purple": 0}, "teal"))
 
+    def test_sdk_input_requires_distinct_handled_down_events_and_pixel_proof(self):
+        completion = line("event=back_finish accepted=1") + line("event=native_exit code=0")
+        down = "event=application_input kind=motion action=0 handled=1 seq="
+        logs = run_log(startup() + line(down + "1") + line(down + "2") + completion)
+        report = device.analyze_logs(logs, MARKER)
+        self.assertEqual(report["handled_motion_down_count"], 2)
+        self.assertFalse(device.successful(report, exercise_input=True))
+        report["screen_pixels_verified"] = True
+        self.assertTrue(device.successful(report, exercise_input=True))
+        for second in (down + "1", down + "0", down + "bad",
+                       down.replace("handled=1", "handled=0") + "2",
+                       down.replace("action=0", "action=1") + "2",
+                       down.replace("kind=motion", "kind=key") + "2"):
+            with self.subTest(second=second):
+                report = device.analyze_logs(
+                    run_log(startup() + line(down + "1") + line(second) + completion), MARKER)
+                report["screen_pixels_verified"] = True
+                self.assertFalse(device.successful(report, exercise_input=True))
+
 
 if __name__ == "__main__":
     unittest.main()

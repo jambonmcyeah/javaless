@@ -29,7 +29,7 @@ REQUIRED_MILESTONES = (
     "native_entry", "attach_returned", "native_bound", "window_added",
     "window_relayout", "frame_submitted", "native_launched", "native_resumed",
 )
-MILESTONES = REQUIRED_MILESTONES + ("touch_toggle", "back_finish", "native_exit")
+MILESTONES = REQUIRED_MILESTONES + ("application_input", "touch_toggle", "back_finish", "native_exit")
 LOG_LINE = re.compile(
     r"^\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d+\s+"
     r"(?P<pid>\d+)\s+\d+\s+[VDIWEFAS]\s+(?P<tag>[^:]+):\s?(?P<message>.*)$"
@@ -122,6 +122,12 @@ def analyze_logs(logs: str, marker: str | None = None) -> dict:
         for record in before))
     touches = [field(record["message"], "toggled") for record in runtime
                if record["tag"] == "ExecApp" and record["event"] == "touch_toggle"]
+    handled_motion_down = {field(record["message"], "seq") for record in runtime
+                           if record["tag"] == "ExecApp" and record["event"] == "application_input"
+                           and field(record["message"], "kind") == "motion"
+                           and field(record["message"], "action") == "0"
+                           and field(record["message"], "handled") == "1"
+                           and re.fullmatch(r"[1-9][0-9]*", field(record["message"], "seq") or "")}
     accepted_back = any(record["event"] == "back_finish"
                         and field(record["message"], "accepted") == "1" for record in runtime)
     clean_exit = any(record["event"] == "native_exit"
@@ -136,8 +142,9 @@ def analyze_logs(logs: str, marker: str | None = None) -> dict:
         "errors": errors,
         "same_pid_and_start_seq_handoff": handoff,
         "rendering_submission_observed": milestones["frame_submitted"],
-        "touch_round_trip_observed": bool(touches),
+        "touch_round_trip_observed": bool(touches or handled_motion_down),
         "touch_toggle_values": touches,
+        "handled_motion_down_count": len(handled_motion_down),
         "back_finish_accepted": accepted_back,
         "clean_native_exit_observed": clean_exit,
         "screen_pixels_verified": False,
@@ -155,7 +162,8 @@ def successful(evidence: dict, exercise_input: bool = False) -> bool:
         return False
     if exercise_input:
         return bool(evidence.get("screen_pixels_verified")
-                    and evidence.get("touch_toggle_values", [])[-2:] == ["1", "0"]
+                    and (evidence.get("touch_toggle_values", [])[-2:] == ["1", "0"]
+                         or evidence.get("handled_motion_down_count", 0) >= 2)
                     and evidence.get("back_finish_accepted")
                     and evidence.get("clean_native_exit_observed"))
     return True

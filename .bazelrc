@@ -5,3 +5,21 @@ build --action_env=PATH
 build --action_env=ANDROID17_KEYSTORE_PASSWORD
 build --action_env=ANDROID17_KEY_PASSWORD
 test --test_output=errors
+
+build:android_arm64 --platforms=//:android_arm64
+build:android_arm64 --extra_toolchains=@androidndk//:all
+build:android_arm64 --extra_toolchains=@local_jdk//:all
+build:android_arm64 --@androidsdk//:api_level=37.0
+build:android_arm64 --java_runtime_version=local_jdk
+build:android_arm64 --tool_java_runtime_version=local_jdk
+build:android_arm64 --java_language_version=21
+build:android_arm64 --tool_java_language_version=21
+build:android_x86_64 --platforms=//:android_x86_64
+build:android_x86_64 --extra_toolchains=@androidndk//:all
+build:android_x86_64 --extra_toolchains=@local_jdk//:all
+build:android_x86_64 --@androidsdk//:api_level=37.0
+build:android_x86_64 --java_runtime_version=local_jdk
+build:android_x86_64 --tool_java_runtime_version=local_jdk
+build:android_x86_64 --java_language_version=21
+build:android_x86_64 --tool_java_language_version=21
+try-import %workspace%/android-toolchain.bazelrc

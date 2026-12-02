@@ -9,7 +9,8 @@ set -euo pipefail
 : "${RUNNER_TEMP:?Temporary directory is required}"
 : "${ABI:?Native ABI is required}"
 case "$ABI" in
-  arm64-v8a|x86_64) ;;
+  arm64-v8a) native_config=android_arm64 ;;
+  x86_64) native_config=android_x86_64 ;;
   *) printf 'Unsupported ABI: %s\n' "$ABI" >&2; exit 2 ;;
 esac
 output="build/ci-$ABI"
@@ -45,7 +46,7 @@ config["installed_package_properties"] = {
 Path(sys.argv[2]).write_text(json.dumps(config, indent=2) + "\n")
 PY
 # LIEF and LLVM compile as dependencies of this single Bazel target.
-bash .github/scripts/bazel-ci.sh build //:apks \
+bash .github/scripts/bazel-ci.sh build --config="$native_config" //:apks \
   --build_event_json_file="$PWD/$output/bazel-events.json" \
   2>&1 | tee "$output/build.log"
 python3 - "$output" <<'PY'

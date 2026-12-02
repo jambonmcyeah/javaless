@@ -23,8 +23,10 @@ field that occupied the rejected word.
 
 The supplied framework is a test input, not a runtime profile. Production code
 does not select fields by manufacturer, model, fingerprint, or those added
-field names. The JAR and its extracted DEX entries are not committed to this
-repository.
+field names. The user-authorized Nothing and Pixel framework JARs are committed
+under `tests/frameworks/`, with hashes and provenance, so host and CI tests can
+exercise the same compiler inputs. Extracted DEX files and complete ROM images
+are not separate repository inputs.
 
 Useful upstream references:
 
@@ -132,7 +134,20 @@ when discovery fails.
 ## Diagnostics and validation
 
 Pre-exec logs use `ExecAppBootstrap` and report class sources, compiled sizes,
-dependency traces, and each actual/default/copy writer probe. Post-exec logs use
+dependency traces, and each actual/default/copy writer probe. Progress is sent
+to logcat immediately, including before operations that might block; it is not
+held until discovery returns. Records named `event=framework_layout_stage`
+include `stage`, `phase=begin` or `phase=end`, and elapsed times. End records
+also include `duration_ms`; they mean the operation's scope ended, not that the
+operation succeeded. The existing result/error records establish success.
+
+The stages cover initial JNI snapshot reads, boot-classpath discovery, probe
+object creation, class/archive/DEX reads, LIEF parsing, reader extraction,
+LLVM generation and mapping, public-writer serialization, oracle validation,
+and handoff creation. Metadata identifies the current class, archive, DEX
+entry, and byte count without dumping object values or DEX contents. Retained
+diagnostics are limited to 128 lines, while live progress has a separate
+4,096-line budget and an explicit limit marker. Post-exec logs use
 `ExecApp`; `event=framework_layouts execution=native_aot` reports installed code
 sizes. A schema hash is diagnostic only; probe equivalence compares complete
 programs and dependency traces.
@@ -140,14 +155,24 @@ programs and dependency traces.
 Collect both tags when testing a GitHub CI APK:
 
 ```powershell
-adb logcat -d -v threadtime -s ExecAppBootstrap:V ExecApp:V
+adb logcat -d -v threadtime -s ExecAppBootstrap:V ExecApp:V AndroidRuntime:E NativeActivity:V linker:E libc:E
 ```
+
+If the last message is `framework_transactions_captured`, the bootstrap has
+finished discovering transaction numbers and is entering layout discovery.
+That does not establish whether the next operation is computing, blocked, or
+about to fail. The last unmatched stage-begin record narrows that question.
+For a debuggable APK, Android Studio's native debugger can also pause the app;
+`thread backtrace all` in its LLDB console captures the native stacks. A direct
+`adb shell debuggerd -b` invocation may require root on a production phone.
 
 Host checks cover malformed artifacts, seals, executable mapping permissions,
 fresh helper tables across a real exec, control-flow extraction, native Parcel
-diagnostics, and native/reference execution agreement. The optional supplied
-framework smoke test uses synthetic feature gates and is deliberately labeled
-as source inspection. It cannot establish the actual phone's extension state.
+diagnostics, live progress ordering and bounds, and native/reference execution
+agreement. The committed framework corpus is part of the default host/CI test
+run. Its smoke tests use synthetic feature gates and are deliberately labeled
+as code-generation checks. They cannot establish the actual phone's extension
+state or replace a device writer/reader round trip.
 
 Use the [CI workflow](https://github.com/jambonmcyeah/javaless/actions/workflows/ci.yml)
 for the heavy LLVM/Android builds and their APK artifacts. A successful host or

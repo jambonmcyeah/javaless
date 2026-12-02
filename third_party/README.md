@@ -10,20 +10,27 @@ provides the bytes of each `classes*.dex` entry to LIEF.
 ## Bazel builds
 
 Both native dependencies are part of the APK's Bazel dependency graph. A normal
-build needs an installed Android SDK/NDK and host CMake, Ninja, Python and a C++17
-compiler. Configure only the Android tools, then ask Bazel to build the APKs:
+build needs an installed Android SDK/NDK, system LLVM 17 development files, host
+CMake, Ninja, Python, and a C++23 compiler with `std::expected`. Configure the
+Android tools, then ask Bazel to build the APKs:
 
 ```sh
 python3 tools/configure.py --sdk /path/to/sdk --ndk /path/to/ndk --abi arm64-v8a
-bazel build //:apks
+bazel build --config=android_arm64 //:apks
 bazel test //:host_tests
 ```
 
-Host tests have no Android SDK dependency. `//:lief_host` and `//:llvm_host` are
-native host installations; `//:lief_android` and `//:llvm_android` are the selected
-Android ABI's installations. The host test rule supplies their paths to the test
-runner. The Android LLVM action depends on the host LLVM installation for
-`llvm-tblgen` and `llvm-config`.
+Host tests have no Android SDK dependency. `//:lief_host` is the pinned native
+host LIEF installation; `//:llvm_host` exposes the installed system LLVM 17
+headers, shared libraries, `llvm-config`, and `llvm-tblgen`. Set
+`EXECAPP_LLVM_CONFIG` to select a nonstandard installation; otherwise the
+repository finds `llvm-config-17` on PATH. The actual tool versions and file
+hashes are recorded as declared inputs. No host LLVM source build runs.
+
+`//:lief_android` and `//:llvm_android` are the selected Android ABI's static
+installations. Android LLVM uses the system host TableGen. The host patch
+release may differ from the pinned Android source; provenance records both
+versions separately, and `llvm-config` and TableGen must agree on LLVM 17.
 
 LIEF uses `rules_foreign_cc`'s CMake rule. Its repository rule downloads the pinned
 official source archive, verifies the archive and complete source-tree hashes,
@@ -36,16 +43,22 @@ LLVM comes from BCR `llvm-project` **17.0.4.bcr.1**, containing LLVM **17.0.4**.
 `llvm_source.bzl` exposes the resolved BCR tree's `llvm/`, `cmake/` and
 `third-party/` inputs without nested Bazel package boundaries. It does not fetch
 a second LLVM checkout. Declared Bazel actions run CMake on those inputs and
-publish only installed static libraries, headers, host tools and `llvm-build.json`.
+publish installed Android static libraries, headers, and `llvm-build.json`.
 Temporary CMake object trees are discarded. LLVM source resolution is recorded
 in `MODULE.bazel.lock`; `llvm.lock.json` records the selected source and components.
+The Android dependency build explicitly disables debug information and checks
+the effective compiler flags, preventing the NDK's default `-g` from inflating
+the cached archives.
 
 All dependency compilation is upstream of the final APK action. Bazel's disk
 cache can reuse these install-tree action outputs, and its repository cache can
 reuse source downloads. The CI cache configuration is documented in
 [.github/CI.md](../.github/CI.md). A changed source, lock, target ABI, native API or
-NDK invalidates the relevant build. APK linking verifies dependency manifests
-and every installed library/header checksum before using them.
+NDK invalidates the relevant build. The native dependency adapter verifies the
+manifests and every installed library/header checksum before making the
+installations available to Bazel's C++ compile and link actions. Its linker
+response file is a declared output; the complete installation trees remain
+declared inputs.
 
 For an advanced direct Python build, `build_apk.py` accepts explicit
 `--lief-prefix` and `--llvm-prefix` directories produced by these targets. That
@@ -58,7 +71,7 @@ steps and are not dependencies of `//:apks`.
 The bootstrap links LLVM Core, Object, MC, code generation and the transitive
 libraries of the current APK architecture's backend: AArch64 or X86. No Clang,
 Rust frontend, WASM runtime or LLVM execution engine is built for the app.
-Host tools are built separately from Android libraries. The Android target
+Host tools come from system LLVM, independently of Android libraries. The Android target
 triple and generated `LLVM_NATIVE_TARGET` macro match the chosen ABI; the
 installation verifier rejects mismatches before the bootstrap link.
 
@@ -78,7 +91,7 @@ linking removes unused sections. Frozen is disabled to keep the build small.
 
 Use the installed include directory, which contains generated LIEF configuration
 and dependency headers. Put `lib/libLIEF.a` after the bootstrap objects on the
-link command. Compile with C++17, `-DLIEF_STATIC`, `-ffunction-sections` and
+link command. Project bootstrap code uses C++23, `-DLIEF_STATIC`, `-ffunction-sections` and
 `-fdata-sections`; link with `-Wl,--gc-sections -Wl,--exclude-libs,ALL`. The static
 library is position independent. The NDK build selects `c++_static`, matching the
 app's static C++ runtime choice. LIEF's own core is compiled without exceptions;
@@ -132,4 +145,8 @@ Apache-2.0 option. Their upstream license texts are preserved in `licenses/`.
 LLVM uses Apache-2.0 with LLVM Exceptions, preserved in `licenses/LLVM.txt`.
 Include `NOTICE` and these license texts when distributing APKs containing the
 bootstrap compiler libraries.
-The uploaded device framework is a local test input and is not redistributed.
+The user-authorized Nothing and Pixel framework JAR fixtures are committed in
+[`tests/frameworks`](../tests/frameworks/README.md) for compiler regression tests.
+They are separate from the APK contents. Their manifest records exact hashes,
+origins, and the limits of the evidence; host compilation does not establish
+device runtime compatibility or redistribution terms for unrelated ROM files.

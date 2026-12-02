@@ -1,13 +1,62 @@
-load("//build_defs:android_apks.bzl", "android17_apks", "local_host_test")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("//build_defs:android_apks.bzl", "local_host_test")
+load("//build_defs:android_sdk.bzl", "native_apks", "ndk_aidl")
 load("//build_defs:llvm_source.bzl", "llvm_source_manifest")
 load("//build_defs:lief_build.bzl", "lief_dependency")
 load("//build_defs:native_dependencies.bzl", "native_android_dependency", "system_llvm_dependency")
+load("//build_defs:native_cc.bzl", "materialized_llvm_install", "native_cc_dependency")
 
 package(default_visibility = ["//visibility:public"])
+
+platform(
+    name = "android_arm64",
+    constraint_values = ["@platforms//os:android", "@platforms//cpu:arm64"],
+)
+
+platform(
+    name = "android_x86_64",
+    constraint_values = ["@platforms//os:android", "@platforms//cpu:x86_64"],
+)
+
+# The portable SDK has no platform or third-party dependencies. Its only public
+# include root is include/javaless; version backends cannot leak through deps.
+cc_library(
+    name = "sdk",
+    srcs = glob(["src/sdk/**/*.cpp"]),
+    hdrs = glob(["include/javaless/**/*.hpp"], exclude = ["include/javaless/ndk/**"]),
+    strip_include_prefix = "include",
+    copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
+)
+
+# Consumers with the registered Android C++ toolchain can build this optional
+# stable NDK layer; the APK's native targets depend on it directly.
+cc_library(
+    name = "ndk",
+    srcs = glob(["src/platform/ndk/**/*.cpp"]),
+    hdrs = glob(["include/javaless/ndk/**/*.hpp"]),
+    strip_include_prefix = "include",
+    copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
+    deps = [":sdk"],
+    linkopts = ["-landroid"],
+    target_compatible_with = ["@platforms//os:android"],
+)
+
+cc_test(
+    name = "sdk_core_test",
+    srcs = ["tests/sdk_core_test.cpp"],
+    copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
+    deps = [":sdk"],
+)
 
 exports_files([
     "MODULE.bazel",
     "tools/build_apk.py",
+    "tools/apk_common.py",
+    "tools/package_native_apk.py",
+    "tools/native_link_inputs.py",
+    "tools/materialize_native_install.py",
     "tools/build_lief.py",
     "tools/build_llvm.py",
     "tools/system_llvm.py",
@@ -15,6 +64,7 @@ exports_files([
     "tools/llvm_embed/CMakeLists.txt",
     "third_party/lief.lock.json",
     "third_party/llvm.lock.json",
+    "third_party/patches/rules_android_ndk_bazel9.patch",
 ])
 
 llvm_source_manifest(name = "llvm_source_manifest")
@@ -37,8 +87,8 @@ lief_dependency(name = "lief_host")
 lief_dependency(
     name = "lief_android",
     platform = "android",
-    toolchain_config = "@android17_toolchain//:toolchain.json",
-    toolchain_files = "@android17_toolchain//:files",
+    toolchain_config = "@android17_toolchain//:native-toolchain.json",
+    toolchain_files = "@android17_toolchain//:native_dependency_files",
     toolchain_file = "@android17_toolchain//:lief-toolchain.cmake",
 )
 
@@ -62,29 +112,130 @@ config_setting(
     define_values = {"intent_creator_token_field": "0"},
 )
 
-android17_apks(
+config_setting(name = "target_arm64", constraint_values = ["@platforms//cpu:arm64"])
+config_setting(name = "target_x86_64", constraint_values = ["@platforms//cpu:x86_64"])
+
+_BACKEND_COPTS = ["-std=c++23", "-O1", "-g", "-fno-omit-frame-pointer", "-Wall", "-Wextra", "-Werror=return-type"]
+_NATIVE_LINKOPTS = [
+    "-static-libstdc++", "-Wl,--no-undefined", "-Wl,--build-id=sha1",
+    "-Wl,--gc-sections", "-Wl,--exclude-libs,ALL", "-Wl,-z,max-page-size=16384",
+]
+_WIRE_DEFINES = select({
+    ":toolkit_frame_rate_fields_disabled": ["EXECAPP_TOOLKIT_FRAME_RATE_FIELDS=0"],
+    "//conditions:default": ["EXECAPP_TOOLKIT_FRAME_RATE_FIELDS=1"],
+}) + select({
+    ":client_surfaces_disabled": ["EXECAPP_USE_CLIENT_SURFACE=0"],
+    "//conditions:default": ["EXECAPP_USE_CLIENT_SURFACE=1"],
+}) + select({
+    ":intent_creator_token_field_disabled": ["EXECAPP_INTENT_CREATOR_TOKEN_FIELD=0"],
+    "//conditions:default": ["EXECAPP_INTENT_CREATOR_TOKEN_FIELD=1"],
+})
+
+materialized_llvm_install(name = "llvm_android_materialized", dependency = ":llvm_android")
+native_cc_dependency(name = "llvm_cc", dependency = ":llvm_android_materialized")
+native_cc_dependency(name = "lief_cc", dependency = ":lief_android")
+
+# Only version-specific targets receive these private include roots/flags.
+cc_library(
+    name = "android17_headers",
+    hdrs = glob(["src/platform/android17/**/*.h"]),
+    includes = ["src/platform/android17", "src/platform/android17/protocol"],
+    defines = _WIRE_DEFINES,
+    deps = ["@android17_toolchain//:aidl_cpp_headers"],
+    visibility = ["//visibility:private"],
+)
+
+cc_library(
+    name = "android17_wire",
+    srcs = glob(["src/platform/android17/common/*.cpp"], exclude = [
+        "src/platform/android17/common/parcel_program.cpp",
+        "src/platform/android17/common/framework_layouts.cpp",
+    ]),
+    copts = _BACKEND_COPTS,
+    deps = [":android17_headers"],
+    visibility = ["//visibility:private"],
+)
+
+cc_library(
+    name = "android17_compiler_ir",
+    srcs = ["src/platform/android17/common/parcel_program.cpp", "src/platform/android17/common/framework_layouts.cpp"],
+    copts = _BACKEND_COPTS,
+    deps = [":android17_wire"],
+    visibility = ["//visibility:private"],
+)
+
+_AIDL_INPUTS = glob(["src/platform/android17/protocol/**/*.aidl"])
+_AIDL_TARGETS = [":aidl_" + source.rsplit("/", 1)[1][:-len(".aidl")] for source in _AIDL_INPUTS]
+
+[ndk_aidl(
+    name = "aidl_" + source.rsplit("/", 1)[1][:-len(".aidl")],
+    src = source,
+    import_root = "src/platform/android17/protocol",
+) for source in _AIDL_INPUTS]
+
+cc_library(
+    name = "android17_aidl",
+    srcs = _AIDL_TARGETS,
+    copts = ["-std=c++23"],
+    deps = _AIDL_TARGETS + ["@android17_toolchain//:aidl_cpp_headers"],
+    linkopts = ["-lbinder_ndk"],
+    visibility = ["//visibility:private"],
+)
+
+cc_library(
+    name = "android17_runtime",
+    srcs = glob(["src/platform/android17/runtime/*.cpp"]),
+    copts = _BACKEND_COPTS,
+    deps = [":android17_wire", ":android17_aidl", ":sdk", ":ndk"],
+    visibility = ["//visibility:private"],
+)
+
+# Compile application code against the portable API; private backend include
+# paths do not enter this compilation action.
+cc_library(
+    name = "demo_application",
+    srcs = ["examples/demo/main.cpp"],
+    copts = ["-std=c++23", "-O1", "-Wall", "-Wextra", "-Werror"],
+    deps = [":sdk"],
+    alwayslink = True,
+    visibility = ["//visibility:private"],
+)
+
+cc_binary(
+    name = "libbootstrap.so",
+    srcs = glob(["src/platform/android17/bootstrap/*.cpp"]),
+    copts = _BACKEND_COPTS,
+    deps = [":android17_compiler_ir", ":llvm_cc", ":lief_cc"],
+    linkopts = _NATIVE_LINKOPTS + ["-landroid", "-llog", "-ldl"],
+    linkshared = True,
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:android"],
+)
+
+cc_binary(
+    name = "libnative_app.so",
+    deps = [":demo_application", ":android17_runtime"],
+    linkopts = _NATIVE_LINKOPTS + ["-pie", "-lbinder_ndk", "-landroid", "-llog", "-ldl"],
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:android"],
+)
+
+native_apks(
     name = "apks",
-    srcs = glob([
-        "src/**/*.cpp",
-        "src/**/*.h",
-        "src/**/*.hpp",
-        "protocol/**/*.aidl",
-        "protocol/**/*.h",
-        "protocol/**/*.json",
-        "apk/**",
-        "third_party/lief.lock.json",
-        "third_party/llvm.lock.json",
-        "third_party/NOTICE",
-        "third_party/licenses/**",
-        "tools/build_lief.py",
-        "tools/build_llvm.py",
-        "tools/system_llvm.py",
-        "NOTICE",
-        "LICENSE",
-    ], allow_empty = True),
+    bootstrap = ":libbootstrap.so",
+    runtime = ":libnative_app.so",
+    aidl = _AIDL_TARGETS,
+    manifest = "apk/AndroidManifest.xml.in",
+    licenses = dict([(source, "assets/licenses/" + source.rsplit("/", 1)[1]) for source in glob(["third_party/licenses/*.txt"])] + [
+        ("LICENSE", "assets/licenses/PROJECT-LICENSE"),
+        ("NOTICE", "assets/licenses/NOTICE"),
+        ("third_party/NOTICE", "assets/licenses/THIRD-PARTY-NOTICE"),
+    ]),
     application_id = "dev.execapp",
-    lief_dependency = ":lief_android",
-    llvm_dependency = ":llvm_android",
+    lief_dependency = ":lief_cc",
+    llvm_dependency = ":llvm_cc",
+    abi = select({":target_arm64": "arm64-v8a", ":target_x86_64": "x86_64"}),
+    target_compatible_with = ["@platforms//os:android"],
     reflection_start_seq = select({
         ":reflection_start_seq_enabled": True,
         "//conditions:default": False,
@@ -112,7 +263,8 @@ local_host_test(
     name = "host_tests",
     srcs = glob([
         "src/**",
-        "protocol/**",
+        "include/**",
+        "examples/**",
         "tests/**",
         "apk/**",
         "tools/*.py",
