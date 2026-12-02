@@ -58,8 +58,16 @@ using Status = Result<Domain, void>;
 
 template<class FromDomain, class ToDomain>
 [[nodiscard]] consteval bool error_codes_correspond() noexcept {
-    constexpr auto from = ErrorCodes<FromDomain>::members;
-    constexpr auto to = ErrorCodes<ToDomain>::members;
+    using From = ErrorCode<FromDomain>;
+    using To = ErrorCode<ToDomain>;
+    if constexpr (!std::is_same_v<std::underlying_type_t<From>, std::underlying_type_t<To>>) {
+        return false;
+    }
+    // Compare fixed semantic names, not an overridable ordinal-only member list.
+    constexpr std::array from{From::invalid_argument, From::invalid_state,
+        From::not_supported, From::permission_denied, From::platform_error};
+    constexpr std::array to{To::invalid_argument, To::invalid_state,
+        To::not_supported, To::permission_denied, To::platform_error};
     if (from.size() != static_cast<std::size_t>(ErrorCode<FromDomain>::count) ||
         to.size() != static_cast<std::size_t>(ErrorCode<ToDomain>::count) ||
         from.size() != to.size()) return false;
@@ -168,8 +176,21 @@ private:
 
 template<class FromDomain, class ToDomain>
 [[nodiscard]] consteval bool capabilities_correspond() noexcept {
-    constexpr auto from = CapabilityCodes<FromDomain>::members;
-    constexpr auto to = CapabilityCodes<ToDomain>::members;
+    using From = Capability<FromDomain>;
+    using To = Capability<ToDomain>;
+    if constexpr (!std::is_same_v<std::underlying_type_t<From>, std::underlying_type_t<To>>) {
+        return false;
+    }
+    constexpr std::array from{From::activity_lifecycle, From::software_window,
+        From::native_window, From::opengl_es, From::vulkan, From::primary_pointer,
+        From::keyboard, From::text_input, From::mouse, From::gamepad, From::haptics,
+        From::audio_playback, From::audio_capture, From::sensors, From::camera,
+        From::clipboard, From::file_dialogs, From::permissions};
+    constexpr std::array to{To::activity_lifecycle, To::software_window,
+        To::native_window, To::opengl_es, To::vulkan, To::primary_pointer,
+        To::keyboard, To::text_input, To::mouse, To::gamepad, To::haptics,
+        To::audio_playback, To::audio_capture, To::sensors, To::camera,
+        To::clipboard, To::file_dialogs, To::permissions};
     if (from.size() != static_cast<std::size_t>(Capability<FromDomain>::count) ||
         to.size() != static_cast<std::size_t>(Capability<ToDomain>::count) ||
         from.size() != to.size()) return false;

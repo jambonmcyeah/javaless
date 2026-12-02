@@ -8,6 +8,8 @@
 
 #include <string_view>
 
+namespace javaless::integration { struct ContextAccess; }
+
 namespace javaless::content {
 
 // Runtime owns the backend state. This facade stores one state borrow inside
@@ -16,7 +18,6 @@ namespace javaless::content {
 template<backend::ContextBackend T = Backend>
 class Context final {
 public:
-    explicit Context(ref<typename T::State> state) noexcept : window_(state) {}
     Context(const Context&) noexcept = default;
     Context(Context&&) noexcept = default;
     Context& operator=(const Context&) = delete;
@@ -39,6 +40,8 @@ public:
     }
 
 private:
+    friend struct integration::ContextAccess;
+    explicit Context(ref<typename T::State> state) noexcept : window_(state) {}
     view::Window<T> window_;
 };
 
