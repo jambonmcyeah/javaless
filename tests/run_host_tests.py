@@ -24,9 +24,9 @@ def run(*args: str | Path) -> None:
 
 
 def main() -> int:
-    compiler = os.environ.get("CXX") or shutil.which("g++") or shutil.which("clang++")
+    compiler = os.environ.get("CXX") or shutil.which("clang++-21") or shutil.which("clang++")
     if not compiler:
-        raise RuntimeError("Host C++23 compiler required for SDK/backend tests")
+        raise RuntimeError("Host Clang with C++23 std::expected is required for SDK/backend tests; set CXX")
     run("python3", "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py", "-v")
     sys.path.insert(0, str(ROOT / "tools"))
     from aosp_dex_dependency import host_inputs

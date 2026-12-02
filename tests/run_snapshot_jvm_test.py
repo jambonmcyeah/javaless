@@ -54,7 +54,7 @@ def main() -> int:
         java_home = Path(os.environ["JAVA_HOME"])
     if java_home is None and (java := shutil.which("java")):
         java_home = Path(java).resolve().parent.parent
-    compiler = shutil.which("g++") or shutil.which("c++")
+    compiler = os.environ.get("CXX") or shutil.which("clang++-21") or shutil.which("clang++")
     include = args.jni_include or (java_home / "include" if java_home else None)
     server = java_home / "lib" / "server" if java_home else None
     if (

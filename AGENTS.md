@@ -37,6 +37,10 @@
   composition. Avoid hidden allocation, copies, type erasure and dynamic
   dispatch; justify necessary runtime costs, especially on hot paths. Do not
   replace clear code with elaborate templates merely to claim zero cost.
+- Require Clang and use `[[clang::trivial_abi]]` and
+  `[[clang::always_inline]]` directly, without compiler portability macros.
+  Apply forced inlining to small header-visible forwarding and mapping paths;
+  keep substantial IPC/compiler operations as normal leaves.
 - Shape SDK responsibilities and operations roughly after Android's Java APIs,
   using idiomatic C++ ownership and value types. Recoverable API failures use
   `std::expected<T, E>`; when an operation has several distinct error types,
