@@ -1,10 +1,10 @@
 #include "bootstrap/parcel_compiler.h"
-#include "common/parcel_memory_reader.h"
+#include "parcel_fixture.hpp"
 
 #include <cstdio>
 #include <initializer_list>
 #include <map>
-#include <stdexcept>
+#include <exception>
 #include <string>
 #include <utility>
 #include <vector>
@@ -31,8 +31,11 @@ struct Code {
     for (uint16_t word : words) { bytes.push_back(word & 255); bytes.push_back(word >> 8); }
     return offset / 2;
   }
-  void invoke(uint8_t opcode, uint16_t method, std::initializer_list<uint16_t> arguments) {
-    if (arguments.size() > 5) throw std::runtime_error("fixture has too many short invoke arguments");
+  void invoke(uint8_t opcode, uint16_t method, std::initializer_list<uint16_t> arguments) noexcept {
+    if (arguments.size() > 5) {
+      std::fputs("invalid test fixture: too many short invoke arguments\n", stderr);
+      std::terminate();
+    }
     uint16_t registers = 0, fifth = 0;
     size_t i = 0;
     for (uint16_t reg : arguments) {
@@ -116,8 +119,9 @@ void String(std::vector<uint8_t>& bytes, const std::string& text, bool wide = fa
   if (wide) bytes.push_back(0);
   while (bytes.size() % 4) bytes.push_back(0);
 }
-bool Executes(const parcel_program::Program& program, const std::vector<uint8_t>& bytes) {
-  ParcelMemoryReader reader(bytes);
+bool Executes(const parcel_program::Program& program, const std::vector<uint8_t>& bytes) noexcept {
+  test::ParcelFixture reader_fixture(bytes);
+  auto reader = reader_fixture.reader();
   const auto result = parcel_program::RunProgram(program, reader);
   if (!result.complete) std::fprintf(stderr, "fixture execution: %s\n", result.error.c_str());
   return result.complete && reader.position() == static_cast<int32_t>(bytes.size());
@@ -131,7 +135,7 @@ CompiledParcelReader Compile(Fixture& fixture) {
   return result;
 }
 
-void TestPrimitiveFields() {
+void TestPrimitiveFields() noexcept {
   Fixture fixture;
   Code code;
   code.constant(0, -1);  // Regression: literal nibble is not part of register index.
@@ -150,7 +154,8 @@ void TestPrimitiveFields() {
   Check(named, "iput dataflow labels incoming read with discovered field name");
   std::vector<uint8_t> invalid;
   Word(invalid, 1); Word(invalid, INT32_MAX);
-  ParcelMemoryReader memory(invalid);
+  test::ParcelFixture memory_fixture(invalid);
+  auto memory = memory_fixture.reader();
   const auto result = parcel_program::RunProgram(reader.program, memory);
   Check(!result.complete && result.error.find("Record.addedName") != std::string::npos,
         "compiled reader preserves field-specific failure diagnostic");
@@ -178,7 +183,7 @@ void TestShadowAndBranch() {
   Check(snapshots == 0, "iget of an incoming iput field never snapshots sample object data");
 }
 
-void TestReadLoop() {
+void TestReadLoop() noexcept {
   Fixture fixture;
   Code code;
   code.invoke(0x6e, 1, {4}); code.emit({0x010a});
@@ -199,7 +204,8 @@ void TestReadLoop() {
   std::vector<uint8_t> many; Word(many, 200);
   for (int i = 0; i < 200; ++i) Word(many, -1);
   Word(many, 1);
-  ParcelMemoryReader memory(many);
+  test::ParcelFixture memory_fixture(many);
+  auto memory = memory_fixture.reader();
   parcel_program::Limits limits; limits.max_steps = 80;
   const auto bounded = parcel_program::RunProgram(reader.program, memory, limits);
   Check(!bounded.complete && bounded.error.find("step limit") != std::string::npos,
@@ -363,7 +369,7 @@ void TestStableFactoryCapture() {
         "active extension without concrete bytecode fails with its exact missing method");
 }
 
-void TestTypedObjectsAndBounds() {
+void TestTypedObjectsAndBounds() noexcept {
   Fixture fixture;
   fixture.root.owner = "Landroid/app/WindowConfiguration;";
   fixture.field_refs[5] = {fixture.root.owner, "mBounds", "Landroid/graphics/Rect;", false};
@@ -390,12 +396,13 @@ void TestTypedObjectsAndBounds() {
     for (int value : {1, 2, 101, 202}) Word(bytes, value);
     Word(bytes, present ? 1 : 0);
     if (present) for (int value : {3, 4, 100, 200}) Word(bytes, value);
-    ParcelMemoryReader memory(bytes);
+    test::ParcelFixture memory_fixture(bytes);
+    auto memory = memory_fixture.reader();
     const auto executed = parcel_program::RunProgram(reader.program, memory);
     Check(executed.complete && memory.position() == static_cast<int32_t>(bytes.size()),
           "typed Rect presence preserves optional wire body");
-    Check(memory.has_bounds && memory.bounds.left == 1 && memory.bounds.top == 2 &&
-              memory.bounds.right == 101 && memory.bounds.bottom == 202,
+    Check(executed.has_bounds && executed.bounds.left == 1 && executed.bounds.top == 2 &&
+              executed.bounds.right == 101 && executed.bounds.bottom == 202,
           "only WindowConfiguration.mBounds produces the typed capture");
   }
   size_t captures = 0;
