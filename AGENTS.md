@@ -128,6 +128,9 @@
 - Keep credentials, tokens, signing keys, and personal device data out of
   commits and logs. Do not print credential helper contents. The authorized
   framework corpus is a deliberate repository test input.
+- **Never push directly to `main`.** Every change to `main` must go through a
+  pull request. Keep PRs focused and reviewable, with clear titles and descriptions
+  explaining the problem, resulting behavior, dependencies, and actual validation.
 - **Push progress frequently.** Commit and push useful checkpoints after a
   coherent increment and before long builds, handoffs, or pauses. Do not leave
   substantial work only in a local worktree while waiting for the entire
@@ -144,8 +147,9 @@
 - Review the staged paths before checkpointing; exclude generated build outputs,
   caches, and unrelated files. Preserve authorized source fixtures and provenance.
   Use ordinary fast-forward pushes; do not reset, clean, rewrite shared history,
-  or force-push to make a checkpoint succeed. Integrate into `main` after the
-  relevant review and validation, independently of the checkpoint schedule.
+  or force-push to make a checkpoint succeed. Integrate into `main` through a
+  pull request after the relevant review and validation, independently of the
+  checkpoint schedule.
 - Provide the exact pushed commit when reporting source changes. Identify an APK
   by its actual source revision, ABI, checksum, and validation status. Never
   substitute an older prebuilt APK for a requested new build.
