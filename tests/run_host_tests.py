@@ -30,7 +30,7 @@ def main() -> int:
     run("python3", "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py", "-v")
     sys.path.insert(0, str(ROOT / "tools"))
     from aosp_dex_dependency import host_inputs
-        dex_manifest = Path(os.environ.get("EXECAPP_DEX_MANIFEST", str(ROOT / "bazel-bin/dex_host-build.json")))
+    dex_manifest = Path(os.environ.get("EXECAPP_DEX_MANIFEST", str(ROOT / "bazel-bin/dex_host-build.json")))
     if not dex_manifest.is_file():
         raise RuntimeError("Build the native AOSP DEX dependency with bazel build //:dex_host, "
                            "or use bazel test //:host_tests")

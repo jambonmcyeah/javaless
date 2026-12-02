@@ -77,7 +77,8 @@ cc_test(
         "include/javaless/ndk/parcel.hpp",
     ],
     includes = ["include", "tests/ndk_host"],
-    copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
+    # AOSP public headers contain Clang CFI/LTO attributes that GCC ignores.
+    copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror", "-Wno-attributes"],
     deps = [":core", "//third_party/aosp_binder:parcel"],
     linkstatic = True,
 )
