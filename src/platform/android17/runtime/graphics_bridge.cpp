@@ -339,17 +339,16 @@ bool GraphicsBridge::draw(int32_t width, int32_t height, const DrawFrame& draw_f
     if (!buffer) return fail(error, buffer.error().message);
     auto mapping = buffer->lock_rgba8888(AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN);
     if (!mapping) return fail(error, mapping.error().message);
-    auto canvas = javaless::graphics::Canvas::from_rgba8888(
-        mapping->bytes(), {width, height}, mapping->stride_bytes());
-    if (!canvas) return fail(error, canvas.error().message);
-    if (const auto drawn = draw_frame(*canvas); !drawn) {
+    RgbaFrame frame{mapping->bytes(), {width, height}, mapping->stride_bytes()};
+    if (const auto drawn = draw_frame(frame); !drawn) {
         return fail(error, drawn.error().message);
     }
     auto fence = mapping->unlock();
     if (!fence) return fail(error, fence.error().message);
 
-    using Transaction = std::unique_ptr<ASurfaceTransaction, decltype(&ASurfaceTransaction_delete)>;
-    Transaction transaction{ASurfaceTransaction_create(), &ASurfaceTransaction_delete};
+    std::unique_ptr<ASurfaceTransaction, decltype([](ASurfaceTransaction* value) noexcept {
+        ASurfaceTransaction_delete(value);
+    })> transaction{ASurfaceTransaction_create()};
     if (!transaction) return fail(error, "Could not allocate surface transaction");
     ASurfaceTransaction_setBuffer(transaction.get(), impl_->child,
                                   buffer->native_handle(), fence->release());

@@ -1,22 +1,33 @@
 #pragma once
 
-#include <javaless/graphics/canvas.hpp>
+#include "runtime/sdk_backend.h"
 
 #include <cstdint>
+#include <cstddef>
 #include <functional>
 #include <memory>
+#include <span>
 #include <string>
 
 struct AParcel;
 
 namespace execapp {
 
+// Backend-only view of a live NDK mapping. Integration creates the frontend
+// Canvas for the duration of the application callback; no frontend type or
+// owning transfer crosses this contract.
+struct RgbaFrame {
+    std::span<std::byte> storage;
+    Android17Backend::Extent extent;
+    std::size_t stride_bytes;
+};
+
 // Android 17 LP64 bridge from Java SurfaceControl parcel contents to the public
 // NDK SurfaceControl and HardwareBuffer rendering APIs. No JVM is used.
 // The caller consumes the outer AIDL typed-object presence marker first.
 class GraphicsBridge {
 public:
-    using DrawFrame = std::function<javaless::Status(javaless::graphics::Canvas&)>;
+    using DrawFrame = std::function<Android17Backend::Status(javaless::ref<RgbaFrame>)>;
 
     GraphicsBridge();
     ~GraphicsBridge();

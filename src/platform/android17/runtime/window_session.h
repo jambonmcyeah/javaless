@@ -24,7 +24,7 @@ class WindowSession {
   bool draw(std::string* error);
   bool resize(const ClientEvent& event, std::string* error);
   void setDrawingEnabled(bool enabled) { drawing_enabled_ = enabled; }
-  javaless::graphics::Extent extent() const noexcept {
+  Android17Backend::Extent extent() const noexcept {
     return {frame_.right - frame_.left, frame_.bottom - frame_.top};
   }
   void remove();
