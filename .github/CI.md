@@ -76,13 +76,17 @@ CI uses Ubuntu 24.04, Python 3.12, and Temurin JDK 21.
 | NDK | `ndk;30.0.16248370` |
 | Native target API | 37 |
 
-The Bazel download is checked against the committed SHA-256 in
-[the checksum file](bazel-linux-x86_64.sha256). Update that file when changing
-`.bazelversion`. GitHub Actions dependencies are pinned to full commit IDs.
-The LIEF and LLVM locks record their source and build selections.
+[`bazel-contrib/setup-bazel`](https://github.com/bazel-contrib/setup-bazel)
+0.19.2 uses the runner's Bazelisk and the version in `.bazelversion`. It also
+restores and saves Bazel's caches. GitHub Actions dependencies are pinned to
+full commit IDs. The LIEF and LLVM locks record their source and build selections.
 
-`sdkmanager --channel=3` makes the exact requested NDK available while it is
-published in a preview channel. The configurator checks the API 37 native Binder
+[`android-actions/setup-android`](https://github.com/android-actions/setup-android)
+v4 downloads the pinned command-line tools and sets up `sdkmanager`. Its
+`packages` input is empty because the following step installs the exact SDK,
+Build-Tools, and NDK packages listed above. `sdkmanager --channel=3` makes the
+requested NDK available while it is published in a preview channel. The
+configurator checks the API 37 native Binder
 libraries and selected AIDL helper headers. CI explicitly uses the platform
 package's `optional/libbinder_ndk_cpp` tree, following the
 [AOSP SDK packaging manifest](https://android.googlesource.com/platform/development/+/master/build/sdk.atree).
@@ -94,39 +98,46 @@ CMake compilation workers requested. These are limits, not expected durations.
 
 ## Persistent Bazel caches
 
-Every CI invocation goes through [bazel-ci.sh](scripts/bazel-ci.sh), which sets
-two stable directories under the runner's temporary directory:
+`setup-bazel` owns cache configuration, restoration, and saving. Its
+`bazelisk-cache`, `disk-cache`, and `repository-cache` inputs are enabled:
 
 | Cache | Contents | Reuse |
 | --- | --- | --- |
-| Repository cache | Verified dependency downloads | Shared across host and ABI jobs |
-| Disk action cache | Completed action results and content-addressed output files | Host LIEF/tests plus each ABI's native installations |
+| Bazelisk cache | Bazel downloads selected by `.bazelversion` | Shared by jobs using the same Bazel version |
+| Repository cache | Verified dependency downloads in `$HOME/.cache/bazel-repo` | Shared restore prefix across host and ABI jobs |
+| Disk action cache | Completed actions in `$HOME/.cache/bazel-disk` | Separate host and Android ABI namespaces |
 
-The workflow restores and saves these directories using separate
-`actions/cache/restore` and `actions/cache/save` steps. The save steps run
-after a later failure too, preserving dependency actions that already finished.
-An interrupted CMake action does not save its partially compiled object tree;
-only successful Bazel action outputs are reusable.
+There are no separate Bazel `actions/cache` steps. The action saves completed
+outputs in its post step after an ordinary build failure, but skips that step
+when the workflow is canceled. An interrupted CMake action does not save its
+partially compiled object tree; only successful Bazel action outputs are reusable.
 
-Cache keys include the runner platform, pinned dependency/build inputs, and a
-host-toolchain fingerprint. Android keys additionally distinguish ABI and NDK
-revision. Restore prefixes allow older entries to seed a new build; Bazel's own
-action hashes determine which outputs match. Android jobs may seed their cache
-from host results. System LLVM files are installed by apt and declared directly;
-they are not compiled or stored as a Bazel action output.
+The action hashes the declared build and dependency inputs. Disk-cache names
+also include a host-toolchain fingerprint; Android names distinguish ABI and NDK
+revision. Restore prefixes allow older entries to seed a new build, and Bazel's
+action hashes determine which outputs match. A small ignored run/job marker is
+included in the input hash so a source-only change or a rerun can save newly
+completed actions even when BUILD files are unchanged. Each job gets a new save
+key because GitHub cache entries cannot be updated in place. System LLVM files
+are installed by apt and declared directly; they are not compiled or stored as
+a Bazel action output.
 
 The host fingerprint includes the runner image and compiler, CMake, Ninja,
-Python, JDK, and system LLVM versions. It is also passed into the action environment. The
-action PATH is stable across host and Android jobs. These details matter
-because changing an untracked system compiler must invalidate cached output.
+Python, JDK, and system LLVM versions. [identify-host-tools.sh](scripts/identify-host-tools.sh)
+computes it before `setup-bazel` runs. [bazel-ci.sh](scripts/bazel-ci.sh) passes it
+into the action environment and supplies a stable action PATH. It does not
+override the cache paths or the output base configured by `setup-bazel`.
 
-The Bazel output base and CMake temporary build directories are not uploaded.
-The Android SDK has its own cache keyed by exact package versions, and pip has
-its standard requirements cache. Signing keys and credentials are outside all
-cache paths. GitHub can evict old entries when its cache quota is reached;
-the workflow remains correct with an empty cache.
+The Bazel output base is `$RUNNER_TEMP/javaless-bazel-output`; it and CMake
+temporary build directories are not uploaded. `external-cache` is disabled.
+The Android SDK has its own `actions/cache` entry keyed by exact package
+versions, and pip has its standard requirements cache. Signing keys and
+credentials are outside all cache paths. GitHub can evict old entries when its
+cache quota is reached; the workflow remains correct with an empty cache.
 
 References:
+[setup-bazel inputs and caching](https://github.com/bazel-contrib/setup-bazel/tree/f34d6a05eae3c24acab7fa54587492daeaeffdab),
+[setup-android inputs](https://github.com/android-actions/setup-android/tree/be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd),
 [Bazel caching](https://bazel.build/remote/caching),
 [GitHub dependency caching](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching),
 [rules_foreign_cc CMake rule](https://bazel-contrib.github.io/rules_foreign_cc/cmake.html).
