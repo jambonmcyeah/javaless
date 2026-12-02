@@ -41,6 +41,13 @@
   `[[clang::always_inline]]` directly, without compiler portability macros.
   Apply forced inlining to small header-visible forwarding and mapping paths;
   keep substantial IPC/compiler operations as normal leaves.
+- Use `ref<T>` consistently for borrowed SDK objects. Ordinary data-owning
+  objects use reference storage; audited single-native-identity owners use a
+  non-owning union facade without retain/release, allocation, or an extra
+  pointer indirection. A nested frontend/backend resource owner must preserve
+  this property through both layers. Use effective `[[clang::trivial_abi]]`
+  annotations and verify the generated ABI; size assertions alone are not proof.
+  A borrowed facade must not release, move out, or take ownership of its resource.
 - Shape SDK responsibilities and operations roughly after Android's Java APIs,
   using idiomatic C++ ownership and value types. Recoverable API failures use
   `std::expected<T, E>`; when an operation has several distinct error types,

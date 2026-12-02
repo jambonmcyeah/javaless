@@ -21,14 +21,36 @@ platform(
     constraint_values = ["@platforms//os:android", "@platforms//cpu:x86_64"],
 )
 
+cc_library(
+    name = "core",
+    hdrs = [
+        "include/javaless/core/build.hpp",
+        "include/javaless/core/ref.hpp",
+    ],
+    strip_include_prefix = "include",
+    copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
+)
+
+cc_test(
+    name = "ref_test",
+    srcs = ["tests/ref_test.cpp"],
+    copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
+    deps = [":core"],
+)
+
 # The portable SDK has no platform or third-party dependencies. Its only public
 # include root is include/javaless; version backends cannot leak through deps.
 cc_library(
     name = "sdk",
     srcs = glob(["src/sdk/**/*.cpp"]),
-    hdrs = glob(["include/javaless/**/*.hpp"], exclude = ["include/javaless/ndk/**"]),
+    hdrs = glob(["include/javaless/**/*.hpp"], exclude = [
+        "include/javaless/ndk/**",
+        "include/javaless/core/build.hpp",
+        "include/javaless/core/ref.hpp",
+    ]),
     strip_include_prefix = "include",
     copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
+    deps = [":core"],
 )
 
 # Consumers with the registered Android C++ toolchain can build this optional

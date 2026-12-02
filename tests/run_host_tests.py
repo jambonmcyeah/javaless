@@ -57,6 +57,9 @@ def main() -> int:
         # not enable them by default, matching the CI failure-path coverage.
         language_flags = [compiler, "-std=c++23", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-pedantic",
                           "-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=3"]
+        reference_test = output / "ref_test"
+        run(*language_flags, "-Iinclude", "tests/ref_test.cpp", "-o", reference_test)
+        run(reference_test)
         # Portable and stable-NDK tests cannot include Android-version internals.
         sdk_test = output / "sdk_core_test"
         run(*language_flags, "-Iinclude", "src/sdk/graphics/canvas.cpp", "src/sdk/app/activity_session.cpp",

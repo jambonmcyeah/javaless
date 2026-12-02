@@ -106,8 +106,24 @@ shared ownership is an intentional part of its contract. Prefer `std::unique_ptr
 with a native deleter or a small purpose-built handle class. Use `std::shared_ptr`
 only when multiple independent owners are necessary.
 
-Raw pointers and references may represent borrowed objects or C interoperability;
-they do not imply ownership. Avoid manual `new`/`delete`, naked owning descriptors,
+Use `ref<T>` consistently for borrowed SDK objects. It stores an actual reference
+for ordinary data-owning types. Audited wrappers around one native resource
+identity instead store a non-owning facade in a union and suppress its destructor.
+Creating, copying, and destroying that borrow must not allocate, retain, release,
+or add a pointer-to-owner indirection. This applies equally when a frontend owner
+contains a backend owner by value. Annotate all required owner and borrow levels
+with `[[clang::trivial_abi]]` and inspect generated code for supported Clang ABIs;
+pointer-sized storage by itself does not establish a native-pointer call ABI.
+
+Resource borrows expose const owner access so ownership cannot be released or
+moved out. They still permit resource operations declared const by the owner.
+The actual owner must outlive each use. An ordinary object's reference retains
+its original binding, and assignment writes through where permitted. Never
+silently rebind it. Use `->`, `*`, or `get()` where C++ cannot forward dot syntax
+or template argument deduction. Standard library views and C interop pointers
+retain their native conventions.
+
+Avoid manual `new`/`delete`, naked owning descriptors,
 paired cleanup scattered across callers, and implicit ownership transfers. Name
 an explicit `release` or `adopt` operation when transferring ownership. A moved
 resource must remain safely destructible. Destructors do not throw.
