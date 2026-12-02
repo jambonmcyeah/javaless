@@ -10,6 +10,8 @@
 
 namespace reference_test {
 
+class NativeFrontend;
+
 class JAVALESS_TRIVIAL_ABI NativeOwner final {
 public:
     explicit NativeOwner(int* native) noexcept : native_(native) {}
@@ -36,9 +38,33 @@ public:
 
 private:
     template<class> friend class javaless::ref;
+    friend class NativeFrontend;
     NativeOwner(javaless::detail::BorrowedReferenceTag, const NativeOwner& owner) noexcept
         : native_(owner.native_) {}
     int* native_;
+};
+
+// The frontend owns its selected backend by value. Both are real objects, and
+// borrowing constructs both layers through narrowly permitted constructors.
+class JAVALESS_TRIVIAL_ABI NativeFrontend final {
+public:
+    explicit NativeFrontend(int* native) noexcept : backend_(native) {}
+    NativeFrontend(const NativeFrontend&) = delete;
+    NativeFrontend& operator=(const NativeFrontend&) = delete;
+    NativeFrontend(NativeFrontend&&) noexcept = default;
+    NativeFrontend& operator=(NativeFrontend&&) noexcept = default;
+    ~NativeFrontend() noexcept = default;
+
+    [[nodiscard]] int* native_handle() const noexcept { return backend_.native_handle(); }
+    [[nodiscard]] int* release() noexcept { return backend_.release(); }
+    [[nodiscard]] int value() const noexcept { return backend_.value(); }
+    void set_value(int value) const noexcept { backend_.set_value(value); }
+
+private:
+    template<class> friend class javaless::ref;
+    NativeFrontend(javaless::detail::BorrowedReferenceTag tag,
+                   const NativeFrontend& owner) noexcept : backend_(tag, owner.backend_) {}
+    NativeOwner backend_;
 };
 
 struct Base {
@@ -62,12 +88,15 @@ struct Callback {
 namespace javaless {
 template<>
 inline constexpr bool enable_resource_ref<reference_test::NativeOwner> = true;
+template<>
+inline constexpr bool enable_resource_ref<reference_test::NativeFrontend> = true;
 } // namespace javaless
 
 namespace {
 
 using javaless::ref;
 using reference_test::NativeOwner;
+using reference_test::NativeFrontend;
 
 template<class T>
 concept ReleasesThroughBorrow = requires(T& value) { value->release(); };
@@ -79,6 +108,17 @@ static_assert(sizeof(ref<int>) == sizeof(int*));
 static_assert(sizeof(ref<std::string>) == sizeof(std::string*));
 static_assert(sizeof(ref<NativeOwner>) == sizeof(int*));
 static_assert(sizeof(ref<const NativeOwner>) == sizeof(int*));
+static_assert(javaless::ResourceReferenceOwner<NativeOwner>);
+static_assert(javaless::ResourceReferenceOwner<const NativeOwner>);
+static_assert(javaless::ResourceReferenceOwner<NativeFrontend>);
+static_assert(!javaless::ResourceReferenceOwner<std::string>);
+static_assert(sizeof(NativeFrontend) == sizeof(NativeOwner));
+static_assert(sizeof(ref<NativeFrontend>) == sizeof(int*));
+static_assert(!std::is_convertible_v<ref<NativeFrontend>, NativeFrontend>);
+static_assert(!std::is_copy_assignable_v<ref<NativeFrontend>>);
+static_assert(!std::is_move_assignable_v<ref<NativeFrontend>>);
+static_assert(!std::is_constructible_v<ref<const NativeFrontend>, NativeFrontend&&>);
+static_assert(!ReleasesThroughBorrow<ref<NativeFrontend>>);
 static_assert(!std::is_default_constructible_v<ref<int>>);
 static_assert(!std::is_default_constructible_v<ref<NativeOwner>>);
 static_assert(std::is_convertible_v<int&, ref<int>>);
@@ -261,12 +301,40 @@ void test_resource_facades() noexcept {
     check(NativeOwner::releases == 1, "only destruction of the actual owner releases the resource");
 }
 
+void test_nested_frontend_backend_facade() noexcept {
+    NativeOwner::moves = 0;
+    NativeOwner::releases = 0;
+    int native = 13;
+    {
+        NativeFrontend owner(&native);
+        {
+            ref borrowed = owner;
+            ref copied = borrowed;
+            ref moved = std::move(copied);
+            ref<const NativeFrontend> immutable = borrowed;
+            check(borrowed->native_handle() == &native && moved->native_handle() == &native &&
+                      copied->native_handle() == &native && immutable->native_handle() == &native,
+                  "nested frontend/backend facades retain the direct native identity");
+            check(std::addressof(borrowed.get()) != &owner && NativeOwner::moves == 0,
+                  "nested borrowing constructs real facade objects without stealing the backend");
+            moved->set_value(51);
+            check(owner.value() == 51 && immutable->value() == 51,
+                  "nested const facade operations reach the same live native resource");
+        }
+        check(NativeOwner::releases == 0 && owner.native_handle() == &native,
+              "destroying frontend borrows suppresses nested backend cleanup");
+    }
+    check(NativeOwner::releases == 1 && NativeOwner::moves == 0,
+          "only the real frontend owner destroys its actual backend resource");
+}
+
 } // namespace
 
 int main() noexcept {
     test_ordinary_aliases();
     test_owned_data_and_forwarded_operations();
     test_resource_facades();
+    test_nested_frontend_backend_facade();
     std::printf("Reference values: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

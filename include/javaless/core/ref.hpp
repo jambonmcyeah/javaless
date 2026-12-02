@@ -31,7 +31,38 @@ template<class T>
 inline constexpr bool is_ref = false;
 template<class T>
 inline constexpr bool is_ref<ref<T>> = true;
+
+template<class T>
+inline constexpr bool resource_ref_abi =
+#if defined(__clang__)
+#if __has_builtin(__is_trivially_relocatable)
+    __is_trivially_relocatable(T);
+#else
+    true;
+#endif
+#else
+    true;
+#endif
 } // namespace detail
+
+// The declared borrowing contract plus mechanically checkable representation
+// requirements. Opt-in is an audit promise: the private borrowed constructor
+// creates a genuine non-owning facade without allocation/retain/release, and
+// ref checks that constructor is noexcept when constructing it. A frontend may
+// contain an eligible backend owner by value; annotate both layers and let the
+// backend friend that named frontend so its private constructor can initialize
+// the nested borrowed member directly. Never expose a borrowed-owner factory.
+template<class T>
+concept ResourceReferenceOwner =
+    enable_resource_ref<std::remove_cv_t<T>> && !std::is_volatile_v<T> &&
+    std::is_class_v<std::remove_cv_t<T>> &&
+    std::is_standard_layout_v<std::remove_cv_t<T>> &&
+    sizeof(std::remove_cv_t<T>) <= sizeof(void*) &&
+    alignof(std::remove_cv_t<T>) <= alignof(void*) &&
+    !std::is_copy_constructible_v<std::remove_cv_t<T>> &&
+    std::is_nothrow_move_constructible_v<std::remove_cv_t<T>> &&
+    std::is_nothrow_destructible_v<std::remove_cv_t<T>> &&
+    detail::resource_ref_abi<std::remove_cv_t<T>>;
 
 // Non-null borrowed object reference. Ordinary objects store a real T&: copies
 // preserve the binding, and assignment writes through instead of rebinding.
@@ -118,19 +149,8 @@ template<class T>
 class JAVALESS_TRIVIAL_ABI ref<T> {
     static_assert(std::is_class_v<T> && !std::is_volatile_v<T>);
     using Owner = std::remove_const_t<T>;
-    static_assert(std::is_standard_layout_v<Owner> && sizeof(Owner) <= sizeof(void*) &&
-                  alignof(Owner) <= alignof(void*),
-                  "Resource ref requires an audited single-word native identity wrapper");
-    static_assert(!std::is_copy_constructible_v<Owner> &&
-                  std::is_nothrow_move_constructible_v<Owner> &&
-                  std::is_nothrow_destructible_v<Owner>,
-                  "Resource ref requires a move-only, nonthrowing native owner");
-#if defined(__clang__)
-#if __has_builtin(__is_trivially_relocatable)
-    static_assert(__is_trivially_relocatable(Owner),
-                  "Resource owner needs effective JAVALESS_TRIVIAL_ABI annotation");
-#endif
-#endif
+    static_assert(ResourceReferenceOwner<T>,
+                  "Resource ref requires an audited single-word move-only owner with effective trivial ABI");
 
 public:
     template<class U>
