@@ -60,7 +60,7 @@ cc_library(
     name = "fake_backend_config",
     testonly = True,
     hdrs = glob(["tests/backends/fake/*.hpp"]),
-    defines = ['JAVALESS_BACKEND_CONFIG="tests/backends/fake/config.hpp"'],
+    defines = ['JAVALESS_BACKEND_CONFIG=\\"tests/backends/fake/config.hpp\\"'],
     deps = [":backend_contracts"],
 )
 
@@ -76,7 +76,7 @@ cc_library(
     name = "sdk_android17",
     hdrs = ["include/javaless/backend/android17/config.hpp"],
     strip_include_prefix = "include",
-    defines = ['JAVALESS_BACKEND_CONFIG="javaless/backend/android17/config.hpp"'],
+    defines = ['JAVALESS_BACKEND_CONFIG=\\"javaless/backend/android17/config.hpp\\"'],
     deps = [":sdk", ":android17_backend"],
     target_compatible_with = ["@platforms//os:android"],
 )
@@ -157,7 +157,7 @@ cc_library(
     name = "sdk_jni",
     hdrs = ["include/javaless/backend/jni/config.hpp"],
     strip_include_prefix = "include",
-    defines = ['JAVALESS_BACKEND_CONFIG="javaless/backend/jni/config.hpp"'],
+    defines = ['JAVALESS_BACKEND_CONFIG=\\"javaless/backend/jni/config.hpp\\"'],
     deps = [":sdk", ":jni_backend"],
 )
 

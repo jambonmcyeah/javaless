@@ -100,7 +100,7 @@ public:
         return HardwareBuffer{std::move(*buffer)};
     }
 
-    [[nodiscard]] Result<HardwareBufferDescription<T>, Error<T>> description() const noexcept {
+    [[nodiscard]] [[clang::always_inline]] inline Result<HardwareBufferDescription<T>, Error<T>> description() const noexcept {
         auto description = backend_.describe();
         if (!description) {
             return std::unexpected(semantic::map_error<semantic::FrontendDomain<T>>(std::move(description.error())));
