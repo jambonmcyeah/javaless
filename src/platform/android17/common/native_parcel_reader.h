@@ -20,6 +20,6 @@ struct NativeParcelResult {
 // the new address space. No instruction stream is decoded or interpreted.
 NativeParcelResult RunNativeParcel(const MappedNativeParcelProgram& program,
                                   const AParcel* parcel,
-                                  const parcel_wire::Limits& limits = {});
+                                  const parcel_wire::Limits& limits = {}) noexcept;
 
 }  // namespace execapp
