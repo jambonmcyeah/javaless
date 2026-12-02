@@ -161,7 +161,7 @@ void format_and_usage_validation() noexcept {
               "read-only lock exposed a writable mapping");
         buffer->native_handle()->description.layers = 2;
         auto layered = buffer->lock_rgba8888(AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN);
-        check(!layered && layered.error().code == javaless::ErrorCode::not_supported,
+        check(!layered && layered.error().code == javaless::ndk::ErrorCode::not_supported,
               "multiple layers were treated as a flat image");
         buffer->native_handle()->description.layers = 1;
         buffer->native_handle()->description.format = 0x21;

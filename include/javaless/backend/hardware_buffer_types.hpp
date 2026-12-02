@@ -15,6 +15,7 @@ template<class Fence>
 concept SyncFenceBackend = ResourceReferenceOwner<Fence> &&
     std::is_nothrow_default_constructible_v<Fence> && requires(const Fence& fence) {
         typename Fence::Domain;
+        requires (!semantic::is_frontend_domain<typename Fence::Domain>);
         { fence.has_fence() } noexcept -> std::same_as<bool>;
     };
 
@@ -47,7 +48,7 @@ concept HardwareBufferBackend = ResourceReferenceOwner<Buffer> &&
         { buffer.describe() } noexcept ->
             std::same_as<semantic::Result<typename Buffer::Domain,
                 semantic::HardwareBufferDescription<typename Buffer::Domain>>>;
-        { buffer.lock_rgba8888(usage, fence) } noexcept ->
+        { buffer.lock_rgba8888(usage, std::move(fence)) } noexcept ->
             std::same_as<semantic::Result<typename Buffer::Domain, typename Buffer::Mapping>>;
     };
 
