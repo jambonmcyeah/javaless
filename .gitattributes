@@ -1,0 +1,5 @@
+# Preserve exact imported bytes and unified-diff context for source provenance.
+# Project-owned C++ and build files retain Git's ordinary whitespace checks.
+third_party/**/upstream/** -whitespace
+third_party/**/patches/*.patch -whitespace
+third_party/**/NOTICE -whitespace

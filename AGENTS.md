@@ -5,8 +5,18 @@
 - Write all new or substantially changed project-owned SDK, application, and
   native backend code in modern, idiomatic **C++23**. Follow
   [docs/CODE_STANDARDS.md](docs/CODE_STANDARDS.md).
+- Project-owned operations use **`noexcept`**. Fallible APIs return
+  **`std::expected<T, Error>`**; use a fallible factory when construction can
+  fail. Wrap throwing dependencies when their failures must be recoverable.
+  A throwing call may remain unwrapped inside `noexcept` when immediate process
+  termination is the intended behavior; document that decision at the boundary.
+  Do not accidentally turn a recoverable failure into termination by adding
+  `noexcept`. Prefer nonallocating error values when allocation failure must be
+  reported safely. Treat
+  remaining experimental exception-based interfaces as migration debt, not a
+  precedent for new APIs. Third-party source retains its upstream conventions.
 - Keep the portable public SDK in `include/javaless/` and its implementation in
-  `src/sdk/`. Neither may depend on Android private interfaces, JNI, LIEF, LLVM,
+  `src/sdk/`. Neither may depend on Android private interfaces, JNI, ART DEX APIs, LLVM,
   platform headers, transaction numbers, or device-specific Parcel layouts.
 - Public C++ wrappers around stable NDK APIs belong in `include/javaless/ndk/`,
   with implementations in `src/platform/ndk/`. Prefer these wrappers whenever
@@ -17,18 +27,23 @@
 - The full SDL3 port contract is [docs/SDL3_PORT.md](docs/SDL3_PORT.md). A demo
   window or a list of interfaces does not satisfy that scope. Report unsupported
   operations honestly; do not implement success-returning service stubs.
-- Preserve the pre-exec/post-exec boundary: LIEF, LLVM, and LLD may run in bootstrap;
+- Preserve the pre-exec/post-exec boundary: AOSP DEX parsing, LLVM, and LLD run in bootstrap;
   the replacement process uses generated native code and C++/platform APIs.
   Do not add a JVM, DEX interpreter, compiler runtime, or other VM after exec.
 
 ## Dependencies and builds
 
-- Use LIEF for DEX parsing, LLVM for native code generation, and embedded LLD's
+- Use the selected AOSP `libdexfile` sources in `third_party/aosp_dex/` for DEX
+  parsing, verification, and typed Dalvik instruction decoding. Do not restore
+  a parallel handwritten bytecode parser or a LIEF dependency. Preserve the
+  upstream revisions, licenses, selected-file hashes, and documented adaptations.
+  Keep project-specific Parcel analysis and lowering separate from this code.
+  Use LLVM for native code generation and embedded LLD's
   ELF driver for linking generated readers. Load their sealed, inherited memfds
   with `android_dlopen_ext` and `ANDROID_DLEXT_USE_LIBRARY_FD`; never retain a
   bootstrap pointer or rebuild an executable image after exec. Keep Android
-  LLVM sources pinned through the Bazel Central Registry and build LIEF using
-  `rules_foreign_cc`. Their Android builds remain dependencies of the APK action.
+  LLVM sources pinned through the Bazel Central Registry. The selected AOSP
+  files and LLVM/LLD build through native Bazel C++ rules as APK dependencies.
   Build Android LLVM/LLD with the repository-owned definitions in
   `third_party/llvm_bazel/`, derived from upstream `utils/bazel`, so TableGen,
   compilation, and archiving are individual Bazel actions. Do not route the APK

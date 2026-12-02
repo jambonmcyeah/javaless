@@ -26,7 +26,7 @@ manufacturer is represented by this corpus yet.
 
 ## Running the check
 
-Use the declared system LLVM/LLD installation and a host LIEF installation.
+Use the declared system LLVM/LLD installation and the native Bazel AOSP DEX archive.
 Bazel configures the former automatically from the installed LLVM 17 development
 files, matching LLD ELF/Common archives and headers. For a direct invocation,
 first create that declaration with `tools/system_llvm.py configure`:
@@ -37,13 +37,14 @@ python3 tools/system_llvm.py configure \
   --output /path/to/declared-llvm
 ```
 
-Then run the corpus:
+Build the small native DEX archive, then run the corpus:
 
 ```sh
+bazel build //:dex_host
 python3 tools/test_framework_corpus.py \
   --llvm-config /path/to/declared-llvm/bin/llvm-config \
   --system-llvm-prefix /path/to/declared-llvm \
-  --lief-prefix /path/to/host-lief \
+  --aosp-dex-manifest bazel-bin/dex_host-build.json \
   --output evidence/framework-corpus.json
 ```
 
@@ -55,7 +56,7 @@ Supplying only `--framework` selects only those explicitly supplied inputs.
 
 The probe compiles once in C++23, linking the recorded LLD ELF/Common archives
 before the actual shared LLVM libraries. Python's standard ZIP library extracts
-bounded root `classes*.dex` entries to a temporary directory. LIEF parses DEX;
+bounded root `classes*.dex` entries to a temporary directory. AOSP libdexfile verifies and parses DEX;
 the project reader analyzer, LLVM and LLD then generate a complete ELF DSO.
 The host loader loads that DSO from a sealed memfd, resolving its Binder imports
 against an explicitly fake host Binder library. Each scenario receives
@@ -65,7 +66,7 @@ status without hiding other fixture results.
 ## Explicit source-inspection scenarios
 
 Manifest schema 2 adds companion archives and named synthetic scenarios. Both
-Nothing scenarios load the same pinned main and vendor JARs into one LIEF
+Nothing scenarios load the same pinned main and vendor JARs into one AOSP-backed
 catalog. The default scenarios keep all static primitive values at zero and
 boolean gates false for Nothing and Pixel. The additional
 `nothing-metroid@enable-perf` scenario declares these assumptions:
@@ -91,7 +92,7 @@ device bootstrap obtains these values through its real JNI snapshot instead.
 The JSON report includes the complete profile, used assumptions, source methods,
 resolved constants, companion archive hashes and DEX inventories.
 
-The host test runner invokes this manifest by default when its LLVM and LIEF
+The host test runner invokes this manifest by default when its LLVM and AOSP DEX
 dependencies are available; CI supplies both. Its JSON report is retained in
 Bazel's undeclared test outputs and uploaded with the host-test artifacts.
 `EXECAPP_FRAMEWORK_CORPUS` can add developer inputs as a JSON array of

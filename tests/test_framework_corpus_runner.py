@@ -244,7 +244,7 @@ class FrameworkCorpusTests(unittest.TestCase):
                    {"label": "second", "status": "passed"}]
         with mock.patch.object(corpus, "build_probe", side_effect=build) as compiler, \
              mock.patch.object(corpus, "inspect_fixture", side_effect=results) as inspector:
-            status = corpus.main(["--llvm-config", "unused", "--lief-prefix", str(self.root),
+            status = corpus.main(["--llvm-config", "unused", "--aosp-dex-manifest", str(self.root / "synthetic-dex-manifest.json"),
                                   "--framework", f"first={self.jar}",
                                   "--framework", f"second={self.root / 'other.jar'}",
                                   "--output", str(output)])

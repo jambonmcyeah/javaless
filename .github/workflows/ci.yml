@@ -15,7 +15,6 @@ defaults:
 env:
   PYTHONDONTWRITEBYTECODE: '1'
   PYTHONUNBUFFERED: '1'
-  CMAKE_BUILD_PARALLEL_LEVEL: '2'
 jobs:
   host-tests:
     name: Host tests
@@ -54,16 +53,16 @@ jobs:
           - .bazelversion
           - MODULE.bazel
           - MODULE.bazel.lock
-          - third_party/lief.lock.json
+          - third_party/aosp_dex/UPSTREAM.json
           - third_party/llvm.lock.json
           - build/ci-cache-key.txt
         external-cache: false
         cache-version: javaless-v3
         output-base: ${{ runner.temp }}/javaless-bazel-output
-    - name: Run Python, LIEF, LLVM, and native host tests
+    - name: Run Python, AOSP DEX, LLVM, and native host tests
       run: |
         mkdir -p build/ci-host
-        bash .github/scripts/bazel-ci.sh test //:host_tests \
+        bash .github/scripts/bazel-ci.sh test //:host_tests //third_party/aosp_dex:memory_loader_test //third_party/aosp_dex:source_integrity_test \
           --test_output=all \
           --build_event_json_file="$PWD/build/ci-host/bazel-events.json" \
           2>&1 | tee build/ci-host/host-tests.log
@@ -127,7 +126,7 @@ jobs:
           - .bazelversion
           - MODULE.bazel
           - MODULE.bazel.lock
-          - third_party/lief.lock.json
+          - third_party/aosp_dex/UPSTREAM.json
           - third_party/llvm.lock.json
           - build/ci-cache-key.txt
         external-cache: false
@@ -159,7 +158,7 @@ jobs:
           "build-tools;$ANDROID_BUILD_TOOLS" \
           "ndk;$ANDROID_NDK" \
           2>&1 | tee "build/ci-$ABI/sdk-install.log"
-    - name: Build LIEF, LLVM, and both APK variants through Bazel
+    - name: Build AOSP DEX, LLVM, and both APK variants through Bazel
       run: bash .github/scripts/build-android.sh
     - name: Upload APKs, symbols, reports, and build logs
       if: always()

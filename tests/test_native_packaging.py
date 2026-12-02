@@ -42,7 +42,7 @@ class NativePackagingTests(unittest.TestCase):
             "toolchain_config": str(self.config), "build_tools_version": "37.0.0",
             "android_jar": str(self.jar), "configured_android_jar": str(self.jar),
             "native_libraries": self.native, "generated_aidl": {}, "dependencies": {},
-            "licenses": {f"assets/licenses/{name}.txt": str(self.license) for name in ("LIEF", "LLVM")},
+            "licenses": {f"assets/licenses/{name}.txt": str(self.license) for name in ("AOSP", "LLVM")},
             "reflection_start_seq": False, "wire_feature_flags": {},
         }
         self.recipe = self.root / "recipe.json"
@@ -73,7 +73,7 @@ class NativePackagingTests(unittest.TestCase):
             self.assertEqual(archive.read("AndroidManifest.xml"), b"binary manifest fixture")
 
     def test_resource_archive_cannot_inject_dex_native_files_or_overwrite_assets(self):
-        for name in ("classes.dex", "lib/arm64-v8a/libunexpected.so", "assets/licenses/LIEF.txt"):
+        for name in ("classes.dex", "lib/arm64-v8a/libunexpected.so", "assets/licenses/AOSP.txt"):
             with self.subTest(name=name):
                 with zipfile.ZipFile(self.resources, "w") as archive:
                     archive.writestr("AndroidManifest.xml", b"manifest")

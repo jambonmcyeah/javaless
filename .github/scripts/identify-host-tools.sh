@@ -13,13 +13,10 @@ identity="$(
     printf 'image=%s\n' "${ImageVersion:-unknown}"
     c++ --version
     cc --version
-    cmake --version
-    ninja --version
     python3 --version
     "$EXECAPP_LLVM_CONFIG" --version
     "$JAVA_HOME/bin/java" -version 2>&1
-    sha256sum "$(command -v c++)" "$(command -v cc)" \
-      "$(command -v cmake)" "$(command -v ninja)" "$EXECAPP_LLVM_CONFIG"
+    sha256sum "$(command -v c++)" "$(command -v cc)" "$EXECAPP_LLVM_CONFIG"
     sha256sum "$EXECAPP_LLD_PREFIX/lib/liblldELF.a" \
       "$EXECAPP_LLD_PREFIX/lib/liblldCommon.a" \
       "$EXECAPP_LLD_PREFIX/include/lld/Common/Driver.h"

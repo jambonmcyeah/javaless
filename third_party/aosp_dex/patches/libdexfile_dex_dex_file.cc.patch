@@ -1,0 +1,12 @@
+--- a/upstream/art/libdexfile/dex/dex_file.cc
++++ b/upstream/art/libdexfile/dex/dex_file.cc
+@@ -36,7 +36,8 @@
+ #include "class_accessor-inl.h"
+ #include "descriptors_names.h"
+ #include "dex_file-inl.h"
+-#include "dex_file_loader.h"
++// Javaless source slice: this translation unit does not use DexFileLoader.
++// The verified memory entry point is selected separately; ZIP/file loading is omitted.
+ #include "standard_dex_file.h"
+ #include "utf-inl.h"
+ 

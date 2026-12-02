@@ -20,16 +20,14 @@ void Check(bool condition, const char* description) {
 }
 std::string Key(const SnapshotMethod& method) { return method.owner + method.name + method.descriptor; }
 
-// These are tiny assembled instruction fixtures, not DEX files. The boundary
-// callback returns the sizes recorded by emission; production gets sizes and
-// reference tables from LIEF exclusively.
+// These are tiny assembled instruction fixtures, not DEX files. The production
+// AOSP decoder validates their widths and operands; only indexed reference
+// tables and object snapshots are supplied by this semantic test fixture.
 struct Code {
   std::vector<uint8_t> bytes;
-  std::map<size_t, size_t> sizes;
   size_t here() const { return bytes.size() / 2; }
   size_t emit(std::initializer_list<uint16_t> words) {
     const size_t offset = bytes.size();
-    sizes[offset] = words.size() * 2;
     for (uint16_t word : words) { bytes.push_back(word & 255); bytes.push_back(word >> 8); }
     return offset / 2;
   }
@@ -55,7 +53,6 @@ struct Code {
 
 struct Fixture {
   std::map<std::string, ReaderMethod> methods;
-  std::map<std::vector<uint8_t>, std::map<size_t, size_t>> boundaries;
   std::map<uint32_t, SnapshotMethod> method_refs;
   std::map<uint32_t, SnapshotField> field_refs;
   std::map<uint32_t, std::string> type_refs;
@@ -78,7 +75,6 @@ struct Fixture {
     method.is_static = is_static; method.bytecode = code.bytes;
     method.source = "synthetic-instructions";
     methods[Key(key)] = method;
-    boundaries[code.bytes] = code.sizes;
   }
   ParcelBytecodeSource source() {
     ParcelBytecodeSource source;
@@ -101,12 +97,6 @@ struct Fixture {
       const auto found = type_refs.find(index);
       if (found == type_refs.end()) { *error = "fixture type reference absent"; return false; }
       *output = found->second; return true;
-    };
-    source.instruction_size = [&](const std::vector<uint8_t>& code, size_t offset) {
-      const auto found = boundaries.find(code);
-      if (found == boundaries.end()) return size_t{0};
-      const auto size = found->second.find(offset);
-      return size == found->second.end() ? size_t{0} : size->second;
     };
     return source;
   }
@@ -581,6 +571,86 @@ void TestPrimitiveSnapshotGuardAndCallerChain() {
         "failure diagnostics retain the leaf and full inline caller chain with instruction locations");
 }
 
+void TestAospConstantAndInvokeOperands() {
+  Fixture fixture;
+  Code code;
+  code.constant(0, -8);
+  code.emit({0x0013, 0x8000});
+  code.emit({0x0014, 0, 0x8000});
+  code.emit({0x0015, 0x8000});
+  code.emit({0x0016, 0x8000});
+  code.emit({0x0017, 0, 0x8000});
+  code.emit({0x0018, 0, 0, 0, 0x8000});
+  code.emit({0x0019, 0x8000});
+  code.emit({0x000e});
+  fixture.add(fixture.root, 4, 2, code);
+  const auto reader = Compile(fixture);
+  std::vector<int64_t> negative;
+  for (const auto& instruction : reader.program.instructions) {
+    if (instruction.op == parcel_program::Op::Const && instruction.immediate < 0)
+      negative.push_back(instruction.immediate);
+  }
+  Check(negative == std::vector<int64_t>{-8, -32768, INT32_MIN, INT32_MIN, -32768,
+                                       INT32_MIN, INT64_MIN, INT64_MIN},
+        "every constant format preserves its signed value through AOSP operands and Parcel lowering");
+
+  Code range;
+  range.emit({0x0174, 1, 2});  // invoke-virtual/range {v2}, Parcel.readInt.
+  range.emit({0x000a}); range.emit({0x1059, 1}); range.emit({0x000e});
+  fixture.add(fixture.root, 3, 2, range);
+  fixture.methods.at(Key(fixture.root)).output_words = 1;
+  const auto ranged_reader = Compile(fixture);
+  std::vector<uint8_t> input; Word(input, 19);
+  Check(Executes(ranged_reader.program, input),
+        "range-invoke operands reach the same Parcel primitive and field lowering");
+  fixture.methods.at(Key(fixture.root)).output_words = 0;
+  CompiledParcelReader rejected;
+  std::string error;
+  Check(!fixture.compile(&rejected, &error) && error.find("outs_size") != std::string::npos,
+        "AOSP code-item outgoing register metadata bounds every invocation");
+}
+
+void TestPayloadAndExceptionBoundaries() {
+  Fixture fixture;
+  Code code;
+  code.emit({0x0029, 8});  // Jump over a packed-switch payload to return-void.
+  code.emit({0x0100, 1, 0, 0, 2, 0});
+  code.emit({0x000e});
+  fixture.add(fixture.root, 3, 2, code);
+  Check(Executes(Compile(fixture).program, {}),
+        "bounded unreachable payloads do not become compiler control-flow nodes");
+  code.branch(0, 2);  // A payload start is data, even though it is a decoded boundary.
+  fixture.add(fixture.root, 3, 2, code);
+  CompiledParcelReader rejected;
+  std::string error;
+  Check(!fixture.compile(&rejected, &error) && error.find("instruction boundary") != std::string::npos,
+        "branches cannot enter a DEX data payload");
+
+  Code exception;
+  exception.emit({0x0013, 1}); exception.emit({0x000e});
+  exception.emit({0x000d}); exception.emit({0x000e});
+  fixture.add(fixture.root, 3, 2, exception);
+  auto& method = fixture.methods.at(Key(fixture.root));
+  method.try_regions = {{0, 2, {{3, "Ljava/lang/Exception;"}}}};
+  Check(Executes(Compile(fixture).program, {}),
+        "valid AOSP try/handler metadata preserves successful-path reader compilation");
+  method.try_regions.front().start_dex_pc = 1;
+  Check(!fixture.compile(&rejected, &error) && error.find("exception region boundary") != std::string::npos,
+        "try ranges cannot begin inside a decoded instruction operand");
+  method.try_regions.front().start_dex_pc = 0;
+  method.try_regions.front().code_unit_count = 1;
+  Check(!fixture.compile(&rejected, &error) && error.find("exception region boundary") != std::string::npos,
+        "try ranges cannot end inside a decoded instruction operand");
+  method.try_regions.front().code_unit_count = 2;
+  method.try_regions.front().handlers.front().target_dex_pc = 1;
+  Check(!fixture.compile(&rejected, &error) && error.find("exception handler boundary") != std::string::npos,
+        "exception handlers must target an executable instruction boundary");
+  method.try_regions.front().handlers.front().target_dex_pc = 3;
+  method.bytecode[6] = 0x0a;
+  Check(!fixture.compile(&rejected, &error) && error.find("exception handler boundary") != std::string::npos,
+        "exception handlers cannot begin with move-result");
+}
+
 void TestMalformedInputs() {
   Fixture fixture;
   Code bad;
@@ -608,21 +678,20 @@ void TestMalformedInputs() {
   fixture.add(fixture.root, parcel_program::kMaxRegisters + 1, 2, simple);
   Check(!fixture.compile(&output, &error) && error.find("register limit") != std::string::npos,
         "oversized Java register frame is rejected before dataflow allocation");
-  fixture.add(fixture.root, 3, 2, simple);
-  auto rejected_boundary = fixture.source();
-  rejected_boundary.instruction_size = [](const std::vector<uint8_t>&, size_t) { return size_t{0}; };
-  Check(!CompileParcelReader(rejected_boundary, {}, fixture.root, 0, &output, &error) &&
-            error.find("LIEF rejected") != std::string::npos,
-        "LIEF boundary rejection has no homemade decoder fallback");
+  Code truncated; truncated.emit({0x0013});
+  fixture.add(fixture.root, 3, 2, truncated);
+  Check(!fixture.compile(&output, &error) && error.find("AOSP rejected") != std::string::npos &&
+            error.find("truncated") != std::string::npos,
+        "actual AOSP boundary validation rejects a truncated instruction before lowering");
   Code recursive;
   fixture.method_refs[5] = fixture.root;
   recursive.invoke(0x70, 5, {1, 2}); recursive.emit({0x000e});
   fixture.add(fixture.root, 3, 2, recursive);
   Check(!fixture.compile(&output, &error) && error.find("recursive") != std::string::npos,
         "recursive helpers fail within the bounded extraction contract");
-  auto missing = fixture.source(); missing.instruction_size = {};
+  auto missing = fixture.source(); missing.type_reference = {};
   Check(!CompileParcelReader(missing, {}, fixture.root, 0, &output, &error),
-        "missing LIEF instruction boundary callback is rejected");
+        "missing DEX metadata callback is rejected");
   Check(!CompileParcelReader(fixture.source(), {}, fixture.root, 0, nullptr, &error),
         "null compiler output is rejected");
 }
@@ -638,6 +707,8 @@ int main() {
   TestContainerShadow();
   TestStableFactoryCapture();
   TestTypedObjectsAndBounds();
+  TestAospConstantAndInvokeOperands();
+  TestPayloadAndExceptionBoundaries();
   TestPublicClassMetadata();
   TestClassLiteralAndIncomingRejection();
   TestPrimitiveSnapshotGuardAndCallerChain();

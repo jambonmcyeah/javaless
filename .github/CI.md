@@ -9,9 +9,9 @@ The [CI workflow](workflows/ci.yml) runs on every push, pull request, and manual
 
 | Job | What it does | Downloadable artifact |
 | --- | --- | --- |
-| Host tests | Builds pinned host LIEF, uses system LLVM/LLD 17, runs Python/native/SDK/compiler tests and the committed Nothing/Pixel framework corpus, then checks JNI snapshots against JDK 21. | `host-tests` |
-| Android APKs (arm64-v8a) | Builds target LIEF/LLVM/LLD and both APK variants for an ARM64 phone. | `android17-arm64-v8a` |
-| Android APKs (x86_64) | Builds target LIEF/LLVM/LLD and both variants for a native x86_64 emulator. | `android17-x86_64` |
+| Host tests | Builds the selected AOSP DEX sources, uses system LLVM/LLD 17, runs Python/native/SDK/compiler tests and the committed Nothing/Pixel framework corpus, then checks JNI snapshots against JDK 21. | `host-tests` |
+| Android APKs (arm64-v8a) | Builds target AOSP DEX/LLVM/LLD and both APK variants for an ARM64 phone. | `android17-arm64-v8a` |
+| Android APKs (x86_64) | Builds target AOSP DEX/LLVM/LLD and both variants for a native x86_64 emulator. | `android17-x86_64` |
 
 The Android jobs start after the host suite passes. Each successful Android
 artifact contains:
@@ -19,7 +19,7 @@ artifact contains:
 - `android17-exec-debug.apk` and `android17-exec-release.apk`;
 - `build-report.json`, including manifest, DEX absence, APK signature,
   alignment, native architecture, and executable-interpreter checks;
-- LIEF/LLVM/LLD build provenance in that report, with source, build-definition,
+- AOSP DEX/LLVM/LLD build provenance in that report, with source, build-definition,
   and compiled-library hashes;
 - `native-libraries.zip` with unstripped native libraries, and `generated-aidl.zip`;
 - `toolchain.json` with the installed SDK/NDK package revisions;
@@ -54,10 +54,13 @@ switch. This project instead consumes the official
 and verifies `hasCode=false`, no app DEX, and exactly the two required ELF images.
 It does not run a Java packaging pipeline and strip its DEX afterward.
 
-LIEF uses `rules_foreign_cc`'s `cmake` rule. Its pinned source archive,
-bundled offline CMake dependencies, options, NDK inputs, headers, and static
-library are tracked by Bazel. A small subsequent action verifies and records
-the installed files; that action does not compile or download anything.
+The selected Android 17 AOSP `libdexfile`, instruction-decoder, and support
+sources are checked in under `third_party/aosp_dex/`. They compile with native
+Bazel C++ actions for both host and Android. The upstream enum generator is a
+separate declared action. `UPSTREAM.json` records the original revisions and
+file hashes, and the source-integrity test checks the documented adaptations.
+The `AospDexProvenance` action hashes the source files and actual static archive;
+it neither compiles nor downloads dependencies. There is no LIEF dependency.
 
 Android LLVM's source comes from the actual BCR `llvm-project` repository.
 Our maintained snapshot of the upstream `utils/bazel` build definitions is in
@@ -88,15 +91,15 @@ and library paths inside their declared runfiles. TableGen generation uses the
 declared installed host executable and shared-library files; it does not build
 `llvm-tblgen` from source. The tool's other distro runtime libraries remain
 dependencies of the host execution platform; the cache namespace also records
-the runner image and host-toolchain fingerprint. LIEF's CcInfo adapter verifies its foreign_cc
-installation and exposes declared link inputs. LLVM supplies CcInfo directly. The
-packaging action receives compiled ELF files and does not compile C++ itself.
+the runner image and host-toolchain fingerprint. AOSP DEX and LLVM supply
+`CcInfo` directly. The packaging action receives compiled ELF files and does
+not compile C++ itself.
 
 An APK bootstrap-only action embeds the selected ABI/API NDK Binder link stub.
 The generated readers import the public platform Binder library; the stub is
 not a substitute runtime library and does not enter the replacement executable.
 
-Only `libbootstrap.so` links LIEF, LLVM, and LLD. The packaging driver checks the
+Only `libbootstrap.so` links AOSP DEX, LLVM, and LLD. The packaging driver checks the
 replacement executable's actual dynamic dependencies and symbol table for
 compiler, VM, or reader-interpreter leakage. Both APK variants discover and
 compile framework readers before `execve`; debug does not package the old
@@ -118,11 +121,9 @@ project host tests use the Python 3.12 installed by the workflow.
 | Bazel | 9.3.3, matching `.bazelversion` |
 | rules_android / rules_android_ndk | 0.8.1 / 0.1.3 with the Bazel 9 explicit-load patch |
 | rules_cc | 0.2.18 |
-| rules_foreign_cc | 0.17.0 |
-| LIEF | 1.0.0, commit `d05b3499b6934137e917c009a4df0a9dc8cb11c5` |
+| AOSP DEX | Selected Android 17 r1 sources; exact component commits in `third_party/aosp_dex/UPSTREAM.json` |
 | Android LLVM BCR module | `llvm-project@17.0.4.bcr.1`, upstream LLVM 17.0.4 |
 | Host LLVM/LLD | Matching system LLVM/LLD 17; actual files and versions recorded |
-| Foreign CMake / Ninja | 3.31.12 / 1.13.2 |
 | Android command-line tools | 22.0, build 15859902 |
 | SDK platform | `platforms;android-37.0` |
 | Build-Tools | `build-tools;37.0.0` |
@@ -132,7 +133,7 @@ project host tests use the Python 3.12 installed by the workflow.
 [`bazel-contrib/setup-bazel`](https://github.com/bazel-contrib/setup-bazel)
 0.19.2 uses the runner's Bazelisk and the version in `.bazelversion`. It also
 restores and saves Bazel's caches. GitHub Actions dependencies are pinned to
-full commit IDs. The LIEF and LLVM locks record their source and build selections.
+full commit IDs. The AOSP provenance and LLVM lock record their source and build selections.
 
 [`android-actions/setup-android`](https://github.com/android-actions/setup-android)
 v4 downloads the pinned command-line tools and sets up `sdkmanager`. Its
@@ -147,8 +148,7 @@ Missing prerequisites fail the build rather than select another API.
 
 Cold Android LLVM builds are substantial. The workflow permits 180 minutes for host
 tests and 240 minutes for each Android job, with two Bazel actions requested.
-LIEF's foreign_cc build separately limits its CMake workers. These are limits,
-not expected durations. Successful individual LLVM actions can be reused from
+These are limits, not expected durations. Successful individual native actions can be reused from
 the disk cache even when a later compile or final APK step fails.
 
 ## Persistent Bazel caches
@@ -164,9 +164,8 @@ the disk cache even when a later compile or final APK step fails.
 
 There are no separate Bazel `actions/cache` steps. The action saves completed
 outputs in its post step after an ordinary build failure, but skips that step
-when the workflow is canceled. LLVM's completed per-file actions are independently
-reusable. LIEF's foreign_cc CMake action remains a single cached build; an
-interrupted invocation cannot save its partially compiled object tree.
+when the workflow is canceled. Completed AOSP DEX and LLVM compilation actions
+are independently reusable; neither library is hidden inside one CMake build action.
 
 The action hashes the declared build and dependency inputs. Disk-cache names
 also include a host-toolchain fingerprint; Android names distinguish ABI and NDK
@@ -178,14 +177,14 @@ key because GitHub cache entries cannot be updated in place. System LLVM files
 are installed by apt and declared directly; they are not compiled or stored as
 a Bazel action output.
 
-The host fingerprint includes the runner image and compiler, CMake, Ninja,
-Python, JDK, and system LLVM versions. [identify-host-tools.sh](scripts/identify-host-tools.sh)
+The host fingerprint includes the runner image and compiler, Python, JDK, and
+system LLVM/LLD versions and inputs. [identify-host-tools.sh](scripts/identify-host-tools.sh)
 computes it before `setup-bazel` runs. [bazel-ci.sh](scripts/bazel-ci.sh) passes it
 into the action environment and supplies a stable action PATH. It does not
 override the cache paths or the output base configured by `setup-bazel`.
 
-The Bazel output base is `$RUNNER_TEMP/javaless-bazel-output`; it and CMake
-temporary build directories are not uploaded. `external-cache` is disabled.
+The Bazel output base is `$RUNNER_TEMP/javaless-bazel-output`; it is not uploaded.
+`external-cache` is disabled.
 The Android SDK has its own `actions/cache` entry keyed by exact package
 versions, and pip has its standard requirements cache. Signing keys and
 credentials are outside all cache paths. GitHub can evict old entries when its
@@ -193,14 +192,13 @@ cache quota is reached; the workflow remains correct with an empty cache.
 
 Native dependency actions receive a separate NDK-only toolchain description.
 SDK packaging tools, Java files, and signing configuration are outside those
-inputs, so changing those settings alone does not rebuild target LLVM or LIEF.
+inputs, so changing those settings alone does not rebuild target LLVM or AOSP DEX.
 
 References:
 [setup-bazel inputs and caching](https://github.com/bazel-contrib/setup-bazel/tree/f34d6a05eae3c24acab7fa54587492daeaeffdab),
 [setup-android inputs](https://github.com/android-actions/setup-android/tree/be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd),
 [Bazel caching](https://bazel.build/remote/caching),
-[GitHub dependency caching](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching),
-[rules_foreign_cc CMake rule](https://bazel-contrib.github.io/rules_foreign_cc/cmake.html).
+[GitHub dependency caching](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching).
 
 ## Signing and runtime validation
 
@@ -209,8 +207,7 @@ and checkout credentials are not retained. Without a configured keystore, the
 Bazel packaging rule uses `rules_android`'s public development key for both
 variants and records `bazel-development-key` in the report. The non-debuggable
 APK is still a development artifact. An explicit private keystore and password
-environment variables remain supported. The standalone Python builder retains
-its temporary-development-key behavior; installing over an APK with a different
+environment variables remain supported. Installing over an APK with a different
 certificate requires a deliberate uninstall first. APK bytes are not promised
 to be identical between runs.
 
@@ -222,7 +219,7 @@ an actual API 37 device or native-architecture emulator for those checks.
 The authorized Nothing and Pixel framework JARs are committed under
 [`tests/frameworks`](../tests/frameworks/README.md). The host test target verifies
 their manifest hashes and compiles `ApplicationInfo` and `Configuration` readers
-using real LIEF and system LLVM. It maps the emitted host code executable, but
+using the selected AOSP DEX sources and system LLVM/LLD. It loads the emitted host ELF libraries, but
 does not execute it against real Parcel writers. The JSON corpus report is
 included in `host-tests` inside Bazel's `test.outputs/outputs.zip`. These tests
 are part of CI; obtaining additional ROMs does not gate APK production.
@@ -233,9 +230,9 @@ After installing the prerequisites in the project README:
 
 ```sh
 python3 -m pip install -r requirements-test.txt
-sudo apt-get install llvm-17-dev llvm-17  # Ubuntu 24.04
+sudo apt-get install llvm-17-dev llvm-17 liblld-17-dev zlib1g-dev libzstd-dev  # Ubuntu 24.04
 export EXECAPP_LLVM_CONFIG=/usr/bin/llvm-config-17
-bazel test //:host_tests
+bazel test //:host_tests //third_party/aosp_dex:memory_loader_test //third_party/aosp_dex:source_integrity_test
 python3 tests/run_snapshot_jvm_test.py --require-jdk
 
 python3 tools/configure.py \
@@ -245,12 +242,16 @@ python3 tools/configure.py \
 bazel build --config=android_arm64 //:apks
 ```
 
-`python3 tests/run_host_tests.py` remains a lightweight local entry point.
-Its LLVM and LIEF checks run when `LLVM_CONFIG` and `EXECAPP_LIEF_PREFIX` are
-provided; the Bazel host-test target always supplies host LIEF and system LLVM.
+`python3 tests/run_host_tests.py` remains a local entry point after
+`bazel build //:dex_host`. It reads the verified AOSP archive manifest from
+`bazel-bin/dex_host-build.json`, or the path in `EXECAPP_DEX_MANIFEST`.
+Its native LLVM/LLD and framework corpus checks require `LLVM_CONFIG` and
+`EXECAPP_SYSTEM_LLVM_PREFIX` from a verified `tools/system_llvm.py configure`
+installation. The Bazel host-test target supplies all these inputs and always
+runs that coverage.
 Set `EXECAPP_LLVM_CONFIG` for a nonstandard LLVM 17 installation. Without it,
 the repository searches for `llvm-config-17` on PATH. Local builds can retain
-completed Android LLVM/LIEF outputs between invocations with
+completed Android LLVM/AOSP DEX outputs between invocations with
 `--disk_cache=/absolute/path/to/bazel-actions` and verified downloads with
 `--repository_cache=/absolute/path/to/bazel-repository`.
 

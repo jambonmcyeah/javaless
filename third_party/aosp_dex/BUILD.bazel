@@ -1,0 +1,65 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("@rules_python//python:defs.bzl", "py_binary", "py_test")
+load(":build_config.bzl", "AOSP_DEX_DEFINES", "AOSP_DEX_INCLUDE_DIRS", "AOSP_DEX_LINKOPTS", "AOSP_DEX_SRCS")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files(["UPSTREAM.json", "README.md", "build_config.bzl", "NOTICE"])
+
+filegroup(
+    name = "source_files",
+    srcs = glob(["upstream/**", "include/**", "adapters/**", "patches/**"]) + [
+        "BUILD.bazel",
+        "build_config.bzl",
+        "UPSTREAM.json",
+        "README.md",
+        "NOTICE",
+        "verify_sources.py",
+    ],
+)
+
+py_binary(
+    name = "generate_operator_out",
+    srcs = ["upstream/art/tools/generate_operator_out.py"],
+    main = "upstream/art/tools/generate_operator_out.py",
+    visibility = ["//visibility:private"],
+)
+
+genrule(
+    name = "enum_operators",
+    srcs = [
+        "upstream/art/libdexfile/dex/dex_file.h",
+        "upstream/art/libdexfile/dex/dex_instruction.h",
+        "upstream/art/libdexfile/dex/invoke_type.h",
+    ],
+    outs = ["enum_operators.cc"],
+    cmd = "$(execpath :generate_operator_out) third_party/aosp_dex/upstream/art/libdexfile $(SRCS) > $@",
+    tools = [":generate_operator_out"],
+    visibility = ["//visibility:private"],
+)
+
+cc_library(
+    name = "dexfile",
+    srcs = AOSP_DEX_SRCS,
+    hdrs = glob(["include/**/*.h", "upstream/**/*.h"]),
+    copts = ["-std=gnu++23", "-fvisibility=hidden"],
+    defines = AOSP_DEX_DEFINES,
+    includes = AOSP_DEX_INCLUDE_DIRS,
+    linkopts = AOSP_DEX_LINKOPTS,
+    linkstatic = True,
+)
+
+cc_test(
+    name = "memory_loader_test",
+    srcs = ["tests/memory_loader_test.cpp"],
+    copts = ["-std=c++23"],
+    deps = [":dexfile"],
+)
+
+py_test(
+    name = "source_integrity_test",
+    srcs = ["verify_sources.py"],
+    main = "verify_sources.py",
+    data = [":source_files"],
+)

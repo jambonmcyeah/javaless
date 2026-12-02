@@ -1,7 +1,6 @@
 module(name = "android17_exec_poc", version = "0.1.0")
 
 bazel_dep(name = "llvm-project", version = "17.0.4.bcr.1", repo_name = "llvm_project")
-bazel_dep(name = "rules_foreign_cc", version = "0.17.0")
 bazel_dep(name = "rules_cc", version = "0.2.18")
 bazel_dep(name = "platforms", version = "1.0.0")
 bazel_dep(name = "rules_android_ndk", version = "0.1.3")
@@ -36,24 +35,12 @@ register_toolchains("@rules_android//toolchains/android_sdk:android_sdk_tools")
 java_toolchains = use_extension("@rules_java//java:extensions.bzl", "toolchains")
 use_repo(java_toolchains, "local_jdk")
 
-foreign_tools = use_extension("@rules_foreign_cc//foreign_cc:extensions.bzl", "tools")
-foreign_tools.cmake(version = "3.31.12", mode = "binary")
-foreign_tools.ninja(version = "1.13.2", mode = "binary")
-
 # BCR owns the pinned C++ sources; our checked-in utils/bazel-derived overlay
 # owns native Bazel compilation. Each repository enables exactly one backend,
 # so LLD's AllTargets dependencies cannot pull unrelated machine-code emitters.
 llvm_native_source = use_repo_rule("//build_defs:llvm_source.bzl", "llvm_native_source")
 llvm_native_source(name = "execapp_llvm_aarch64", target = "AArch64")
 llvm_native_source(name = "execapp_llvm_x86_64", target = "X86")
-
-# Retained only for explicitly requested standalone CMake development tools.
-# Neither APK configuration depends on this installation facade.
-llvm_bcr_source = use_repo_rule("//build_defs:llvm_source.bzl", "llvm_bcr_source")
-llvm_bcr_source(name = "execapp_llvm_source")
-
-lief_source = use_repo_rule("//build_defs:lief_source.bzl", "lief_source")
-lief_source(name = "execapp_lief_source")
 
 # Host LLVM is the installed development package; Android LLVM remains the
 # exact BCR source above. Actual host headers, shared library and tools are inputs.

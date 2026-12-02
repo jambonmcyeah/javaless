@@ -3,7 +3,7 @@
 
 All SDK executables arrive from AndroidSdkInfo, with their Bazel runfiles. This
 tool never discovers a compiler, generates AIDL, or compiles application code.
-The standalone build_apk.py driver shares the same ELF/runtime audit helpers.
+Compilation and DEX parsing are separate native Bazel dependencies.
 """
 
 from __future__ import annotations
@@ -192,7 +192,7 @@ def verify_variant(path: Path, *, debuggable: bool, plan: dict, aapt2: Path,
         for name in plan["licenses"]:
             if name not in entries:
                 raise ValueError(f"Missing license in packaged APK: {name}")
-        for name in ("LIEF", "LLVM"):
+        for name in ("AOSP", "LLVM"):
             if f"assets/licenses/{name}.txt" not in entries:
                 raise ValueError(f"Missing {name} license in packaged APK")
     dump = run([aapt2, "dump", "xmltree", "--file", "AndroidManifest.xml", path], env=env, capture=True)

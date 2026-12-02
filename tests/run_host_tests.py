@@ -28,6 +28,16 @@ def main() -> int:
     if not compiler:
         raise RuntimeError("Host C++23 compiler required for SDK/backend tests")
     run("python3", "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py", "-v")
+    sys.path.insert(0, str(ROOT / "tools"))
+    from aosp_dex_dependency import host_inputs
+    dex_manifest = Path(os.environ.get("EXECAPP_DEX_MANIFEST", str(ROOT / "bazel-bin/dex_host-build.json")))
+    if not dex_manifest.is_file():
+        raise RuntimeError("Build the native AOSP DEX dependency with bazel build //:dex_host, "
+                           "or use bazel test //:host_tests")
+    dex = host_inputs(dex_manifest, ROOT)
+    dex_includes = [argument for path in dex["include_roots"] for argument in ("-isystem", str(path))]
+    dex_defines = ["-D" + value for value in dex["defines"]]
+    dex_links = [*dex["libraries"], *dex["link_flags"]]
     with tempfile.TemporaryDirectory(prefix="execapp-tests-", dir=os.environ.get("TEST_TMPDIR")) as directory:
         output = Path(directory)
         language_flags = [compiler, "-std=c++23", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-pedantic"]
@@ -77,9 +87,16 @@ def main() -> int:
         run(*common, *layout_sources, "tests/framework_layouts_test.cpp", "-o", layouts)
         run(layouts)
         compiler_test = output / "parcel_compiler_test"
-        run(*common, "tests/parcel_compiler_test.cpp", BACKEND + "/bootstrap/parcel_compiler.cpp",
-            BACKEND + "/common/parcel_program.cpp", BACKEND + "/common/parcel_wire.cpp", "-o", compiler_test)
+        decoder_sources = [BACKEND + "/bootstrap/dex_instruction_decoder.cpp"]
+        run(*common, *dex_includes, *dex_defines, "tests/parcel_compiler_test.cpp",
+            BACKEND + "/bootstrap/parcel_compiler.cpp", *decoder_sources,
+            BACKEND + "/common/parcel_program.cpp", BACKEND + "/common/parcel_wire.cpp",
+            *dex_links, "-o", compiler_test)
         run(compiler_test)
+        decoder_test = output / "dex_instruction_decoder_test"
+        run(*common, *dex_includes, *dex_defines, *decoder_sources,
+            "tests/dex_instruction_decoder_test.cpp", *dex_links, "-o", decoder_test)
+        run(decoder_test)
         bootstrap = output / "bootstrap_state_test"
         run(*native_flags, BACKEND + "/common/bootstrap_state.cpp", BACKEND + "/common/framework_protocol.cpp",
             BACKEND + "/common/native_parcel.cpp", "tests/bootstrap_state_test.cpp", *native_link_flags,
@@ -133,28 +150,22 @@ def main() -> int:
                 *manifest["lld_system_libraries"], "-Xlinker", "-rpath", "-Xlinker", llvm_library,
                 *native_link_flags, "-o", llvm_test)
             run(llvm_test)
-        # The Bazel test rule exports its pinned static LIEF dependency.
-        # Core wire-program/runtime tests remain usable without that dependency.
-        lief_prefix = os.environ.get("EXECAPP_LIEF_PREFIX")
-        if lief_prefix:
-            prefix = Path(lief_prefix).absolute()
-            catalog_test = output / "lief_catalog_smoke"
-            run(*common, "-ffunction-sections", "-fdata-sections", "-DLIEF_STATIC",
-                "-I" + str(prefix / "include"), BACKEND + "/bootstrap/lief_catalog.cpp",
-                "tests/lief_catalog_smoke.cpp", prefix / "lib/libLIEF.a",
-                "-Wl,--gc-sections", "-Wl,--exclude-libs,ALL", "-o", catalog_test)
-            run(catalog_test)
+        catalog_test = output / "dex_catalog_test"
+        run(*common, *dex_includes, *dex_defines, "-ffunction-sections", "-fdata-sections",
+            BACKEND + "/bootstrap/dex_catalog.cpp", "tests/dex_catalog_test.cpp",
+            *dex_links, "-Wl,--gc-sections", "-Wl,--exclude-libs,ALL", "-o", catalog_test)
+        run(catalog_test)
         corpus = os.environ.get("EXECAPP_FRAMEWORK_CORPUS")
-        if corpus is not None and (not llvm_config or not lief_prefix):
-            raise RuntimeError("Framework corpus tests require LLVM_CONFIG and EXECAPP_LIEF_PREFIX")
-        if llvm_config and lief_prefix:
+        if corpus is not None and not llvm_config:
+            raise RuntimeError("Framework corpus tests require LLVM_CONFIG")
+        if llvm_config:
             fixtures = json.loads(corpus) if corpus is not None else []
             if not isinstance(fixtures, list) or not all(isinstance(value, str) for value in fixtures):
                 raise ValueError("EXECAPP_FRAMEWORK_CORPUS must be a JSON array of label=jar strings")
             evidence_directory = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR", str(output)))
             report = Path(os.environ.get("EXECAPP_FRAMEWORK_CORPUS_REPORT", str(evidence_directory / "framework-corpus.json")))
             arguments = ["python3", "tools/test_framework_corpus.py", "--llvm-config", llvm_config,
-                         "--system-llvm-prefix", system_prefix, "--lief-prefix", lief_prefix,
+                         "--system-llvm-prefix", system_prefix, "--aosp-dex-manifest", dex_manifest,
                          "--cxx", compiler, "--output", report,
                          "--manifest", "tests/frameworks/manifest.json"]
             for fixture in fixtures:

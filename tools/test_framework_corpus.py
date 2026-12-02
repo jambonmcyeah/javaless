@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Compile/load framework reader ELFs with declared system LLVM/LLD and LIEF.
+"""Compile/load framework reader ELFs with declared system LLVM/LLD and selected AOSP DEX code.
 
 Example:
   python3 tools/test_framework_corpus.py --llvm-config /declared/llvm/bin/llvm-config \
-    --lief-prefix /path/to/lief --framework nothing=/path/to/framework.jar \
+    --aosp-dex-manifest bazel-bin/dex_host-build.json --framework nothing=/path/to/framework.jar \
     --framework pixel=/path/to/other/framework.jar --output evidence/corpus.json
 
-This extracts ZIP entries with Python's standard library; LIEF parses DEX.
+This extracts ZIP entries with Python's standard library; AOSP libdexfile parses and verifies DEX.
 Real Parcel execution, a device writer oracle, and Android device compatibility
 are not established by this source/code-generation check.
 """
@@ -33,15 +33,17 @@ import zipfile
 from system_llvm import verify_install as verify_system_llvm
 
 
-ROOT = Path(__file__).resolve().parents[1]
+# Preserve Bazel's declared runfiles paths instead of following tool symlinks
+# back into a developer checkout.
+ROOT = Path(__file__).absolute().parents[1]
 BACKEND = ROOT / "src/platform/android17"
 DEFAULT_MANIFEST = ROOT / "tests/frameworks/manifest.json"
 DEX_NAME = re.compile(r"classes(?P<index>[1-9][0-9]*)?\.dex\Z")
 OBJECT_DESCRIPTOR = re.compile(r"(?:L[^;\s\x00-\x1f]+;|\[+(?:L[^;\s\x00-\x1f]+;|[ZBSCIJFD]))\Z")
 FIELD_KEY = re.compile(r"L[^;\s\x00-\x1f]+;->[^:\s\x00-\x1f]+:(?P<type>.+)\Z")
 SOURCES = [BACKEND / name for name in (
-    "bootstrap/lief_catalog.cpp", "bootstrap/parcel_compiler.cpp",
-    "bootstrap/parcel_lief_compiler.cpp", "bootstrap/parcel_native_compiler.cpp",
+    "bootstrap/dex_catalog.cpp", "bootstrap/parcel_compiler.cpp",
+    "bootstrap/parcel_dex_compiler.cpp", "bootstrap/dex_instruction_decoder.cpp", "bootstrap/parcel_native_compiler.cpp",
     "bootstrap/native_elf_linker.cpp",
     "common/parcel_program.cpp", "common/parcel_wire.cpp", "common/framework_layouts.cpp",
     "common/native_parcel.cpp", "common/native_parcel_reader.cpp", "common/ndk_parcel_reader.cpp",
@@ -258,10 +260,10 @@ def build_probe(args: argparse.Namespace, directory: Path, report: dict) -> Path
     compiler = args.cxx or os.environ.get("CXX") or shutil.which("c++") or shutil.which("clang++")
     if not compiler:
         raise ValueError("a host C++23 compiler is required")
-    prefix = args.lief_prefix.expanduser().absolute()
-    lief = prefix / "lib/libLIEF.a"
-    if not lief.is_file() or not (prefix / "include/LIEF/DEX.hpp").is_file():
-        raise ValueError("--lief-prefix must contain include/LIEF/DEX.hpp and lib/libLIEF.a")
+    from aosp_dex_dependency import host_inputs
+    dex = host_inputs(args.aosp_dex_manifest, ROOT)
+    dex_includes = [argument for path in dex["include_roots"] for argument in ("-isystem", str(path))]
+    dex_defines = ["-D" + value for value in dex["defines"]]
     fixture_directory = directory / "native-elf-fixtures"
     fixture_command = [sys.executable, str(ROOT / "tests/build_native_elf_fixtures.py"),
                        "--output", str(fixture_directory), "--compiler", compiler]
@@ -283,10 +285,11 @@ def build_probe(args: argparse.Namespace, directory: Path, report: dict) -> Path
     executable = directory / "parcel_compiler_framework_smoke"
     defines = [flag for flag in shlex.split(llvm("--cppflags")) if flag.startswith("-D")]
     command = [compiler, "-std=c++23", "-O1", "-Wall", "-Wextra", "-Werror", "-pedantic",
-               "-ffunction-sections", "-fdata-sections", "-DLIEF_STATIC", "-pthread",
+               "-ffunction-sections", "-fdata-sections", "-pthread",
                "-I" + str(BACKEND), "-I" + str(ROOT / "tests/ndk_stub"),
-               "-isystem", include, "-isystem", str(prefix / "include"),
-               *defines, *(str(path) for path in SOURCES), str(embedded), str(lief),
+               "-isystem", include, *dex_includes, *dex_defines,
+               *defines, *(str(path) for path in SOURCES), str(embedded),
+               *(str(path) for path in dex["libraries"]), *dex["link_flags"],
                *(str(path) for path in lld_libraries), *link_flags, *manifest["lld_system_libraries"],
                "-Wl,--no-as-needed", str(binder), "-Wl,--as-needed", "-ldl",
                "-Wl,--gc-sections", "-Wl,--exclude-libs,ALL",
@@ -303,7 +306,7 @@ def build_probe(args: argparse.Namespace, directory: Path, report: dict) -> Path
         "lld": {"version": manifest["lld_version"], "drivers": manifest["lld_drivers"],
                 "system_libraries": manifest["lld_system_libraries"],
                 "libraries": [{"path": str(path), "sha256": sha256(path)} for path in lld_libraries]},
-        "lief": {"prefix": str(prefix), "library_sha256": sha256(lief)},
+        "aosp_dex": {"manifest_sha256": sha256(args.aosp_dex_manifest), "provenance": dex["manifest"]},
         "sources": [{"path": str(path.relative_to(ROOT)), "sha256": sha256(path)} for path in SOURCES],
     })
     print(f"Building C++23 host probe with system LLVM/LLD {report['llvm']['version']}", flush=True)
@@ -404,7 +407,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--llvm-config", required=True, help="installed system LLVM config executable")
     parser.add_argument("--system-llvm-prefix", type=Path,
                         help="verified LLVM/LLD declaration; defaults to LLVM_CONFIG's parent prefix")
-    parser.add_argument("--lief-prefix", type=Path, required=True, help="host LIEF static install")
+    parser.add_argument("--aosp-dex-manifest", type=Path, required=True,
+                        help="native Bazel host DEX provenance (bazel-bin/dex_host-build.json)")
     parser.add_argument("--framework", action="append", type=parse_framework, default=[],
                         metavar="LABEL=JAR", help="repeat for each developer-provided framework")
     parser.add_argument("--manifest", type=Path,

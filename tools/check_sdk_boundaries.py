@@ -35,7 +35,7 @@ INCLUDE_DIRECTIVE = re.compile(r"^\s*#\s*include\b[^\n]*", re.MULTILINE)
 PRIVATE_NAME = re.compile(
     r"\b(?:JNIEnv|jobject|jclass|jmethodID|jfieldID|jstring|AIBinder|AParcel|"
     r"ANativeWindow|AHardwareBuffer|__ANDROID_API__|SDK_INT)\b|"
-    r"\b(?:execapp|LIEF|llvm)::|\bplatform::android\d+\b"
+    r"\b(?:execapp|art|LIEF|llvm)::|\bplatform::android\d+\b"
 )
 
 

@@ -1,10 +1,10 @@
 exports_files([
+    "aosp_dex.bzl",
+    "llvm_native.bzl",
     "android_apks.bzl",
     "android_toolchain_repo.bzl",
     "android_sdk.bzl",
     "native_cc.bzl",
-    "lief_build.bzl",
-    "lief_source.bzl",
     "llvm_source.bzl",
     "native_dependencies.bzl",
     "system_llvm.bzl",

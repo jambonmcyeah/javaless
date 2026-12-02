@@ -1,0 +1,938 @@
+{
+  "schema": 1,
+  "name": "AOSP DEX source slice",
+  "version": "android-17.0.0_r1",
+  "art_revision": "b753cf97923c3695338d21466fa14c57b480a59a",
+  "license": "Apache-2.0; complete upstream NOTICE files retained",
+  "projects": {
+    "art": {
+      "repository": "https://android.googlesource.com/platform/art",
+      "revision": "b753cf97923c3695338d21466fa14c57b480a59a",
+      "tag": "android-17.0.0_r1"
+    },
+    "libbase": {
+      "repository": "https://android.googlesource.com/platform/system/libbase",
+      "revision": "fef4173e19d97cd4b4fc09a06bccbf800d0d3937",
+      "tag": "android-17.0.0_r1"
+    },
+    "libnativehelper": {
+      "repository": "https://android.googlesource.com/platform/libnativehelper",
+      "revision": "5b63a7e308ca88c5c4a2a74dfda9c73ed17cfebb",
+      "tag": "android-17.0.0_r1"
+    }
+  },
+  "files": [
+    {
+      "path": "upstream/art/NOTICE",
+      "sha256": "613c3a67424d8f9f32da434d1b98a610f98a7df6c2350c3429d9da975f0405fd",
+      "bytes": 10695,
+      "upstream": {
+        "project": "art",
+        "path": "NOTICE",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/NOTICE?format=TEXT",
+        "sha256": "613c3a67424d8f9f32da434d1b98a610f98a7df6c2350c3429d9da975f0405fd"
+      }
+    },
+    {
+      "path": "upstream/art/libartbase/base/array_ref.h",
+      "sha256": "c73fb745e02cd2126542e1f0e11eedd97a88b56a3eba1bbf8cc35994e6956747",
+      "bytes": 6235,
+      "upstream": {
+        "project": "art",
+        "path": "libartbase/base/array_ref.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libartbase/base/array_ref.h?format=TEXT",
+        "sha256": "c73fb745e02cd2126542e1f0e11eedd97a88b56a3eba1bbf8cc35994e6956747"
+      }
+    },
+    {
+      "path": "upstream/art/libartbase/base/bit_utils.h",
+      "sha256": "0b796d949276d1f4a9ff17154c7f5606e17cef477fb37d1b521fdec2bbc4b25f",
+      "bytes": 18636,
+      "upstream": {
+        "project": "art",
+        "path": "libartbase/base/bit_utils.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libartbase/base/bit_utils.h?format=TEXT",
+        "sha256": "0b796d949276d1f4a9ff17154c7f5606e17cef477fb37d1b521fdec2bbc4b25f"
+      }
+    },
+    {
+      "path": "upstream/art/libartbase/base/casts.h",
+      "sha256": "57bec5b602b2f2e953c93602f3b0dd1a8c6b62c4aa01722196648f0c23eec254",
+      "bytes": 7904,
+      "upstream": {
+        "project": "art",
+        "path": "libartbase/base/casts.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libartbase/base/casts.h?format=TEXT",
+        "sha256": "57bec5b602b2f2e953c93602f3b0dd1a8c6b62c4aa01722196648f0c23eec254"
+      }
+    },
+    {
+      "path": "upstream/art/libartbase/base/data_hash.h",
+      "sha256": "f362b027ff7ad03b1a7196edefc46dd3bae088af938f1ebc713a4530164c0722",
+      "bytes": 6163,
+      "upstream": {
+        "project": "art",
+        "path": "libartbase/base/data_hash.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libartbase/base/data_hash.h?format=TEXT",
+        "sha256": "f362b027ff7ad03b1a7196edefc46dd3bae088af938f1ebc713a4530164c0722"
+      }
+    },
+    {
+      "path": "upstream/art/libartbase/base/dumpable.h",
+      "sha256": "98822314f016eb0b5f6a7d7565e34402d4e95ceeb43f0cd46432b0bab27539bf",
+      "bytes": 1414,
+      "upstream": {
+        "project": "art",
+        "path": "libartbase/base/dumpable.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libartbase/base/dumpable.h?format=TEXT",
+        "sha256": "98822314f016eb0b5f6a7d7565e34402d4e95ceeb43f0cd46432b0bab27539bf"
+      }
+    },
+    {
+      "path": "upstream/art/libartbase/base/globals.h",
+      "sha256": "e829275e7990d9be05f283435e5fef57f1dd67717c84a17dd94c20ce92ab5524",
+      "bytes": 5440,
+      "upstream": {
+        "project": "art",
+        "path": "libartbase/base/globals.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libartbase/base/globals.h?format=TEXT",
+        "sha256": "e829275e7990d9be05f283435e5fef57f1dd67717c84a17dd94c20ce92ab5524"
+      }
+    },
+    {
+      "path": "upstream/art/libartbase/base/hash_map.h",
+      "sha256": "71054fad8bad519464fcc363c9292d5fdfa7d47c023e6d8467464179aeb00e1d",
+      "bytes": 3244,
+      "upstream": {
+        "project": "art",
+        "path": "libartbase/base/hash_map.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libartbase/base/hash_map.h?format=TEXT",
+        "sha256": "71054fad8bad519464fcc363c9292d5fdfa7d47c023e6d8467464179aeb00e1d"
+      }
+    },
+    {
+      "path": "upstream/art/libartbase/base/hash_set.h",
+      "sha256": "082320ee79c21b867d1aeb97dcee92e1e585bbef14d2f25853e5c4d008b04390",
+      "bytes": 29759,
+      "upstream": {
+        "project": "art",
+        "path": "libartbase/base/hash_set.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libartbase/base/hash_set.h?format=TEXT",
+        "sha256": "082320ee79c21b867d1aeb97dcee92e1e585bbef14d2f25853e5c4d008b04390"
+      }
+    },
+    {
+      "path": "upstream/art/libartbase/base/hiddenapi_domain.h",
+      "sha256": "02696a88d28e5315b099ae8bd86c2aa5904637b74822f29036708f32aa5c93f1",
+      "bytes": 1389,
+      "upstream": {
+        "project": "art",
+        "path": "libartbase/base/hiddenapi_domain.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libartbase/base/hiddenapi_domain.h?format=TEXT",
+        "sha256": "02696a88d28e5315b099ae8bd86c2aa5904637b74822f29036708f32aa5c93f1"
+      }
+    },
+    {
+      "path": "upstream/art/libartbase/base/hiddenapi_flags.h",
+      "sha256": "18c35bea97719b21d9bf40b23b81352a74e5c81e79d44d4c7fd0002feacfd802",
+      "bytes": 16643,
+      "upstream": {
+        "project": "art",
+        "path": "libartbase/base/hiddenapi_flags.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libartbase/base/hiddenapi_flags.h?format=TEXT",
+        "sha256": "18c35bea97719b21d9bf40b23b81352a74e5c81e79d44d4c7fd0002feacfd802"
+      }
+    },
+    {
+      "path": "upstream/art/libartbase/base/hiddenapi_stubs.h",
+      "sha256": "1910c03dd951ac698433d23f912354f7c41cf07bb45164916f40f3f86dd60658",
+      "bytes": 2063,
+      "upstream": {
+        "project": "art",
+        "path": "libartbase/base/hiddenapi_stubs.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libartbase/base/hiddenapi_stubs.h?format=TEXT",
+        "sha256": "1910c03dd951ac698433d23f912354f7c41cf07bb45164916f40f3f86dd60658"
+      }
+    },
+    {
+      "path": "upstream/art/libartbase/base/iteration_range.h",
+      "sha256": "7eb3dde00d01b06f9ad5ad31fc4e7c136626be054d8bee9870ad35c926b04271",
+      "bytes": 2610,
+      "upstream": {
+        "project": "art",
+        "path": "libartbase/base/iteration_range.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libartbase/base/iteration_range.h?format=TEXT",
+        "sha256": "7eb3dde00d01b06f9ad5ad31fc4e7c136626be054d8bee9870ad35c926b04271"
+      }
+    },
+    {
+      "path": "upstream/art/libartbase/base/leb128.h",
+      "sha256": "54cc4c55331cc5f274a45799cd554a4d119d05cb796322ed72317b2d58060a7e",
+      "bytes": 8870,
+      "upstream": {
+        "project": "art",
+        "path": "libartbase/base/leb128.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libartbase/base/leb128.h?format=TEXT",
+        "sha256": "54cc4c55331cc5f274a45799cd554a4d119d05cb796322ed72317b2d58060a7e"
+      }
+    },
+    {
+      "path": "upstream/art/libartbase/base/macros.h",
+      "sha256": "f3c9afb009da1efd54caf36f2c937201870ec250e6ed658701822047029b15dc",
+      "bytes": 5376,
+      "upstream": {
+        "project": "art",
+        "path": "libartbase/base/macros.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libartbase/base/macros.h?format=TEXT",
+        "sha256": "634deff05462e394132a11c0a59160b58dfe07190afc89e1ee9a4c20d0c1cf91"
+      },
+      "patch": "patches/libartbase_base_macros.h.patch"
+    },
+    {
+      "path": "upstream/art/libartbase/base/mman.h",
+      "sha256": "a8de8b6d3da62d8b82c7c31e04f9e7a5005ef9ae43ccdadfd5b2b87e68e8959b",
+      "bytes": 1083,
+      "upstream": {
+        "project": "art",
+        "path": "libartbase/base/mman.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libartbase/base/mman.h?format=TEXT",
+        "sha256": "a8de8b6d3da62d8b82c7c31e04f9e7a5005ef9ae43ccdadfd5b2b87e68e8959b"
+      }
+    },
+    {
+      "path": "upstream/art/libartbase/base/pointer_size.h",
+      "sha256": "edf75a42327245c0d886afe4690d35f92dd374dcbdfe649e30a93ba024964ace",
+      "bytes": 1203,
+      "upstream": {
+        "project": "art",
+        "path": "libartbase/base/pointer_size.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libartbase/base/pointer_size.h?format=TEXT",
+        "sha256": "edf75a42327245c0d886afe4690d35f92dd374dcbdfe649e30a93ba024964ace"
+      }
+    },
+    {
+      "path": "upstream/art/libartbase/base/safe_map.h",
+      "sha256": "4d7a17199fa8a31ab6e82e248fa5c21a61877b79d8f56f2d4c4ef3c12ced0d95",
+      "bytes": 7608,
+      "upstream": {
+        "project": "art",
+        "path": "libartbase/base/safe_map.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libartbase/base/safe_map.h?format=TEXT",
+        "sha256": "4d7a17199fa8a31ab6e82e248fa5c21a61877b79d8f56f2d4c4ef3c12ced0d95"
+      }
+    },
+    {
+      "path": "upstream/art/libartbase/base/sdk_version.h",
+      "sha256": "cc4a1ba37f1fcf87208bc1c437f513ca1bbb2976886db90683fce11dd3598fea",
+      "bytes": 2183,
+      "upstream": {
+        "project": "art",
+        "path": "libartbase/base/sdk_version.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libartbase/base/sdk_version.h?format=TEXT",
+        "sha256": "cc4a1ba37f1fcf87208bc1c437f513ca1bbb2976886db90683fce11dd3598fea"
+      }
+    },
+    {
+      "path": "upstream/art/libartbase/base/stl_util.h",
+      "sha256": "543d709b5ed3866246b43c4fed711ea1f38328c6dd4ed24a2282604bd0be1bfe",
+      "bytes": 13343,
+      "upstream": {
+        "project": "art",
+        "path": "libartbase/base/stl_util.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libartbase/base/stl_util.h?format=TEXT",
+        "sha256": "543d709b5ed3866246b43c4fed711ea1f38328c6dd4ed24a2282604bd0be1bfe"
+      }
+    },
+    {
+      "path": "upstream/art/libartbase/base/stl_util_identity.h",
+      "sha256": "5c7da973d8a241f965a72171a172a7b447471f3c6bc26b0eb424f9430d9e8939",
+      "bytes": 1472,
+      "upstream": {
+        "project": "art",
+        "path": "libartbase/base/stl_util_identity.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libartbase/base/stl_util_identity.h?format=TEXT",
+        "sha256": "5c7da973d8a241f965a72171a172a7b447471f3c6bc26b0eb424f9430d9e8939"
+      }
+    },
+    {
+      "path": "upstream/art/libartbase/base/utils.h",
+      "sha256": "5a69cc7d105b75e89402dd113b78900be55baf7df7102d53368e0df8a612cebf",
+      "bytes": 8347,
+      "upstream": {
+        "project": "art",
+        "path": "libartbase/base/utils.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libartbase/base/utils.h?format=TEXT",
+        "sha256": "5a69cc7d105b75e89402dd113b78900be55baf7df7102d53368e0df8a612cebf"
+      }
+    },
+    {
+      "path": "upstream/art/libartbase/base/value_object.h",
+      "sha256": "611344a0b2ed72694d193a729d3e845b2889236a63cc6fad3c7e6546bec40399",
+      "bytes": 875,
+      "upstream": {
+        "project": "art",
+        "path": "libartbase/base/value_object.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libartbase/base/value_object.h?format=TEXT",
+        "sha256": "611344a0b2ed72694d193a729d3e845b2889236a63cc6fad3c7e6546bec40399"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/class_accessor-inl.h",
+      "sha256": "e5bc02f9fa1f1e0b15fb22d896fa86db18576cfeefb06a7166379b2b2df031e5",
+      "bytes": 9812,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/class_accessor-inl.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/class_accessor-inl.h?format=TEXT",
+        "sha256": "e5bc02f9fa1f1e0b15fb22d896fa86db18576cfeefb06a7166379b2b2df031e5"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/class_accessor.h",
+      "sha256": "d07ca9d3717064e629891c47e453f715530eaa3b48af2f3c29c1c1ac549ec324",
+      "bytes": 11706,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/class_accessor.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/class_accessor.h?format=TEXT",
+        "sha256": "d07ca9d3717064e629891c47e453f715530eaa3b48af2f3c29c1c1ac549ec324"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/class_iterator.h",
+      "sha256": "f655285ec5dede587838018b15781337aa3b0de6cff0ffbb147d4cf9a9a72348",
+      "bytes": 2724,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/class_iterator.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/class_iterator.h?format=TEXT",
+        "sha256": "f655285ec5dede587838018b15781337aa3b0de6cff0ffbb147d4cf9a9a72348"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/code_item_accessors-inl.h",
+      "sha256": "1548ccfa6850b1c01900f8646ecce8da3ae31c949ae39809ff3d0cbe1382a8d6",
+      "bytes": 7374,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/code_item_accessors-inl.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/code_item_accessors-inl.h?format=TEXT",
+        "sha256": "1548ccfa6850b1c01900f8646ecce8da3ae31c949ae39809ff3d0cbe1382a8d6"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/code_item_accessors.h",
+      "sha256": "24bb99f0ca93ff57ae6a554b9b6701673f9007b2eeccbffe4c4c815d06d33fbd",
+      "bytes": 5555,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/code_item_accessors.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/code_item_accessors.h?format=TEXT",
+        "sha256": "24bb99f0ca93ff57ae6a554b9b6701673f9007b2eeccbffe4c4c815d06d33fbd"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/descriptors_names.cc",
+      "sha256": "f8c7c98cdfc90283e184453c2f6a10a26979624933d641539287dbb589a1b9ed",
+      "bytes": 14384,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/descriptors_names.cc",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/descriptors_names.cc?format=TEXT",
+        "sha256": "f8c7c98cdfc90283e184453c2f6a10a26979624933d641539287dbb589a1b9ed"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/descriptors_names.h",
+      "sha256": "0e18c5aac17b99b63fa905c7b00c8b5bfa8c3e053e7a9539a9d64c7bbed92a69",
+      "bytes": 2756,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/descriptors_names.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/descriptors_names.h?format=TEXT",
+        "sha256": "0e18c5aac17b99b63fa905c7b00c8b5bfa8c3e053e7a9539a9d64c7bbed92a69"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/dex_file-inl.h",
+      "sha256": "2c1d9bb5c8d7b45d3d003788a74e88535e582e0ceaeeda97f21169d988b626b2",
+      "bytes": 22295,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/dex_file-inl.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/dex_file-inl.h?format=TEXT",
+        "sha256": "2c1d9bb5c8d7b45d3d003788a74e88535e582e0ceaeeda97f21169d988b626b2"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/dex_file.cc",
+      "sha256": "7b355ab2f66564acb1cc305a1f78a2f14e4d29cb328dec3bddfa4ebb788ed6f4",
+      "bytes": 27047,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/dex_file.cc",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/dex_file.cc?format=TEXT",
+        "sha256": "22cce1104ed5d1259812ed571789098435fbf5d3e289e3d4b9f0b9515fdda9e3"
+      },
+      "patch": "patches/libdexfile_dex_dex_file.cc.patch"
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/dex_file.h",
+      "sha256": "6fb4ff92fdd03667d37a2362477aabccb7747cd7ea5c84fce0cb4d5fe0536478",
+      "bytes": 44901,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/dex_file.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/dex_file.h?format=TEXT",
+        "sha256": "6fb4ff92fdd03667d37a2362477aabccb7747cd7ea5c84fce0cb4d5fe0536478"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/dex_file_exception_helpers.cc",
+      "sha256": "f5431f4ff55975ebb4e11a3f9f7912b77cccd7a19c0d38fbe606b692d90424c1",
+      "bytes": 3027,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/dex_file_exception_helpers.cc",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/dex_file_exception_helpers.cc?format=TEXT",
+        "sha256": "f5431f4ff55975ebb4e11a3f9f7912b77cccd7a19c0d38fbe606b692d90424c1"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/dex_file_exception_helpers.h",
+      "sha256": "29e20341c53b9faa1250772b432cc847d7735d0b46d4ab586f98d4098b60a4fa",
+      "bytes": 2297,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/dex_file_exception_helpers.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/dex_file_exception_helpers.h?format=TEXT",
+        "sha256": "29e20341c53b9faa1250772b432cc847d7735d0b46d4ab586f98d4098b60a4fa"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/dex_file_reference.h",
+      "sha256": "9f2dfbd792eff68cf2c853df9b5ff8585e05fa801178e6416d33d911ed67e6a8",
+      "bytes": 2083,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/dex_file_reference.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/dex_file_reference.h?format=TEXT",
+        "sha256": "9f2dfbd792eff68cf2c853df9b5ff8585e05fa801178e6416d33d911ed67e6a8"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/dex_file_structs.h",
+      "sha256": "efe784882927a25df1aaca2948b525939976e5fbd4609966d49e67128a63c055",
+      "bytes": 8289,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/dex_file_structs.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/dex_file_structs.h?format=TEXT",
+        "sha256": "efe784882927a25df1aaca2948b525939976e5fbd4609966d49e67128a63c055"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/dex_file_types.h",
+      "sha256": "e0f85a07e21db27a791f2744ce78a6ce46be103a874e07d94a38caa02640fe24",
+      "bytes": 3491,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/dex_file_types.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/dex_file_types.h?format=TEXT",
+        "sha256": "e0f85a07e21db27a791f2744ce78a6ce46be103a874e07d94a38caa02640fe24"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/dex_file_verifier.cc",
+      "sha256": "a5956d771a5b618abe675d52db09f547f5fd66062808f34c6a5cebb0fb3beed0",
+      "bytes": 148048,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/dex_file_verifier.cc",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/dex_file_verifier.cc?format=TEXT",
+        "sha256": "b28ea520b055917ac7f873a5110f30254afd355d160e3c7c8c99b0fe6b1f9126"
+      },
+      "patch": "patches/libdexfile_dex_dex_file_verifier.cc.patch"
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/dex_file_verifier.h",
+      "sha256": "f7cb472ba6d26638a435d440c226987e480cc25ccee77004f7c5754f01c7ba77",
+      "bytes": 1045,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/dex_file_verifier.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/dex_file_verifier.h?format=TEXT",
+        "sha256": "f7cb472ba6d26638a435d440c226987e480cc25ccee77004f7c5754f01c7ba77"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/dex_instruction-inl.h",
+      "sha256": "4f10e9b2c6406bed40b75e7d72bbfe6f61149745e93d342433640175e9000a51",
+      "bytes": 17405,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/dex_instruction-inl.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/dex_instruction-inl.h?format=TEXT",
+        "sha256": "4f10e9b2c6406bed40b75e7d72bbfe6f61149745e93d342433640175e9000a51"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/dex_instruction.cc",
+      "sha256": "505950b6e43221d2777c673e583316c6e25fb90b91d00a801d43d9ebf2df616f",
+      "bytes": 17181,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/dex_instruction.cc",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/dex_instruction.cc?format=TEXT",
+        "sha256": "505950b6e43221d2777c673e583316c6e25fb90b91d00a801d43d9ebf2df616f"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/dex_instruction.h",
+      "sha256": "501db4bb55f8165f912150bc78361fa54c7799ce91d209f9c908384fe863428e",
+      "bytes": 27048,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/dex_instruction.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/dex_instruction.h?format=TEXT",
+        "sha256": "501db4bb55f8165f912150bc78361fa54c7799ce91d209f9c908384fe863428e"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/dex_instruction_iterator.h",
+      "sha256": "d0e458e494b7fc40678368764d99e86283b5641b73902c459984a2c4a2d98d1e",
+      "bytes": 4801,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/dex_instruction_iterator.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/dex_instruction_iterator.h?format=TEXT",
+        "sha256": "d0e458e494b7fc40678368764d99e86283b5641b73902c459984a2c4a2d98d1e"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/dex_instruction_list.h",
+      "sha256": "6dec605fb0d44317eb8534fe7c186d6d0fdeb651375f618de5a929f76d60ef45",
+      "bytes": 30990,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/dex_instruction_list.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/dex_instruction_list.h?format=TEXT",
+        "sha256": "6dec605fb0d44317eb8534fe7c186d6d0fdeb651375f618de5a929f76d60ef45"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/invoke_type.h",
+      "sha256": "854251efdd371442a6feadc617eb28aa36e2b862f4f256d27b3d281edb6048c6",
+      "bytes": 1154,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/invoke_type.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/invoke_type.h?format=TEXT",
+        "sha256": "854251efdd371442a6feadc617eb28aa36e2b862f4f256d27b3d281edb6048c6"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/method_reference.h",
+      "sha256": "a18011d25705705bdfd5dee84c85fc5fa2da5db6ec8afe50c19243f1649a45b3",
+      "bytes": 3015,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/method_reference.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/method_reference.h?format=TEXT",
+        "sha256": "a18011d25705705bdfd5dee84c85fc5fa2da5db6ec8afe50c19243f1649a45b3"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/modifiers.cc",
+      "sha256": "c8adead5eb5b554638a031ee691e07383c32addc2f8f1df282305d78c25f6b89",
+      "bytes": 1627,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/modifiers.cc",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/modifiers.cc?format=TEXT",
+        "sha256": "c8adead5eb5b554638a031ee691e07383c32addc2f8f1df282305d78c25f6b89"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/modifiers.h",
+      "sha256": "55a66dd950f5e38b3590ab53265afd0535b1bdbf99f7fb225e4b40e1343526aa",
+      "bytes": 10225,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/modifiers.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/modifiers.h?format=TEXT",
+        "sha256": "55a66dd950f5e38b3590ab53265afd0535b1bdbf99f7fb225e4b40e1343526aa"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/primitive.cc",
+      "sha256": "b4480e6eeb991c12733e6dd256254cb7a700a0727ecfb21d1b9b84f0e48d8b08",
+      "bytes": 2101,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/primitive.cc",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/primitive.cc?format=TEXT",
+        "sha256": "b4480e6eeb991c12733e6dd256254cb7a700a0727ecfb21d1b9b84f0e48d8b08"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/primitive.h",
+      "sha256": "690639d04b673d097ce98d81ad8b117b6548d9494c770cb6e6b722d6247b63d2",
+      "bytes": 6705,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/primitive.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/primitive.h?format=TEXT",
+        "sha256": "690639d04b673d097ce98d81ad8b117b6548d9494c770cb6e6b722d6247b63d2"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/proto_reference.h",
+      "sha256": "b8d22c92d4be567e73a2ef31b64b083dddff3a14f6530a9259a7c3e34a24b28a",
+      "bytes": 3298,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/proto_reference.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/proto_reference.h?format=TEXT",
+        "sha256": "b8d22c92d4be567e73a2ef31b64b083dddff3a14f6530a9259a7c3e34a24b28a"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/signature-inl.h",
+      "sha256": "37a73f1266fb3fa809fae36573f2723108a62da785942abeecfd772dbbe474c9",
+      "bytes": 5511,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/signature-inl.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/signature-inl.h?format=TEXT",
+        "sha256": "37a73f1266fb3fa809fae36573f2723108a62da785942abeecfd772dbbe474c9"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/signature.cc",
+      "sha256": "e7d6dc730a658c5507ad1a1f54bc67c48c04804eafa9c534579f61cd94dcf64a",
+      "bytes": 2556,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/signature.cc",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/signature.cc?format=TEXT",
+        "sha256": "e7d6dc730a658c5507ad1a1f54bc67c48c04804eafa9c534579f61cd94dcf64a"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/signature.h",
+      "sha256": "0efcfd9c6329733c11dae8c5e4b5cf3ac5ca8d8ea16734a886106e785c578cc9",
+      "bytes": 2011,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/signature.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/signature.h?format=TEXT",
+        "sha256": "0efcfd9c6329733c11dae8c5e4b5cf3ac5ca8d8ea16734a886106e785c578cc9"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/standard_dex_file.cc",
+      "sha256": "2092ed8ffede359607e742810d3c84a91bd5edcb844144da154bb80df9def280",
+      "bytes": 3030,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/standard_dex_file.cc",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/standard_dex_file.cc?format=TEXT",
+        "sha256": "2092ed8ffede359607e742810d3c84a91bd5edcb844144da154bb80df9def280"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/standard_dex_file.h",
+      "sha256": "64d1ff226b02c99f34852888eccd458e4f557065053314c00c595dcb1ee9a1d5",
+      "bytes": 6958,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/standard_dex_file.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/standard_dex_file.h?format=TEXT",
+        "sha256": "64d1ff226b02c99f34852888eccd458e4f557065053314c00c595dcb1ee9a1d5"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/utf-inl.h",
+      "sha256": "0c368ff69cfeed3c72f952ed7c4e1150e2cb8806af9ed6240119f1d08a28753f",
+      "bytes": 5424,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/utf-inl.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/utf-inl.h?format=TEXT",
+        "sha256": "0c368ff69cfeed3c72f952ed7c4e1150e2cb8806af9ed6240119f1d08a28753f"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/utf.cc",
+      "sha256": "4e1e39deacf5cd1d7ca01775af799325ae69b15fba4e769d537847d42104efdd",
+      "bytes": 8078,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/utf.cc",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/utf.cc?format=TEXT",
+        "sha256": "4e1e39deacf5cd1d7ca01775af799325ae69b15fba4e769d537847d42104efdd"
+      }
+    },
+    {
+      "path": "upstream/art/libdexfile/dex/utf.h",
+      "sha256": "6744cc110842d7a39fee2edc8951c2d35d453231b262348321824f1a41f80424",
+      "bytes": 6877,
+      "upstream": {
+        "project": "art",
+        "path": "libdexfile/dex/utf.h",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/utf.h?format=TEXT",
+        "sha256": "6744cc110842d7a39fee2edc8951c2d35d453231b262348321824f1a41f80424"
+      }
+    },
+    {
+      "path": "upstream/art/tools/generate_operator_out.py",
+      "sha256": "ea13bd12b99a6dee5d50d1a7c8151f7ab0332a8a1e58c25647df9aeb0fd7c871",
+      "bytes": 8348,
+      "upstream": {
+        "project": "art",
+        "path": "tools/generate_operator_out.py",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/tools/generate_operator_out.py?format=TEXT",
+        "sha256": "ea13bd12b99a6dee5d50d1a7c8151f7ab0332a8a1e58c25647df9aeb0fd7c871"
+      }
+    },
+    {
+      "path": "upstream/libbase/NOTICE",
+      "sha256": "e0afbb47be661ce2076d21a1d4dc02caa58b7c215ab7ff9d151b6724be341f77",
+      "bytes": 12840,
+      "upstream": {
+        "project": "libbase",
+        "path": "NOTICE",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/NOTICE?format=TEXT",
+        "sha256": "e0afbb47be661ce2076d21a1d4dc02caa58b7c215ab7ff9d151b6724be341f77"
+      }
+    },
+    {
+      "path": "upstream/libbase/include/android-base/errno_restorer.h",
+      "sha256": "bc8ea768464dab76980399911027d82499e6438872a96a85e9d1f872e72e38d6",
+      "bytes": 1087,
+      "upstream": {
+        "project": "libbase",
+        "path": "include/android-base/errno_restorer.h",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/include/android-base/errno_restorer.h?format=TEXT",
+        "sha256": "bc8ea768464dab76980399911027d82499e6438872a96a85e9d1f872e72e38d6"
+      }
+    },
+    {
+      "path": "upstream/libbase/include/android-base/logging.h",
+      "sha256": "26286a6090ee5095c38b2c4ceebb32c809cb3ab64524fa3816b40144958851e6",
+      "bytes": 21546,
+      "upstream": {
+        "project": "libbase",
+        "path": "include/android-base/logging.h",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/include/android-base/logging.h?format=TEXT",
+        "sha256": "26286a6090ee5095c38b2c4ceebb32c809cb3ab64524fa3816b40144958851e6"
+      }
+    },
+    {
+      "path": "upstream/libbase/include/android-base/macros.h",
+      "sha256": "ce9f87182ca5b57b45c7baea472893eefa099415a7f3832c87f4b9869f5424bc",
+      "bytes": 5445,
+      "upstream": {
+        "project": "libbase",
+        "path": "include/android-base/macros.h",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/include/android-base/macros.h?format=TEXT",
+        "sha256": "ce9f87182ca5b57b45c7baea472893eefa099415a7f3832c87f4b9869f5424bc"
+      }
+    },
+    {
+      "path": "upstream/libbase/include/android-base/parseint.h",
+      "sha256": "34fef602ce7bdb19841234811fb5746268992c8a383a0b6b1e3e0c1614c56faa",
+      "bytes": 4622,
+      "upstream": {
+        "project": "libbase",
+        "path": "include/android-base/parseint.h",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/include/android-base/parseint.h?format=TEXT",
+        "sha256": "34fef602ce7bdb19841234811fb5746268992c8a383a0b6b1e3e0c1614c56faa"
+      }
+    },
+    {
+      "path": "upstream/libbase/include/android-base/stringify.h",
+      "sha256": "5b07132f8a38fc1b5ba60a2fe0861f51f02f55b0a5ba1a326d679ff3fa1f184a",
+      "bytes": 926,
+      "upstream": {
+        "project": "libbase",
+        "path": "include/android-base/stringify.h",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/include/android-base/stringify.h?format=TEXT",
+        "sha256": "5b07132f8a38fc1b5ba60a2fe0861f51f02f55b0a5ba1a326d679ff3fa1f184a"
+      }
+    },
+    {
+      "path": "upstream/libbase/include/android-base/stringprintf.h",
+      "sha256": "127525d36c8546925f09a3c2299a744080400b7ee73b64a1e9f8a6b9d27f2917",
+      "bytes": 1434,
+      "upstream": {
+        "project": "libbase",
+        "path": "include/android-base/stringprintf.h",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/include/android-base/stringprintf.h?format=TEXT",
+        "sha256": "127525d36c8546925f09a3c2299a744080400b7ee73b64a1e9f8a6b9d27f2917"
+      }
+    },
+    {
+      "path": "upstream/libbase/include/android-base/strings.h",
+      "sha256": "20d97318d295631e524f27a6e600b3337dcf6a12f0545b236eecfcb4e8716cc7",
+      "bytes": 8246,
+      "upstream": {
+        "project": "libbase",
+        "path": "include/android-base/strings.h",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/include/android-base/strings.h?format=TEXT",
+        "sha256": "20d97318d295631e524f27a6e600b3337dcf6a12f0545b236eecfcb4e8716cc7"
+      }
+    },
+    {
+      "path": "upstream/libbase/include/android-base/thread_annotations.h",
+      "sha256": "1f7e5a90d436f6eecb9e5702b498f9ad3bb3154694690a25ccdcdc6c1d3a0554",
+      "bytes": 4566,
+      "upstream": {
+        "project": "libbase",
+        "path": "include/android-base/thread_annotations.h",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/include/android-base/thread_annotations.h?format=TEXT",
+        "sha256": "1f7e5a90d436f6eecb9e5702b498f9ad3bb3154694690a25ccdcdc6c1d3a0554"
+      }
+    },
+    {
+      "path": "upstream/libbase/posix_strerror_r.cpp",
+      "sha256": "cdf44156debb328bb25af8f5df40f3b9703ff5797f5da25e5f6fcb8503e01eff",
+      "bytes": 1032,
+      "upstream": {
+        "project": "libbase",
+        "path": "posix_strerror_r.cpp",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/posix_strerror_r.cpp?format=TEXT",
+        "sha256": "cdf44156debb328bb25af8f5df40f3b9703ff5797f5da25e5f6fcb8503e01eff"
+      }
+    },
+    {
+      "path": "upstream/libbase/stringprintf.cpp",
+      "sha256": "9c0716d15e2a514c1f5eb0450a72710822ba88ee32e50c1f35f552a2d730aa60",
+      "bytes": 2180,
+      "upstream": {
+        "project": "libbase",
+        "path": "stringprintf.cpp",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/stringprintf.cpp?format=TEXT",
+        "sha256": "9c0716d15e2a514c1f5eb0450a72710822ba88ee32e50c1f35f552a2d730aa60"
+      }
+    },
+    {
+      "path": "upstream/libbase/strings.cpp",
+      "sha256": "12e70fe4ff6eae9825a05514902fae31ca9ec529831594a89dbc84e90b375940",
+      "bytes": 4865,
+      "upstream": {
+        "project": "libbase",
+        "path": "strings.cpp",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/strings.cpp?format=TEXT",
+        "sha256": "12e70fe4ff6eae9825a05514902fae31ca9ec529831594a89dbc84e90b375940"
+      }
+    },
+    {
+      "path": "upstream/libnativehelper/NOTICE",
+      "sha256": "38751245389e1e23f73e6f5384b5cbe7fa972cc4410c5adc9c04b082a0b9561a",
+      "bytes": 10695,
+      "upstream": {
+        "project": "libnativehelper",
+        "path": "NOTICE",
+        "url": "https://android.googlesource.com/platform/libnativehelper/+/5b63a7e308ca88c5c4a2a74dfda9c73ed17cfebb/NOTICE?format=TEXT",
+        "sha256": "38751245389e1e23f73e6f5384b5cbe7fa972cc4410c5adc9c04b082a0b9561a"
+      }
+    },
+    {
+      "path": "upstream/libnativehelper/include_jni/jni.h",
+      "sha256": "2a3cea5e4306872202592406593f6465f07b848d75ed03ad07e2936479867f0a",
+      "bytes": 52385,
+      "upstream": {
+        "project": "libnativehelper",
+        "path": "include_jni/jni.h",
+        "url": "https://android.googlesource.com/platform/libnativehelper/+/5b63a7e308ca88c5c4a2a74dfda9c73ed17cfebb/include_jni/jni.h?format=TEXT",
+        "sha256": "2a3cea5e4306872202592406593f6465f07b848d75ed03ad07e2936479867f0a"
+      }
+    }
+  ],
+  "adaptations": [
+    {
+      "path": "adapters/logging.cpp",
+      "sha256": "00f4e0c33d15b49e0c34629ff2afabe2be60e8f0ab477f2ed241fb146f2360fc",
+      "bytes": 4453,
+      "origin": {
+        "project": "libbase",
+        "path": "logging.cpp",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/logging.cpp?format=TEXT",
+        "sha256": "5c541bf619439e9a5cb1316c01757cbf46d2362f856c42bee3c0c3b02fb858c0",
+        "selected_symbols": [
+          "LogMessageData",
+          "LogMessage",
+          "ScopedLogSeverity"
+        ]
+      }
+    },
+    {
+      "path": "adapters/memory_dex_file_loader.cpp",
+      "sha256": "c9c7432fed1c92084b6015445e8b686de5970ec187420e6f9162ef29aa3e9bc3",
+      "bytes": 6257,
+      "origin": {
+        "project": "art",
+        "path": "libdexfile/dex/dex_file_loader.cc",
+        "url": "https://android.googlesource.com/platform/art/+/b753cf97923c3695338d21466fa14c57b480a59a/libdexfile/dex/dex_file_loader.cc?format=TEXT",
+        "sha256": "6b459b1dbb03510cb07b5a0d19d03f7a43bdd171557b17950155b0f47b20f22d",
+        "selected_symbols": [
+          "DexFileLoader::OpenCommon",
+          "DexFileLoader::Open (non-ZIP branch)"
+        ]
+      }
+    },
+    {
+      "path": "include/javaless/aosp_dex.h",
+      "sha256": "bf1d4d98a40d1713ed6db2d62beda2267727eedad2763d087e1f8bdb785ab2cd",
+      "bytes": 847
+    },
+    {
+      "path": "build_config.bzl",
+      "sha256": "5e852e7086faff65345a50ec352d6da29b098b20b780810c255793e29f1abb01",
+      "bytes": 1180
+    },
+    {
+      "path": "BUILD.bazel",
+      "sha256": "876b60a924a9db3c693d61a70368b10504495acf30b5f32ae90127ef27f855ca",
+      "bytes": 1913
+    },
+    {
+      "path": "patches/libartbase_base_macros.h.patch",
+      "sha256": "7c7ab9de5d9f71571056eceb34e6edcb542872c2a458109b75e59e8e2bf7f5b5",
+      "bytes": 1065
+    },
+    {
+      "path": "patches/libdexfile_dex_dex_file.cc.patch",
+      "sha256": "3fa9fb2a4cec50b27cc8e8786c4837a54722c5ab38120a02672ffa6239ed9045",
+      "bytes": 454
+    },
+    {
+      "path": "patches/libdexfile_dex_dex_file_verifier.cc.patch",
+      "sha256": "79c623048878d4c6721b14a7c106485fdfe5f337a1355c6fc874ec2d11e2c1a5",
+      "bytes": 1095
+    },
+    {
+      "path": "NOTICE",
+      "sha256": "8ffe09db3d37b4c746d85c11728bf1abbe41770a508a63a88a25c938888d41ee",
+      "bytes": 34456
+    },
+    {
+      "path": "verify_sources.py",
+      "sha256": "f01a49a5387c720667b8f1a8d0608dd2bded04b450b29d9aa7a21f3046bbbc82",
+      "bytes": 1308
+    }
+  ],
+  "generated": [
+    {
+      "output": "enum_operators.cc",
+      "generator": "upstream/art/tools/generate_operator_out.py",
+      "inputs": [
+        "upstream/art/libdexfile/dex/dex_file.h",
+        "upstream/art/libdexfile/dex/dex_instruction.h",
+        "upstream/art/libdexfile/dex/invoke_type.h"
+      ]
+    }
+  ]
+}

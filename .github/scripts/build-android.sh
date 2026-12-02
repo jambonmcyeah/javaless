@@ -45,7 +45,7 @@ config["installed_package_properties"] = {
 }
 Path(sys.argv[2]).write_text(json.dumps(config, indent=2) + "\n")
 PY
-# LIEF and LLVM compile as dependencies of this single Bazel target.
+# AOSP DEX and LLVM compile as dependencies of this single Bazel target.
 bash .github/scripts/bazel-ci.sh build --config="$native_config" //:apks \
   --build_event_json_file="$PWD/$output/bazel-events.json" \
   2>&1 | tee "$output/build.log"

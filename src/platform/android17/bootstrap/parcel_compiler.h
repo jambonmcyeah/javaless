@@ -1,7 +1,7 @@
 #pragma once
 
 #include "bootstrap/framework_snapshot_types.h"
-#include "bootstrap/lief_catalog.h"
+#include "bootstrap/dex_catalog.h"
 #include "common/parcel_program.h"
 
 #include <functional>
@@ -11,14 +11,14 @@
 namespace execapp {
 
 // Metadata/bytecode adapter. Production supplies these exclusively through
-// LIEF; the separate interface lets host tests exercise semantic compilation
-// with small instruction fixtures without inventing a second DEX file parser.
+// AOSP libdexfile; the separate interface lets host tests exercise semantic
+// compilation with small instruction fixtures. Both paths use the same bounded
+// AOSP instruction decoder, with no fixture-supplied instruction boundaries.
 struct ParcelBytecodeSource {
     std::function<bool(const SnapshotMethod&, ReaderMethod*, std::string*)> find_method;
     std::function<bool(uint32_t, uint32_t, SnapshotMethod*, std::string*)> method_reference;
     std::function<bool(uint32_t, uint32_t, SnapshotField*, std::string*)> field_reference;
     std::function<bool(uint32_t, uint32_t, std::string*, std::string*)> type_reference;
-    std::function<size_t(const std::vector<uint8_t>&, size_t)> instruction_size;
 };
 
 // All callbacks are bootstrap-only. Object handles are used for resolution,
@@ -45,7 +45,7 @@ struct CompiledParcelReader {
 // The receiver denotes the real framework object used only before exec for
 // resolving static gates and concrete helper dispatch. No OEM field names or
 // model/build fingerprints select a schema.
-bool CompileParcelReader(LiefCatalog& catalog, const ParcelCompileResolver& resolver,
+bool CompileParcelReader(DexCatalog& catalog, const ParcelCompileResolver& resolver,
                          const SnapshotMethod& method, SnapshotObjectId receiver,
                          CompiledParcelReader* result, std::string* error);
 bool CompileParcelReader(const ParcelBytecodeSource& source,

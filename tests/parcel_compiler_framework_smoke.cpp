@@ -1,4 +1,4 @@
-#include "bootstrap/lief_catalog.h"
+#include "bootstrap/dex_catalog.h"
 #include "bootstrap/parcel_compiler.h"
 #include "bootstrap/parcel_native_compiler.h"
 
@@ -127,7 +127,7 @@ read_dex(const std::filesystem::path& path) {
 // These are synthetic source-inspection assumptions, not device observations.
 // The actual Android bootstrap snapshots real fields and writer probes instead.
 struct SyntheticResolver {
-    execapp::LiefCatalog& catalog;
+    execapp::DexCatalog& catalog;
     SyntheticProfile profile;
     std::map<std::string, execapp::SnapshotObjectId> object_ids;
     std::map<execapp::SnapshotObjectId, std::string> descriptors{
@@ -139,7 +139,7 @@ struct SyntheticResolver {
     std::set<std::string> used_reference_types;
     std::set<std::string> used_class_loaders;
 
-    explicit SyntheticResolver(execapp::LiefCatalog& source, SyntheticProfile assumptions)
+    explicit SyntheticResolver(execapp::DexCatalog& source, SyntheticProfile assumptions)
         : catalog(source), profile(std::move(assumptions)) {}
 
     [[nodiscard]] execapp::SnapshotValue object(std::string key, const std::string& type) {
@@ -212,8 +212,11 @@ struct SyntheticResolver {
             *resolved = method;
             resolved->owner = found->second;
             if (resolved->owner != method.owner) {
-                execapp::ReaderMethod implementation;
-                if (!catalog.FindMethod(*resolved, &implementation, error)) return false;
+                const auto implementation = catalog.find_method(*resolved);
+                if (!implementation) {
+                    *error = implementation.error();
+                    return false;
+                }
             }
             return true;
         };
@@ -269,7 +272,7 @@ struct SyntheticResolver {
     }
 };
 
-[[nodiscard]] ReaderReport inspect_reader(execapp::LiefCatalog& catalog,
+[[nodiscard]] ReaderReport inspect_reader(execapp::DexCatalog& catalog,
                                           const execapp::ParcelCompileResolver& resolver,
                                           const execapp::SnapshotMethod& root,
                                           execapp::SnapshotObjectId receiver) {
@@ -375,13 +378,17 @@ int main(int argc, char** argv) {
         }
         profile = std::move(*parsed);
     }
-    execapp::LiefCatalog catalog;
+    execapp::DexCatalog catalog;
     SyntheticResolver assumptions(catalog, std::move(profile));
-    std::string error;
     for (const auto& path : images) {
         auto image = read_dex(path);
-        if (!image || !catalog.AddImage(*image, &error)) {
-            write_report({}, image ? error : image.error(), json, false, assumptions);
+        if (!image) {
+            write_report({}, image.error(), json, false, assumptions);
+            return 1;
+        }
+        auto added = catalog.add_image(*image);
+        if (!added) {
+            write_report({}, added.error(), json, false, assumptions);
             return 1;
         }
     }

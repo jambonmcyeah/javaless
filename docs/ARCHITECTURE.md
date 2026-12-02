@@ -10,7 +10,7 @@ phase from the replacement native runtime.
 | `include/javaless/` excluding `ndk/` | Public value types, activity/context/window contracts, errors, events, capabilities | C++23 standard library and other portable SDK headers |
 | `src/sdk/` | Portable lifecycle sequencing, canvas operations, future platform-independent policies | Portable public SDK and standard library |
 | `include/javaless/ndk/`, `src/platform/ndk/` | C++ ownership and errors around stable native Android APIs | Portable SDK, public NDK headers and native libraries |
-| `src/platform/android17/bootstrap/` | Installed framework discovery and native Parcel reader compilation before exec | JNI, LIEF, LLVM, LLD, backend common types |
+| `src/platform/android17/bootstrap/` | Installed framework discovery and native Parcel reader compilation before exec | JNI, AOSP DEX, LLVM, LLD, backend common types |
 | `src/platform/android17/common/` | Existing private framework types, handoff and Parcel helpers | Backend-local contracts; select files are bootstrap-only |
 | `src/platform/android17/runtime/` | Framework/Binder integration, input transport, application dispatch, graphics adapter | Portable SDK, NDK wrappers, private Android 17 protocol |
 | `src/platform/android17/protocol/` | AIDL inputs, source snapshots, protocol IDs, locked platform evidence | Android 17 backend only |
@@ -25,7 +25,7 @@ assumptions; a directory rename alone does not establish portability.
 
 Android loads the small native bootstrap while its original framework process
 and JNI environment are still available. Bootstrap examines the installed
-framework, uses LIEF to read DEX, resolves relevant runtime values through JNI,
+framework, uses selected AOSP libdexfile code to verify and read DEX, resolves relevant runtime values through JNI,
 and uses LLVM to emit position-independent native Parcel readers. Embedded LLD
 links each reader into an ELF shared library against the selected NDK's actual
 `libbinder_ndk.so` link stub. The stub supplies link-time symbols only; Android
@@ -38,7 +38,7 @@ handles. It loads the inherited sealed libraries with `android_dlopen_ext` and
 `ANDROID_DLEXT_USE_LIBRARY_FD`, then resolves a versioned native entrypoint.
 Generated scalar reads call public `AParcel` functions directly; bounded
 compound operations receive a fresh helper table. The executable does not load
-LIEF, LLVM, LLD, a JVM, or an IR interpreter. Public NDK
+AOSP DEX, LLVM, LLD, a JVM, or an IR interpreter. Public NDK
 libraries are normal native runtime dependencies. The ELF audit rejects compiler
 and VM dependencies/symbols in this replacement executable.
 

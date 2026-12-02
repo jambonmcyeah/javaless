@@ -73,7 +73,7 @@ services. Discover their device-specific contracts before exec and validate them
 in the Android backend. Framework discovery must not expose transaction numbers,
 Parcel offsets, DEX instructions or manufacturer conditionals to SDK consumers.
 
-Stable NDK handles remain ordinary runtime dependencies. LIEF and LLVM belong to
+Stable NDK handles remain ordinary runtime dependencies. AOSP DEX and LLVM belong to
 the pre-exec discovery/compiler path; neither becomes a post-exec interpreter,
 compiler service, or JNI substitute. The SDK and its SDL backend are C++23; SDL's
 existing portable C implementation need not be rewritten in C++.

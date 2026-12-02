@@ -29,10 +29,49 @@ more specific outcomes as real APIs require them; do not collapse every error
 into a generic boolean. A default optional activity callback may do nothing; an
 unimplemented system operation must never report success.
 
-Keep exceptions for exceptional conditions and standard-library failures unless
-a component explicitly documents a different policy. Never allow exceptions to
-cross C or Binder callback boundaries. No callback may invoke application code
-while holding transport locks. Document its thread and ordering guarantees.
+Project-owned operations are `noexcept`. Fallible APIs return
+`std::expected<T, Error>`; a successful result and an error are separate states.
+Use a `noexcept` factory returning `std::expected<Owner, Error>` when resource
+acquisition or construction can fail. Keep the resulting owner move-only when
+appropriate, with nonthrowing moves and destruction. Mark fallible results
+`[[nodiscard]]` and handle them before accessing their values.
+
+Wrap dependencies that throw when their failures must be recoverable. Catch
+those exceptions at the adapter boundary and convert them into explicit errors.
+A dependency call may remain unwrapped inside `noexcept` when immediately
+terminating the process on its exception is the intended behavior. Document
+that policy at the boundary; it may be appropriate for unrecoverable resource
+exhaustion or a violated internal invariant. It is not a substitute for returning
+an error for malformed input, an unsupported operation, or an ordinary native
+status failure.
+
+For the current dependencies, treat unexpected exceptions as fatal by default.
+Do not add a general catch-all conversion layer without a concrete recoverable
+case. Convert the errors a library reports through its normal status/result API
+into `std::expected`; an unexpected exception terminates at the nonthrowing
+boundary.
+
+Do not throw for project-owned operational failures, and never let an exception
+escape through a C, JNI, Binder, application callback, or SDK boundary. When an
+allocation failure is recoverable, its error path must not depend on an
+allocation that can fail again: prefer a typed error code, native status and
+bounded owned diagnostic, with a nonallocating resource-exhaustion fallback.
+Do not dereference an unsuccessful `std::expected` or use `.value()` as an
+implicit throwing error handler.
+
+Adding `noexcept` to a throwing implementation turns an uncaught exception into
+termination. Choose that outcome deliberately or convert the actual error
+propagation, and add a
+focused failure-path check when changing a boundary. The existing experimental
+Parcel interpreter and runtime adapters still contain an exception-based
+protocol; identify that compatibility code as migration debt and do not expose
+it as a new SDK contract. Migrate these paths when they are substantially
+rewritten. Generated bindings and imported dependencies retain upstream
+requirements, with project-owned wrappers enforcing the rule.
+
+No callback may invoke application code while holding transport locks. Document
+its thread and ordering guarantees. Project-owned callback contracts also
+declare their nonthrowing behavior.
 
 ## Ownership and resource safety
 
@@ -89,7 +128,7 @@ snapshots, parsing quirks, and device discovery belong in
 without teaching the portable SDK about its wire format. NDK wrappers may gate
 public API availability, but they may not import private framework definitions.
 
-LIEF/LLVM/LLD and any semantic discovery representation belong to the pre-exec
+AOSP DEX/LLVM/LLD and any semantic discovery representation belong to the pre-exec
 compiler path. The runtime boundary is audited from the linked executable, not
 only from source naming conventions. See [ARCHITECTURE.md](ARCHITECTURE.md).
 

@@ -35,7 +35,7 @@ Useful upstream references:
 - [AOSP Parcel](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/os/Parcel.java)
 - [Stable AIDL and structured parcelables](https://source.android.com/docs/core/architecture/aidl/stable-aidl)
 - [DEX format](https://source.android.com/docs/core/runtime/dex-format)
-- [LIEF Android formats](https://lief.re/doc/latest/tutorials/10_android_formats.html)
+- [AOSP libdexfile](https://android.googlesource.com/platform/art/+/android-17.0.0_r1/libdexfile/)
 - [LLD as an embedded linker](https://lld.llvm.org/)
 - [NDK dynamic linker](https://developer.android.com/ndk/reference/group/libdl)
 - [NDK Binder and Parcel APIs](https://developer.android.com/ndk/reference/group/ndk-binder)
@@ -47,7 +47,7 @@ resolved helper methods, and public writers provide the installed layout.
 
 1. Capture the existing framework `ApplicationInfo` and `Configuration` objects.
 2. Discover the effective boot classpath. Read bounded `classes*.dex` entries
-   through the platform's public ZIP APIs and parse them with LIEF. Requested
+   through the platform's public ZIP APIs and verify and parse them with the selected AOSP libdexfile code. Requested
    classes respect boot-classpath precedence, including shadowed definitions.
 3. Analyze the supported normal control flow of the reader methods. Keep
    values that control presence branches, lengths, and loops. Inline proven
@@ -130,9 +130,9 @@ to 8 KiB of LLD diagnostics per invocation under
 `event=embedded_lld_diagnostic`; LLD flushes this stream before its explicit
 fatal exit path. This does not promise recovery from hardware faults.
 
-LIEF, LLVM, and LLD are linked only into `libbootstrap.so`. The reference
+AOSP DEX, LLVM, and LLD are linked only into `libbootstrap.so`. The reference
 interpreter is used only before exec and in tests. The replacement
-`libnative_app.so` has no LLVM, LLD, LIEF, WASM runtime, or reader interpreter
+`libnative_app.so` has no LLVM, LLD, ART DEX parser, WASM runtime, or reader interpreter
 dependency. Its existing public Android libraries, including `libbinder_ndk`,
 remain part of the application. Discovery executes the generated readers
 before exec, and installation checks the loader again after exec. Any rejected
@@ -187,7 +187,7 @@ record before interpreting an unmatched stage from a subsequent launch:
 different process IDs are separate attempts.
 
 The stages cover initial JNI snapshot reads, boot-classpath discovery, probe
-object creation, class/archive/DEX reads, LIEF parsing, reader extraction,
+object creation, class/archive/DEX reads, AOSP DEX verification/parsing, reader extraction,
 LLVM generation and mapping, public-writer serialization, oracle validation,
 and handoff creation. Metadata identifies the current class, archive, DEX
 entry, and byte count without dumping object values or DEX contents. Retained

@@ -1,7 +1,7 @@
 #include "bootstrap/framework_discovery.h"
 
 #include "bootstrap/framework_snapshot.h"
-#include "bootstrap/lief_catalog.h"
+#include "bootstrap/dex_catalog.h"
 #include "bootstrap/parcel_compiler.h"
 #include "bootstrap/parcel_native_compiler.h"
 #include "common/parcel_memory_reader.h"
@@ -12,10 +12,12 @@
 #include <algorithm>
 #include <array>
 #include <exception>
+#include <expected>
 #include <iomanip>
 #include <map>
 #include <memory>
 #include <sstream>
+#include <string_view>
 #include <utility>
 
 namespace execapp {
@@ -150,7 +152,7 @@ struct CompiledProbe {
     std::vector<std::string> constants;
 };
 
-bool CompileProbe(LiefCatalog& catalog, const ParcelCompileResolver& resolver,
+bool CompileProbe(DexCatalog& catalog, const ParcelCompileResolver& resolver,
                   const SnapshotMethod& method, SnapshotObjectId receiver, const char* name,
                   CompiledProbe* probe, std::string* error) {
     if (!CompileParcelReader(catalog, resolver, method, receiver, &probe->reader, error)) return false;
@@ -162,7 +164,7 @@ bool CompileProbe(LiefCatalog& catalog, const ParcelCompileResolver& resolver,
     return !probe->sources.empty() || Fail(error, "compiled reader has no framework DEX source trace");
 }
 
-bool DiscoverOne(FrameworkSnapshot& snapshot, LiefCatalog& catalog,
+bool DiscoverOne(FrameworkSnapshot& snapshot, DexCatalog& catalog,
                  const ParcelCompileResolver& resolver, const SnapshotMethod& method,
                  const char* name, SnapshotObjectId actual, bool application_info,
                  NativeParcelProgram* program, Diagnostics& diagnostics, std::string* error) {
@@ -275,19 +277,22 @@ bool DiscoverFrameworkLayouts(JNIEnv* env, jobject context, NativeParcelLayouts*
         diagnostics.Add("event=framework_layout_classpath source=" + boot.source +
                         " entries=" + std::to_string(boot.entries.size()));
 
-        LiefCatalog catalog;
+        DexCatalog catalog;
         // A failed or successful lookup is scanned at most once. The catalog's
         // requested-class mode caches retained units but activates only the
         // requested definition, preserving actual boot-path shadowing rules.
         std::map<std::string, std::string> class_attempts;
         size_t archive_scans = 0;
         size_t image_visits = 0;
-        catalog.SetClassLoader([&](const std::string& owner, std::string* load_error) {
+        catalog.set_class_loader([&](std::string_view requested_owner) -> DexCatalog::Result<void> {
+            const std::string owner(requested_owner);
             const auto prior = class_attempts.find(owner);
-            if (prior != class_attempts.end())
-                return prior->second.empty() || Fail(load_error, prior->second);
+            if (prior != class_attempts.end()) {
+                if (prior->second.empty()) return {};
+                return std::unexpected(prior->second);
+            }
             if (class_attempts.size() >= kMaxClassRequests)
-                return Fail(load_error, "framework class request limit reached while resolving " + owner);
+                return std::unexpected("framework class request limit reached while resolving " + owner);
             DiscoveryStage class_stage(progress, "class_lookup", " owner=" + DiscoveryField(owner));
             auto attempt = class_attempts.emplace(owner, "class scan incomplete: " + owner).first;
             for (const auto& archive : boot.entries) {
@@ -300,10 +305,15 @@ bool DiscoverFrameworkLayouts(JNIEnv* env, jobject context, NativeParcelLayouts*
                 const bool scanned = snapshot.VisitDexEntries(archive,
                     [&](const DexImage& image, std::string* parse_error) {
                         ++image_visits;
-                        DiscoveryStage parse_stage(progress, "lief_parse", " owner=" + DiscoveryField(owner) +
+                        DiscoveryStage parse_stage(progress, "dex_parse", " parser=aosp owner=" + DiscoveryField(owner) +
                             " source=" + DiscoveryField(image.source_path + "!/" + image.entry_name) +
                             " bytes=" + std::to_string(image.bytes.size()));
-                        if (!catalog.AddImage(image, owner, &found, parse_error)) return DexVisitResult::Error;
+                        auto added = catalog.add_image(image, owner);
+                        if (!added) {
+                            if (parse_error) *parse_error = std::move(added.error());
+                            return DexVisitResult::Error;
+                        }
+                        found = *added;
                         parse_stage.Finish(std::string(" found=") + (found ? "true" : "false"));
                         if (!found) return DexVisitResult::Continue;
                         diagnostics.Add("event=framework_layout_class class=" + owner +
@@ -312,16 +322,16 @@ bool DiscoverFrameworkLayouts(JNIEnv* env, jobject context, NativeParcelLayouts*
                     }, &scan_error, owner);
                 if (!scanned) {
                     attempt->second = "cannot resolve " + owner + " from " + archive + ": " + scan_error;
-                    return Fail(load_error, attempt->second);
+                    return std::unexpected(attempt->second);
                 }
                 if (found) {
                     attempt->second.clear();
-                    return true;
+                    return {};
                 }
             }
             attempt->second = "installed boot classpath has no readable DEX definition for " + owner +
                               "; stripped or unavailable framework bytecode cannot be compiled";
-            return Fail(load_error, attempt->second);
+            return std::unexpected(attempt->second);
         });
 
         ParcelCompileResolver resolver;

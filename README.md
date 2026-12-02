@@ -33,14 +33,14 @@ also preserved its PID and start sequence across exec and recreated its activity
 through Binder in that same process. See [VALIDATION.md](VALIDATION.md) for the
 exact build, hashes, screenshots, logs, and limits of the evidence. Those APKs
 predate the adaptive reader work below; their results do not validate the new
-LIEF/LLVM bootstrap on another device.
+AOSP DEX/LLVM bootstrap on another device.
 
 ## Artifacts and scope
 
 ### Device-derived native Parcel readers
 
 Both newly built variants now enter through the platform's NativeActivity.
-Before `execve`, the C++ bootstrap uses LIEF to inspect the installed framework's
+Before `execve`, the C++ bootstrap uses selected AOSP libdexfile code to verify and inspect the installed framework's
 DEX reader methods, follows supported control flow and concrete helper calls,
 and uses LLVM plus embedded LLD to compile and link the extracted Parcel operations for
 the APK's architecture. The initial adaptive payloads are `ApplicationInfo`
@@ -56,7 +56,7 @@ Handoff v5 carries metadata and the descriptors of two sealed ELF libraries.
 The replacement process loads the exact files validated before exec with
 `android_dlopen_ext` and `ANDROID_DLEXT_USE_LIBRARY_FD`. Generated scalar reads
 call public NDK `AParcel` functions directly; compound wire operations use
-fresh pointers to bounded C++ helpers. **LIEF, LLVM, LLD, JNI, and the reference
+fresh pointers to bounded C++ helpers. **AOSP DEX, LLVM, LLD, JNI, and the reference
 interpreter are bootstrap-only; there is no WASM or other added execution engine
 after exec.** See [DEVICE_LAYOUTS.md](DEVICE_LAYOUTS.md) for the ABI, validation,
 diagnosis, and remaining compatibility limits.
@@ -185,9 +185,9 @@ not compiled into the app.
 The build uses SDK Platform 37.0, Build-Tools 37.0.0, and NDK
 30.0.16248370. Python 3 and a full JDK 21 providing `java`, `javac`, and `keytool`
 are required. Set `JAVA_HOME` to that JDK.
-Use the Bazel version in `.bazelversion`. Bazel builds LIEF through
-`rules_foreign_cc`'s CMake rule and resolves the pinned `llvm-project` source
-through the Bazel Central Registry for Android. Host tests and Android TableGen
+Use the Bazel version in `.bazelversion`. Bazel builds the selected AOSP DEX
+sources in `third_party/aosp_dex/` with native C++ rules and resolves the pinned
+`llvm-project` source through the Bazel Central Registry for Android. Host tests and Android TableGen
 use matching installed LLVM 17 and LLD 17 development packages
 (`llvm-17-dev llvm-17 liblld-17-dev zlib1g-dev libzstd-dev` on Ubuntu 24.04).
 Set `EXECAPP_LLVM_CONFIG` to `llvm-config` when it is not available as
@@ -220,11 +220,11 @@ configurator accepts both `android-37` and `android-37.0` platform directories
 and extracted Build-Tools directories such as `android-37.0`. Use `--java-home`
 or `--aidl-cpp-headers` for nonstandard installations.
 
-The host tests build pinned LIEF and link system LLVM/LLD 17. They do not require
+The host tests build the selected AOSP DEX files and link system LLVM/LLD 17. They do not require
 an Android SDK:
 
 ```sh
-bazel test //:host_tests
+bazel test //:host_tests //third_party/aosp_dex:memory_loader_test //third_party/aosp_dex:source_integrity_test
 ```
 
 The build uses the documented `rules_android_ndk` toolchain integration for
@@ -244,7 +244,7 @@ contents. See [.github/CI.md](.github/CI.md) for the source references and graph
 The first Android LLVM build is substantial. CI restores Bazel's repository and
 action caches. LLVM uses individual compilation actions, so completed objects
 can be reused even if a later build step failed. Changing one build definition
-does not automatically discard a whole CMake installation: reuse follows the
+preserves unaffected cached objects: reuse follows the
 inputs and command line of each affected Bazel action.
 Download installable APKs from the successful GitHub Actions run linked above.
 
@@ -352,7 +352,7 @@ read-only platform flags are retained in `evidence/release-restart-flags.txt`.
 | --- | --- |
 | `src/platform/android17/bootstrap/bootstrap.cpp` | NativeActivity startup, discovery, start-sequence capture, Binder FD retention and exec |
 | `src/platform/android17/bootstrap/framework_snapshot.*` | Pre-exec framework objects, exact member resolution and public ZIP/Parcel access |
-| `src/platform/android17/bootstrap/lief_catalog.*`, `parcel_compiler.*` | LIEF-backed DEX metadata and bounded reader extraction |
+| `src/platform/android17/bootstrap/dex_catalog.*`, `dex_instruction_decoder.*`, `parcel_compiler.*` | Verified AOSP DEX metadata, typed instruction decoding, and bounded reader extraction |
 | `src/platform/android17/bootstrap/parcel_native_compiler.*` | Bootstrap-only LLVM code generation with direct public NDK scalar reads |
 | `src/platform/android17/bootstrap/native_elf_linker.*` | Embedded LLD linking against the selected NDK stub and generated ELF validation |
 | `src/platform/android17/bootstrap/framework_discovery.*` | Probe equivalence and native/reference writer-oracle validation |

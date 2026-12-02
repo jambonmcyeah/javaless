@@ -1,6 +1,11 @@
 #include "bootstrap/parcel_compiler.h"
+#include "bootstrap/dex_instruction_decoder.h"
+
+#include <dex/dex_instruction-inl.h>
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <deque>
 #include <iomanip>
 #include <limits>
@@ -14,16 +19,16 @@
 namespace execapp {
 namespace {
 
-// Operand formats follow https://source.android.com/docs/core/runtime/dalvik-bytecode.
-// This file never reads a DEX header or reference table: LIEF supplies the
-// method bytes, instruction boundaries, descriptors, and indexed references.
+// AOSP libdexfile supplies method metadata and references. The bounded decoder
+// validates instruction extents before ART's typed accessors extract operands.
+// This compiler owns only Parcel semantics, bounded dataflow, and lowering.
 
 using parcel_program::Instruction;
 using parcel_program::Op;
+using DexInstruction = art::Instruction;
 constexpr uint32_t kNone = UINT32_MAX;
 constexpr size_t kMaxMethods = 128;
 constexpr size_t kMaxDepth = 16;
-constexpr size_t kMaxMethodBytes = 128 * 1024;
 constexpr size_t kMaxTotalMethodBytes = 1024 * 1024;
 constexpr size_t kMaxStateFacts = 256 * 1024;
 constexpr size_t kMaxAnalysisSteps = 65536;
@@ -47,12 +52,10 @@ bool ObjectType(const std::string& type) {
   return !type.empty() && (type.front() == 'L' || type.front() == '[');
 }
 int64_t SignedBits(uint64_t bits) {
-  return bits <= uint64_t{INT64_MAX} ? static_cast<int64_t>(bits)
-                                   : -1 - static_cast<int64_t>(~bits);
+  return std::bit_cast<int64_t>(bits);
 }
 int64_t Signed32(uint32_t bits) {
-  return bits <= uint32_t{INT32_MAX} ? static_cast<int64_t>(bits)
-                                   : static_cast<int64_t>(bits) - 0x100000000LL;
+  return std::bit_cast<int32_t>(bits);
 }
 
 struct Signature {
@@ -160,6 +163,7 @@ struct Node {
 };
 struct Frame {
   ReaderMethod method;
+  DecodedDexInstructions decoded;
   Signature signature;
   Frame* parent = nullptr;
   Node* caller = nullptr;
@@ -177,8 +181,8 @@ class Compiler {
 
   CompiledParcelReader Compile(const SnapshotMethod& method, SnapshotObjectId receiver) {
     if (!source_.find_method || !source_.method_reference || !source_.field_reference ||
-        !source_.type_reference || !source_.instruction_size)
-      throw std::runtime_error("missing LIEF bytecode-source callback");
+        !source_.type_reference)
+      throw std::runtime_error("missing DEX bytecode-source callback");
     zero_ = Allocate();
     Frame* root = NewFrame(method, nullptr, nullptr);
     State initial;
@@ -304,7 +308,7 @@ class Compiler {
       throw std::runtime_error("unsupported reader helper " + MethodName(key) + ": " + error);
     frame->signature = ParseSignature(frame->method.key.descriptor);
     const auto& method = frame->method;
-    if (method.bytecode.empty() || method.bytecode.size() > kMaxMethodBytes ||
+    if (method.bytecode.empty() || method.bytecode.size() > kMaxDexInstructionBytes ||
         (method.bytecode.size() & 1) || method.register_count == 0 ||
         method.input_words > method.register_count ||
         method.input_words != frame->signature.words + (method.is_static ? 0 : 1))
@@ -312,12 +316,38 @@ class Compiler {
     if (method.bytecode.size() > kMaxTotalMethodBytes - method_bytes_)
       throw std::runtime_error("reader helper bytecode budget exceeded");
     method_bytes_ += method.bytecode.size();
-    for (size_t pc = 0; pc < method.bytecode.size();) {
-      const size_t size = source_.instruction_size(method.bytecode, pc);
-      if (!size || (size & 1) || size > method.bytecode.size() - pc)
-        throw std::runtime_error("LIEF rejected instruction boundary in " + MethodName(key));
-      frame->sizes.emplace(pc, size);
-      pc += size;
+    auto decoded = DecodedDexInstructions::decode(method.bytecode);
+    if (!decoded) {
+      const auto& failure = decoded.error();
+      const std::string location = failure.dex_pc ? "DEX pc " + std::to_string(*failure.dex_pc) + ": " : "";
+      // This compiler still uses its legacy exception-to-bool/string boundary.
+      // The owned decoder reports structured errors without allocating or throwing.
+      throw std::runtime_error("AOSP rejected instruction boundaries in " + MethodName(key) +
+                               ": " + location + std::string(failure.message()));
+    }
+    frame->decoded = std::move(*decoded);
+    for (const auto& boundary : frame->decoded.boundaries()) {
+      if (!boundary.is_payload) frame->sizes.emplace(boundary.byte_offset, boundary.byte_size);
+    }
+    const auto boundary_at = [&](size_t byte_offset) {
+      return std::ranges::binary_search(frame->decoded.boundaries(), byte_offset, {},
+                                       &DexInstructionBoundary::byte_offset);
+    };
+    for (const auto& region : method.try_regions) {
+      const uint64_t start = uint64_t{region.start_dex_pc} * 2;
+      const uint64_t end = start + uint64_t{region.code_unit_count} * 2;
+      if (start >= end || end > method.bytecode.size() || !frame->sizes.contains(start) ||
+          (end != method.bytecode.size() && !boundary_at(end))) {
+        throw std::runtime_error("invalid DEX exception region boundary in " + MethodName(key));
+      }
+      for (const auto& handler : region.handlers) {
+        const auto* instruction = frame->decoded.instruction_at(uint64_t{handler.target_dex_pc} * 2);
+        if (instruction == nullptr ||
+            (instruction->Opcode() >= DexInstruction::MOVE_RESULT &&
+             instruction->Opcode() <= DexInstruction::MOVE_RESULT_OBJECT)) {
+          throw std::runtime_error("invalid DEX exception handler boundary in " + MethodName(key));
+        }
+      }
     }
     frame->base = Allocate(method.register_count);
     frame->result = Allocate();
@@ -369,13 +399,10 @@ class Compiler {
     }
     if (changed && !node.queued) { work_.push_back(id); node.queued = true; }
   }
-  uint16_t Word(const Node& node, size_t offset = 0) const {
-    const auto& bytes = node.frame->method.bytecode;
-    if (offset + 2 > node.frame->sizes.at(node.pc)) throw std::runtime_error("truncated instruction operand");
-    return uint16_t{bytes[node.pc + offset]} | (uint16_t{bytes[node.pc + offset + 1]} << 8);
-  }
-  uint32_t Word32(const Node& node, size_t offset) const {
-    return uint32_t{Word(node, offset)} | (uint32_t{Word(node, offset + 2)} << 16);
+  const DexInstruction& Dex(const Node& node) const {
+    const auto* instruction = node.frame->decoded.instruction_at(node.pc);
+    if (instruction == nullptr) throw std::runtime_error("offset is not an executable DEX instruction");
+    return *instruction;
   }
   uint32_t Register(const Node& node, uint32_t local) const {
     if (local >= node.frame->method.register_count) throw std::runtime_error("invalid DEX register index");
@@ -595,22 +622,23 @@ class Compiler {
     }
   }
   std::vector<uint32_t> InvokeRegisters(const Node& node) const {
-    const uint8_t opcode = static_cast<uint8_t>(Word(node));
-    const uint16_t first = Word(node);
+    const auto& instruction = Dex(node);
+    const auto count = static_cast<uint32_t>(instruction.VRegA());
+    if (count > parcel_program::kMaxRegisters ||
+        (node.frame->method.output_words && count > *node.frame->method.output_words)) {
+      throw std::runtime_error("invoke argument bound exceeds DEX outs_size or compiler limit");
+    }
     std::vector<uint32_t> registers;
-    if (opcode >= 0x74 && opcode <= 0x78) {
-      const uint32_t count = first >> 8;
-      const uint32_t start = Word(node, 4);
-      if (count > parcel_program::kMaxRegisters) throw std::runtime_error("invoke argument bound exceeded");
+    registers.reserve(count);
+    if (DexInstruction::FormatOf(instruction.Opcode()) == DexInstruction::k3rc) {
+      const uint32_t start = instruction.VRegC_3rc();
       for (uint32_t i = 0; i < count; ++i) registers.push_back(Register(node, start + i));
     } else {
-      const uint32_t count = first >> 12;
-      if (count > 5) throw std::runtime_error("invalid short invoke register count");
-      const uint16_t values = Word(node, 4);
-      for (uint32_t i = 0; i < count; ++i) {
-        const uint32_t local = i == 4 ? (first >> 8) & 15 : (values >> (i * 4)) & 15;
-        registers.push_back(Register(node, local));
-      }
+      if (count > DexInstruction::kMaxVarArgRegs)
+        throw std::runtime_error("invalid short invoke register count");
+      std::array<uint32_t, DexInstruction::kMaxVarArgRegs> locals{};
+      instruction.GetVarArgs(locals.data());
+      for (uint32_t i = 0; i < count; ++i) registers.push_back(Register(node, locals[i]));
     }
     return registers;
   }
@@ -720,30 +748,36 @@ class Compiler {
     // Only capture a non-Parcel factory result assigned directly to a known
     // real receiver's object field. Arbitrary Java results are never guessed.
     size_t pc = node.pc + node.frame->sizes.at(node.pc);
-    const auto& code = node.frame->method.bytecode;
-    if (!node.frame->sizes.count(pc) || code[pc] != 0x0c) return false;
-    const uint32_t result_local = code[pc + 1];
+    const auto* instruction = node.frame->decoded.instruction_at(pc);
+    if (instruction == nullptr || instruction->Opcode() != DexInstruction::MOVE_RESULT_OBJECT) return false;
+    const uint32_t result_local = instruction->VRegA_11x();
     pc += node.frame->sizes.at(pc);
-    if (node.frame->sizes.count(pc) && code[pc] == 0x1f) pc += node.frame->sizes.at(pc);
-    if (!node.frame->sizes.count(pc) || code[pc] != 0x5b || (code[pc + 1] & 15) != result_local)
+    instruction = node.frame->decoded.instruction_at(pc);
+    if (instruction != nullptr && instruction->Opcode() == DexInstruction::CHECK_CAST) {
+      pc += node.frame->sizes.at(pc);
+      instruction = node.frame->decoded.instruction_at(pc);
+    }
+    if (instruction == nullptr || instruction->Opcode() != DexInstruction::IPUT_OBJECT ||
+        instruction->VRegA_22c() != result_local)
       return false;
     Node probe; probe.frame = node.frame; probe.pc = pc;
-    const auto field = Field(probe, Word(probe, 2), false);
-    const Fact target = GetFact(state, Register(probe, code[pc + 1] >> 4));
+    const auto field = Field(probe, instruction->VRegC_22c(), false);
+    const Fact target = GetFact(state, Register(probe, instruction->VRegB_22c()));
     if (target.kind != Kind::Object || !target.snapshot || !ObjectType(field.descriptor)) return false;
     const Fact result = Snapshot(field, target);
     Materialize(node, state, node.frame->result, result);
     constants_.insert("factory result " + FieldKey(field) + " from " + MethodName(method));
     return true;
   }
-  void Invoke(Node& node, State& state, uint8_t opcode) {
+  void Invoke(Node& node, State& state, DexInstruction::Code opcode) {
     SnapshotMethod method;
     std::string error;
-    if (!source_.method_reference(node.frame->method.unit, Word(node, 2), &method, &error))
+    if (!source_.method_reference(node.frame->method.unit, Dex(node).VRegB(), &method, &error))
       throw std::runtime_error("unresolved invoke reference: " + error);
     const auto signature = ParseSignature(method.descriptor);
-    const bool is_static = opcode == 0x71 || opcode == 0x77;
-    const bool virtual_call = opcode == 0x6e || opcode == 0x72 || opcode == 0x74 || opcode == 0x78;
+    const bool is_static = opcode == DexInstruction::INVOKE_STATIC || opcode == DexInstruction::INVOKE_STATIC_RANGE;
+    const bool virtual_call = opcode == DexInstruction::INVOKE_VIRTUAL || opcode == DexInstruction::INVOKE_INTERFACE ||
+                              opcode == DexInstruction::INVOKE_VIRTUAL_RANGE || opcode == DexInstruction::INVOKE_INTERFACE_RANGE;
     const auto args = InvokeRegisters(node);
     if (args.size() != signature.words + (is_static ? 0 : 1))
       throw std::runtime_error("invoke argument count disagrees with method descriptor");
@@ -871,19 +905,18 @@ class Compiler {
   }
 
   void Transfer(Node& node) {
+    using enum DexInstruction::Code;
     State state = node.input;
     action_count_ -= node.actions.size();
     node.actions.clear();
-    const uint16_t first = Word(node);
-    const uint8_t opcode = static_cast<uint8_t>(first);
-    const uint32_t aa = first >> 8, a = aa & 15, b = aa >> 4;
+    const auto& instruction = Dex(node);
+    const auto opcode = instruction.Opcode();
     const auto reg = [&](uint32_t local) { return Register(node, local); };
-    if (opcode >= 0x01 && opcode <= 0x09) {
-      const unsigned form = (opcode - 1) % 3;
-      const uint32_t destination = reg(form == 0 ? a : form == 1 ? aa : Word(node, 2));
-      const uint32_t source = reg(form == 0 ? b : Word(node, form == 1 ? 2 : 4));
+    if (opcode >= MOVE && opcode <= MOVE_OBJECT_16) {
+      const uint32_t destination = reg(instruction.VRegA());
+      const uint32_t source = reg(instruction.VRegB());
       Copy(node, state, destination, source);
-      if (opcode >= 0x04 && opcode <= 0x06) {
+      if (opcode >= MOVE_WIDE && opcode <= MOVE_WIDE_16) {
         if (destination + 1 >= node.frame->base + node.frame->method.register_count)
           throw std::runtime_error("wide move exceeds register frame");
         Fact high; high.kind = Kind::HighWord; state[destination + 1] = high;
@@ -891,46 +924,48 @@ class Compiler {
       }
       Next(node, state); return;
     }
-    if (opcode >= 0x0a && opcode <= 0x0c) {
+    if (opcode >= MOVE_RESULT && opcode <= MOVE_RESULT_OBJECT) {
       auto preceding = node.frame->sizes.find(node.pc);
       if (preceding == node.frame->sizes.begin())
         throw std::runtime_error("move-result does not immediately follow an invoke");
       --preceding;
-      const uint8_t previous_op = node.frame->method.bytecode[preceding->first];
-      if (!((previous_op >= 0x6e && previous_op <= 0x72) ||
-            (previous_op >= 0x74 && previous_op <= 0x78)))
+      const auto previous_op = node.frame->decoded.instruction_at(preceding->first)->Opcode();
+      if (preceding->first + preceding->second != node.pc ||
+          !((previous_op >= INVOKE_VIRTUAL && previous_op <= INVOKE_INTERFACE) ||
+            (previous_op >= INVOKE_VIRTUAL_RANGE && previous_op <= INVOKE_INTERFACE_RANGE)))
         throw std::runtime_error("move-result does not immediately follow an invoke");
-      Copy(node, state, reg(aa), node.frame->result);
-      if (opcode == 0x0b) {
-        Fact high; high.kind = Kind::HighWord; state[reg(aa + 1)] = high;
-        Add(node, Op::Const, reg(aa + 1));
+      const auto destination = instruction.VRegA_11x();
+      Copy(node, state, reg(destination), node.frame->result);
+      if (opcode == MOVE_RESULT_WIDE) {
+        Fact high; high.kind = Kind::HighWord; state[reg(destination + 1)] = high;
+        Add(node, Op::Const, reg(destination + 1));
       }
       Next(node, state); return;
     }
-    if (opcode >= 0x0e && opcode <= 0x11) {
+    if (opcode >= RETURN_VOID && opcode <= RETURN_OBJECT) {
       const auto& type = node.frame->signature.result;
-      const uint8_t expected = type == "V" ? 0x0e : ObjectType(type) ? 0x11 :
-                               type == "J" || type == "D" ? 0x10 : 0x0f;
+      const auto expected = type == "V" ? RETURN_VOID : ObjectType(type) ? RETURN_OBJECT :
+                            type == "J" || type == "D" ? RETURN_WIDE : RETURN;
       if (opcode != expected) throw std::runtime_error("return opcode does not match method signature");
       if (node.frame->parent) {
         Node& caller = *node.frame->caller;
-        if (opcode != 0x0e) Copy(node, state, caller.frame->result, reg(aa));
+        if (opcode != RETURN_VOID) Copy(node, state, caller.frame->result, reg(instruction.VRegA_11x()));
         else state.erase(caller.frame->result);
         Edge(node, NodeAt(caller.frame, caller.pc + caller.frame->sizes.at(caller.pc)), state);
       } else Add(node, Op::Halt);
       return;
     }
-    if (opcode >= 0x12 && opcode <= 0x19) {
+    if (opcode >= CONST_4 && opcode <= CONST_WIDE_HIGH16) {
       int64_t value = 0;
-      const uint32_t destination = reg(opcode == 0x12 ? a : aa);
-      if (opcode == 0x12) value = b < 8 ? b : static_cast<int64_t>(b) - 16;
-      else if (opcode == 0x13 || opcode == 0x16) value = static_cast<int16_t>(Word(node, 2));
-      else if (opcode == 0x14 || opcode == 0x17) value = Signed32(Word32(node, 2));
-      else if (opcode == 0x15) value = Signed32(uint32_t{Word(node, 2)} << 16);
-      else if (opcode == 0x18) value = SignedBits(uint64_t{Word32(node, 2)} | (uint64_t{Word32(node, 6)} << 32));
-      else value = SignedBits(uint64_t{Word(node, 2)} << 48);
+      const uint32_t destination = reg(instruction.VRegA());
+      if (opcode == CONST_4) value = instruction.VRegB_11n();
+      else if (opcode == CONST_16 || opcode == CONST_WIDE_16) value = instruction.VRegB_21s();
+      else if (opcode == CONST || opcode == CONST_WIDE_32) value = instruction.VRegB_31i();
+      else if (opcode == CONST_HIGH16) value = Signed32(uint32_t{instruction.VRegB_21h()} << 16);
+      else if (opcode == CONST_WIDE) value = SignedBits(instruction.VRegB_51l());
+      else value = SignedBits(uint64_t{instruction.VRegB_21h()} << 48);
       Materialize(node, state, destination, Constant(value));
-      if (opcode >= 0x16) {
+      if (opcode >= CONST_WIDE_16) {
         if (destination + 1 >= node.frame->base + node.frame->method.register_count)
           throw std::runtime_error("wide constant exceeds register frame");
         Fact high; high.kind = Kind::HighWord; state[destination + 1] = high;
@@ -938,121 +973,125 @@ class Compiler {
       }
       Next(node, state); return;
     }
-    if (opcode == 0x1c) {
+    if (opcode == CONST_CLASS) {
       if (!node.object_identity) node.object_identity = ++identities_;
       Fact object;
       object.kind = Kind::Object;
       object.identity = node.object_identity;
       object.type = "Ljava/lang/Class;";
-      object.literal_class = Type(node, Word(node, 2));
+      object.literal_class = Type(node, instruction.VRegB_21c());
       object.literal_owner = node.frame->method.key.owner;
       // Resolve only when metadata is actually required. A Class argument to
       // an already modeled Parcel primitive does not need another JNI query.
-      Materialize(node, state, reg(aa), object);
+      Materialize(node, state, reg(instruction.VRegA_21c()), object);
       Next(node, state); return;
     }
-    if (opcode == 0x1a || opcode == 0x1b || opcode == 0x22) {
+    if (opcode == CONST_STRING || opcode == CONST_STRING_JUMBO || opcode == NEW_INSTANCE) {
       if (!node.object_identity) node.object_identity = ++identities_;
       Fact object; object.kind = Kind::Object; object.identity = node.object_identity;
-      object.type = opcode == 0x22 ? Type(node, Word(node, 2)) : "Ljava/lang/String;";
-      Materialize(node, state, reg(aa), object);
+      object.type = opcode == NEW_INSTANCE ? Type(node, instruction.VRegB_21c()) : "Ljava/lang/String;";
+      Materialize(node, state, reg(instruction.VRegA()), object);
       Next(node, state); return;
     }
-    if (opcode == 0x1f) {
-      const auto old = GetFact(state, reg(aa));
+    if (opcode == CHECK_CAST) {
+      const auto destination = reg(instruction.VRegA_21c());
+      const auto old = GetFact(state, destination);
       if (old.kind == Kind::Uninitialized) throw std::runtime_error("cast of uninitialized register");
-      if (old.kind == Kind::WireObject || old.kind == Kind::Opaque) state[reg(aa)].type = Type(node, Word(node, 2));
+      if (old.kind == Kind::WireObject || old.kind == Kind::Opaque)
+        state[destination].type = Type(node, instruction.VRegB_21c());
       Next(node, state); return;
     }
-    if (opcode == 0x1d || opcode == 0x1e) {
-      if (GetFact(state, reg(aa)).kind != Kind::Object)
+    if (opcode == MONITOR_ENTER || opcode == MONITOR_EXIT) {
+      if (GetFact(state, reg(instruction.VRegA_11x())).kind != Kind::Object)
         throw std::runtime_error("monitor receiver is not a proven bootstrap object");
       Next(node, state); return;
     }
-    if (opcode == 0x21) {
-      if (GetFact(state, reg(b)).kind != Kind::WireObject)
+    if (opcode == ARRAY_LENGTH) {
+      const auto destination = reg(instruction.VRegA_12x());
+      const auto source = reg(instruction.VRegB_12x());
+      if (GetFact(state, source).kind != Kind::WireObject)
         throw std::runtime_error("array-length is not derived from incoming array");
-      Add(node, Op::ArrayLength, reg(a), reg(b)); state[reg(a)] = Numeric();
+      Add(node, Op::ArrayLength, destination, source); state[destination] = Numeric();
       Next(node, state); return;
     }
-    if (opcode >= 0x28 && opcode <= 0x2a) {
-      const int64_t distance = opcode == 0x28 ? static_cast<int8_t>(aa) :
-                               opcode == 0x29 ? static_cast<int16_t>(Word(node, 2)) : Signed32(Word32(node, 2));
-      Edge(node, NodeAt(node.frame, BranchPc(node, distance)), state); return;
+    if (opcode >= GOTO && opcode <= GOTO_32) {
+      Edge(node, NodeAt(node.frame, BranchPc(node, instruction.GetTargetOffset())), state); return;
     }
-    if (opcode >= 0x32 && opcode <= 0x3d) {
+    if (opcode >= IF_EQ && opcode <= IF_LEZ) {
       static constexpr Op comparisons[] = {Op::Eq, Op::Ne, Op::Lt, Op::Ge, Op::Gt, Op::Le};
-      const bool with_zero = opcode >= 0x38;
-      Branch(node, state, comparisons[(opcode - 0x32) % 6], reg(with_zero ? aa : a),
-             with_zero ? zero_ : reg(b), BranchPc(node, static_cast<int16_t>(Word(node, 2))));
+      const bool with_zero = opcode >= IF_EQZ;
+      Branch(node, state, comparisons[(opcode - IF_EQ) % 6], reg(instruction.VRegA()),
+             with_zero ? zero_ : reg(instruction.VRegB_22t()), BranchPc(node, instruction.GetTargetOffset()));
       return;
     }
-    if (opcode >= 0x52 && opcode <= 0x66) {
-      const bool is_static = opcode >= 0x60;
-      const bool store = opcode >= 0x59 && opcode <= 0x5f;
-      const auto field = Field(node, Word(node, 2), is_static);
+    if (opcode >= IGET && opcode <= SGET_SHORT) {
+      const bool is_static = opcode >= SGET;
+      const bool store = opcode >= IPUT && opcode <= IPUT_SHORT;
+      const auto field = Field(node, is_static ? instruction.VRegB_21c() : instruction.VRegC_22c(), is_static);
+      const uint32_t local = instruction.VRegA();
       if (is_static) {
         Fact fact = IntrinsicStatic(field);
         if (fact.kind == Kind::Uninitialized) fact = Snapshot(field, {});
-        Materialize(node, state, reg(aa), fact);
+        Materialize(node, state, reg(local), fact);
       } else {
-        const Fact receiver = GetFact(state, reg(b));
+        const Fact receiver = GetFact(state, reg(instruction.VRegB_22c()));
         const uint32_t slot = FieldSlot(receiver, field);
         if (store) {
-          const Fact value = GetFact(state, reg(a));
+          const Fact value = GetFact(state, reg(local));
           LabelOrigin(value, field);
-          Copy(node, state, slot, reg(a));
+          Copy(node, state, slot, reg(local));
           state[slot].field = FieldName(field);
         } else {
           if (!state.count(slot)) {
             const Fact fact = Snapshot(field, receiver);
             Materialize(node, state, slot, fact);
           }
-          Copy(node, state, reg(a), slot);
+          Copy(node, state, reg(local), slot);
         }
       }
-      if (opcode == 0x53 || opcode == 0x61) {
-        const uint32_t high_slot = reg((is_static ? aa : a) + 1);
+      if (opcode == IGET_WIDE || opcode == SGET_WIDE) {
+        const uint32_t high_slot = reg(local + 1);
         Fact high; high.kind = Kind::HighWord; state[high_slot] = high;
         Add(node, Op::Const, high_slot);
       }
       Next(node, state); return;
     }
-    if ((opcode >= 0x6e && opcode <= 0x72) || (opcode >= 0x74 && opcode <= 0x78)) {
+    if ((opcode >= INVOKE_VIRTUAL && opcode <= INVOKE_INTERFACE) ||
+        (opcode >= INVOKE_VIRTUAL_RANGE && opcode <= INVOKE_INTERFACE_RANGE)) {
       Invoke(node, state, opcode); return;
     }
-    if (opcode == 0x81 || opcode == 0x84) {
-      const Fact source = GetFact(state, reg(b));
+    if (opcode == INT_TO_LONG || opcode == LONG_TO_INT) {
+      const auto destination = reg(instruction.VRegA_12x());
+      const auto input = reg(instruction.VRegB_12x());
+      const Fact source = GetFact(state, input);
       if (source.kind != Kind::Number && source.kind != Kind::Constant)
         throw std::runtime_error("unsupported primitive conversion input");
-      if (opcode == 0x84) {
-        Add(node, Op::AddImm, reg(a), reg(b));
-        state[reg(a)] = source.kind == Kind::Constant ? Constant(Signed32(static_cast<uint32_t>(source.number))) : Numeric();
+      if (opcode == LONG_TO_INT) {
+        Add(node, Op::AddImm, destination, input);
+        state[destination] = source.kind == Kind::Constant ? Constant(Signed32(static_cast<uint32_t>(source.number))) : Numeric();
       } else {
-        Copy(node, state, reg(a), reg(b));
-        Fact high; high.kind = Kind::HighWord; state[reg(a + 1)] = high;
-        Add(node, Op::Const, reg(a + 1));
+        Copy(node, state, destination, input);
+        const auto high_slot = reg(instruction.VRegA_12x() + 1);
+        Fact high; high.kind = Kind::HighWord; state[high_slot] = high;
+        Add(node, Op::Const, high_slot);
       }
       Next(node, state); return;
     }
-    if (opcode == 0x90 || opcode == 0x91 || opcode == 0xb0 || opcode == 0xb1 ||
-        opcode == 0xd0 || opcode == 0xd5 || opcode == 0xd6 || opcode == 0xd7 ||
-        opcode == 0xd8 || opcode == 0xdd || opcode == 0xde || opcode == 0xdf) {
-      const bool literal = opcode >= 0xd0;
-      const bool short_literal = opcode >= 0xd8;
-      const bool two_address = opcode == 0xb0 || opcode == 0xb1;
-      const uint32_t destination = reg(literal ? (short_literal ? aa : a) : (two_address ? a : aa));
-      const uint32_t left = reg(literal ? (short_literal ? Word(node, 2) & 255 : b) :
-                                (two_address ? a : Word(node, 2) & 255));
+    if (opcode == ADD_INT || opcode == SUB_INT || opcode == ADD_INT_2ADDR || opcode == SUB_INT_2ADDR ||
+        opcode == ADD_INT_LIT16 || opcode == AND_INT_LIT16 || opcode == OR_INT_LIT16 || opcode == XOR_INT_LIT16 ||
+        opcode == ADD_INT_LIT8 || opcode == AND_INT_LIT8 || opcode == OR_INT_LIT8 || opcode == XOR_INT_LIT8) {
+      const bool literal = opcode >= ADD_INT_LIT16;
+      const bool two_address = opcode == ADD_INT_2ADDR || opcode == SUB_INT_2ADDR;
+      const uint32_t destination = reg(instruction.VRegA());
+      const uint32_t left = reg(two_address ? instruction.VRegA() : instruction.VRegB());
       const Fact left_fact = GetFact(state, left);
       if (left_fact.kind != Kind::Constant && left_fact.kind != Kind::Number)
         throw std::runtime_error("arithmetic input is not a wire number");
       if (literal) {
-        const int64_t immediate = short_literal ? static_cast<int8_t>(Word(node, 2) >> 8) :
-                                                 static_cast<int16_t>(Word(node, 2));
-        const Op operation = opcode == 0xd5 || opcode == 0xdd ? Op::AndImm :
-                             opcode == 0xd6 || opcode == 0xde ? Op::OrImm :
-                             opcode == 0xd7 || opcode == 0xdf ? Op::XorImm : Op::AddImm;
+        const int64_t immediate = instruction.VRegC();
+        const Op operation = opcode == AND_INT_LIT16 || opcode == AND_INT_LIT8 ? Op::AndImm :
+                             opcode == OR_INT_LIT16 || opcode == OR_INT_LIT8 ? Op::OrImm :
+                             opcode == XOR_INT_LIT16 || opcode == XOR_INT_LIT8 ? Op::XorImm : Op::AddImm;
         Add(node, operation, destination, left, 0, immediate);
         if (left_fact.kind == Kind::Constant) {
           const uint32_t x = static_cast<uint32_t>(left_fact.number), y = static_cast<uint32_t>(immediate);
@@ -1060,11 +1099,11 @@ class Compiler {
                                      operation == Op::OrImm ? x | y : operation == Op::XorImm ? x ^ y : x + y));
         } else state[destination] = Numeric();
       } else {
-        const uint32_t right = reg(two_address ? b : Word(node, 2) >> 8);
+        const uint32_t right = reg(two_address ? instruction.VRegB() : instruction.VRegC());
         const Fact right_fact = GetFact(state, right);
         if (right_fact.kind != Kind::Constant && right_fact.kind != Kind::Number)
           throw std::runtime_error("arithmetic input is not a wire number");
-        const bool subtract = opcode == 0x91 || opcode == 0xb1;
+        const bool subtract = opcode == SUB_INT || opcode == SUB_INT_2ADDR;
         Add(node, subtract ? Op::Sub : Op::Add, destination, left, right);
         if (left_fact.kind == Kind::Constant && right_fact.kind == Kind::Constant) {
           const uint32_t x = static_cast<uint32_t>(left_fact.number), y = static_cast<uint32_t>(right_fact.number);
@@ -1073,7 +1112,7 @@ class Compiler {
       }
       Next(node, state); return;
     }
-    if (opcode == 0 && first == 0) { Next(node, state); return; }
+    if (opcode == NOP) { Next(node, state); return; }
     std::ostringstream unsupported;
     unsupported << "unsupported reachable DEX opcode 0x" << std::hex << unsigned(opcode);
     throw std::runtime_error(unsupported.str());
