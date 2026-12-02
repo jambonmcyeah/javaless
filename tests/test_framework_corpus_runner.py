@@ -245,6 +245,7 @@ class FrameworkCorpusTests(unittest.TestCase):
         with mock.patch.object(corpus, "build_probe", side_effect=build) as compiler, \
              mock.patch.object(corpus, "inspect_fixture", side_effect=results) as inspector:
             status = corpus.main(["--llvm-config", "unused", "--aosp-dex-manifest", str(self.root / "synthetic-dex-manifest.json"),
+                                  "--aosp-binder-manifest", str(self.root / "synthetic-binder-manifest.json"),
                                   "--framework", f"first={self.jar}",
                                   "--framework", f"second={self.root / 'other.jar'}",
                                   "--output", str(output)])
@@ -254,6 +255,27 @@ class FrameworkCorpusTests(unittest.TestCase):
         report = json.loads(output.read_text())
         self.assertEqual(report["status"], "failed")
         self.assertEqual([row["status"] for row in report["fixtures"]], ["failed", "passed"])
+
+    def test_binder_manifest_environment_and_explicit_override_are_forwarded(self):
+        environment_manifest = self.root / "environment-binder.json"
+        explicit_manifest = self.root / "explicit-binder.json"
+
+        def build(args, directory, report):
+            report.update({"status": "passed", "llvm": {"version": "17.0.6"}})
+            return directory / "probe"
+
+        for override in (False, True):
+            arguments = ["--llvm-config", "unused", "--aosp-dex-manifest", str(self.root / "dex.json"),
+                         "--framework", f"fixture={self.jar}", "--output", str(self.root / "report.json")]
+            if override:
+                arguments += ["--aosp-binder-manifest", str(explicit_manifest)]
+            with self.subTest(override=override), \
+                 mock.patch.dict(os.environ, {"EXECAPP_BINDER_MANIFEST": str(environment_manifest)}), \
+                 mock.patch.object(corpus, "build_probe", side_effect=build) as compiler, \
+                 mock.patch.object(corpus, "inspect_fixture", return_value={"label": "fixture", "status": "passed"}):
+                self.assertEqual(corpus.main(arguments), 0)
+                self.assertEqual(compiler.call_args.args[0].aosp_binder_manifest,
+                                 explicit_manifest if override else environment_manifest)
 
 
 if __name__ == "__main__":

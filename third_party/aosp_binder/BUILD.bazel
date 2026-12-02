@@ -1,0 +1,124 @@
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("@rules_python//python:defs.bzl", "py_test")
+load(":build_config.bzl", "AOSP_BINDER_COPTS", "AOSP_BINDER_DEFINES", "AOSP_BINDER_INCLUDE_DIRS", "AOSP_BINDER_KERNEL_SOURCES", "AOSP_BINDER_RPC_SOURCES", "AOSP_BINDER_SERVICE_SOURCES", "AOSP_UTILS_SOURCES", "BINDER_ROOT", "CUTILS_ROOT", "UTILS_ROOT")
+
+package(default_visibility = ["//visibility:public"])
+
+_SERVICE_HEADERS = [BINDER_ROOT + "include/binder/" + name for name in [
+    "IServiceManager.h", "IServiceManagerFFI.h", "IShellCallback.h",
+]] + ["include/javaless/android17/kernel_service_manager.h"]
+
+exports_files(["UPSTREAM.json", "README.md", "build_config.bzl", "NOTICE"])
+
+bool_flag(
+    name = "enable_rpc",
+    build_setting_default = False,
+)
+
+config_setting(
+    name = "rpc_enabled",
+    flag_values = {":enable_rpc": "true"},
+)
+
+config_setting(
+    name = "android",
+    constraint_values = ["@platforms//os:android"],
+)
+
+filegroup(
+    name = "source_files",
+    srcs = glob(["upstream/**", "include/**", "host_include/**", "adapters/**", "patches/**", "licenses/**", "tests/**"]) + [
+        "BUILD.bazel", "UPSTREAM.json", "build_config.bzl", "README.md", "NOTICE", "verify_sources.py",
+        "services.UPSTREAM.json", "SERVICES.md",
+        "//third_party/android_support:source_files",
+    ],
+)
+
+cc_library(
+    name = "logging",
+    srcs = select({":android": [], "//conditions:default": ["adapters/host_log.cpp"]}),
+    hdrs = glob([BINDER_ROOT + "liblog_stub/include/**/*.h"]) + select({":android": [], "//conditions:default": glob(["host_include/**/*.h"])}),
+    includes = [BINDER_ROOT + "liblog_stub/include"] + select({":android": [], "//conditions:default": ["host_include"]}),
+    copts = AOSP_BINDER_COPTS,
+    linkopts = select({":android": ["-llog"], "//conditions:default": []}),
+    linkstatic = True,
+)
+
+cc_library(
+    name = "libutils",
+    srcs = AOSP_UTILS_SOURCES,
+    hdrs = glob([UTILS_ROOT + "**/*.h", CUTILS_ROOT + "include/**/*.h", "upstream/system-core/libsystem/include/**/*.h"]),
+    includes = [UTILS_ROOT + "binder/include", UTILS_ROOT + "include", CUTILS_ROOT + "include", "upstream/system-core/libsystem/include"],
+    defines = ["ANDROID_UTILS_CALLSTACK_ENABLED=0"],
+    copts = AOSP_BINDER_COPTS,
+    deps = [":logging", "//third_party/android_support:android_base_support"],
+    linkopts = select({":android": [], "//conditions:default": ["-pthread"]}),
+    linkstatic = True,
+)
+
+cc_library(
+    name = "memory_support",
+    srcs = [CUTILS_ROOT + "native_handle.cpp"] + select({
+        ":android": [CUTILS_ROOT + "ashmem-dev.cpp"],
+        "//conditions:default": [CUTILS_ROOT + "ashmem-host.cpp"],
+    }),
+    hdrs = glob([CUTILS_ROOT + "**/*.h"]),
+    includes = [CUTILS_ROOT + "include"],
+    copts = AOSP_BINDER_COPTS,
+    deps = [":libutils", "//third_party/android_support:android_base_support"],
+    linkstatic = True,
+)
+
+cc_library(
+    name = "binder_kernel",
+    srcs = AOSP_BINDER_KERNEL_SOURCES + select({":rpc_enabled": AOSP_BINDER_RPC_SOURCES, "//conditions:default": []}),
+    hdrs = glob([BINDER_ROOT + "**/*.h", "include/**/*.h", "upstream/system-core/libsystem/include/**/*.h", "upstream/bionic/libc/kernel/uapi/**/*.h"], exclude = _SERVICE_HEADERS),
+    includes = AOSP_BINDER_INCLUDE_DIRS,
+    copts = AOSP_BINDER_COPTS,
+    defines = AOSP_BINDER_DEFINES + select({":rpc_enabled": ["JAVALESS_BINDER_ENABLE_RPC=1"], "//conditions:default": ["JAVALESS_BINDER_ENABLE_RPC=0"]}),
+    deps = [":libutils", ":memory_support", "//third_party/android_support:android_base_support"] + select({":rpc_enabled": ["@boringssl//:ssl", "@boringssl//:crypto"], "//conditions:default": []}),
+    linkopts = select({":android": ["-landroid"], "//conditions:default": ["-pthread"]}),
+    linkstatic = True,
+)
+
+alias(name = "parcel", actual = ":binder_kernel")
+alias(name = "binder_core", actual = ":binder_kernel")
+
+cc_library(
+    name = "binder_services",
+    srcs = AOSP_BINDER_SERVICE_SOURCES + ["adapters/kernel_service_manager.cpp"],
+    hdrs = _SERVICE_HEADERS,
+    includes = [BINDER_ROOT + "include", "include"],
+    copts = AOSP_BINDER_COPTS,
+    deps = [
+        ":binder_kernel",
+        "//src/platform/android17/protocol/binder_services:cpp_bindings",
+    ],
+    target_compatible_with = ["@platforms//os:android"],
+    linkstatic = True,
+)
+
+cc_test(
+    name = "libutils_test",
+    srcs = ["tests/libutils_test.cpp"],
+    copts = ["-std=c++23"],
+    deps = [":libutils"],
+)
+
+py_test(
+    name = "source_integrity_test",
+    srcs = ["verify_sources.py"],
+    main = "verify_sources.py",
+    data = [":source_files"],
+)
+
+cc_test(
+    name = "rpc_roundtrip_test",
+    srcs = ["tests/rpc_roundtrip_test.cpp"],
+    copts = ["-std=c++23"],
+    deps = [":binder_kernel"],
+    target_compatible_with = select({":rpc_enabled": [], "//conditions:default": ["@platforms//:incompatible"]}),
+    timeout = "short",
+)

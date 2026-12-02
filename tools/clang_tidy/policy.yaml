@@ -1,0 +1,27 @@
+# Optional clang-tidy 22.1 query checks. See README.md before enabling.
+# The queries are grounded in the 22.1 documentation but have not been run here.
+Checks: '-*,custom-javaless-noexcept,custom-javaless-no-throw'
+WarningsAsErrors: ''
+CustomChecks:
+  - Name: javaless-noexcept
+    Query: |
+      match functionDecl(
+        isExpansionInMainFile(),
+        unless(isImplicit()),
+        unless(isDeleted()),
+        unless(isTemplateInstantiation()),
+        unless(isNoThrow())
+      ).bind("function")
+    Diagnostic:
+      - BindName: function
+        Message: 'project-owned functions need noexcept; return recoverable failures through std::expected'
+        Level: Warning
+  - Name: javaless-no-throw
+    Query: |
+      match cxxThrowExpr(
+        isExpansionInMainFile()
+      ).bind("throw")
+    Diagnostic:
+      - BindName: throw
+        Message: 'explicit throw is prohibited in project-owned code'
+        Level: Warning

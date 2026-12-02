@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "repository": "https://android.googlesource.com/platform/frameworks/native",
+  "revision": "ae266dcb706d083868578cfedce381ef44488a07",
+  "tag": "android-17.0.0_r1",
+  "archive_url": "https://android.googlesource.com/platform/frameworks/native/+archive/ae266dcb706d083868578cfedce381ef44488a07/libs/binder.tar.gz",
+  "archive_sha256": "35dfa46fdc602e31bf72ee93ed1e95d70163970ea76eae225e7cf70dae218a33",
+  "files": [
+    {
+      "path": "aidl/android/os/IServiceManager.aidl",
+      "bytes": 6791,
+      "sha256": "1c88032834ee984e8c51c6a6572d4128f6864e592d975b73cfe4f4934e4a6b90",
+      "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/aidl/android/os/IServiceManager.aidl?format=TEXT"
+    },
+    {
+      "path": "aidl/android/os/IClientCallback.aidl",
+      "bytes": 1550,
+      "sha256": "287e2c4ce4debe0d1d883d66eee8cbf63910b86bd3e508fab64f5b806d15776a",
+      "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/aidl/android/os/IClientCallback.aidl?format=TEXT"
+    },
+    {
+      "path": "aidl/android/os/IServiceCallback.aidl",
+      "bytes": 946,
+      "sha256": "031e31e46fc31cfaececb3b9eb69b3bd4792b07a16549212fa1d1b5ae8cc0989",
+      "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/aidl/android/os/IServiceCallback.aidl?format=TEXT"
+    },
+    {
+      "path": "aidl/android/os/Service.aidl",
+      "bytes": 930,
+      "sha256": "3eee345a8eb96aef9cf3f86fe71cf390d10390b014d543966eef25dcb02ec176",
+      "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/aidl/android/os/Service.aidl?format=TEXT"
+    },
+    {
+      "path": "aidl/android/os/ServiceWithMetadata.aidl",
+      "bytes": 898,
+      "sha256": "66048c1ecfd73c084e76c267ab5a7862e25f2d57075f97a24ce5f39819566f3f",
+      "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/aidl/android/os/ServiceWithMetadata.aidl?format=TEXT"
+    },
+    {
+      "path": "aidl/android/os/ServiceDebugInfo.aidl",
+      "bytes": 980,
+      "sha256": "f62aaf6f4606609daec0995b234281bc73cf74d3ed4e9f8c46f516c4b3aa2f6b",
+      "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/aidl/android/os/ServiceDebugInfo.aidl?format=TEXT"
+    },
+    {
+      "path": "aidl/android/os/ConnectionInfo.aidl",
+      "bytes": 972,
+      "sha256": "2d8ba6075b12d0667824386790518cc956c04e811c9b6080444f214fb49a21fa",
+      "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/aidl/android/os/ConnectionInfo.aidl?format=TEXT"
+    }
+  ]
+}

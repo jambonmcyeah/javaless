@@ -1,0 +1,1889 @@
+{
+  "schema": 1,
+  "name": "Selected AOSP Binder and libutils native Bazel port",
+  "version": "android-17.0.0_r1",
+  "binder_revision": "ae266dcb706d083868578cfedce381ef44488a07",
+  "system_core_revision": "545d2487e38192a2ce25040897ced877cf6b4f53",
+  "license": "Apache-2.0 selected AOSP sources; Binder UAPI GPL-2.0 WITH Linux-syscall-note; original notices retained",
+  "projects": {
+    "frameworks-native": {
+      "repository": "https://android.googlesource.com/platform/frameworks/native",
+      "revision": "ae266dcb706d083868578cfedce381ef44488a07",
+      "tag": "android-17.0.0_r1"
+    },
+    "system-core": {
+      "repository": "https://android.googlesource.com/platform/system/core",
+      "revision": "545d2487e38192a2ce25040897ced877cf6b4f53",
+      "tag": "android-17.0.0_r1"
+    },
+    "bionic": {
+      "repository": "https://android.googlesource.com/platform/bionic",
+      "revision": "06356e41c5ed7b12220b24c05ba4fdb873b126a7",
+      "tag": "android-17.0.0_r1"
+    },
+    "kernel-headers": {
+      "repository": "https://android.googlesource.com/platform/external/kernel-headers",
+      "revision": "68a96878f2ce5dd13f49c366bb9dabe48975e2ad",
+      "tag": "android-17.0.0_r1"
+    },
+    "linux-license": {
+      "repository": "https://android.googlesource.com/kernel/common",
+      "revision": "aef13bd66e4253fd6729f1587bfa68650cff9402",
+      "selection": "Linux syscall license exception text only; not compiled kernel code"
+    }
+  },
+  "files": [
+    {
+      "path": "host_include/android/log.h",
+      "sha256": "c3b1cfc7bb12e09d73b383329afa2dc6487112b1baa151c301c5369f7013b8a9",
+      "bytes": 1625,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/liblog_stub/include/android/log.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/liblog_stub/include/android/log.h?format=TEXT",
+        "sha256": "18a9e2033bd2cbf1dea13b0e883e1c2954d9710edcec1e8517339f2297eba18d"
+      },
+      "patch": "patches/selected-port.patch"
+    },
+    {
+      "path": "licenses/GPL-2.0.txt",
+      "sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+      "bytes": 18092,
+      "upstream": {
+        "project": "kernel-headers",
+        "path": "NOTICE",
+        "url": "https://android.googlesource.com/platform/external/kernel-headers/+/68a96878f2ce5dd13f49c366bb9dabe48975e2ad/NOTICE?format=TEXT",
+        "sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643"
+      }
+    },
+    {
+      "path": "licenses/Linux-syscall-note.txt",
+      "sha256": "8e378ab93586eb55135d3bc119cce787f7324f48394777d00c34fa3d0be3303f",
+      "bytes": 1258,
+      "upstream": {
+        "project": "linux-license",
+        "path": "LICENSES/exceptions/Linux-syscall-note",
+        "url": "https://android.googlesource.com/kernel/common/+/aef13bd66e4253fd6729f1587bfa68650cff9402/LICENSES/exceptions/Linux-syscall-note?format=TEXT",
+        "sha256": "8e378ab93586eb55135d3bc119cce787f7324f48394777d00c34fa3d0be3303f"
+      }
+    },
+    {
+      "path": "licenses/kernel-binder-original.h.txt",
+      "sha256": "113ff9a33e0285d2f9cc443e074ad4e7c17f30814e92fa7ec890ef7402779c62",
+      "bytes": 18765,
+      "upstream": {
+        "project": "kernel-headers",
+        "path": "original/uapi/linux/android/binder.h",
+        "url": "https://android.googlesource.com/platform/external/kernel-headers/+/68a96878f2ce5dd13f49c366bb9dabe48975e2ad/original/uapi/linux/android/binder.h?format=TEXT",
+        "sha256": "113ff9a33e0285d2f9cc443e074ad4e7c17f30814e92fa7ec890ef7402779c62"
+      }
+    },
+    {
+      "path": "upstream/bionic/libc/kernel/README.md",
+      "sha256": "95a63026197557ac5c4eb78f0eb4d54808be9be1e2f73f864893558aba5eeda5",
+      "bytes": 4529,
+      "upstream": {
+        "project": "bionic",
+        "path": "libc/kernel/README.md",
+        "url": "https://android.googlesource.com/platform/bionic/+/06356e41c5ed7b12220b24c05ba4fdb873b126a7/libc/kernel/README.md?format=TEXT",
+        "sha256": "95a63026197557ac5c4eb78f0eb4d54808be9be1e2f73f864893558aba5eeda5"
+      }
+    },
+    {
+      "path": "upstream/bionic/libc/kernel/uapi/linux/android/binder.h",
+      "sha256": "ccdccf5df0f7aa3006b465fc774738fab7b351fcde5025e035ce569237fceca7",
+      "bytes": 7718,
+      "upstream": {
+        "project": "bionic",
+        "path": "libc/kernel/uapi/linux/android/binder.h",
+        "url": "https://android.googlesource.com/platform/bionic/+/06356e41c5ed7b12220b24c05ba4fdb873b126a7/libc/kernel/uapi/linux/android/binder.h?format=TEXT",
+        "sha256": "ccdccf5df0f7aa3006b465fc774738fab7b351fcde5025e035ce569237fceca7"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/NOTICE",
+      "sha256": "5f28c11f8b1b3f97b9d42c74b85371ebf4127f241b799279bcecd69f7ee542dc",
+      "bytes": 17680,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "NOTICE",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/NOTICE?format=TEXT",
+        "sha256": "5f28c11f8b1b3f97b9d42c74b85371ebf4127f241b799279bcecd69f7ee542dc"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/Binder.cpp",
+      "sha256": "0241ac12793d1ed4db9154c9e6fe8c72e56bab3c93d8536e03dbdf08a42dad8d",
+      "bytes": 39114,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/Binder.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/Binder.cpp?format=TEXT",
+        "sha256": "e3be5513c065c053bca2cfd1a23e0dc2683aacc05d6e55abfb96eb0b58ee385e"
+      },
+      "patch": "patches/selected-port.patch"
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/BpBinder.cpp",
+      "sha256": "ffc062f2b38a247e5ef81cea4dd0e76ce04f45eefac43f80578230b7ce1e0450",
+      "bytes": 34875,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/BpBinder.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/BpBinder.cpp?format=TEXT",
+        "sha256": "7936e039808b6b278fd6f0157fe5a082d3737ca6df4ce034b7e489290c2041c1"
+      },
+      "patch": "patches/selected-port.patch"
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/BufferedTextOutput.cpp",
+      "sha256": "1daf7f6eef0c0deee3a98ac25c3e8309bcb966b3be3e4db00c475fae127f3183",
+      "bytes": 8023,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/BufferedTextOutput.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/BufferedTextOutput.cpp?format=TEXT",
+        "sha256": "1daf7f6eef0c0deee3a98ac25c3e8309bcb966b3be3e4db00c475fae127f3183"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/BufferedTextOutput.h",
+      "sha256": "dcdacce04e51ef992c39b4b4e0298842b6530358a1403276075c8b728d594a8a",
+      "bytes": 1868,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/BufferedTextOutput.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/BufferedTextOutput.h?format=TEXT",
+        "sha256": "dcdacce04e51ef992c39b4b4e0298842b6530358a1403276075c8b728d594a8a"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/BuildFlags.h",
+      "sha256": "f70352747bbadeba5909962dc56594d2a247f46f0234687b651f4c0ca75b5cce",
+      "bytes": 1134,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/BuildFlags.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/BuildFlags.h?format=TEXT",
+        "sha256": "f70352747bbadeba5909962dc56594d2a247f46f0234687b651f4c0ca75b5cce"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/Constants.h",
+      "sha256": "51c64806d4b89a2ccedc296cdd34a8c267b5e362ccd98eab4b974ae8c0c1f733",
+      "bytes": 1541,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/Constants.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/Constants.h?format=TEXT",
+        "sha256": "51c64806d4b89a2ccedc296cdd34a8c267b5e362ccd98eab4b974ae8c0c1f733"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/Debug.cpp",
+      "sha256": "a249f12c388f96c5d467490b16f8c54286742318c1d370f4735c0fb06d0e1de2",
+      "bytes": 8801,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/Debug.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/Debug.cpp?format=TEXT",
+        "sha256": "a249f12c388f96c5d467490b16f8c54286742318c1d370f4735c0fb06d0e1de2"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/Debug.h",
+      "sha256": "29226184e990ef1e140270c2bebff3762b5174faf97978c0a5666a82e504958e",
+      "bytes": 1504,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/Debug.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/Debug.h?format=TEXT",
+        "sha256": "29226184e990ef1e140270c2bebff3762b5174faf97978c0a5666a82e504958e"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/FdTrigger.cpp",
+      "sha256": "a7295c7f264a62c7f7769769f681088699c7a4c87bbbeed9ce28f1ee1e8b51b0",
+      "bytes": 4236,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/FdTrigger.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/FdTrigger.cpp?format=TEXT",
+        "sha256": "a7295c7f264a62c7f7769769f681088699c7a4c87bbbeed9ce28f1ee1e8b51b0"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/FdTrigger.h",
+      "sha256": "e8347e3f376c8521a4d0f49d95483fb6c0b6234ebe8fa9f0173c4cd6293f7b69",
+      "bytes": 1977,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/FdTrigger.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/FdTrigger.h?format=TEXT",
+        "sha256": "e8347e3f376c8521a4d0f49d95483fb6c0b6234ebe8fa9f0173c4cd6293f7b69"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/FdUtils.h",
+      "sha256": "98839cc1c1929ebf39c1f2f00206efcc9c0171ddd41caf5dfc6cae24ada1d7eb",
+      "bytes": 2746,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/FdUtils.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/FdUtils.h?format=TEXT",
+        "sha256": "98839cc1c1929ebf39c1f2f00206efcc9c0171ddd41caf5dfc6cae24ada1d7eb"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/IInterface.cpp",
+      "sha256": "d8201113faa81ccc8a87cad36996cfe0c3f8796289189aaa909737e87e56a550",
+      "bytes": 1352,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/IInterface.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/IInterface.cpp?format=TEXT",
+        "sha256": "d8201113faa81ccc8a87cad36996cfe0c3f8796289189aaa909737e87e56a550"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/IMemory.cpp",
+      "sha256": "62dc30a782aeaea57f406f79cecab5a7536422964c0f996c834658ec9f3c8dc1",
+      "bytes": 15910,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/IMemory.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/IMemory.cpp?format=TEXT",
+        "sha256": "4707171b56b7393302f4186d225d4ec9332fc30fb793eb8ed0fb5c73baa124e3"
+      },
+      "patch": "patches/selected-port.patch"
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/IPCThreadState.cpp",
+      "sha256": "3fd4464b180784a9540f6afd0e2d0a35b6155b64c7e531c570ec6d1465832e9f",
+      "bytes": 61400,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/IPCThreadState.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/IPCThreadState.cpp?format=TEXT",
+        "sha256": "fc99ee6e7dd14b358b87969a60d9cf7a3235e002ef854bf3caff5e6c11fc7ccc"
+      },
+      "patch": "patches/selected-port.patch"
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/IServiceManager.cpp",
+      "bytes": 22368,
+      "sha256": "1b73149b9865baf4852c3b3c5d0255d31a45beab1ef16dcfc59d62381ca4b3e1",
+      "upstream": {
+        "project": "frameworks-native",
+        "revision": "ae266dcb706d083868578cfedce381ef44488a07",
+        "path": "libs/binder/IServiceManager.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/IServiceManager.cpp?format=TEXT",
+        "sha256": "142e9567f3d6f940d6190db5e5bbc3216198abd56305d0fb13d6061da43a59e2"
+      },
+      "patch": "patches/selected-port.patch"
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/IServiceManagerFFI.cpp",
+      "bytes": 1229,
+      "sha256": "df79bfd2fbb2df2d6b27f74b4e5705dfd1eae0af9b5e4b2ce57a65fa965124da",
+      "upstream": {
+        "project": "frameworks-native",
+        "revision": "ae266dcb706d083868578cfedce381ef44488a07",
+        "path": "libs/binder/IServiceManagerFFI.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/IServiceManagerFFI.cpp?format=TEXT",
+        "sha256": "25eb2c1c2bb461b131cdefdd0848ca6652faf8ba87e7a1725fe85a428124c952"
+      },
+      "patch": "patches/selected-port.patch"
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/IShellCallback.cpp",
+      "bytes": 2801,
+      "sha256": "2cc3efdc0ec2072d2581e3890305bf2cccb764613a7fec6a80da21bfdab65512",
+      "upstream": {
+        "project": "frameworks-native",
+        "revision": "ae266dcb706d083868578cfedce381ef44488a07",
+        "path": "libs/binder/IShellCallback.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/IShellCallback.cpp?format=TEXT",
+        "sha256": "2cc3efdc0ec2072d2581e3890305bf2cccb764613a7fec6a80da21bfdab65512"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/JavaBBinderBase.cpp",
+      "sha256": "3c8c7f6769b6e4e771286383caf5fa3f870651887b0042866fa23312efa39151",
+      "bytes": 998,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/JavaBBinderBase.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/JavaBBinderBase.cpp?format=TEXT",
+        "sha256": "3c8c7f6769b6e4e771286383caf5fa3f870651887b0042866fa23312efa39151"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/JvmUtils.h",
+      "sha256": "b3a7278e88544fda59b94edffc4ef6f8fead01524de29d00370591cf7f48efc3",
+      "bytes": 1428,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/JvmUtils.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/JvmUtils.h?format=TEXT",
+        "sha256": "b3a7278e88544fda59b94edffc4ef6f8fead01524de29d00370591cf7f48efc3"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/MemoryBase.cpp",
+      "sha256": "4b8029933c08e8f3d5509d257f3f1a9352b3001c838f4b7e0a329f4468e936cb",
+      "bytes": 1274,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/MemoryBase.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/MemoryBase.cpp?format=TEXT",
+        "sha256": "4b8029933c08e8f3d5509d257f3f1a9352b3001c838f4b7e0a329f4468e936cb"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/MemoryDealer.cpp",
+      "sha256": "a42933356d9b01d9350e486988c460c0ec760c372519321bf4aacdcb4257cfeb",
+      "bytes": 14032,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/MemoryDealer.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/MemoryDealer.cpp?format=TEXT",
+        "sha256": "a42933356d9b01d9350e486988c460c0ec760c372519321bf4aacdcb4257cfeb"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/MemoryHeapBase.cpp",
+      "sha256": "025c2da408e67cfe419dd67f103517baaac025b7801cfffff4dea271fac718e2",
+      "bytes": 7121,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/MemoryHeapBase.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/MemoryHeapBase.cpp?format=TEXT",
+        "sha256": "025c2da408e67cfe419dd67f103517baaac025b7801cfffff4dea271fac718e2"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/OS.h",
+      "sha256": "70741a6a934f5fcd5a8c09c96186410ecf48edd27223279e27a75ef6ff9e27aa",
+      "bytes": 1870,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/OS.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/OS.h?format=TEXT",
+        "sha256": "a80528ba21fc89daf0ad2ba9fc1fdeaa905c7cb925072990213618ef33bdc19d"
+      },
+      "patch": "patches/selected-port.patch"
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/OS_unix_base.cpp",
+      "sha256": "07f75dffe50a2d33a0f6da56f97e5d64b5099f9209f83edb03b5d8c040552eb3",
+      "bytes": 5935,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/OS_unix_base.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/OS_unix_base.cpp?format=TEXT",
+        "sha256": "d558af459c3851ecde1a040ffe8c03df5b2309d3fcccafe272b2ba9f4be9477f"
+      },
+      "patch": "patches/selected-port.patch"
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/Parcel.cpp",
+      "sha256": "6d9bf729a3f8a10c4a35f992afcd0858547765d88f8f1c3739985f26ed71a9f9",
+      "bytes": 133581,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/Parcel.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/Parcel.cpp?format=TEXT",
+        "sha256": "6bbfcef1478c0d97465d40980c864d07764c5f97b67d5eb6601089697f9b14fa"
+      },
+      "patch": "patches/selected-port.patch"
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/ParcelFileDescriptor.cpp",
+      "sha256": "54b78aca3e238e33d28e897a6181aaebbf7bdd07ffa189ffc3752bc21b6f6063",
+      "bytes": 1283,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/ParcelFileDescriptor.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/ParcelFileDescriptor.cpp?format=TEXT",
+        "sha256": "54b78aca3e238e33d28e897a6181aaebbf7bdd07ffa189ffc3752bc21b6f6063"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/ProcessState.cpp",
+      "sha256": "6fce2a468a12b013a103941713e8e2381712065e7bc166065c2fb47615a8392b",
+      "bytes": 22533,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/ProcessState.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/ProcessState.cpp?format=TEXT",
+        "sha256": "9d50ceeb70712f99dc71230aac4ccb3b0e089822aaef5c38339da4da2ca7a81d"
+      },
+      "patch": "patches/selected-port.patch"
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/RecordedTransaction.cpp",
+      "sha256": "a906d17f47805320ee0ce72a7232b708ca2e3bab142317224659a1eb0cc39c51",
+      "bytes": 17363,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/RecordedTransaction.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/RecordedTransaction.cpp?format=TEXT",
+        "sha256": "a906d17f47805320ee0ce72a7232b708ca2e3bab142317224659a1eb0cc39c51"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/RpcServer.cpp",
+      "sha256": "b210ba343bff611bbb2b8460464a7cec1fba384276a813ebaa68fbe4d2e90982",
+      "bytes": 27882,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/RpcServer.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/RpcServer.cpp?format=TEXT",
+        "sha256": "b210ba343bff611bbb2b8460464a7cec1fba384276a813ebaa68fbe4d2e90982"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/RpcSession.cpp",
+      "sha256": "a440cab8da8469a40f6042431536e02ebe6961a018d2833c556b5bc32434979f",
+      "bytes": 41000,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/RpcSession.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/RpcSession.cpp?format=TEXT",
+        "sha256": "a440cab8da8469a40f6042431536e02ebe6961a018d2833c556b5bc32434979f"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/RpcSocketAddress.h",
+      "sha256": "0370be94ac50e1cc3bb729c0af45702b90377cd49df28e416c3d7c2e41a74d8b",
+      "bytes": 5380,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/RpcSocketAddress.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/RpcSocketAddress.h?format=TEXT",
+        "sha256": "0370be94ac50e1cc3bb729c0af45702b90377cd49df28e416c3d7c2e41a74d8b"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/RpcState.cpp",
+      "sha256": "e94449864a4de7985e25a8f8acb21880aeda228b4f95998c1cf360c715f17385",
+      "bytes": 65404,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/RpcState.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/RpcState.cpp?format=TEXT",
+        "sha256": "e94449864a4de7985e25a8f8acb21880aeda228b4f95998c1cf360c715f17385"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/RpcState.h",
+      "sha256": "a09511e302288d7a8c7b3b33045817bbb360f8a1c0f4e702200d6d9d52f05043",
+      "bytes": 13814,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/RpcState.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/RpcState.h?format=TEXT",
+        "sha256": "a09511e302288d7a8c7b3b33045817bbb360f8a1c0f4e702200d6d9d52f05043"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/RpcTlsUtils.cpp",
+      "sha256": "c423500fc1464775a725a5296ed436ff8a74322ebaed52a6fc7f0b7e65ec4e40",
+      "bytes": 4288,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/RpcTlsUtils.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/RpcTlsUtils.cpp?format=TEXT",
+        "sha256": "c423500fc1464775a725a5296ed436ff8a74322ebaed52a6fc7f0b7e65ec4e40"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/RpcTransportRaw.cpp",
+      "sha256": "111bfebf16434d932227be2f7b37ebfea724010d91a723d5c6bb97059bfe74f9",
+      "bytes": 4176,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/RpcTransportRaw.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/RpcTransportRaw.cpp?format=TEXT",
+        "sha256": "111bfebf16434d932227be2f7b37ebfea724010d91a723d5c6bb97059bfe74f9"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/RpcTransportTls.cpp",
+      "sha256": "92a6cdef68760bc7148bbdff20755a94f60bfa0bf538735a367d683761da5415",
+      "bytes": 21966,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/RpcTransportTls.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/RpcTransportTls.cpp?format=TEXT",
+        "sha256": "92a6cdef68760bc7148bbdff20755a94f60bfa0bf538735a367d683761da5415"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/RpcTransportUtils.h",
+      "sha256": "325098240ccb2b0ffbcdcaaaff19b7bbe1797d5ef5382adad97b5053099bcb3f",
+      "bytes": 8739,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/RpcTransportUtils.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/RpcTransportUtils.h?format=TEXT",
+        "sha256": "325098240ccb2b0ffbcdcaaaff19b7bbe1797d5ef5382adad97b5053099bcb3f"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/RpcWireFormat.h",
+      "sha256": "ed4e4c284c88aa8f87c4543b4f1573f99e270891b6e6dcab54016e5d45887611",
+      "bytes": 5616,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/RpcWireFormat.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/RpcWireFormat.h?format=TEXT",
+        "sha256": "ed4e4c284c88aa8f87c4543b4f1573f99e270891b6e6dcab54016e5d45887611"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/Stability.cpp",
+      "sha256": "2cef9154753a9d16f77ce1ee9730f9478b30080f6921b16dc28d0439a5fc8768",
+      "bytes": 6453,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/Stability.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/Stability.cpp?format=TEXT",
+        "sha256": "2cef9154753a9d16f77ce1ee9730f9478b30080f6921b16dc28d0439a5fc8768"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/Static.cpp",
+      "sha256": "8f6e60353524cd32f84d34d70a2d29a9241dd8b177abb1fac3b5fd4d088c0896",
+      "bytes": 1572,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/Static.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/Static.cpp?format=TEXT",
+        "sha256": "8f6e60353524cd32f84d34d70a2d29a9241dd8b177abb1fac3b5fd4d088c0896"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/Static.h",
+      "sha256": "cb2dfb3fe4ae5b717f8cae8bacdb6b7213e229bb449dc32827f4a9825ad06d43",
+      "bytes": 890,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/Static.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/Static.h?format=TEXT",
+        "sha256": "cb2dfb3fe4ae5b717f8cae8bacdb6b7213e229bb449dc32827f4a9825ad06d43"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/Status.cpp",
+      "sha256": "95b8b1b6c31501512a704381b37f317851a61822302610c328e392e0d25c03a0",
+      "bytes": 9324,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/Status.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/Status.cpp?format=TEXT",
+        "sha256": "95b8b1b6c31501512a704381b37f317851a61822302610c328e392e0d25c03a0"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/TextOutput.cpp",
+      "sha256": "5029bedb76b022b563bf64c66e70ce54ca7cfcca39be3c1934280c7404135ea6",
+      "bytes": 1955,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/TextOutput.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/TextOutput.cpp?format=TEXT",
+        "sha256": "5029bedb76b022b563bf64c66e70ce54ca7cfcca39be3c1934280c7404135ea6"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/Utils.cpp",
+      "sha256": "a50429c54ae1c84265c98344e56c1541d2202cbc8d3b5c1b95f3d2140a660aee",
+      "bytes": 1311,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/Utils.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/Utils.cpp?format=TEXT",
+        "sha256": "a50429c54ae1c84265c98344e56c1541d2202cbc8d3b5c1b95f3d2140a660aee"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/Utils.h",
+      "sha256": "a784bd0d529c1e242273fb7ec238abf86ec67855b7f6e60052b66f6b2f271416",
+      "bytes": 5194,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/Utils.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/Utils.h?format=TEXT",
+        "sha256": "c9757bec297472577c33934ef7147a33906323344f55e40b0cfc22771816794e"
+      },
+      "patch": "patches/selected-port.patch"
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/binder_module.h",
+      "sha256": "48f0e0a19af6fd6fdc5fc2a1a8cf47d119ee0c699d64187f013a9b437ac70272",
+      "bytes": 1055,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/binder_module.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/binder_module.h?format=TEXT",
+        "sha256": "48f0e0a19af6fd6fdc5fc2a1a8cf47d119ee0c699d64187f013a9b437ac70272"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/file.cpp",
+      "sha256": "5cb75a1976b99d71ba75ae2175f182e5031ecf8c0b331386e0c4eb7023e9e99e",
+      "bytes": 1592,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/file.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/file.cpp?format=TEXT",
+        "sha256": "5cb75a1976b99d71ba75ae2175f182e5031ecf8c0b331386e0c4eb7023e9e99e"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/file.h",
+      "sha256": "3d44805203831a0d7753e67f52d8dec61d55fb3c39ca5d0a5ae5246945011824",
+      "bytes": 1125,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/file.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/file.h?format=TEXT",
+        "sha256": "3d44805203831a0d7753e67f52d8dec61d55fb3c39ca5d0a5ae5246945011824"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/Binder.h",
+      "sha256": "cc8c5d38a6bfc5c2c0dd760152cd0406b81e9cd36ba7404ba8f302b08ef72ee1",
+      "bytes": 10748,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include/binder/Binder.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/Binder.h?format=TEXT",
+        "sha256": "12f99306c16e6d3c620ee740e4ba7751ecb4062ea1818aab2579f29c7ce95781"
+      },
+      "patch": "patches/selected-port.patch"
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/BpBinder.h",
+      "sha256": "fe48a84809a4af3427bb73e61f000540fb0d04a9134e7aea74d97175036e1469",
+      "bytes": 10209,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include/binder/BpBinder.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/BpBinder.h?format=TEXT",
+        "sha256": "ba9c76dd96e5a096cbf1ff3f9f8d05b55187086834fc51633d190f83d06de9fc"
+      },
+      "patch": "patches/selected-port.patch"
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/Common.h",
+      "sha256": "7ff4dfcb3b659dc352ebb12b1aaac014c44f8e9574308be37b19f5965c13c2be",
+      "bytes": 1953,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include/binder/Common.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/Common.h?format=TEXT",
+        "sha256": "7ff4dfcb3b659dc352ebb12b1aaac014c44f8e9574308be37b19f5965c13c2be"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/Delegate.h",
+      "bytes": 3398,
+      "sha256": "51e12c212ae01d390b0edf9962edce5c9cb3e417f04caf9482bb34714b055dfd",
+      "upstream": {
+        "project": "frameworks-native",
+        "revision": "ae266dcb706d083868578cfedce381ef44488a07",
+        "path": "libs/binder/include/binder/Delegate.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/Delegate.h?format=TEXT",
+        "sha256": "51e12c212ae01d390b0edf9962edce5c9cb3e417f04caf9482bb34714b055dfd"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/Enums.h",
+      "bytes": 1421,
+      "sha256": "57a62020282e25133dd1dd0ea9522e8408efbfc5681e3de55393d1f7ed53079f",
+      "upstream": {
+        "project": "frameworks-native",
+        "revision": "ae266dcb706d083868578cfedce381ef44488a07",
+        "path": "libs/binder/include/binder/Enums.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/Enums.h?format=TEXT",
+        "sha256": "57a62020282e25133dd1dd0ea9522e8408efbfc5681e3de55393d1f7ed53079f"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/Functional.h",
+      "sha256": "67e88c51371d81dfcb7103df4e349328940d79e7e6f28a298e570b36da5c1c14",
+      "bytes": 2175,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include/binder/Functional.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/Functional.h?format=TEXT",
+        "sha256": "67e88c51371d81dfcb7103df4e349328940d79e7e6f28a298e570b36da5c1c14"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/IBinder.h",
+      "sha256": "e540a2bc58aa8b5246f8a59c3dfc0dec529b9cb381bcbbb510a4c9136deb13a5",
+      "bytes": 15139,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include/binder/IBinder.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/IBinder.h?format=TEXT",
+        "sha256": "c1dc372af7342da636b6a3e6b15ae2c0998d77fb17d61733012cf5f169fbe410"
+      },
+      "patch": "patches/selected-port.patch"
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/IInterface.h",
+      "sha256": "becde71a3feccb0d537c16f880478247e78c298db078797969f650b32f914735",
+      "bytes": 11385,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include/binder/IInterface.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/IInterface.h?format=TEXT",
+        "sha256": "becde71a3feccb0d537c16f880478247e78c298db078797969f650b32f914735"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/IMemory.h",
+      "sha256": "7cca32495862a898dc4d5f056127edee64f7a6d06fced55899b2f1114f94dd72",
+      "bytes": 4007,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include/binder/IMemory.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/IMemory.h?format=TEXT",
+        "sha256": "7cca32495862a898dc4d5f056127edee64f7a6d06fced55899b2f1114f94dd72"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/IPCThreadState.h",
+      "sha256": "680375357b372efbf1bc2ba03b941a56f753c117f38697b5448088eb5b6cc30b",
+      "bytes": 12280,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include/binder/IPCThreadState.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/IPCThreadState.h?format=TEXT",
+        "sha256": "6addb0cc56a6cb5690e4d26dae134b6c9f63a6623b9c635e3cc3c6e805d9f5c1"
+      },
+      "patch": "patches/selected-port.patch"
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/IServiceManager.h",
+      "bytes": 9346,
+      "sha256": "0321611255aa8067d651acb0502a735191566cb9bc0e2b965daabc3fa11e4429",
+      "upstream": {
+        "project": "frameworks-native",
+        "revision": "ae266dcb706d083868578cfedce381ef44488a07",
+        "path": "libs/binder/include/binder/IServiceManager.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/IServiceManager.h?format=TEXT",
+        "sha256": "d7a93fed058bbf1588b96151611a9eb8c82abc598602a5fdce13205ba4b85875"
+      },
+      "patch": "patches/selected-port.patch"
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/IServiceManagerFFI.h",
+      "bytes": 864,
+      "sha256": "fb6e1650fa364be512303f4a573bb8c3385fbfe3505c9d729f34cc8861463cd5",
+      "upstream": {
+        "project": "frameworks-native",
+        "revision": "ae266dcb706d083868578cfedce381ef44488a07",
+        "path": "libs/binder/include/binder/IServiceManagerFFI.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/IServiceManagerFFI.h?format=TEXT",
+        "sha256": "003ac7462dc86d7efbe0fef0161186608c46674f060b322f310e0fd96e98e97e"
+      },
+      "patch": "patches/selected-port.patch"
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/IShellCallback.h",
+      "bytes": 1634,
+      "sha256": "3e2ccc98d8f5185dfc3e366bfa78ce0c93b13d249654a1f56d50a82137a73e36",
+      "upstream": {
+        "project": "frameworks-native",
+        "revision": "ae266dcb706d083868578cfedce381ef44488a07",
+        "path": "libs/binder/include/binder/IShellCallback.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/IShellCallback.h?format=TEXT",
+        "sha256": "3e2ccc98d8f5185dfc3e366bfa78ce0c93b13d249654a1f56d50a82137a73e36"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/MemoryBase.h",
+      "sha256": "a142a51662f93154b4656b36593cdc266db2ab105b12e55dac3d1992c2a7f482",
+      "bytes": 1442,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include/binder/MemoryBase.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/MemoryBase.h?format=TEXT",
+        "sha256": "a142a51662f93154b4656b36593cdc266db2ab105b12e55dac3d1992c2a7f482"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/MemoryDealer.h",
+      "sha256": "89f32e54e1282e62fdf18ec0ffe479a7897431ca98ff9a826b4a84a80fd17859",
+      "bytes": 2023,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include/binder/MemoryDealer.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/MemoryDealer.h?format=TEXT",
+        "sha256": "89f32e54e1282e62fdf18ec0ffe479a7897431ca98ff9a826b4a84a80fd17859"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/MemoryHeapBase.h",
+      "sha256": "f2bcc777d814c3af0b105b833a0fca762ec18a4905817aff4411801ba898c01f",
+      "bytes": 4135,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include/binder/MemoryHeapBase.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/MemoryHeapBase.h?format=TEXT",
+        "sha256": "f2bcc777d814c3af0b105b833a0fca762ec18a4905817aff4411801ba898c01f"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/Parcel.h",
+      "sha256": "7c47787e4407cd052e4e36ca07a92736fa36c2ff557a54e71d94e4645fff4f66",
+      "bytes": 79340,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include/binder/Parcel.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/Parcel.h?format=TEXT",
+        "sha256": "2b63fab837a0d2204cf2bae4f12b344788a12da50f3cf7e9db8b74b9304bee5b"
+      },
+      "patch": "patches/selected-port.patch"
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/ParcelFileDescriptor.h",
+      "sha256": "61b54e2b7120fcf408a0fcc1030fe48f3c38d203c5f6e064c82dfe863278cad1",
+      "bytes": 2515,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include/binder/ParcelFileDescriptor.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/ParcelFileDescriptor.h?format=TEXT",
+        "sha256": "61b54e2b7120fcf408a0fcc1030fe48f3c38d203c5f6e064c82dfe863278cad1"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/Parcelable.h",
+      "sha256": "e19eb5f4d2ea855ec2a44dae438798cf51c42daa1bb6a8f7b054864384db5012",
+      "bytes": 2755,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include/binder/Parcelable.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/Parcelable.h?format=TEXT",
+        "sha256": "e19eb5f4d2ea855ec2a44dae438798cf51c42daa1bb6a8f7b054864384db5012"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/PersistableBundle.h",
+      "sha256": "0dbe082ddac96fa54ca2ead07f6571435e5f93557683d22abeda26ffcb26c004",
+      "bytes": 5924,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include/binder/PersistableBundle.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/PersistableBundle.h?format=TEXT",
+        "sha256": "0dbe082ddac96fa54ca2ead07f6571435e5f93557683d22abeda26ffcb26c004"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/ProcessState.h",
+      "sha256": "ec3419c6f25e2bfd91354a5820d76cd29be92f77e082f37ec2bb980d698e2ac6",
+      "bytes": 8181,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include/binder/ProcessState.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/ProcessState.h?format=TEXT",
+        "sha256": "ec3419c6f25e2bfd91354a5820d76cd29be92f77e082f37ec2bb980d698e2ac6"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/RecordedTransaction.h",
+      "sha256": "4ed6ef336d7c79cd324c6d9c120bb14f1c531c9b5849a4e0e217bef76c1d10d5",
+      "bytes": 3176,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include/binder/RecordedTransaction.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/RecordedTransaction.h?format=TEXT",
+        "sha256": "4ed6ef336d7c79cd324c6d9c120bb14f1c531c9b5849a4e0e217bef76c1d10d5"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/RpcCertificateFormat.h",
+      "sha256": "1271d4869ca90ed369068c3d91f2c493251a5d82765e507d89ce133a249033f7",
+      "bytes": 1082,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include/binder/RpcCertificateFormat.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/RpcCertificateFormat.h?format=TEXT",
+        "sha256": "1271d4869ca90ed369068c3d91f2c493251a5d82765e507d89ce133a249033f7"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/RpcKeyFormat.h",
+      "sha256": "ead34da0ccda73dbbc6d63d6d5963da611768d914299aaaaa81de5ba2491839b",
+      "bytes": 1051,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include/binder/RpcKeyFormat.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/RpcKeyFormat.h?format=TEXT",
+        "sha256": "ead34da0ccda73dbbc6d63d6d5963da611768d914299aaaaa81de5ba2491839b"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/RpcServer.h",
+      "sha256": "9d2a9b92de66dae2c9386a6d7bea1e23da15a12bf770b09c1aa1dfe2419e495d",
+      "bytes": 12203,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include/binder/RpcServer.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/RpcServer.h?format=TEXT",
+        "sha256": "f9c8d4c8263e162f7f774094ccb00d256f41d8e3e3f50726d1f8305208c0a5b1"
+      },
+      "patch": "patches/selected-port.patch"
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/RpcSession.h",
+      "sha256": "b85c44d7387195ece05bb216ee6987cc43e6588285784daa7ba445319a56cdf4",
+      "bytes": 17566,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include/binder/RpcSession.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/RpcSession.h?format=TEXT",
+        "sha256": "ca5577cd493c050d49385f80dcc0882ff0c75f613f2ba832ae68ae9a0c883d04"
+      },
+      "patch": "patches/selected-port.patch"
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/RpcThreads.h",
+      "sha256": "d8a9f00162404d45237d47a0e4fc4d3819986d2d9960f9fe687b021b0ce56afd",
+      "bytes": 4373,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include/binder/RpcThreads.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/RpcThreads.h?format=TEXT",
+        "sha256": "d8a9f00162404d45237d47a0e4fc4d3819986d2d9960f9fe687b021b0ce56afd"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/RpcTransport.h",
+      "sha256": "f0364f503d72426b34c322571ff9705b1291884b7c84d96802aecf08d9e3dc72",
+      "bytes": 7281,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include/binder/RpcTransport.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/RpcTransport.h?format=TEXT",
+        "sha256": "f0364f503d72426b34c322571ff9705b1291884b7c84d96802aecf08d9e3dc72"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/RpcTransportRaw.h",
+      "sha256": "4fef40e5427c6a12872608ded0f4ae328eb921f9c28e77f0a0c2f09a22f345e3",
+      "bytes": 1571,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include/binder/RpcTransportRaw.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/RpcTransportRaw.h?format=TEXT",
+        "sha256": "e184caecbfd1f2db87337a1c9af7a66e84f84fb84bd91dd17dac67ea150c93bc"
+      },
+      "patch": "patches/selected-port.patch"
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/Stability.h",
+      "sha256": "b9ee5f87c44868fdc5bea1fd2302b870620b6bf671a359e590b61206a06be52e",
+      "bytes": 8486,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include/binder/Stability.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/Stability.h?format=TEXT",
+        "sha256": "b9ee5f87c44868fdc5bea1fd2302b870620b6bf671a359e590b61206a06be52e"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/Status.h",
+      "sha256": "2c7dc20b998da7553f90f5045d57b4d337ab29cbf602b74159c3a9ae7e652583",
+      "bytes": 6809,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include/binder/Status.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/Status.h?format=TEXT",
+        "sha256": "2c7dc20b998da7553f90f5045d57b4d337ab29cbf602b74159c3a9ae7e652583"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/TextOutput.h",
+      "sha256": "77b254114fad11150dd3a84b7ab55d3c9c9828064d96f6e8136754e0973dc56d",
+      "bytes": 5634,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include/binder/TextOutput.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/TextOutput.h?format=TEXT",
+        "sha256": "77b254114fad11150dd3a84b7ab55d3c9c9828064d96f6e8136754e0973dc56d"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/Trace.h",
+      "sha256": "23bdf3d6bb4244ffd9dcd182b2969d7d8ade05c90948bca4d780f8bbad963131",
+      "bytes": 1642,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include/binder/Trace.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/Trace.h?format=TEXT",
+        "sha256": "c2566308f4ba1ed814093b7f01241197d5910a721149f06c91bd764eab77d682"
+      },
+      "patch": "patches/selected-port.patch"
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/unique_fd.h",
+      "sha256": "89ae0cb6bcb2517093128d25a9bea12311df436773b58f953b4ada2f510b46f1",
+      "bytes": 3344,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include/binder/unique_fd.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/unique_fd.h?format=TEXT",
+        "sha256": "89ae0cb6bcb2517093128d25a9bea12311df436773b58f953b4ada2f510b46f1"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include_private/binder/internal/JavaBBinderBase.h",
+      "sha256": "c0e85ad186e0bba9e0c329edfd55beb6544c11637986216d47fc084e04e2091e",
+      "bytes": 1350,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include_private/binder/internal/JavaBBinderBase.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include_private/binder/internal/JavaBBinderBase.h?format=TEXT",
+        "sha256": "c0e85ad186e0bba9e0c329edfd55beb6544c11637986216d47fc084e04e2091e"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include_tls/binder/RpcAuth.h",
+      "sha256": "1b8b06a45cf6fc7c90cd35b05423fa734dcf8414ee790cc3d38a6edefe7cbef8",
+      "bytes": 1655,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include_tls/binder/RpcAuth.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include_tls/binder/RpcAuth.h?format=TEXT",
+        "sha256": "1b8b06a45cf6fc7c90cd35b05423fa734dcf8414ee790cc3d38a6edefe7cbef8"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include_tls/binder/RpcCertificateVerifier.h",
+      "sha256": "b0e76d22cf4b294095fc376f5f79fc1fb029d3db12523fdb104bb3c3da43f5c6",
+      "bytes": 1507,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include_tls/binder/RpcCertificateVerifier.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include_tls/binder/RpcCertificateVerifier.h?format=TEXT",
+        "sha256": "b0e76d22cf4b294095fc376f5f79fc1fb029d3db12523fdb104bb3c3da43f5c6"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include_tls/binder/RpcTlsUtils.h",
+      "sha256": "9039f850acb654fa36c3c23f92eb2576b1ca62aaa64e095fbb588aba420cf737",
+      "bytes": 1465,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include_tls/binder/RpcTlsUtils.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include_tls/binder/RpcTlsUtils.h?format=TEXT",
+        "sha256": "9039f850acb654fa36c3c23f92eb2576b1ca62aaa64e095fbb588aba420cf737"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include_tls/binder/RpcTransportTls.h",
+      "sha256": "d6b066f5e35a8435e35dabca884896c837b929804b82b5536a3d50d9bbafbacc",
+      "bytes": 1827,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/include_tls/binder/RpcTransportTls.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include_tls/binder/RpcTransportTls.h?format=TEXT",
+        "sha256": "f937374d8364a3d7bdd297baffc1fb15c412faaa40ad6b39387b8b86e855f299"
+      },
+      "patch": "patches/selected-port.patch"
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/liblog_stub/include/log/log.h",
+      "sha256": "56a01f1ed21c1a870a5338852e692f2e92873986e441692431c344ae548aaa30",
+      "bytes": 3947,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/liblog_stub/include/log/log.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/liblog_stub/include/log/log.h?format=TEXT",
+        "sha256": "64af16d13861a004d31570b01aa145516b2393e55a7855fdef5ded585720ec17"
+      },
+      "patch": "patches/selected-port.patch"
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/vm_sockets.h",
+      "sha256": "737aedcf864f617151e1bc0ab833559b58b42c2c9a80be5f766271175c9763f1",
+      "bytes": 2011,
+      "upstream": {
+        "project": "frameworks-native",
+        "path": "libs/binder/vm_sockets.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/vm_sockets.h?format=TEXT",
+        "sha256": "737aedcf864f617151e1bc0ab833559b58b42c2c9a80be5f766271175c9763f1"
+      }
+    },
+    {
+      "path": "upstream/system-core/libcutils/NOTICE",
+      "sha256": "38751245389e1e23f73e6f5384b5cbe7fa972cc4410c5adc9c04b082a0b9561a",
+      "bytes": 10695,
+      "upstream": {
+        "project": "system-core",
+        "path": "libcutils/NOTICE",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libcutils/NOTICE?format=TEXT",
+        "sha256": "38751245389e1e23f73e6f5384b5cbe7fa972cc4410c5adc9c04b082a0b9561a"
+      }
+    },
+    {
+      "path": "upstream/system-core/libcutils/ashmem-dev.cpp",
+      "sha256": "143712172f916fc7b138323e6e821b60d4a2c002f647e88e1fc1fd6b72198a0b",
+      "bytes": 10658,
+      "upstream": {
+        "project": "system-core",
+        "path": "libcutils/ashmem-dev.cpp",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libcutils/ashmem-dev.cpp?format=TEXT",
+        "sha256": "143712172f916fc7b138323e6e821b60d4a2c002f647e88e1fc1fd6b72198a0b"
+      }
+    },
+    {
+      "path": "upstream/system-core/libcutils/ashmem-host.cpp",
+      "sha256": "2980ef9f745bf53db34e4acc9aecefdfc6e061d26f8ba45e490a53be536a53b5",
+      "bytes": 3024,
+      "upstream": {
+        "project": "system-core",
+        "path": "libcutils/ashmem-host.cpp",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libcutils/ashmem-host.cpp?format=TEXT",
+        "sha256": "00e50c3e0878b0a4d2f4f6bfe09a0011e48ada6c23dbfe199acdcfceb1b2bda5"
+      },
+      "patch": "patches/selected-port.patch"
+    },
+    {
+      "path": "upstream/system-core/libcutils/ashmem-internal.h",
+      "sha256": "a1974b6f0aa80e9ffe83fdccf6ec536ceddb2f7aa76d4db7c4dabe70908a89de",
+      "bytes": 770,
+      "upstream": {
+        "project": "system-core",
+        "path": "libcutils/ashmem-internal.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libcutils/ashmem-internal.h?format=TEXT",
+        "sha256": "a1974b6f0aa80e9ffe83fdccf6ec536ceddb2f7aa76d4db7c4dabe70908a89de"
+      }
+    },
+    {
+      "path": "upstream/system-core/libcutils/include/cutils/ashmem.h",
+      "sha256": "1617b960e398e20fc9a66ae482034cb67894a3b22563cf305dd020c4eb6a8b22",
+      "bytes": 1066,
+      "upstream": {
+        "project": "system-core",
+        "path": "libcutils/include/cutils/ashmem.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libcutils/include/cutils/ashmem.h?format=TEXT",
+        "sha256": "1617b960e398e20fc9a66ae482034cb67894a3b22563cf305dd020c4eb6a8b22"
+      }
+    },
+    {
+      "path": "upstream/system-core/libcutils/include/cutils/atomic.h",
+      "sha256": "8efbac0871fc70e7d0d3cdddf3fc55f7a72f69b5f1521c63753342d5606b7d03",
+      "bytes": 9206,
+      "upstream": {
+        "project": "system-core",
+        "path": "libcutils/include/cutils/atomic.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libcutils/include/cutils/atomic.h?format=TEXT",
+        "sha256": "8efbac0871fc70e7d0d3cdddf3fc55f7a72f69b5f1521c63753342d5606b7d03"
+      }
+    },
+    {
+      "path": "upstream/system-core/libcutils/include/cutils/compiler.h",
+      "sha256": "b544a1f41e0ec7592773af661cd21ba53c3e1165dd4a67c32d6cd9d79cf2abd6",
+      "bytes": 1359,
+      "upstream": {
+        "project": "system-core",
+        "path": "libcutils/include/cutils/compiler.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libcutils/include/cutils/compiler.h?format=TEXT",
+        "sha256": "b544a1f41e0ec7592773af661cd21ba53c3e1165dd4a67c32d6cd9d79cf2abd6"
+      }
+    },
+    {
+      "path": "upstream/system-core/libcutils/include/cutils/native_handle.h",
+      "sha256": "af0277ffd3756c4c1047071742c362ef1b3f036552eefad98980266fc4660e9c",
+      "bytes": 4535,
+      "upstream": {
+        "project": "system-core",
+        "path": "libcutils/include/cutils/native_handle.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libcutils/include/cutils/native_handle.h?format=TEXT",
+        "sha256": "af0277ffd3756c4c1047071742c362ef1b3f036552eefad98980266fc4660e9c"
+      }
+    },
+    {
+      "path": "upstream/system-core/libcutils/include/cutils/properties.h",
+      "sha256": "6adc9eb77ecd5b9ac559312d424c17171a8f91150cb7e57ce9018d639745d610",
+      "bytes": 5138,
+      "upstream": {
+        "project": "system-core",
+        "path": "libcutils/include/cutils/properties.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libcutils/include/cutils/properties.h?format=TEXT",
+        "sha256": "6adc9eb77ecd5b9ac559312d424c17171a8f91150cb7e57ce9018d639745d610"
+      }
+    },
+    {
+      "path": "upstream/system-core/libcutils/include/cutils/trace.h",
+      "sha256": "118278d32f4301d05e67223f03004025d143dc78a2c7c14d41f1914d495d80ac",
+      "bytes": 11901,
+      "upstream": {
+        "project": "system-core",
+        "path": "libcutils/include/cutils/trace.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libcutils/include/cutils/trace.h?format=TEXT",
+        "sha256": "118278d32f4301d05e67223f03004025d143dc78a2c7c14d41f1914d495d80ac"
+      }
+    },
+    {
+      "path": "upstream/system-core/libcutils/include/private/android_filesystem_config.h",
+      "sha256": "f67aad90bc5a274b097cc2724a48739f790869fc424a957e85fb32a42fbd4019",
+      "bytes": 14456,
+      "upstream": {
+        "project": "system-core",
+        "path": "libcutils/include/private/android_filesystem_config.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libcutils/include/private/android_filesystem_config.h?format=TEXT",
+        "sha256": "f67aad90bc5a274b097cc2724a48739f790869fc424a957e85fb32a42fbd4019"
+      }
+    },
+    {
+      "path": "upstream/system-core/libcutils/native_handle.cpp",
+      "sha256": "57af5f02dad52316e24f56fa63b65c1fd9a66d19c754e300bd217f8ebb1ea708",
+      "bytes": 5264,
+      "upstream": {
+        "project": "system-core",
+        "path": "libcutils/native_handle.cpp",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libcutils/native_handle.cpp?format=TEXT",
+        "sha256": "57af5f02dad52316e24f56fa63b65c1fd9a66d19c754e300bd217f8ebb1ea708"
+      }
+    },
+    {
+      "path": "upstream/system-core/libsystem/include/system/graphics-base-v1.0.h",
+      "sha256": "1950723d8660b2c00cf5685f51031e79af0814ad4c00b94ef48caf4af3646d1f",
+      "bytes": 6868,
+      "upstream": {
+        "project": "system-core",
+        "path": "libsystem/include/system/graphics-base-v1.0.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libsystem/include/system/graphics-base-v1.0.h?format=TEXT",
+        "sha256": "1950723d8660b2c00cf5685f51031e79af0814ad4c00b94ef48caf4af3646d1f"
+      }
+    },
+    {
+      "path": "upstream/system-core/libsystem/include/system/graphics-base-v1.1.h",
+      "sha256": "8e22bfdc66a7ec548e972238b53e827574303ea3c066a7cd4e9708159b5b6d39",
+      "bytes": 1644,
+      "upstream": {
+        "project": "system-core",
+        "path": "libsystem/include/system/graphics-base-v1.1.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libsystem/include/system/graphics-base-v1.1.h?format=TEXT",
+        "sha256": "8e22bfdc66a7ec548e972238b53e827574303ea3c066a7cd4e9708159b5b6d39"
+      }
+    },
+    {
+      "path": "upstream/system-core/libsystem/include/system/graphics-base-v1.2.h",
+      "sha256": "37cc94dc65e7cd6cf370332c7c580a831f53b3a8e80b701a6c5777caf54e3b4f",
+      "bytes": 1029,
+      "upstream": {
+        "project": "system-core",
+        "path": "libsystem/include/system/graphics-base-v1.2.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libsystem/include/system/graphics-base-v1.2.h?format=TEXT",
+        "sha256": "37cc94dc65e7cd6cf370332c7c580a831f53b3a8e80b701a6c5777caf54e3b4f"
+      }
+    },
+    {
+      "path": "upstream/system-core/libsystem/include/system/graphics-base.h",
+      "sha256": "58dadf516c74c48ebf0ca652f5eb5fb15a0f432fe7b4d18888bf36b42444fa4a",
+      "bytes": 212,
+      "upstream": {
+        "project": "system-core",
+        "path": "libsystem/include/system/graphics-base.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libsystem/include/system/graphics-base.h?format=TEXT",
+        "sha256": "58dadf516c74c48ebf0ca652f5eb5fb15a0f432fe7b4d18888bf36b42444fa4a"
+      }
+    },
+    {
+      "path": "upstream/system-core/libsystem/include/system/graphics-sw.h",
+      "sha256": "957e089937f69aee425c4a2de7995ab42bfbee606567963af625fa429e7f5497",
+      "bytes": 574,
+      "upstream": {
+        "project": "system-core",
+        "path": "libsystem/include/system/graphics-sw.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libsystem/include/system/graphics-sw.h?format=TEXT",
+        "sha256": "957e089937f69aee425c4a2de7995ab42bfbee606567963af625fa429e7f5497"
+      }
+    },
+    {
+      "path": "upstream/system-core/libsystem/include/system/graphics.h",
+      "sha256": "3ad78e6b394e080fb034e1ae4ff6f893e2ecf6c093235990b3d9e8d0daf8250d",
+      "bytes": 9158,
+      "upstream": {
+        "project": "system-core",
+        "path": "libsystem/include/system/graphics.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libsystem/include/system/graphics.h?format=TEXT",
+        "sha256": "3ad78e6b394e080fb034e1ae4ff6f893e2ecf6c093235990b3d9e8d0daf8250d"
+      }
+    },
+    {
+      "path": "upstream/system-core/libsystem/include/system/thread_defs.h",
+      "sha256": "61bfca4ee0e3c9bc6515a973d7f9a71a4f1712eb3d09f72053fbcdb52713c2e1",
+      "bytes": 2690,
+      "upstream": {
+        "project": "system-core",
+        "path": "libsystem/include/system/thread_defs.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libsystem/include/system/thread_defs.h?format=TEXT",
+        "sha256": "61bfca4ee0e3c9bc6515a973d7f9a71a4f1712eb3d09f72053fbcdb52713c2e1"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/NOTICE",
+      "sha256": "38751245389e1e23f73e6f5384b5cbe7fa972cc4410c5adc9c04b082a0b9561a",
+      "bytes": 10695,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/NOTICE",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/NOTICE?format=TEXT",
+        "sha256": "38751245389e1e23f73e6f5384b5cbe7fa972cc4410c5adc9c04b082a0b9561a"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/SystemClock.cpp",
+      "sha256": "2e4d1d550d9bcabf52ea11a3aef4bb05928cdc0875266fdb715afb23e7803da7",
+      "bytes": 1802,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/SystemClock.cpp",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/SystemClock.cpp?format=TEXT",
+        "sha256": "2e4d1d550d9bcabf52ea11a3aef4bb05928cdc0875266fdb715afb23e7803da7"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/Threads.cpp",
+      "sha256": "66882e5d3f5ed4db26471c82406fb87c82273438c33b0ae5c2639658ff59e771",
+      "bytes": 25453,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/Threads.cpp",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/Threads.cpp?format=TEXT",
+        "sha256": "117e5db0d5fa19a652f19c0b11b8d7da77f14a27fc3b4ba262f24bc2eb281007"
+      },
+      "patch": "patches/selected-port.patch"
+    },
+    {
+      "path": "upstream/system-core/libutils/Timers.cpp",
+      "sha256": "43657a80d3cac5edc1d88a7933ed8970a0c3f6a2542cb9892cd904003704f745",
+      "bytes": 2166,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/Timers.cpp",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/Timers.cpp?format=TEXT",
+        "sha256": "43657a80d3cac5edc1d88a7933ed8970a0c3f6a2542cb9892cd904003704f745"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/binder/Errors.cpp",
+      "sha256": "4a6bea1d894dca6af4445cda1c02a3f2afefb100dbbfab8f4e65d3e36265346d",
+      "bytes": 1611,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/binder/Errors.cpp",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/binder/Errors.cpp?format=TEXT",
+        "sha256": "4a6bea1d894dca6af4445cda1c02a3f2afefb100dbbfab8f4e65d3e36265346d"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/binder/RefBase.cpp",
+      "sha256": "f02ae8467abd162fa7b5bbd263c0b0d1c0cf481359db6323e543fd315bf0a99f",
+      "bytes": 33129,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/binder/RefBase.cpp",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/binder/RefBase.cpp?format=TEXT",
+        "sha256": "f5330dc6ce64951f71863eebdf592a506b78a32dd8a1c0f1b4d2c8070f1d3421"
+      },
+      "patch": "patches/selected-port.patch"
+    },
+    {
+      "path": "upstream/system-core/libutils/binder/SharedBuffer.cpp",
+      "sha256": "3c6c6a2609b8c92435a7b5d07cdd560904fa991a80eb8ab3d8b3787245899bed",
+      "bytes": 4163,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/binder/SharedBuffer.cpp",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/binder/SharedBuffer.cpp?format=TEXT",
+        "sha256": "3c6c6a2609b8c92435a7b5d07cdd560904fa991a80eb8ab3d8b3787245899bed"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/binder/SharedBuffer.h",
+      "sha256": "996a2b4a2afbffeaa0fdfbf6d593111b0567df59d14ffd2e92be643d5707abb1",
+      "bytes": 4923,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/binder/SharedBuffer.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/binder/SharedBuffer.h?format=TEXT",
+        "sha256": "996a2b4a2afbffeaa0fdfbf6d593111b0567df59d14ffd2e92be643d5707abb1"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/binder/String16.cpp",
+      "sha256": "f6463cd49160ef2c7aebff1a026f8de7599209011c319036240da7403a84a2ae",
+      "bytes": 10812,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/binder/String16.cpp",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/binder/String16.cpp?format=TEXT",
+        "sha256": "f6463cd49160ef2c7aebff1a026f8de7599209011c319036240da7403a84a2ae"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/binder/String8.cpp",
+      "sha256": "a270d8e6d9927118f300f91ab68b22ea753eba0d3e14c691afeead09f255360b",
+      "bytes": 11333,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/binder/String8.cpp",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/binder/String8.cpp?format=TEXT",
+        "sha256": "a270d8e6d9927118f300f91ab68b22ea753eba0d3e14c691afeead09f255360b"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/binder/StrongPointer.cpp",
+      "sha256": "5b941e5966aa017a6eba227e76668ed731360054145c31b314a9a96c92c511ac",
+      "bytes": 770,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/binder/StrongPointer.cpp",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/binder/StrongPointer.cpp?format=TEXT",
+        "sha256": "5b941e5966aa017a6eba227e76668ed731360054145c31b314a9a96c92c511ac"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/binder/Unicode.cpp",
+      "sha256": "a8a7c7cb1b1995ae10a13472c467047d3aaacdc6303257a6a0fd9ab4a24f817c",
+      "bytes": 16622,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/binder/Unicode.cpp",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/binder/Unicode.cpp?format=TEXT",
+        "sha256": "a8a7c7cb1b1995ae10a13472c467047d3aaacdc6303257a6a0fd9ab4a24f817c"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/binder/VectorImpl.cpp",
+      "sha256": "657091d50d2b4c3017896aba4ad9d74580aa2977173320991f427027025b04ce",
+      "bytes": 20309,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/binder/VectorImpl.cpp",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/binder/VectorImpl.cpp?format=TEXT",
+        "sha256": "657091d50d2b4c3017896aba4ad9d74580aa2977173320991f427027025b04ce"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/binder/include/utils/AllocatorTracker.h",
+      "sha256": "13baf072cf8999bb26cae2129fe5bfba5d8bd959d9f3bea40cd336db9fb81d9a",
+      "bytes": 11922,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/binder/include/utils/AllocatorTracker.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/binder/include/utils/AllocatorTracker.h?format=TEXT",
+        "sha256": "13baf072cf8999bb26cae2129fe5bfba5d8bd959d9f3bea40cd336db9fb81d9a"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/binder/include/utils/Errors.h",
+      "sha256": "54191a326eb111ce030555b0e6e59d2f42ca24d39034766fbeb12019a8100f6e",
+      "bytes": 2426,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/binder/include/utils/Errors.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/binder/include/utils/Errors.h?format=TEXT",
+        "sha256": "54191a326eb111ce030555b0e6e59d2f42ca24d39034766fbeb12019a8100f6e"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/binder/include/utils/LightRefBase.h",
+      "sha256": "69e4814a1fb150b747bfff3a144535c6cc8584e037a2b847b7b719c1a75e94f1",
+      "bytes": 2354,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/binder/include/utils/LightRefBase.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/binder/include/utils/LightRefBase.h?format=TEXT",
+        "sha256": "69e4814a1fb150b747bfff3a144535c6cc8584e037a2b847b7b719c1a75e94f1"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/binder/include/utils/RefBase.h",
+      "sha256": "a9b9bc9e6e3a7d071fd55bf9fe72e787786502dc271053113936a36eb2959c3d",
+      "bytes": 30627,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/binder/include/utils/RefBase.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/binder/include/utils/RefBase.h?format=TEXT",
+        "sha256": "a9b9bc9e6e3a7d071fd55bf9fe72e787786502dc271053113936a36eb2959c3d"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/binder/include/utils/String16.h",
+      "sha256": "124f739abb40670113944f64513b0b0f0ede84c4b28e7f374eabfe157628d711",
+      "bytes": 13481,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/binder/include/utils/String16.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/binder/include/utils/String16.h?format=TEXT",
+        "sha256": "124f739abb40670113944f64513b0b0f0ede84c4b28e7f374eabfe157628d711"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/binder/include/utils/String8.h",
+      "sha256": "e8a54e2521d7e01d92ef594c1996250ef2eae231d9293949a7976cfd86d77620",
+      "bytes": 11379,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/binder/include/utils/String8.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/binder/include/utils/String8.h?format=TEXT",
+        "sha256": "e8a54e2521d7e01d92ef594c1996250ef2eae231d9293949a7976cfd86d77620"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/binder/include/utils/StrongPointer.h",
+      "sha256": "b39e9d4ddc9fabfc088d3f96b224104dec5eaf24273abfb79143c83945ffcbf4",
+      "bytes": 12820,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/binder/include/utils/StrongPointer.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/binder/include/utils/StrongPointer.h?format=TEXT",
+        "sha256": "b39e9d4ddc9fabfc088d3f96b224104dec5eaf24273abfb79143c83945ffcbf4"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/binder/include/utils/TypeHelpers.h",
+      "sha256": "ee23abbcbf8d610f1516e4a73ede98845f4b48b614a7af8dcbc9ddd4d3669aeb",
+      "bytes": 10103,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/binder/include/utils/TypeHelpers.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/binder/include/utils/TypeHelpers.h?format=TEXT",
+        "sha256": "ee23abbcbf8d610f1516e4a73ede98845f4b48b614a7af8dcbc9ddd4d3669aeb"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/binder/include/utils/Unicode.h",
+      "sha256": "ddd4c6cee350ada5e9a5e22412219f29eb690612c0eee1567fe4909cc0c663cc",
+      "bytes": 5359,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/binder/include/utils/Unicode.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/binder/include/utils/Unicode.h?format=TEXT",
+        "sha256": "ddd4c6cee350ada5e9a5e22412219f29eb690612c0eee1567fe4909cc0c663cc"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/binder/include/utils/Vector.h",
+      "sha256": "81aa7c328ab0c2722a2eec9d2979c85d519eeeab78d68cf58e566122f7613294",
+      "bytes": 13493,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/binder/include/utils/Vector.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/binder/include/utils/Vector.h?format=TEXT",
+        "sha256": "81aa7c328ab0c2722a2eec9d2979c85d519eeeab78d68cf58e566122f7613294"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/binder/include/utils/VectorImpl.h",
+      "sha256": "2c0d7bff0eb9e8aee019ec5c2a939951200104068ece641485014f0c5f4c2bf2",
+      "bytes": 7414,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/binder/include/utils/VectorImpl.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/binder/include/utils/VectorImpl.h?format=TEXT",
+        "sha256": "2c0d7bff0eb9e8aee019ec5c2a939951200104068ece641485014f0c5f4c2bf2"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/include/utils/AndroidThreads.h",
+      "sha256": "684561d203a63d3825a7a881d8c29cc63108e85e63aaca8b53e4c412b0098f78",
+      "bytes": 4749,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/include/utils/AndroidThreads.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/include/utils/AndroidThreads.h?format=TEXT",
+        "sha256": "684561d203a63d3825a7a881d8c29cc63108e85e63aaca8b53e4c412b0098f78"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/include/utils/CallStack.h",
+      "sha256": "852203c6f1db5b235d8efc407f7c4b15f6c9dbc135c805462700a72d06012153",
+      "bytes": 6718,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/include/utils/CallStack.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/include/utils/CallStack.h?format=TEXT",
+        "sha256": "852203c6f1db5b235d8efc407f7c4b15f6c9dbc135c805462700a72d06012153"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/include/utils/Compat.h",
+      "sha256": "ac4a73a4893c874b91880c58eac7a2aacd94ff086579c4fdf5ee5bf7d94f31b5",
+      "bytes": 2697,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/include/utils/Compat.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/include/utils/Compat.h?format=TEXT",
+        "sha256": "ac4a73a4893c874b91880c58eac7a2aacd94ff086579c4fdf5ee5bf7d94f31b5"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/include/utils/Condition.h",
+      "sha256": "277962fe2496381c9a6071f0a20faa5beacc0929ee0ef855fdaf6da84df87ff6",
+      "bytes": 4785,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/include/utils/Condition.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/include/utils/Condition.h?format=TEXT",
+        "sha256": "277962fe2496381c9a6071f0a20faa5beacc0929ee0ef855fdaf6da84df87ff6"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/include/utils/Endian.h",
+      "sha256": "7d8249ec3b5c3f8f2a158f746602bdf521b85dba9b9fe3bb13f4bf01ef691f16",
+      "bytes": 926,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/include/utils/Endian.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/include/utils/Endian.h?format=TEXT",
+        "sha256": "7d8249ec3b5c3f8f2a158f746602bdf521b85dba9b9fe3bb13f4bf01ef691f16"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/include/utils/Log.h",
+      "sha256": "74f0f6c731593ec8c2bcd05e71c74372b469236977136af113ac8a15bdfbf939",
+      "bytes": 270,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/include/utils/Log.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/include/utils/Log.h?format=TEXT",
+        "sha256": "74f0f6c731593ec8c2bcd05e71c74372b469236977136af113ac8a15bdfbf939"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/include/utils/Mutex.h",
+      "sha256": "f1e0cb4a0068c6b12caa0aa412897f4bad4e6a990c8caad93bca3af7b721dc65",
+      "bytes": 7276,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/include/utils/Mutex.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/include/utils/Mutex.h?format=TEXT",
+        "sha256": "f1e0cb4a0068c6b12caa0aa412897f4bad4e6a990c8caad93bca3af7b721dc65"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/include/utils/SortedVector.h",
+      "sha256": "31c23ef164a4215aacfa3b76cfcc0cef8b327cf3464d222ecf4864b1e07e64df",
+      "bytes": 9856,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/include/utils/SortedVector.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/include/utils/SortedVector.h?format=TEXT",
+        "sha256": "31c23ef164a4215aacfa3b76cfcc0cef8b327cf3464d222ecf4864b1e07e64df"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/include/utils/SystemClock.h",
+      "sha256": "eaf14a37425f6c1a5179c3188cbe245191f8cbd8fda4a3fbe322afae482d14af",
+      "bytes": 1339,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/include/utils/SystemClock.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/include/utils/SystemClock.h?format=TEXT",
+        "sha256": "eaf14a37425f6c1a5179c3188cbe245191f8cbd8fda4a3fbe322afae482d14af"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/include/utils/Thread.h",
+      "sha256": "5c84a6a10daba4c36d85e3a8058883f64762b9b19e988c9fb7a6b9b62b9a04c5",
+      "bytes": 4548,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/include/utils/Thread.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/include/utils/Thread.h?format=TEXT",
+        "sha256": "5c84a6a10daba4c36d85e3a8058883f64762b9b19e988c9fb7a6b9b62b9a04c5"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/include/utils/ThreadDefs.h",
+      "sha256": "a79d24c4b914966236fb95bd97ea360d9fff75dbc28e0c6b0753abab1d1956ea",
+      "bytes": 2363,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/include/utils/ThreadDefs.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/include/utils/ThreadDefs.h?format=TEXT",
+        "sha256": "a79d24c4b914966236fb95bd97ea360d9fff75dbc28e0c6b0753abab1d1956ea"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/include/utils/Timers.h",
+      "sha256": "d4ca83693f7ed1ae6a2f637aa803baa70f17460593488b2a22c9b870e48c9d79",
+      "bytes": 3466,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/include/utils/Timers.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/include/utils/Timers.h?format=TEXT",
+        "sha256": "d4ca83693f7ed1ae6a2f637aa803baa70f17460593488b2a22c9b870e48c9d79"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/include/utils/misc.h",
+      "sha256": "aed1fcf2ac76073e219c09a3b5919bc253b7b7d656cf0c57eb62154b44a7e0b7",
+      "bytes": 1163,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/include/utils/misc.h",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/include/utils/misc.h?format=TEXT",
+        "sha256": "aed1fcf2ac76073e219c09a3b5919bc253b7b7d656cf0c57eb62154b44a7e0b7"
+      }
+    },
+    {
+      "path": "upstream/system-core/libutils/misc.cpp",
+      "sha256": "62c49d9b068b4a19b05cfa59606815d8ede42f9b5d38eaac32c67b1a407ef1dc",
+      "bytes": 2391,
+      "upstream": {
+        "project": "system-core",
+        "path": "libutils/misc.cpp",
+        "url": "https://android.googlesource.com/platform/system/core/+/545d2487e38192a2ce25040897ced877cf6b4f53/libutils/misc.cpp?format=TEXT",
+        "sha256": "19f2d964621e5d31088139f0f47060499721332fdcc4e8f54906bf36283d7326"
+      },
+      "patch": "patches/selected-port.patch"
+    }
+  ],
+  "adaptations": [
+    {
+      "path": "BUILD.bazel",
+      "sha256": "46f2e67101caac54eb7fa12b77f23d5f2de52897d894045c08580a5454a16fca",
+      "bytes": 4992
+    },
+    {
+      "path": "NOTICE",
+      "sha256": "a37da32d615e7904615607504002d5d9ed0fc30b92e927c3d2c724aa896589bd",
+      "bytes": 60698
+    },
+    {
+      "path": "README.md",
+      "sha256": "d0b4fa59ad5537de6834bcf1d33bf159573739ef63740536b96842b2121130af",
+      "bytes": 11802
+    },
+    {
+      "path": "SERVICES.md",
+      "sha256": "d826ee2e61287deea4b36a702bfad4f0f31da25969b190630af2386e0fa1e606",
+      "bytes": 5347
+    },
+    {
+      "path": "adapters/host_log.cpp",
+      "sha256": "7e3d9a268af871fb19bba77212e1d27097f389f56a6ed7e256bffe38f15af75f",
+      "bytes": 442
+    },
+    {
+      "path": "adapters/kernel_service_manager.cpp",
+      "sha256": "0d0fae7755c053c8fbf1ab5076e5307e5bb67592d8a9237b793848cf0115efe3",
+      "bytes": 1223
+    },
+    {
+      "path": "adapters/os.cpp",
+      "sha256": "87c2be9c1738428a0bbddf1de478ef2e9afa03c2836895b83baa956eda877498",
+      "bytes": 1810
+    },
+    {
+      "path": "build_config.bzl",
+      "sha256": "4504207e19ab52f03ff17e97f3eac5d103b743fd8b27fda53b7290f846a3ba6b",
+      "bytes": 2015
+    },
+    {
+      "path": "include/binder/PortConfig.h",
+      "sha256": "c5a28e28ca3c9581965e8f1f7a293ee1e267f5c5924eaf56a7e550ff9863d883",
+      "bytes": 643
+    },
+    {
+      "path": "include/javaless/android17/kernel_service_manager.h",
+      "sha256": "fbb8f14ccb7b9dde409a858ebf218f02db8fdd07e9e126fb69af1981e43946d8",
+      "bytes": 723
+    },
+    {
+      "path": "patches/kernel-service-facade.patch",
+      "sha256": "75f67f410a1ecd636d27675366d36b2b3f51add15f9af61bac9819661fcd0501",
+      "bytes": 43207
+    },
+    {
+      "path": "patches/selected-port.patch",
+      "sha256": "a80eebfb5c23d5f29cf6f9d57be5ff901c3fd2047c60c3af77017b98a6b8641f",
+      "bytes": 92238
+    },
+    {
+      "path": "services.UPSTREAM.json",
+      "sha256": "5b7a3608188a3637398620f6e51e7f49b8508d5018c3ee48cbff5a64a3dff30a",
+      "bytes": 7173
+    },
+    {
+      "path": "tests/libutils_test.cpp",
+      "sha256": "3294c1d0a01cd6b2e8112951edf1e2afa008351427cf74e82a7846e4deb1ec85",
+      "bytes": 2864
+    },
+    {
+      "path": "tests/rpc_roundtrip_test.cpp",
+      "sha256": "32775af93bdb6d95fe9beb74e8afd5ebde9d97ac5254e4b4fae543046abb0be8",
+      "bytes": 11785
+    },
+    {
+      "path": "verify_sources.py",
+      "sha256": "bd66092c96d4123e30c4ffcb90723a2fd1314d5856166552246ea2e5c3c54348",
+      "bytes": 1718
+    }
+  ],
+  "selection": {
+    "kernel_binder": true,
+    "rpc_default": false,
+    "rpc_build_setting": "//third_party/aosp_binder:enable_rpc",
+    "excluded_filenames": [
+      "ActivityManager.cpp",
+      "Android.bp",
+      "BackendUnifiedServiceManager.cpp",
+      "BackendUnifiedServiceManager.h",
+      "IActivityManager.cpp",
+      "IBatteryStats.cpp",
+      "IPermissionController.cpp",
+      "IPermissionController.h",
+      "IProcessInfoService.cpp",
+      "IResultReceiver.cpp",
+      "IResultReceiver.h",
+      "IServiceManagerUnitTestHelper.h",
+      "IUidObserver.cpp",
+      "LazyServiceRegistrar.cpp",
+      "LazyServiceRegistrar.h",
+      "ServiceManagerHost.cpp",
+      "ServiceManagerHost.h",
+      "servicedispatcher.cpp"
+    ],
+    "excluded_directories": [
+      "include_activitymanager",
+      "include_batterystats",
+      "include_processinfo",
+      "include_rpc_unstable"
+    ],
+    "retained_optional_service_sources": [
+      "IServiceManager.cpp",
+      "IServiceManagerFFI.cpp",
+      "IShellCallback.cpp"
+    ]
+  },
+  "dependencies": [
+    {
+      "label": "//third_party/android_support:android_base_support",
+      "source_manifest": "third_party/android_support/UPSTREAM.json",
+      "project": "libbase",
+      "revision": "fef4173e19d97cd4b4fc09a06bccbf800d0d3937"
+    },
+    {
+      "module": "boringssl",
+      "version": "0.20261105.0",
+      "condition": "//third_party/aosp_binder:enable_rpc=true"
+    }
+  ],
+  "application_boundary": "Vendored Binder/libutils/libbase are bootstrap/host only; post-exec uses platform NDK Binder."
+}

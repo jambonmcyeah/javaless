@@ -1,0 +1,286 @@
+{
+  "schema": 1,
+  "name": "Shared AOSP libbase support",
+  "version": "android-17.0.0_r1",
+  "license": "Apache-2.0; upstream NOTICE retained",
+  "projects": {
+    "libbase": {
+      "repository": "https://android.googlesource.com/platform/system/libbase",
+      "revision": "fef4173e19d97cd4b4fc09a06bccbf800d0d3937",
+      "tag": "android-17.0.0_r1"
+    }
+  },
+  "files": [
+    {
+      "path": "upstream/libbase/NOTICE",
+      "sha256": "e0afbb47be661ce2076d21a1d4dc02caa58b7c215ab7ff9d151b6724be341f77",
+      "bytes": 12840,
+      "upstream": {
+        "project": "libbase",
+        "path": "NOTICE",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/NOTICE?format=TEXT",
+        "sha256": "e0afbb47be661ce2076d21a1d4dc02caa58b7c215ab7ff9d151b6724be341f77"
+      }
+    },
+    {
+      "path": "upstream/libbase/file.cpp",
+      "bytes": 20760,
+      "sha256": "bd31442798512e50eece711553ec71c1e530a85fe8cc49d080702b32e3d589c7",
+      "upstream": {
+        "project": "libbase",
+        "path": "file.cpp",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/file.cpp?format=TEXT",
+        "sha256": "bd31442798512e50eece711553ec71c1e530a85fe8cc49d080702b32e3d589c7"
+      }
+    },
+    {
+      "path": "upstream/libbase/include/android-base/errno_restorer.h",
+      "sha256": "bc8ea768464dab76980399911027d82499e6438872a96a85e9d1f872e72e38d6",
+      "bytes": 1087,
+      "upstream": {
+        "project": "libbase",
+        "path": "include/android-base/errno_restorer.h",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/include/android-base/errno_restorer.h?format=TEXT",
+        "sha256": "bc8ea768464dab76980399911027d82499e6438872a96a85e9d1f872e72e38d6"
+      }
+    },
+    {
+      "path": "upstream/libbase/include/android-base/file.h",
+      "bytes": 4033,
+      "sha256": "b271cdfb7d03c83e5e725b5b45285b4104acc58d4c453f946408f44eea5be455",
+      "upstream": {
+        "project": "libbase",
+        "path": "include/android-base/file.h",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/include/android-base/file.h?format=TEXT",
+        "sha256": "b271cdfb7d03c83e5e725b5b45285b4104acc58d4c453f946408f44eea5be455"
+      }
+    },
+    {
+      "path": "upstream/libbase/include/android-base/logging.h",
+      "sha256": "26286a6090ee5095c38b2c4ceebb32c809cb3ab64524fa3816b40144958851e6",
+      "bytes": 21546,
+      "upstream": {
+        "project": "libbase",
+        "path": "include/android-base/logging.h",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/include/android-base/logging.h?format=TEXT",
+        "sha256": "26286a6090ee5095c38b2c4ceebb32c809cb3ab64524fa3816b40144958851e6"
+      }
+    },
+    {
+      "path": "upstream/libbase/include/android-base/macros.h",
+      "sha256": "ce9f87182ca5b57b45c7baea472893eefa099415a7f3832c87f4b9869f5424bc",
+      "bytes": 5445,
+      "upstream": {
+        "project": "libbase",
+        "path": "include/android-base/macros.h",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/include/android-base/macros.h?format=TEXT",
+        "sha256": "ce9f87182ca5b57b45c7baea472893eefa099415a7f3832c87f4b9869f5424bc"
+      }
+    },
+    {
+      "path": "upstream/libbase/include/android-base/off64_t.h",
+      "bytes": 761,
+      "sha256": "0a9a2d66fea5f064f3138a9208e8939cc38cfb3a9a60564f5888eb9e3d05d1ae",
+      "upstream": {
+        "project": "libbase",
+        "path": "include/android-base/off64_t.h",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/include/android-base/off64_t.h?format=TEXT",
+        "sha256": "0a9a2d66fea5f064f3138a9208e8939cc38cfb3a9a60564f5888eb9e3d05d1ae"
+      }
+    },
+    {
+      "path": "upstream/libbase/include/android-base/parsebool.h",
+      "bytes": 1315,
+      "sha256": "0d0a398710ba98d51aab56b7a111ae5d4c8bb9db663af487e0fc4a946684d1b4",
+      "upstream": {
+        "project": "libbase",
+        "path": "include/android-base/parsebool.h",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/include/android-base/parsebool.h?format=TEXT",
+        "sha256": "0d0a398710ba98d51aab56b7a111ae5d4c8bb9db663af487e0fc4a946684d1b4"
+      }
+    },
+    {
+      "path": "upstream/libbase/include/android-base/parseint.h",
+      "sha256": "34fef602ce7bdb19841234811fb5746268992c8a383a0b6b1e3e0c1614c56faa",
+      "bytes": 4622,
+      "upstream": {
+        "project": "libbase",
+        "path": "include/android-base/parseint.h",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/include/android-base/parseint.h?format=TEXT",
+        "sha256": "34fef602ce7bdb19841234811fb5746268992c8a383a0b6b1e3e0c1614c56faa"
+      }
+    },
+    {
+      "path": "upstream/libbase/include/android-base/properties.h",
+      "bytes": 6945,
+      "sha256": "08a11fabda054c7dd6fb0cc829f256cb1820126fbe1badaa0f9dcfcd11323fdb",
+      "upstream": {
+        "project": "libbase",
+        "path": "include/android-base/properties.h",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/include/android-base/properties.h?format=TEXT",
+        "sha256": "08a11fabda054c7dd6fb0cc829f256cb1820126fbe1badaa0f9dcfcd11323fdb"
+      }
+    },
+    {
+      "path": "upstream/libbase/include/android-base/stringify.h",
+      "sha256": "5b07132f8a38fc1b5ba60a2fe0861f51f02f55b0a5ba1a326d679ff3fa1f184a",
+      "bytes": 926,
+      "upstream": {
+        "project": "libbase",
+        "path": "include/android-base/stringify.h",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/include/android-base/stringify.h?format=TEXT",
+        "sha256": "5b07132f8a38fc1b5ba60a2fe0861f51f02f55b0a5ba1a326d679ff3fa1f184a"
+      }
+    },
+    {
+      "path": "upstream/libbase/include/android-base/stringprintf.h",
+      "sha256": "127525d36c8546925f09a3c2299a744080400b7ee73b64a1e9f8a6b9d27f2917",
+      "bytes": 1434,
+      "upstream": {
+        "project": "libbase",
+        "path": "include/android-base/stringprintf.h",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/include/android-base/stringprintf.h?format=TEXT",
+        "sha256": "127525d36c8546925f09a3c2299a744080400b7ee73b64a1e9f8a6b9d27f2917"
+      }
+    },
+    {
+      "path": "upstream/libbase/include/android-base/strings.h",
+      "sha256": "20d97318d295631e524f27a6e600b3337dcf6a12f0545b236eecfcb4e8716cc7",
+      "bytes": 8246,
+      "upstream": {
+        "project": "libbase",
+        "path": "include/android-base/strings.h",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/include/android-base/strings.h?format=TEXT",
+        "sha256": "20d97318d295631e524f27a6e600b3337dcf6a12f0545b236eecfcb4e8716cc7"
+      }
+    },
+    {
+      "path": "upstream/libbase/include/android-base/thread_annotations.h",
+      "sha256": "1f7e5a90d436f6eecb9e5702b498f9ad3bb3154694690a25ccdcdc6c1d3a0554",
+      "bytes": 4566,
+      "upstream": {
+        "project": "libbase",
+        "path": "include/android-base/thread_annotations.h",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/include/android-base/thread_annotations.h?format=TEXT",
+        "sha256": "1f7e5a90d436f6eecb9e5702b498f9ad3bb3154694690a25ccdcdc6c1d3a0554"
+      }
+    },
+    {
+      "path": "upstream/libbase/include/android-base/threads.h",
+      "bytes": 921,
+      "sha256": "1e44eb939f0884b90e3abaa814905aab4de580761e6c5fb218cb0321e2663e26",
+      "upstream": {
+        "project": "libbase",
+        "path": "include/android-base/threads.h",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/include/android-base/threads.h?format=TEXT",
+        "sha256": "1e44eb939f0884b90e3abaa814905aab4de580761e6c5fb218cb0321e2663e26"
+      }
+    },
+    {
+      "path": "upstream/libbase/include/android-base/unique_fd.h",
+      "bytes": 10662,
+      "sha256": "670ee4419c5f8768121fc8dbcffa88b861e05a5a6e5adfb96dec0746e8c5db84",
+      "upstream": {
+        "project": "libbase",
+        "path": "include/android-base/unique_fd.h",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/include/android-base/unique_fd.h?format=TEXT",
+        "sha256": "670ee4419c5f8768121fc8dbcffa88b861e05a5a6e5adfb96dec0746e8c5db84"
+      }
+    },
+    {
+      "path": "upstream/libbase/include/android-base/utf8.h",
+      "bytes": 3841,
+      "sha256": "e1a30360ae48a55e130d7bc90cea217c91d49167524a9805623021c104135632",
+      "upstream": {
+        "project": "libbase",
+        "path": "include/android-base/utf8.h",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/include/android-base/utf8.h?format=TEXT",
+        "sha256": "e1a30360ae48a55e130d7bc90cea217c91d49167524a9805623021c104135632"
+      }
+    },
+    {
+      "path": "upstream/libbase/parsebool.cpp",
+      "bytes": 1069,
+      "sha256": "c67cbf09b096a9c759298782211c71ac5991adabd2ea75b4b2b15f541a38cab8",
+      "upstream": {
+        "project": "libbase",
+        "path": "parsebool.cpp",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/parsebool.cpp?format=TEXT",
+        "sha256": "c67cbf09b096a9c759298782211c71ac5991adabd2ea75b4b2b15f541a38cab8"
+      }
+    },
+    {
+      "path": "upstream/libbase/posix_strerror_r.cpp",
+      "sha256": "cdf44156debb328bb25af8f5df40f3b9703ff5797f5da25e5f6fcb8503e01eff",
+      "bytes": 1032,
+      "upstream": {
+        "project": "libbase",
+        "path": "posix_strerror_r.cpp",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/posix_strerror_r.cpp?format=TEXT",
+        "sha256": "cdf44156debb328bb25af8f5df40f3b9703ff5797f5da25e5f6fcb8503e01eff"
+      }
+    },
+    {
+      "path": "upstream/libbase/properties.cpp",
+      "bytes": 13900,
+      "sha256": "ea4c3fcf5ad607fe4549b1462e8db39b670edcc38669443c1aca6de2c5da2287",
+      "upstream": {
+        "project": "libbase",
+        "path": "properties.cpp",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/properties.cpp?format=TEXT",
+        "sha256": "ea4c3fcf5ad607fe4549b1462e8db39b670edcc38669443c1aca6de2c5da2287"
+      }
+    },
+    {
+      "path": "upstream/libbase/stringprintf.cpp",
+      "sha256": "9c0716d15e2a514c1f5eb0450a72710822ba88ee32e50c1f35f552a2d730aa60",
+      "bytes": 2180,
+      "upstream": {
+        "project": "libbase",
+        "path": "stringprintf.cpp",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/stringprintf.cpp?format=TEXT",
+        "sha256": "9c0716d15e2a514c1f5eb0450a72710822ba88ee32e50c1f35f552a2d730aa60"
+      }
+    },
+    {
+      "path": "upstream/libbase/strings.cpp",
+      "sha256": "12e70fe4ff6eae9825a05514902fae31ca9ec529831594a89dbc84e90b375940",
+      "bytes": 4865,
+      "upstream": {
+        "project": "libbase",
+        "path": "strings.cpp",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/strings.cpp?format=TEXT",
+        "sha256": "12e70fe4ff6eae9825a05514902fae31ca9ec529831594a89dbc84e90b375940"
+      }
+    },
+    {
+      "path": "upstream/libbase/threads.cpp",
+      "bytes": 1401,
+      "sha256": "9b3aa047f143265aa185cfb70937dc69c472f532f24405baebcbdd265eecdcf5",
+      "upstream": {
+        "project": "libbase",
+        "path": "threads.cpp",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/threads.cpp?format=TEXT",
+        "sha256": "9b3aa047f143265aa185cfb70937dc69c472f532f24405baebcbdd265eecdcf5"
+      }
+    }
+  ],
+  "adaptations": [
+    {
+      "path": "adapters/logging.cpp",
+      "sha256": "00f4e0c33d15b49e0c34629ff2afabe2be60e8f0ab477f2ed241fb146f2360fc",
+      "bytes": 4453,
+      "origin": {
+        "project": "libbase",
+        "path": "logging.cpp",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/logging.cpp?format=TEXT",
+        "sha256": "5c541bf619439e9a5cb1316c01757cbf46d2362f856c42bee3c0c3b02fb858c0",
+        "selected_symbols": [
+          "LogMessageData",
+          "LogMessage",
+          "ScopedLogSeverity"
+        ]
+      }
+    }
+  ]
+}

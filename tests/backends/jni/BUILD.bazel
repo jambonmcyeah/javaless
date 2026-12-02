@@ -1,0 +1,33 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+# This package is deliberately absent from production SDK/APK dependencies.
+config_setting(
+    name = "android",
+    constraint_values = ["@platforms//os:android"],
+)
+
+cc_library(
+    name = "jni_backend",
+    testonly = True,
+    srcs = ["jni_backend.cpp"],
+    hdrs = ["jni_backend.hpp"],
+    copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror=return-type"],
+    deps = ["//:sdk"] + select({
+        ":android": [],  # jni.h comes from the actual NDK sysroot.
+        "//conditions:default": ["@rules_java//toolchains:jni"],
+    }),
+    visibility = ["//visibility:public"],
+    tags = ["manual"],
+)
+
+filegroup(
+    name = "fixture_sources",
+    testonly = True,
+    srcs = glob(["fixtures/**/*.java"]) + [
+        "backend_jvm_test.cpp",
+        "run_jvm_fixture.py",
+        "README.md",
+    ],
+    visibility = ["//visibility:public"],
+    tags = ["manual"],
+)

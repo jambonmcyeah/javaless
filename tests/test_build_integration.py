@@ -90,6 +90,30 @@ class BuildIntegrationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unstripped"):
             audit(symbol_text="Symbol table '.dynsym' contains 0 entries:\n")
 
+    def test_runtime_binary_gate_excludes_vendored_binder_but_accepts_ndk(self):
+        dynamic = " (NEEDED) Shared library: [libbinder_ndk.so]\n"
+        symbols = ("Symbol table '.symtab' contains 2 entries:\n"
+                   " 1: 0000 0 FUNC GLOBAL DEFAULT UND AParcel_readInt32\n")
+
+        def audit(dynamic_text=dynamic, symbol_text=symbols):
+            runner = mock.Mock(side_effect=[dynamic_text, symbol_text])
+            return apk_common.verify_runtime_engine(
+                self.root / "libnative_app.so", {"readelf": "readelf"}, {}, runner=runner)
+
+        self.assertTrue(audit()["vendored_binder_support_symbols_absent"])
+        for library in ("libbinder.so", "libutils.so", "libbase.so", "libbinder_rpc.so"):
+            with self.subTest(library=library), self.assertRaisesRegex(ValueError, "non-NDK Binder"):
+                audit(dynamic_text=dynamic + " (NEEDED) Shared library: [" + library + "]\n")
+        for symbol in ("android::Parcel::readInt32()", "android::ProcessState::self()",
+                       "android::RefBase::incStrong(void const*)", "android::String8::String8()",
+                       "android::base::LogMessage::~LogMessage()", "android::RpcSession::make()",
+                       "execapp::OwnedParcelReader::read_i32()", "execapp::ParcelMemoryReader::i32()"):
+            with self.subTest(symbol=symbol), self.assertRaisesRegex(ValueError, "vendored Binder"):
+                audit(symbol_text=symbols + " 2: 0010 32 FUNC LOCAL DEFAULT 1 " + symbol + "\n")
+        # NDK AIDL bindings use aidl::android names without embedding the C++ port.
+        allowed = symbols + " 2: 0010 32 FUNC LOCAL DEFAULT 1 aidl::android::app::IActivityManager::readFromParcel()\n"
+        self.assertTrue(audit(symbol_text=allowed)["owned_sample_reader_symbols_absent"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,44 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("@rules_python//python:defs.bzl", "py_test")
+load(":build_config.bzl", "ANDROID_BASE_INCLUDE_DIRS", "ANDROID_BASE_LINKOPTS", "ANDROID_BASE_SRCS")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files(["UPSTREAM.json", "README.md", "build_config.bzl", "NOTICE"])
+
+filegroup(
+    name = "source_files",
+    srcs = glob(["upstream/**", "adapters/**"]) + [
+        "BUILD.bazel",
+        "build_config.bzl",
+        "UPSTREAM.json",
+        "README.md",
+        "NOTICE",
+        "verify_sources.py",
+    ],
+)
+
+cc_library(
+    name = "android_base_support",
+    srcs = ANDROID_BASE_SRCS,
+    hdrs = glob(["upstream/libbase/include/**/*.h"]),
+    copts = ["-std=gnu++23", "-fvisibility=hidden"],
+    includes = ANDROID_BASE_INCLUDE_DIRS,
+    linkopts = ANDROID_BASE_LINKOPTS,
+    linkstatic = True,
+)
+
+cc_test(
+    name = "android_base_support_test",
+    srcs = ["tests/android_base_support_test.cpp"],
+    copts = ["-std=c++23"],
+    deps = [":android_base_support"],
+)
+
+py_test(
+    name = "source_integrity_test",
+    srcs = ["verify_sources.py"],
+    main = "verify_sources.py",
+    data = [":source_files"],
+)

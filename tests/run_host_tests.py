@@ -30,17 +30,33 @@ def main() -> int:
     run("python3", "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py", "-v")
     sys.path.insert(0, str(ROOT / "tools"))
     from aosp_dex_dependency import host_inputs
+    from native_host_inputs import merge_host_inputs
     dex_manifest = Path(os.environ.get("EXECAPP_DEX_MANIFEST", str(ROOT / "bazel-bin/dex_host-build.json")))
     if not dex_manifest.is_file():
         raise RuntimeError("Build the native AOSP DEX dependency with bazel build //:dex_host, "
                            "or use bazel test //:host_tests")
     dex = host_inputs(dex_manifest, ROOT)
+    binder_manifest = Path(os.environ.get("EXECAPP_BINDER_MANIFEST", str(ROOT / "bazel-bin/binder_host-build.json")))
+    if not binder_manifest.is_file():
+        raise RuntimeError("Build the native AOSP Binder dependency with bazel build //:binder_host, "
+                           "or use bazel test //:host_tests")
+    binder = host_inputs(binder_manifest, ROOT)
+    combined = merge_host_inputs(dex, binder)
+    binder_includes = [argument for path in binder["include_roots"] for argument in ("-isystem", str(path))]
+    binder_defines = ["-D" + value for value in binder["defines"]]
+    binder_links = [*binder["libraries"], *binder["link_flags"]]
+    combined_includes = [argument for path in combined["include_roots"] for argument in ("-isystem", str(path))]
+    combined_defines = ["-D" + value for value in combined["defines"]]
+    combined_links = [*combined["libraries"], *combined["link_flags"]]
     dex_includes = [argument for path in dex["include_roots"] for argument in ("-isystem", str(path))]
     dex_defines = ["-D" + value for value in dex["defines"]]
     dex_links = [*dex["libraries"], *dex["link_flags"]]
     with tempfile.TemporaryDirectory(prefix="execapp-tests-", dir=os.environ.get("TEST_TMPDIR")) as directory:
         output = Path(directory)
-        language_flags = [compiler, "-std=c++23", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-pedantic"]
+        # Keep fortified-libc diagnostics enabled on hosts whose compiler does
+        # not enable them by default, matching the CI failure-path coverage.
+        language_flags = [compiler, "-std=c++23", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-pedantic",
+                          "-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=3"]
         # Portable and stable-NDK tests cannot include Android-version internals.
         sdk_test = output / "sdk_core_test"
         run(*language_flags, "-Iinclude", "src/sdk/graphics/canvas.cpp", "src/sdk/app/activity_session.cpp",
@@ -51,6 +67,13 @@ def main() -> int:
             "tests/hardware_buffer_test.cpp", "-o", buffer_test)
         run(buffer_test)
         common = language_flags + ["-Iinclude", "-I" + BACKEND, "-I" + BACKEND + "/protocol"]
+        owned_reader_sources = [BACKEND + "/common/" + name for name in
+                                ("owned_parcel_reader.cpp", "parcel_memory_reader.cpp")]
+        owned_reader_test = output / "parcel_memory_reader_test"
+        run(*common, *binder_includes, *binder_defines, *owned_reader_sources,
+            BACKEND + "/common/parcel_wire.cpp", "tests/parcel_memory_reader_test.cpp",
+            *binder_links, "-o", owned_reader_test)
+        run(owned_reader_test)
         progress_test = output / "discovery_progress_test"
         run(*common, "tests/discovery_progress_test.cpp", "-o", progress_test)
         run(progress_test)
@@ -88,10 +111,10 @@ def main() -> int:
         run(layouts)
         compiler_test = output / "parcel_compiler_test"
         decoder_sources = [BACKEND + "/bootstrap/dex_instruction_decoder.cpp"]
-        run(*common, *dex_includes, *dex_defines, "tests/parcel_compiler_test.cpp",
+        run(*common, *combined_includes, *combined_defines, "tests/parcel_compiler_test.cpp",
             BACKEND + "/bootstrap/parcel_compiler.cpp", *decoder_sources,
             BACKEND + "/common/parcel_program.cpp", BACKEND + "/common/parcel_wire.cpp",
-            *dex_links, "-o", compiler_test)
+            *owned_reader_sources, *combined_links, "-o", compiler_test)
         run(compiler_test)
         decoder_test = output / "dex_instruction_decoder_test"
         run(*common, *dex_includes, *dex_defines, *decoder_sources,
@@ -142,13 +165,13 @@ def main() -> int:
             llvm_flags = shlex.split(llvm_value(
                 "--link-shared", "--ldflags", "--libs", "core", "codegen", "nativecodegen", "object", "--system-libs"))
             llvm_test = output / "parcel_native_compiler_test"
-            run(*native_flags, "-pthread", "-isystem", llvm_include,
+            run(*native_flags, *binder_includes, *binder_defines, "-pthread", "-isystem", llvm_include,
                 BACKEND + "/bootstrap/parcel_native_compiler.cpp", BACKEND + "/bootstrap/native_elf_linker.cpp",
                 fixture_directory / "embedded_binder_stub.cpp", "tests/parcel_native_compiler_test.cpp",
-                *layout_sources, *native_reader_sources,
+                *layout_sources, *native_reader_sources, *owned_reader_sources,
                 *(system_prefix / relative for relative in lld_libraries), *llvm_flags,
                 *manifest["lld_system_libraries"], "-Xlinker", "-rpath", "-Xlinker", llvm_library,
-                *native_link_flags, "-o", llvm_test)
+                *native_link_flags, *binder_links, "-o", llvm_test)
             run(llvm_test)
         catalog_test = output / "dex_catalog_test"
         run(*common, *dex_includes, *dex_defines, "-ffunction-sections", "-fdata-sections",
@@ -166,6 +189,7 @@ def main() -> int:
             report = Path(os.environ.get("EXECAPP_FRAMEWORK_CORPUS_REPORT", str(evidence_directory / "framework-corpus.json")))
             arguments = ["python3", "tools/test_framework_corpus.py", "--llvm-config", llvm_config,
                          "--system-llvm-prefix", system_prefix, "--aosp-dex-manifest", dex_manifest,
+                         "--aosp-binder-manifest", binder_manifest,
                          "--cxx", compiler, "--output", report,
                          "--manifest", "tests/frameworks/manifest.json"]
             for fixture in fixtures:

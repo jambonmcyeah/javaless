@@ -5,6 +5,7 @@ load("//build_defs:android_apks.bzl", "local_host_test")
 load("//build_defs:android_sdk.bzl", "native_apks", "ndk_aidl")
 load("//build_defs:llvm_native.bzl", "native_llvm_dependency")
 load("//build_defs:aosp_dex.bzl", "aosp_dex_dependency")
+load("//build_defs:aosp_binder.bzl", "aosp_binder_dependency")
 load("//build_defs:native_dependencies.bzl", "system_llvm_dependency")
 load("//build_defs:native_cc.bzl", "embedded_native_link_stub")
 
@@ -68,6 +69,8 @@ system_llvm_dependency(name = "llvm_host")
 
 aosp_dex_dependency(name = "dex_host", platform = "host")
 aosp_dex_dependency(name = "dex_android", platform = "android")
+aosp_binder_dependency(name = "binder_host", platform = "host")
+aosp_binder_dependency(name = "binder_android", platform = "android")
 
 config_setting(
     name = "reflection_start_seq_enabled",
@@ -153,13 +156,55 @@ cc_library(
 )
 
 cc_library(
+    name = "android17_parcel_wire",
+    srcs = ["src/platform/android17/common/parcel_wire.cpp"],
+    hdrs = [
+        "src/platform/android17/common/parcel_wire.h",
+        "src/platform/android17/common/parcel_program.h",
+    ],
+    includes = ["src/platform/android17"],
+    copts = _BACKEND_COPTS,
+    visibility = ["//visibility:private"],
+)
+
+# Owned, object-free samples only. The post-exec runtime does not depend on
+# this library and keeps using its platform-owned NDK AParcel implementation.
+cc_library(
+    name = "android17_owned_parcel",
+    srcs = [
+        "src/platform/android17/common/owned_parcel_reader.cpp",
+        "src/platform/android17/common/parcel_memory_reader.cpp",
+    ],
+    hdrs = [
+        "src/platform/android17/common/owned_parcel_reader.h",
+        "src/platform/android17/common/parcel_memory_reader.h",
+    ],
+    includes = ["src/platform/android17"],
+    copts = _BACKEND_COPTS,
+    deps = [":android17_parcel_wire", "//third_party/aosp_binder:parcel"],
+    linkstatic = True,
+    visibility = ["//visibility:private"],
+)
+
+cc_test(
+    name = "parcel_memory_reader_test",
+    srcs = ["tests/parcel_memory_reader_test.cpp"],
+    copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror=return-type"],
+    deps = [":android17_owned_parcel"],
+    linkstatic = True,
+)
+
+cc_library(
     name = "android17_wire",
     srcs = glob(["src/platform/android17/common/*.cpp"], exclude = [
         "src/platform/android17/common/parcel_program.cpp",
         "src/platform/android17/common/framework_layouts.cpp",
+        "src/platform/android17/common/parcel_wire.cpp",
+        "src/platform/android17/common/owned_parcel_reader.cpp",
+        "src/platform/android17/common/parcel_memory_reader.cpp",
     ]),
     copts = _BACKEND_COPTS,
-    deps = [":android17_headers"],
+    deps = [":android17_headers", ":android17_parcel_wire"],
     visibility = ["//visibility:private"],
 )
 
@@ -171,7 +216,9 @@ cc_library(
     visibility = ["//visibility:private"],
 )
 
-_AIDL_INPUTS = glob(["src/platform/android17/protocol/**/*.aidl"])
+_AIDL_INPUTS = glob(["src/platform/android17/protocol/**/*.aidl"], exclude = [
+    "src/platform/android17/protocol/binder_services/**",
+])
 _AIDL_TARGETS = [":aidl_" + source.rsplit("/", 1)[1][:-len(".aidl")] for source in _AIDL_INPUTS]
 
 [ndk_aidl(
@@ -212,7 +259,7 @@ cc_binary(
     name = "libbootstrap.so",
     srcs = glob(["src/platform/android17/bootstrap/*.cpp"]) + [":embedded_binder_link_stub"],
     copts = _BACKEND_COPTS,
-    deps = [":android17_compiler_ir", ":llvm_cc", ":dex_android"],
+    deps = [":android17_compiler_ir", ":android17_owned_parcel", ":llvm_cc", ":dex_android"],
     linkopts = _NATIVE_LINKOPTS + ["-lbinder_ndk", "-landroid", "-llog", "-ldl"],
     linkshared = True,
     linkstatic = True,
@@ -230,20 +277,30 @@ cc_binary(
     target_compatible_with = ["@platforms//os:android"],
 )
 
+_APK_LICENSES = dict([(source, "assets/licenses/" + source.rsplit("/", 1)[1]) for source in ["third_party/licenses/LLVM.txt"]] + [
+    ("LICENSE", "assets/licenses/PROJECT-LICENSE"),
+    ("NOTICE", "assets/licenses/NOTICE"),
+    ("third_party/NOTICE", "assets/licenses/THIRD-PARTY-NOTICE"),
+    ("//third_party/aosp_dex:NOTICE", "assets/licenses/AOSP.txt"),
+    ("//third_party/aosp_binder:NOTICE", "assets/licenses/AOSP-BINDER.txt"),
+    ("//third_party/android_support:NOTICE", "assets/licenses/AOSP-LIBBASE.txt"),
+])
+
 native_apks(
     name = "apks",
     bootstrap = ":libbootstrap.so",
     runtime = ":libnative_app.so",
     aidl = _AIDL_TARGETS,
     manifest = "apk/AndroidManifest.xml.in",
-    licenses = dict([(source, "assets/licenses/" + source.rsplit("/", 1)[1]) for source in ["third_party/licenses/LLVM.txt"]] + [
-        ("LICENSE", "assets/licenses/PROJECT-LICENSE"),
-        ("NOTICE", "assets/licenses/NOTICE"),
-        ("third_party/NOTICE", "assets/licenses/THIRD-PARTY-NOTICE"),
-        ("//third_party/aosp_dex:NOTICE", "assets/licenses/AOSP.txt"),
-    ]),
+    licenses = select({
+        "//third_party/aosp_binder:rpc_enabled": dict(_APK_LICENSES.items() + [
+            ("@boringssl//:LICENSE", "assets/licenses/BORINGSSL.txt"),
+        ]),
+        "//conditions:default": _APK_LICENSES,
+    }),
     application_id = "dev.execapp",
     dex_dependency = ":dex_android",
+    binder_dependency = ":binder_android",
     llvm_dependency = ":llvm_cc",
     abi = select({":target_arm64": "arm64-v8a", ":target_x86_64": "x86_64"}),
     target_compatible_with = ["@platforms//os:android"],
@@ -280,9 +337,14 @@ local_host_test(
         "apk/**",
         "tools/*.py",
         "third_party/**",
-    ], allow_empty = True) + ["//third_party/llvm_bazel:files", "//third_party/aosp_dex:source_files"],
+    ], allow_empty = True) + [
+        "//third_party/llvm_bazel:files",
+        "//third_party/aosp_dex:source_files",
+        "//third_party/aosp_binder:source_files",
+    ],
     runner = "tests/run_host_tests.py",
     dex_dependency = ":dex_host",
+    binder_dependency = ":binder_host",
     llvm_dependency = ":llvm_host",
     timeout = "long",
 )

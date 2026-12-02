@@ -21,8 +21,10 @@ struct Error {
     int native_code = 0;
 };
 
-template <class T>
-using Result = std::expected<T, Error>;
+// An API can name one domain error or std::variant<ErrorA, ErrorB, ...>.
+// The default preserves the existing common-error contracts during migration.
+template <class T, class E = Error>
+using Result = std::expected<T, E>;
 
 using Status = Result<void>;
 

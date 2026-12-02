@@ -3,3 +3,5 @@
 third_party/**/upstream/** -whitespace
 third_party/**/patches/*.patch -whitespace
 third_party/**/NOTICE -whitespace
+third_party/aosp_binder/licenses/** -whitespace
+src/platform/android17/protocol/binder_services/aidl/** -whitespace

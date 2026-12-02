@@ -1,5 +1,7 @@
 exports_files([
     "aosp_dex.bzl",
+    "aosp_binder.bzl",
+    "aosp_native.bzl",
     "llvm_native.bzl",
     "android_apks.bzl",
     "android_toolchain_repo.bzl",

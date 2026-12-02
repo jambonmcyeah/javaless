@@ -26,7 +26,7 @@ NativeAidlInfo = provider(
 def _android_sdk(ctx):
     return ctx.toolchains[_ANDROID_SDK_TOOLCHAIN_TYPE].android_sdk_info
 
-def _ndk_aidl_impl(ctx):
+def _native_aidl_impl(ctx, language, is_interface):
     source = ctx.file.src
     import_root = ctx.attr.import_root.rstrip("/")
     if not import_root or import_root.startswith("/") or ".." in import_root.split("/"):
@@ -37,21 +37,29 @@ def _ndk_aidl_impl(ctx):
     relative = source.path[len(prefix):]
     package_path, _, interface_file = relative.rpartition("/")
     interface = interface_file[:-len(".aidl")]
-    if not package_path or len(interface) < 2 or not interface.startswith("I"):
-        fail("ndk_aidl currently accepts packaged I-prefixed Binder interfaces")
+    if not package_path or not interface:
+        fail("native AIDL sources must have a package")
+    if is_interface and (len(interface) < 2 or not interface.startswith("I")):
+        fail("native AIDL interface names must begin with I")
 
     source_root = ctx.label.name + "/src"
     include_root = ctx.label.name + "/include"
+    header_package = ("aidl/" if language == "ndk" else "") + package_path
+    proxy_name = interface[1:] if is_interface else interface
     cpp = ctx.actions.declare_file(source_root + "/" + package_path + "/" + interface + ".cpp")
     headers = [
-        ctx.actions.declare_file(include_root + "/aidl/" + package_path + "/" + name + ".h")
-        for name in [interface, "Bn" + interface[1:], "Bp" + interface[1:]]
+        ctx.actions.declare_file(include_root + "/" + header_package + "/" + name + ".h")
+        for name in [interface, "Bn" + proxy_name, "Bp" + proxy_name]
     ]
     source_root_path = cpp.path[:-len(package_path + "/" + interface + ".cpp")].rstrip("/")
-    include_root_path = headers[0].path[:-len("aidl/" + package_path + "/" + interface + ".h")].rstrip("/")
+    include_root_path = headers[0].path[:-len(header_package + "/" + interface + ".h")].rstrip("/")
     sdk = _android_sdk(ctx)
     args = ctx.actions.args()
-    args.add("--lang=ndk")
+    args.add("--lang=" + language)
+    if language == "cpp":
+        args.add("--structured")
+        args.add("--min_sdk_version=" + str(ctx.attr.min_sdk_version))
+        args.add("--omit_invocation")
     args.add("-I" + import_root)
     args.add("-h", include_root_path)
     args.add("-o", source_root_path)
@@ -61,7 +69,7 @@ def _ndk_aidl_impl(ctx):
         arguments = [args],
         inputs = depset([source] + ctx.files.imports),
         outputs = [cpp] + headers,
-        mnemonic = "AndroidNdkAidl",
+        mnemonic = "AndroidNdkAidl" if language == "ndk" else "AndroidCppAidl",
         progress_message = "Generating native Binder interface " + relative,
         toolchain = _ANDROID_SDK_TOOLCHAIN_TYPE,
     )
@@ -84,6 +92,12 @@ def _ndk_aidl_impl(ctx):
         ),
     ]
 
+def _ndk_aidl_impl(ctx):
+    return _native_aidl_impl(ctx, "ndk", True)
+
+def _cpp_aidl_impl(ctx):
+    return _native_aidl_impl(ctx, "cpp", ctx.attr.interface)
+
 ndk_aidl = rule(
     implementation = _ndk_aidl_impl,
     attrs = {
@@ -94,6 +108,20 @@ ndk_aidl = rule(
     provides = [CcInfo, NativeAidlInfo],
     toolchains = [_ANDROID_SDK_TOOLCHAIN_TYPE],
     doc = "Generate one C++ Binder interface; use this target in cc_library srcs and deps.",
+)
+
+cpp_aidl = rule(
+    implementation = _cpp_aidl_impl,
+    attrs = {
+        "src": attr.label(mandatory = True, allow_single_file = [".aidl"]),
+        "import_root": attr.string(mandatory = True),
+        "imports": attr.label_list(allow_files = [".aidl"]),
+        "interface": attr.bool(default = True),
+        "min_sdk_version": attr.int(default = 37),
+    },
+    provides = [CcInfo, NativeAidlInfo],
+    toolchains = [_ANDROID_SDK_TOOLCHAIN_TYPE],
+    doc = "Generate structured C++ libbinder bindings with the configured Android SDK AIDL tool.",
 )
 
 def _single_file(target, description):
@@ -144,7 +172,9 @@ def _native_apks_impl(ctx):
 
     dependency_manifests = {}
     dependency_files = []
-    for kind, target in [("aosp_dex", ctx.attr.dex_dependency), ("llvm", ctx.attr.llvm_dependency)]:
+    for kind, target in [("aosp_dex", ctx.attr.dex_dependency),
+                         ("aosp_binder", ctx.attr.binder_dependency),
+                         ("llvm", ctx.attr.llvm_dependency)]:
         dependency = target[NativeDependencyInfo]
         if dependency.kind != kind or dependency.platform != "android":
             fail(kind + " must be the Android native dependency")
@@ -309,6 +339,7 @@ native_apks = rule(
         "manifest": attr.label(mandatory = True, allow_single_file = True),
         "licenses": attr.label_keyed_string_dict(mandatory = True, allow_files = True),
         "dex_dependency": attr.label(mandatory = True, providers = [NativeDependencyInfo]),
+        "binder_dependency": attr.label(mandatory = True, providers = [NativeDependencyInfo]),
         "llvm_dependency": attr.label(mandatory = True, providers = [NativeDependencyInfo]),
         "application_id": attr.string(default = "dev.execapp"),
         "abi": attr.string(default = "arm64-v8a", values = ["arm64-v8a", "x86_64"]),

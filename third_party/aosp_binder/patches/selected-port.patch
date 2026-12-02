@@ -1,0 +1,2518 @@
+--- a/host_include/android/log.h
++++ b/host_include/android/log.h
+@@ -42,8 +42,4 @@
+     ANDROID_LOG_SILENT, /* only for SetMinPriority(); must be last */
+ } android_LogPriority;
+ 
+-typedef void (*__android_logger_function)(const struct __android_log_message* log_message);
+-inline void __android_log_set_logger(__android_logger_function) {}
+-inline void __android_log_stderr_logger(const struct __android_log_message*) {}
+-
+ } // extern "C"
+--- a/upstream/frameworks-native/libs/binder/Binder.cpp
++++ b/upstream/frameworks-native/libs/binder/Binder.cpp
+@@ -24,8 +24,6 @@
+ #include <binder/BpBinder.h>
+ #include <binder/IInterface.h>
+ #include <binder/IPCThreadState.h>
+-#include <binder/IResultReceiver.h>
+-#include <binder/IShellCallback.h>
+ 
+ #if !defined(TRUSTY_USERSPACE)
+ #include <binder/internal/JavaBBinderBase.h>
+@@ -33,7 +31,9 @@
+ 
+ #include <binder/Parcel.h>
+ #include <binder/RecordedTransaction.h>
++#if JAVALESS_BINDER_ENABLE_RPC
+ #include <binder/RpcServer.h>
++#endif
+ #include <binder/Trace.h>
+ #include <binder/unique_fd.h>
+ 
+@@ -47,7 +47,9 @@
+ #include "BuildFlags.h"
+ #include "Constants.h"
+ #include "OS.h"
++#if JAVALESS_BINDER_ENABLE_RPC
+ #include "RpcState.h"
++#endif
+ #include "Utils.h"
+ 
+ namespace android {
+@@ -131,24 +133,7 @@
+ }
+ 
+ 
+-status_t IBinder::shellCommand(const sp<IBinder>& target, int in, int out, int err,
+-    Vector<String16>& args, const sp<IShellCallback>& callback,
+-    const sp<IResultReceiver>& resultReceiver)
+-{
+-    Parcel send;
+-    Parcel reply;
+-    send.writeFileDescriptor(in);
+-    send.writeFileDescriptor(out);
+-    send.writeFileDescriptor(err);
+-    const size_t numArgs = args.size();
+-    send.writeInt32(numArgs);
+-    for (size_t i = 0; i < numArgs; i++) {
+-        send.writeString16(args[i]);
+-    }
+-    send.writeStrongBinder(callback != nullptr ? IInterface::asBinder(callback) : nullptr);
+-    send.writeStrongBinder(resultReceiver != nullptr ? IInterface::asBinder(resultReceiver) : nullptr);
+-    return target->transact(SHELL_COMMAND_TRANSACTION, send, &reply);
+-}
++
+ 
+ status_t IBinder::getExtension(sp<IBinder>* out) {
+     BBinder* local = this->localBinder();
+@@ -211,6 +196,7 @@
+     return OK;
+ }
+ 
++#if JAVALESS_BINDER_ENABLE_RPC
+ status_t IBinder::setRpcClientDebug(unique_fd socketFd, const sp<IBinder>& keepAliveBinder) {
+     if (!kEnableRpcDevServers) {
+         ALOGW("setRpcClientDebug disallowed because RPC is not enabled");
+@@ -241,6 +227,7 @@
+     if (status = data.writeStrongBinder(keepAliveBinder); status != OK) return status;
+     return transact(SET_RPC_CLIENT_TRANSACTION, data, &reply);
+ }
++#endif
+ 
+ void IBinder::withLock(const std::function<void()>& doWithLock) {
+     BBinder* local = localBinder();
+@@ -264,6 +251,7 @@
+     return proxy->lookupOrCreateWeak(objectID, make, makeArgs);
+ }
+ 
++#if JAVALESS_BINDER_ENABLE_RPC
+ void IBinder::setMinRpcThreads(uint16_t min) {
+     if (BBinder* local = this->localBinder(); local != nullptr) {
+         local->setMinRpcThreads(min);
+@@ -271,7 +259,9 @@
+         LOG_ALWAYS_FATAL("setMinRpcThreads only works for local BBinders.");
+     }
+ }
+-
++#endif
++
++#if JAVALESS_BINDER_ENABLE_RPC
+ uint16_t IBinder::getMinRpcThreads() {
+     if (BBinder* local = this->localBinder(); local != nullptr) {
+         return local->getMinRpcThreads();
+@@ -279,9 +269,11 @@
+         LOG_ALWAYS_FATAL("getMinRpcThreads only works for local BBinders.");
+     }
+ }
++#endif
+ 
+ // ---------------------------------------------------------------------------
+ 
++#if JAVALESS_BINDER_ENABLE_RPC
+ class BBinder::RpcServerLink : public IBinder::DeathRecipient {
+ public:
+     // On binder died, calls RpcServer::shutdown on @a rpcServer, and removes itself from @a binder.
+@@ -314,6 +306,7 @@
+     wp<BBinder> mBinder;
+ };
+ BBinder::RpcServerLink::~RpcServerLink() {}
++#endif
+ 
+ static constexpr uint16_t kDefaultMinThreads = 1;
+ 
+@@ -332,7 +325,9 @@
+ 
+     // for below objects
+     RpcMutex mLock;
++#if JAVALESS_BINDER_ENABLE_RPC
+     std::set<sp<RpcServerLink>> mRpcServerLinks;
++#endif
+     BpBinder::ObjectManager mObjectMgr;
+     uint16_t mMinThreads = kDefaultMinThreads;
+ 
+@@ -534,7 +529,11 @@
+             err = reply->writeInt32(getDebugPid());
+             break;
+         case SET_RPC_CLIENT_TRANSACTION: {
++#if JAVALESS_BINDER_ENABLE_RPC
+             err = setRpcClientDebug(data);
++#else
++            err = INVALID_OPERATION;
++#endif
+             break;
+         }
+         default:
+@@ -926,6 +925,7 @@
+     e->mInheritRt = inheritRt;
+ }
+ 
++#if JAVALESS_BINDER_ENABLE_RPC
+ void BBinder::setMinRpcThreads(uint16_t min) {
+     LOG_ALWAYS_FATAL_IF(wasParceled(),
+                         "setMinRpcThreads() should not be called after a binder object "
+@@ -937,7 +937,9 @@
+     }
+     e->mMinThreads = min;
+ }
+-
++#endif
++
++#if JAVALESS_BINDER_ENABLE_RPC
+ uint16_t BBinder::getMinRpcThreads() const {
+     Extras* e = mExtras.load(std::memory_order_acquire);
+     if (!e) {
+@@ -945,6 +947,7 @@
+     }
+     return e->mMinThreads;
+ }
++#endif
+ 
+ std::atomic<bool> BBinder::sGlobalInheritRt(false);
+ 
+@@ -978,6 +981,7 @@
+     mPackedData.setParceled();
+ }
+ 
++#if JAVALESS_BINDER_ENABLE_RPC
+ status_t BBinder::setRpcClientDebug(const Parcel& data) {
+     if (!kEnableRpcDevServers) {
+         ALOGW("%s: disallowed because RPC is not enabled", __PRETTY_FUNCTION__);
+@@ -1005,7 +1009,9 @@
+ 
+     return setRpcClientDebug(std::move(clientFd), keepAliveBinder);
+ }
+-
++#endif
++
++#if JAVALESS_BINDER_ENABLE_RPC
+ status_t BBinder::setRpcClientDebug(unique_fd socketFd, const sp<IBinder>& keepAliveBinder) {
+     if (!kEnableRpcDevServers) {
+         ALOGW("%s: disallowed because RPC is not enabled", __PRETTY_FUNCTION__);
+@@ -1063,13 +1069,16 @@
+     LOG_RPC_DETAIL("%s(fd=%d) successful", __PRETTY_FUNCTION__, socketFdForPrint);
+     return OK;
+ }
+-
++#endif
++
++#if JAVALESS_BINDER_ENABLE_RPC
+ void BBinder::removeRpcServerLink(const sp<RpcServerLink>& link) {
+     Extras* e = mExtras.load(std::memory_order_acquire);
+     if (!e) return;
+     RpcMutexUniqueLock _l(e->mLock);
+     (void)e->mRpcServerLinks.erase(link);
+ }
++#endif
+ 
+ BBinder::~BBinder()
+ {
+@@ -1118,33 +1127,9 @@
+             return dump(fd, args);
+         }
+ 
+-        case SHELL_COMMAND_TRANSACTION: {
+-            int in = data.readFileDescriptor();
+-            int out = data.readFileDescriptor();
+-            int err = data.readFileDescriptor();
+-            int argc = data.readInt32();
+-            Vector<String16> args;
+-            for (int i = 0; i < argc && data.dataAvail() > 0; i++) {
+-               args.add(data.readString16());
+-            }
+-            sp<IBinder> shellCallbackBinder = data.readStrongBinder();
+-            sp<IResultReceiver> resultReceiver = IResultReceiver::asInterface(
+-                    data.readStrongBinder());
+-
+-            // XXX can't add virtuals until binaries are updated.
+-            // sp<IShellCallback> shellCallback = IShellCallback::asInterface(
+-            //        shellCallbackBinder);
+-            // return shellCommand(in, out, err, args, resultReceiver);
+-            (void)in;
+-            (void)out;
+-            (void)err;
+-
+-            if (resultReceiver != nullptr) {
+-                resultReceiver->send(INVALID_OPERATION);
+-            }
+-
+-            return NO_ERROR;
+-        }
++        case SHELL_COMMAND_TRANSACTION:
++            // IResultReceiver is intentionally excluded from this selected port.
++            return UNKNOWN_TRANSACTION;
+ 
+         case SYSPROPS_TRANSACTION: {
+             if (!binder::os::report_sysprop_change()) return INVALID_OPERATION;
+--- a/upstream/frameworks-native/libs/binder/BpBinder.cpp
++++ b/upstream/frameworks-native/libs/binder/BpBinder.cpp
+@@ -20,8 +20,9 @@
+ #include <binder/BpBinder.h>
+ 
+ #include <binder/IPCThreadState.h>
+-#include <binder/IResultReceiver.h>
++#if JAVALESS_BINDER_ENABLE_RPC
+ #include <binder/RpcSession.h>
++#endif
+ #include <binder/Stability.h>
+ #include <binder/Trace.h>
+ 
+@@ -245,6 +246,7 @@
+     return sp<BpBinder>::make(BinderHandle{handle}, trackedUid);
+ }
+ 
++#if JAVALESS_BINDER_ENABLE_RPC
+ sp<BpBinder> BpBinder::create(sp<RpcSession>&& session, uint64_t address) {
+     LOG_ALWAYS_FATAL_IF(session == nullptr, "BpBinder::create null session");
+ 
+@@ -255,6 +257,7 @@
+ 
+     return sp<BpBinder>::make(RpcHandle{std::move(session), address});
+ }
++#endif
+ 
+ BpBinder::BpBinder(Handle&& handle)
+       : mStability(0),
+@@ -280,21 +283,31 @@
+     IPCThreadState::self()->incWeakHandle(this->binderHandle(), this);
+ }
+ 
++#if JAVALESS_BINDER_ENABLE_RPC
+ BpBinder::BpBinder(RpcHandle&& handle) : BpBinder(Handle(handle)) {
+     LOG_ALWAYS_FATAL_IF(rpcSession() == nullptr, "BpBinder created w/o session object");
+ }
++#endif
+ 
+ bool BpBinder::isRpcBinder() const {
++#if JAVALESS_BINDER_ENABLE_RPC
+     return std::holds_alternative<RpcHandle>(mHandle);
+-}
+-
++#else
++    return false;
++#endif
++}
++
++#if JAVALESS_BINDER_ENABLE_RPC
+ uint64_t BpBinder::rpcAddress() const {
+     return std::get<RpcHandle>(mHandle).address;
+ }
+-
++#endif
++
++#if JAVALESS_BINDER_ENABLE_RPC
+ const sp<RpcSession>& BpBinder::rpcSession() const {
+     return std::get<RpcHandle>(mHandle).session;
+ }
++#endif
+ 
+ int32_t BpBinder::binderHandle() const {
+     return std::get<BinderHandle>(mHandle).handle;
+@@ -418,10 +431,13 @@
+         }
+ 
+         status_t status;
++#if JAVALESS_BINDER_ENABLE_RPC
+         if (isRpcBinder()) [[unlikely]] {
+             status = rpcSession()->transact(sp<IBinder>::fromExisting(this), code, data, reply,
+                                             flags);
+-        } else {
++        } else
++#endif
++        {
+             if constexpr (!kEnableKernelIpc) {
+                 LOG_ALWAYS_FATAL("Binder kernel driver disabled at build time");
+                 return INVALID_OPERATION;
+@@ -449,13 +465,16 @@
+ status_t BpBinder::linkToDeath(
+     const sp<DeathRecipient>& recipient, void* cookie, uint32_t flags)
+ {
++#if JAVALESS_BINDER_ENABLE_RPC
+     if (isRpcBinder()) {
+         if (rpcSession()->getMaxIncomingThreads() < 1) {
+             ALOGE("Cannot register a DeathRecipient without any incoming threads. Need to set max "
+                   "incoming threads to a value greater than 0 before calling linkToDeath.");
+             return INVALID_OPERATION;
+         }
+-    } else if constexpr (!kEnableKernelIpc) {
++    } else 
++#endif
++    if constexpr (!kEnableKernelIpc) {
+         LOG_ALWAYS_FATAL("Binder kernel driver disabled at build time");
+         return INVALID_OPERATION;
+     } else {
+@@ -851,10 +870,12 @@
+ }
+ 
+ void BpBinder::onLastStrongRef(const void* /*id*/) {
++#if JAVALESS_BINDER_ENABLE_RPC
+     if (isRpcBinder()) [[unlikely]] {
+         (void)rpcSession()->sendDecStrong(this);
+         return;
+     }
++#endif
+ 
+     if constexpr (!kEnableKernelIpc) {
+         LOG_ALWAYS_FATAL("Binder kernel driver disabled at build time");
+--- a/upstream/frameworks-native/libs/binder/IMemory.cpp
++++ b/upstream/frameworks-native/libs/binder/IMemory.cpp
+@@ -207,8 +207,9 @@
+                         mSize = s;
+                     } else {
+                         // Hm.
+-                        android_errorWriteWithInfoLog(0x534e4554,
+-                            "26877992", -1, nullptr, 0);
++                        // The standalone SDK logger preserves this diagnostic;
++                        // the platform event-log API is not an NDK symbol.
++                        android_errorWriteLog(0x534e4554, "26877992");
+                         mOffset = 0;
+                         mSize = 0;
+                     }
+--- a/upstream/frameworks-native/libs/binder/IPCThreadState.cpp
++++ b/upstream/frameworks-native/libs/binder/IPCThreadState.cpp
+@@ -23,17 +23,7 @@
+ #include <binder/ProcessState.h>
+ #include <binder/TextOutput.h>
+ 
+-#if defined(__ANDROID__) && !defined(__TRUSTY__)
+-#define PCC_LOGGING
+-#endif
+-#if defined(PCC_LOGGING)
+-#include <android/app/privatecompute/IPccSandboxManagerNative.h>
+-#include <binder/IServiceManager.h>
+-#include <binder/PersistableBundle.h>
+-#include <private/android_filesystem_config.h>
+-#include <utils/String8.h>
+-#include <chrono>
+-#endif // PCC_LOGGING
++
+ 
+ #include <utils/CallStack.h>
+ #include <utils/SystemClock.h>
+@@ -51,9 +41,11 @@
+ 
+ #include "Utils.h"
+ #include "binder_module.h"
++#ifdef BINDER_WITH_OBSERVERS
+ #include "observer/BinderObserver.h"
+-
+-#include "android_os_binder_flags.h"
++#endif
++
++#include <binder/PortConfig.h>
+ 
+ #if (defined(__ANDROID__) || defined(__Fuchsia__)) && !defined(BINDER_WITH_KERNEL_IPC)
+ #error Android and Fuchsia are expected to have BINDER_WITH_KERNEL_IPC
+@@ -103,7 +95,7 @@
+     }
+ 
+     bool enableFrozenObjectErrorCode() {
+-        return android::os::binder::flags::enable_frozen_object_error();
++        return true; // Standalone Android 17 policy: preserve FROZEN_REPLY distinctly.
+     }
+ }
+ 
+@@ -1695,54 +1687,7 @@
+ 
+ // Flag gated: isOutgoingTransactionsAuditable is only set if
+ // android.app.privatecompute.flags.Flags.enablePccFrameworkSupport is true.
+-bool IPCThreadState::logPccTransaction(BBinder* binder, uint32_t code, uid_t callingUid) {
+-#if !defined(PCC_LOGGING)
+-    (void)binder;
+-    (void)code;
+-    (void)callingUid;
+-    return false;
+-#else
+-    // Only log if this process is PCC/PCS.
+-    if (!ProcessState::self()->isOutgoingTransactionsAuditable()) {
+-        return false;
+-    }
+-    // Do not log PCC -> PCC transactions.
+-    if (callingUid >= AID_PCC_COMPONENT_PROCESS_START
+-        && callingUid <= AID_PCC_COMPONENT_PROCESS_END) {
+-        return false;
+-    }
+-
+-    sp<android::app::privatecompute::IPccSandboxManagerNative> service =
+-            interface_cast<app::privatecompute::IPccSandboxManagerNative>(
+-                    defaultServiceManager()->checkService(String16("pcc_sandbox_native")));
+-
+-    if (service == nullptr) {
+-        // Rate-limit the logging, as this could be spammy.
+-        [[clang::no_destroy]] static std::atomic<std::chrono::steady_clock::time_point>
+-                lastLogTime(std::chrono::steady_clock::time_point::min());
+-        auto now = std::chrono::steady_clock::now();
+-        auto last = lastLogTime.load(std::memory_order_relaxed);
+-        // The first and second conditions are to prevent undefined behaviors; the first when last
+-        // is a large negative number, the second in case the clock is not monotonic.
+-        // The third is the rate-limit we want to enforce.
+-        if ((last == std::chrono::steady_clock::time_point::min() || last > now || now - last > 1s)
+-            && lastLogTime.compare_exchange_strong(last, now, std::memory_order_relaxed)) {
+-            ALOGW("Failed to get IPccSandboxManager service.");
+-        }
+-        return false;
+-    }
+-
+-    android::os::PersistableBundle bundle;
+-    bundle.putString(String16("interface_name"), String16(binder->getInterfaceDescriptor()));
+-    bundle.putString(String16("method_name"), String16(binder->getFunctionName(code).c_str()));
+-    ::android::binder::Status status = service->writeToAuditLog(bundle);
+-    if (!status.isOk()) {
+-        ALOGW("Failed to write to audit log: %s", status.toString8().c_str());
+-        return false;
+-    }
+-    return true;
+-#endif // PCC_LOGGING
+-}
++
+ 
+ 
+ status_t IPCThreadState::doTransactBinder(BBinder* binder, uint32_t code, const Parcel& data,
+@@ -1753,13 +1698,7 @@
+             mProcess->mBinderObserver->onBeginTransaction(binder, code, getCallingUid());
+ #endif
+     status_t error = binder->transact(code, data, reply, flags);
+-#if defined(PCC_LOGGING)
+-    // PCC Next: Audit Mode. For PCC components and gateway apps, send binder transaction data to
+-    // the audit log.
+-    if (error == NO_ERROR) {
+-        logPccTransaction(binder, code, getCallingUid());
+-    }
+-#endif // PCC_LOGGING
++
+ #ifdef BINDER_WITH_OBSERVERS
+     mProcess->mBinderObserver->onEndTransaction(mBinderStatsQueue, callInfo);
+ #endif
+--- a/upstream/frameworks-native/libs/binder/IServiceManager.cpp
++++ b/upstream/frameworks-native/libs/binder/IServiceManager.cpp
+@@ -14,52 +14,36 @@
+  * limitations under the License.
+  */
+ 
+-#include <sys/socket.h>
+ #define LOG_TAG "libbinder.ServiceManagerCppClient"
+ 
+ #include <binder/IServiceManager.h>
+-#include <binder/IServiceManagerUnitTestHelper.h>
+-#include "BackendUnifiedServiceManager.h"
+ 
+ #include <inttypes.h>
+ #include <unistd.h>
+ #include <chrono>
+ #include <condition_variable>
+ 
+-#include <FdTrigger.h>
+-#include <RpcSocketAddress.h>
+ #include <android-base/properties.h>
+-#include <android/os/BnAccessor.h>
+ #include <android/os/BnServiceCallback.h>
+ #include <android/os/BnServiceManager.h>
+-#include <android/os/IAccessor.h>
+ #include <android/os/IServiceManager.h>
+ #include <binder/IPCThreadState.h>
+ #include <binder/Parcel.h>
+-#include <binder/RpcSession.h>
+ #include <utils/String8.h>
+-#include <variant>
+-#ifndef __ANDROID_VNDK__
+-#include <binder/IPermissionController.h>
++#include <binder/ProcessState.h>
++#include <javaless/android17/kernel_service_manager.h>
++#include <log/log.h>
++#include <atomic>
++#include <map>
++#include <mutex>
++
++#include "Utils.h"
++
++// SDK Binder helpers also include syslog.h. The selected liblog interface
++// token-pastes LOG_INFO into ANDROID_LOG_INFO rather than using syslog's number.
++#ifdef LOG_INFO
++#undef LOG_INFO
+ #endif
+-
+-#if !(defined(__ANDROID__) || defined(__FUCHSIA))
+-#define BINDER_SERVICEMANAGEMENT_DELEGATION_SUPPORT
+-#endif
+-
+-#if !defined(BINDER_SERVICEMANAGEMENT_DELEGATION_SUPPORT)
+-#include <cutils/properties.h>
+-#else
+-#include "ServiceManagerHost.h"
+-#endif
+-
+-#if defined(__ANDROID__) && !defined(__ANDROID_RECOVERY__) && !defined(__ANDROID_NATIVE_BRIDGE__)
+-#include <android/apexsupport.h>
+-#include <vndksupport/linker.h>
+-#endif
+-
+-#include "Static.h"
+-#include "Utils.h"
+ 
+ namespace android {
+ 
+@@ -69,7 +53,6 @@
+ 
+ using AidlServiceManager = android::os::IServiceManager;
+ using android::binder::Status;
+-using android::os::IAccessor;
+ using android::os::Service;
+ 
+ // libbinder's IServiceManager.h can't rely on the values generated by AIDL
+@@ -92,7 +75,7 @@
+ // From the old libbinder IServiceManager interface to IServiceManager.
+ class CppBackendShim : public IServiceManager {
+ public:
+-    explicit CppBackendShim(const sp<BackendUnifiedServiceManager>& impl);
++    explicit CppBackendShim(const sp<AidlServiceManager>& impl);
+ 
+     sp<IBinder> getService(const String16& name) const override;
+     sp<IBinder> checkService(const String16& name) const override;
+@@ -127,17 +110,15 @@
+     std::vector<IServiceManager::ServiceDebugInfo> getServiceDebugInfo() override;
+     // for legacy ABI
+     const String16& getInterfaceDescriptor() const override {
+-        return mUnifiedServiceManager->getInterfaceDescriptor();
+-    }
+-    IBinder* onAsBinder() override { return IInterface::asBinder(mUnifiedServiceManager).get(); }
+-
+-    void enableAddServiceCache(bool value) { mUnifiedServiceManager->enableAddServiceCache(value); }
++        return mServiceManager->getInterfaceDescriptor();
++    }
++    IBinder* onAsBinder() override { return IInterface::asBinder(mServiceManager).get(); }
+ 
+     bool checkServiceAccess(const String16& callerSid, pid_t callerDebugPid, uid_t callerUid,
+                             const String16& name, const String16& permission) override;
+ 
+ protected:
+-    sp<BackendUnifiedServiceManager> mUnifiedServiceManager;
++    sp<AidlServiceManager> mServiceManager;
+     // AidlRegistrationCallback -> services that its been registered for
+     // notifications.
+     using LocalRegistrationAndWaiter =
+@@ -154,192 +135,40 @@
+     // if it is not currently started. This way, calls directly to CppBackendShim::getService
+     // will still have the 5s delay that is expected by a large amount of Android code.
+     //
+-    // When implementing CppBackendShim, use realGetService instead of
+-    // mUnifiedServiceManager->getService so that it can be overridden in CppServiceManagerHostShim.
++    // Use the exact Android 17 kernel service-manager transaction. RPC
++    // accessors and host delegation are outside this selected facade.
+     virtual Status realGetService(const std::string& name, sp<IBinder>* _aidl_return) {
++        *_aidl_return = nullptr;
+         Service service;
+-        Status status = mUnifiedServiceManager->getService2(name, &service);
+-        auto serviceWithMetadata = service.get<Service::Tag::serviceWithMetadata>();
+-        *_aidl_return = serviceWithMetadata.service;
++        Status status = mServiceManager->getService2(name, &service);
++        if (!status.isOk()) return status;
++        if (service.getTag() != Service::Tag::serviceWithMetadata) {
++            ALOGE("Kernel service facade cannot resolve RPC accessor '%s'", name.c_str());
++            return Status::fromStatusT(INVALID_OPERATION);
++        }
++        *_aidl_return = service.get<Service::Tag::serviceWithMetadata>().service;
+         return status;
+     }
+-};
+-
+-class AccessorProvider {
+-public:
+-    AccessorProvider(std::set<std::string>&& instances, RpcAccessorProvider&& provider)
+-          : mInstances(std::move(instances)), mProvider(std::move(provider)) {}
+-    sp<IBinder> provide(const String16& name) {
+-        if (mInstances.count(String8(name).c_str()) > 0) {
+-            return mProvider(name);
+-        } else {
+-            return nullptr;
+-        }
+-    }
+-    const std::set<std::string>& instances() { return mInstances; }
+-
+-private:
+-    AccessorProvider() = delete;
+-
+-    std::set<std::string> mInstances;
+-    RpcAccessorProvider mProvider;
+-};
+-
+-class AccessorProviderEntry {
+-public:
+-    AccessorProviderEntry(std::shared_ptr<AccessorProvider>&& provider)
+-          : mProvider(std::move(provider)) {}
+-    std::shared_ptr<AccessorProvider> mProvider;
+-
+-private:
+-    AccessorProviderEntry() = delete;
+ };
+ 
+ [[clang::no_destroy]] static std::once_flag gSmOnce;
+ [[clang::no_destroy]] static sp<IServiceManager> gDefaultServiceManager;
+-[[clang::no_destroy]] static std::mutex gAccessorProvidersMutex;
+-[[clang::no_destroy]] static std::vector<AccessorProviderEntry> gAccessorProviders;
+-
+-class LocalAccessor : public android::os::BnAccessor {
+-public:
+-    LocalAccessor(const String16& instance, RpcSocketAddressProvider&& connectionInfoProvider)
+-          : mInstance(instance), mConnectionInfoProvider(std::move(connectionInfoProvider)) {
+-        LOG_ALWAYS_FATAL_IF(!mConnectionInfoProvider,
+-                            "LocalAccessor object needs a valid connection info provider");
+-    }
+-
+-    ~LocalAccessor() {
+-        if (mOnDelete) mOnDelete();
+-    }
+-
+-    ::android::binder::Status addConnection(::android::os::ParcelFileDescriptor* outFd) {
+-        using android::os::IAccessor;
+-        sockaddr_storage addrStorage;
+-        std::unique_ptr<FdTrigger> trigger = FdTrigger::make();
+-        RpcTransportFd fd;
+-        status_t status =
+-                mConnectionInfoProvider(mInstance, reinterpret_cast<sockaddr*>(&addrStorage),
+-                                        sizeof(addrStorage));
+-        if (status != OK) {
+-            const std::string error = "The connection info provider was unable to provide "
+-                                      "connection info for instance " +
+-                    std::string(String8(mInstance).c_str()) +
+-                    " with status: " + statusToString(status);
+-            ALOGE("%s", error.c_str());
+-            return Status::fromServiceSpecificError(IAccessor::ERROR_CONNECTION_INFO_NOT_FOUND,
+-                                                    error.c_str());
+-        }
+-        if (addrStorage.ss_family == AF_VSOCK) {
+-            sockaddr_vm* addr = reinterpret_cast<sockaddr_vm*>(&addrStorage);
+-            status = singleSocketConnection(VsockSocketAddress(addr->svm_cid, addr->svm_port),
+-                                            trigger, &fd);
+-        } else if (addrStorage.ss_family == AF_UNIX) {
+-            sockaddr_un* addr = reinterpret_cast<sockaddr_un*>(&addrStorage);
+-            status = singleSocketConnection(UnixSocketAddress(addr->sun_path), trigger, &fd);
+-        } else if (addrStorage.ss_family == AF_INET) {
+-            sockaddr_in* addr = reinterpret_cast<sockaddr_in*>(&addrStorage);
+-            status = singleSocketConnection(InetSocketAddress(reinterpret_cast<sockaddr*>(addr),
+-                                                              sizeof(sockaddr_in),
+-                                                              inet_ntoa(addr->sin_addr),
+-                                                              ntohs(addr->sin_port)),
+-                                            trigger, &fd);
+-        } else {
+-            const std::string error =
+-                    "Unsupported socket family type or the ConnectionInfoProvider failed to find a "
+-                    "valid address. Family type: " +
+-                    std::to_string(addrStorage.ss_family);
+-            ALOGE("%s", error.c_str());
+-            return Status::fromServiceSpecificError(IAccessor::ERROR_UNSUPPORTED_SOCKET_FAMILY,
+-                                                    error.c_str());
+-        }
+-        if (status != OK) {
+-            const std::string error = "Failed to connect to socket for " +
+-                    std::string(String8(mInstance).c_str()) +
+-                    " with status: " + statusToString(status);
+-            ALOGE("%s", error.c_str());
+-            int err = 0;
+-            if (status == -EACCES) {
+-                err = IAccessor::ERROR_FAILED_TO_CONNECT_EACCES;
+-            } else {
+-                err = IAccessor::ERROR_FAILED_TO_CONNECT_TO_SOCKET;
+-            }
+-            return Status::fromServiceSpecificError(err, error.c_str());
+-        }
+-        *outFd = os::ParcelFileDescriptor(std::move(fd.fd));
+-        return Status::ok();
+-    }
+-
+-    ::android::binder::Status getInstanceName(String16* instance) {
+-        *instance = mInstance;
+-        return Status::ok();
+-    }
+-
+-private:
+-    LocalAccessor() = delete;
+-    String16 mInstance;
+-    RpcSocketAddressProvider mConnectionInfoProvider;
+-    std::function<void()> mOnDelete;
+-};
+-
+-android::binder::Status getInjectedAccessor(const std::string& name,
+-                                            android::os::Service* service) {
+-    std::vector<AccessorProviderEntry> copiedProviders;
+-    {
+-        std::lock_guard<std::mutex> lock(gAccessorProvidersMutex);
+-        copiedProviders.insert(copiedProviders.begin(), gAccessorProviders.begin(),
+-                               gAccessorProviders.end());
+-    }
+-
+-    // Unlocked to call the providers. This requires the providers to be
+-    // threadsafe and not contain any references to objects that could be
+-    // deleted.
+-    for (const auto& provider : copiedProviders) {
+-        sp<IBinder> binder = provider.mProvider->provide(String16(name.c_str()));
+-        if (binder == nullptr) continue;
+-        status_t status = validateAccessor(String16(name.c_str()), binder);
+-        if (status != OK) {
+-            ALOGE("A provider returned a binder that is not an IAccessor for instance %s. Status: "
+-                  "%s",
+-                  name.c_str(), statusToString(status).c_str());
+-            return android::binder::Status::fromStatusT(android::INVALID_OPERATION);
+-        }
+-        *service = os::Service::make<os::Service::Tag::accessor>(binder);
+-        return android::binder::Status::ok();
+-    }
+-
+-    *service = os::Service::make<os::Service::Tag::accessor>(nullptr);
+-    return android::binder::Status::ok();
+-}
+-
+-void appendInjectedAccessorServices(std::vector<std::string>* list) {
+-    LOG_ALWAYS_FATAL_IF(list == nullptr,
+-                        "Attempted to get list of services from Accessors with nullptr");
+-    std::lock_guard<std::mutex> lock(gAccessorProvidersMutex);
+-    for (const auto& entry : gAccessorProviders) {
+-        list->insert(list->end(), entry.mProvider->instances().begin(),
+-                     entry.mProvider->instances().end());
+-    }
+-}
+-
+-void forEachInjectedAccessorService(const std::function<void(const std::string&)>& f) {
+-    std::lock_guard<std::mutex> lock(gAccessorProvidersMutex);
+-    for (const auto& entry : gAccessorProviders) {
+-        for (const auto& instance : entry.mProvider->instances()) {
+-            f(instance);
+-        }
+-    }
+-}
+-
+-sp<IServiceManager> defaultServiceManager()
++
++sp<IServiceManager> defaultServiceManager() noexcept
+ {
+     std::call_once(gSmOnce, []() {
+-        gDefaultServiceManager = sp<CppBackendShim>::make(getBackendUnifiedServiceManager());
++        auto manager = javaless::android17::connect_kernel_service_manager();
++        if (!manager) {
++            ALOGE("Cannot connect to kernel service manager: status=%d", manager.error());
++            return;
++        }
++        gDefaultServiceManager = sp<CppBackendShim>::make(*manager);
+     });
+ 
+     return gDefaultServiceManager;
+ }
+ 
+-void setDefaultServiceManager(const sp<IServiceManager>& sm) {
++void setDefaultServiceManager(const sp<IServiceManager>& sm) noexcept {
+     bool called = false;
+     std::call_once(gSmOnce, [&]() {
+         gDefaultServiceManager = sm;
+@@ -351,241 +180,17 @@
+     }
+ }
+ 
+-sp<IServiceManager> getServiceManagerShimFromAidlServiceManagerForTests(
+-        const sp<AidlServiceManager>& sm) {
+-    return sp<CppBackendShim>::make(sp<BackendUnifiedServiceManager>::make(sm));
+-}
+-
+-// gAccessorProvidersMutex must be locked already
+-static bool isInstanceProvidedLocked(const std::string& instance) {
+-    return gAccessorProviders.end() !=
+-            std::find_if(gAccessorProviders.begin(), gAccessorProviders.end(),
+-                         [&instance](const AccessorProviderEntry& entry) {
+-                             return entry.mProvider->instances().count(instance) > 0;
+-                         });
+-}
+-
+-std::weak_ptr<AccessorProvider> addAccessorProvider(std::set<std::string>&& instances,
+-                                                    RpcAccessorProvider&& providerCallback) {
+-    if (instances.empty()) {
+-        ALOGE("Set of instances is empty! Need a non empty set of instances to provide for.");
+-        return std::weak_ptr<AccessorProvider>();
+-    }
+-    std::lock_guard<std::mutex> lock(gAccessorProvidersMutex);
+-    for (const auto& instance : instances) {
+-        if (isInstanceProvidedLocked(instance)) {
+-            ALOGE("The instance %s is already provided for by a previously added "
+-                  "RpcAccessorProvider.",
+-                  instance.c_str());
+-            return std::weak_ptr<AccessorProvider>();
+-        }
+-    }
+-    std::shared_ptr<AccessorProvider> provider =
+-            std::make_shared<AccessorProvider>(std::move(instances), std::move(providerCallback));
+-    std::weak_ptr<AccessorProvider> receipt = provider;
+-    gAccessorProviders.push_back(AccessorProviderEntry(std::move(provider)));
+-
+-    return receipt;
+-}
+-
+-status_t removeAccessorProvider(std::weak_ptr<AccessorProvider> wProvider) {
+-    std::shared_ptr<AccessorProvider> provider = wProvider.lock();
+-    if (provider == nullptr) {
+-        ALOGE("The provider supplied to removeAccessorProvider has already been removed or the "
+-              "argument to this function was nullptr.");
+-        return BAD_VALUE;
+-    }
+-    std::lock_guard<std::mutex> lock(gAccessorProvidersMutex);
+-    size_t sizeBefore = gAccessorProviders.size();
+-    gAccessorProviders.erase(std::remove_if(gAccessorProviders.begin(), gAccessorProviders.end(),
+-                                            [&](AccessorProviderEntry entry) {
+-                                                return entry.mProvider == provider;
+-                                            }),
+-                             gAccessorProviders.end());
+-    if (sizeBefore == gAccessorProviders.size()) {
+-        ALOGE("Failed to find an AccessorProvider for removeAccessorProvider");
+-        return NAME_NOT_FOUND;
+-    }
+-
+-    return OK;
+-}
+-
+-status_t validateAccessor(const String16& instance, const sp<IBinder>& binder) {
+-    if (binder == nullptr) {
+-        ALOGE("Binder is null");
+-        return BAD_VALUE;
+-    }
+-    sp<IAccessor> accessor = checked_interface_cast<IAccessor>(binder);
+-    if (accessor == nullptr) {
+-        ALOGE("This binder for %s is not an IAccessor binder", String8(instance).c_str());
+-        return BAD_TYPE;
+-    }
+-    String16 reportedInstance;
+-    Status status = accessor->getInstanceName(&reportedInstance);
+-    if (!status.isOk()) {
+-        ALOGE("Failed to validate the binder being used to create a new ARpc_Accessor for %s with "
+-              "status: %s",
+-              String8(instance).c_str(), status.toString8().c_str());
+-        return NAME_NOT_FOUND;
+-    }
+-    if (reportedInstance != instance) {
+-        ALOGE("Instance %s doesn't match the Accessor's instance of %s", String8(instance).c_str(),
+-              String8(reportedInstance).c_str());
+-        return NAME_NOT_FOUND;
+-    }
+-    return OK;
+-}
+-
+-sp<IBinder> createAccessor(const String16& instance,
+-                           RpcSocketAddressProvider&& connectionInfoProvider) {
+-    // Try to create a new accessor
+-    if (!connectionInfoProvider) {
+-        ALOGE("Could not find an Accessor for %s and no ConnectionInfoProvider provided to "
+-              "create a new one",
+-              String8(instance).c_str());
+-        return nullptr;
+-    }
+-    sp<IBinder> binder = sp<LocalAccessor>::make(instance, std::move(connectionInfoProvider));
+-    return binder;
+-}
+-
+-status_t delegateAccessor(const String16& name, const sp<IBinder>& accessor,
+-                          sp<IBinder>* delegator) {
+-    LOG_ALWAYS_FATAL_IF(delegator == nullptr, "delegateAccessor called with a null out param");
+-    if (accessor == nullptr) {
+-        ALOGW("Accessor argument to delegateAccessor is null.");
+-        *delegator = nullptr;
+-        return OK;
+-    }
+-    status_t status = validateAccessor(name, accessor);
+-    if (status != OK) {
+-        ALOGE("The provided accessor binder is not an IAccessor for instance %s. Status: "
+-              "%s",
+-              String8(name).c_str(), statusToString(status).c_str());
+-        return status;
+-    }
+-    // validateAccessor already called checked_interface_cast and made sure this
+-    // is a valid accessor object.
+-    *delegator = sp<android::os::IAccessorDelegator>::make(interface_cast<IAccessor>(accessor));
+-
+-    return OK;
+-}
+-
+-#if !defined(__ANDROID_VNDK__)
+-// IPermissionController is not accessible to vendors
+-
+-bool checkCallingPermission(const String16& permission)
+-{
+-    return checkCallingPermission(permission, nullptr, nullptr);
+-}
+-
+-[[clang::no_destroy]] static StaticString16 _permission(u"permission");
+-
+-bool checkCallingPermission(const String16& permission, int32_t* outPid, int32_t* outUid)
+-{
+-    IPCThreadState* ipcState = IPCThreadState::self();
+-    pid_t pid = ipcState->getCallingPid();
+-    uid_t uid = ipcState->getCallingUid();
+-    if (outPid) *outPid = pid;
+-    if (outUid) *outUid = uid;
+-    return checkPermission(permission, pid, uid);
+-}
+-
+-bool checkPermission(const String16& permission, pid_t pid, uid_t uid, bool logPermissionFailure) {
+-    [[clang::no_destroy]] static std::mutex gPermissionControllerLock;
+-    [[clang::no_destroy]] static sp<IPermissionController> gPermissionController;
+-
+-    sp<IPermissionController> pc;
+-    gPermissionControllerLock.lock();
+-    pc = gPermissionController;
+-    gPermissionControllerLock.unlock();
+-
+-    auto startTime = std::chrono::steady_clock::now().min();
+-
+-    while (true) {
+-        if (pc != nullptr) {
+-            bool res = pc->checkPermission(permission, pid, uid);
+-            if (res) {
+-                if (startTime != startTime.min()) {
+-                    const auto waitTime = std::chrono::steady_clock::now() - startTime;
+-                    ALOGI("Check passed after %" PRIu64 "ms for %s from uid=%d pid=%d",
+-                          to_ms(waitTime), String8(permission).c_str(), uid, pid);
+-                }
+-                return res;
+-            }
+-
+-            // Is this a permission failure, or did the controller go away?
+-            if (IInterface::asBinder(pc)->isBinderAlive()) {
+-                if (logPermissionFailure) {
+-                    ALOGW("Permission failure: %s from uid=%d pid=%d", String8(permission).c_str(),
+-                          uid, pid);
+-                }
+-                return false;
+-            }
+-
+-            // Object is dead!
+-            gPermissionControllerLock.lock();
+-            if (gPermissionController == pc) {
+-                gPermissionController = nullptr;
+-            }
+-            gPermissionControllerLock.unlock();
+-        }
+-
+-        // Need to retrieve the permission controller.
+-        sp<IBinder> binder = defaultServiceManager()->checkService(_permission);
+-        if (binder == nullptr) {
+-            // Wait for the permission controller to come back...
+-            if (startTime == startTime.min()) {
+-                startTime = std::chrono::steady_clock::now();
+-                ALOGI("Waiting to check permission %s from uid=%d pid=%d",
+-                      String8(permission).c_str(), uid, pid);
+-            }
+-            sleep(1);
+-        } else {
+-            pc = interface_cast<IPermissionController>(binder);
+-            // Install the new permission controller, and try again.
+-            gPermissionControllerLock.lock();
+-            gPermissionController = pc;
+-            gPermissionControllerLock.unlock();
+-        }
+-    }
+-}
+-
+-#endif //__ANDROID_VNDK__
+-
+-void* openDeclaredPassthroughHal(const String16& interface, const String16& instance, int flag) {
+-#if defined(__ANDROID__) && !defined(__ANDROID_VENDOR__) && !defined(__ANDROID_RECOVERY__) && \
+-        !defined(__ANDROID_NATIVE_BRIDGE__)
+-    sp<IServiceManager> sm = defaultServiceManager();
+-    String16 name = interface + String16("/") + instance;
+-    if (!sm->isDeclared(name)) {
+-        return nullptr;
+-    }
+-    String16 libraryName = interface + String16(".") + instance + String16(".so");
+-    if (auto updatableViaApex = sm->updatableViaApex(name); updatableViaApex.has_value()) {
+-        return AApexSupport_loadLibrary(String8(libraryName).c_str(),
+-                                        String8(*updatableViaApex).c_str(), flag);
+-    }
+-    return android_load_sphal_library(String8(libraryName).c_str(), flag);
+-#else
+-    (void)interface;
+-    (void)instance;
+-    (void)flag;
+-    return nullptr;
+-#endif
+-}
+-
+ // ----------------------------------------------------------------------
+ 
+-CppBackendShim::CppBackendShim(const sp<BackendUnifiedServiceManager>& impl)
+-      : mUnifiedServiceManager(impl) {}
++CppBackendShim::CppBackendShim(const sp<AidlServiceManager>& impl)
++      : mServiceManager(impl) {}
+ 
+ // This implementation could be simplified and made more efficient by delegating
+ // to waitForService. However, this changes the threading structure in some
+ // cases and could potentially break prebuilts. Once we have higher logistical
+ // complexity, this could be attempted.
+ sp<IBinder> CppBackendShim::getService(const String16& name) const {
+-    static bool gSystemBootCompleted = false;
++    static std::atomic<bool> gSystemBootCompleted{false};
+ 
+     if (sp<IBinder> svc = checkService(name); svc != nullptr) return svc;
+ 
+@@ -595,20 +200,19 @@
+     constexpr auto timeout = 5s;
+     const auto startTime = std::chrono::steady_clock::now();
+     // Vendor code can't access system properties
+-    if (!gSystemBootCompleted && !isVendorService) {
++    if (!gSystemBootCompleted.load(std::memory_order_relaxed) && !isVendorService) {
+ #ifdef __ANDROID__
+-        char bootCompleted[PROPERTY_VALUE_MAX];
+-        property_get("sys.boot_completed", bootCompleted, "0");
+-        gSystemBootCompleted = strcmp(bootCompleted, "1") == 0 ? true : false;
++        gSystemBootCompleted.store(android::base::GetBoolProperty("sys.boot_completed", false),
++                                   std::memory_order_relaxed);
+ #else
+-        gSystemBootCompleted = true;
++        gSystemBootCompleted.store(true, std::memory_order_relaxed);
+ #endif
+     }
+     // retry interval in millisecond; note that vendor services stay at 100ms
+-    const useconds_t sleepTime = gSystemBootCompleted ? 1000 : 100;
++    const useconds_t sleepTime = gSystemBootCompleted.load(std::memory_order_relaxed) ? 1000 : 100;
+ 
+     ALOGI("Waiting for service '%s' on '%s'...", String8(name).c_str(),
+-          self ? self->getDriverName().c_str() : "RPC accessors only");
++          self ? self->getDriverName().c_str() : "kernel Binder unavailable");
+ 
+     int n = 0;
+     while (std::chrono::steady_clock::now() - startTime < timeout) {
+@@ -630,7 +234,11 @@
+ 
+ sp<IBinder> CppBackendShim::checkService(const String16& name) const {
+     Service ret;
+-    if (!mUnifiedServiceManager->checkService2(String8(name).c_str(), &ret).isOk()) {
++    if (!mServiceManager->checkService2(String8(name).c_str(), &ret).isOk()) {
++        return nullptr;
++    }
++    if (ret.getTag() != Service::Tag::serviceWithMetadata) {
++        ALOGE("Kernel service facade cannot resolve RPC accessor '%s'", String8(name).c_str());
+         return nullptr;
+     }
+     return ret.get<Service::Tag::serviceWithMetadata>().service;
+@@ -638,14 +246,14 @@
+ 
+ status_t CppBackendShim::addService(const String16& name, const sp<IBinder>& service,
+                                     bool allowIsolated, int dumpsysPriority) {
+-    Status status = mUnifiedServiceManager->addService(String8(name).c_str(), service,
++    Status status = mServiceManager->addService(String8(name).c_str(), service,
+                                                        allowIsolated, dumpsysPriority);
+     return status.exceptionCode();
+ }
+ 
+ Vector<String16> CppBackendShim::listServices(int dumpsysPriority) {
+     std::vector<std::string> ret;
+-    if (!mUnifiedServiceManager->listServices(dumpsysPriority, &ret).isOk()) {
++    if (!mServiceManager->listServices(dumpsysPriority, &ret).isOk()) {
+         return {};
+     }
+ 
+@@ -703,13 +311,13 @@
+     if (out != nullptr) return out;
+ 
+     sp<Waiter> waiter = sp<Waiter>::make();
+-    if (Status status = mUnifiedServiceManager->registerForNotifications(name, waiter);
++    if (Status status = mServiceManager->registerForNotifications(name, waiter);
+         !status.isOk()) {
+         ALOGW("Failed to registerForNotifications in waitForService for %s: %s", name.c_str(),
+               status.toString8().c_str());
+         return nullptr;
+     }
+-    Defer unregister([&] { mUnifiedServiceManager->unregisterForNotifications(name, waiter); });
++    Defer unregister([&] { mServiceManager->unregisterForNotifications(name, waiter); });
+ 
+     while(true) {
+         {
+@@ -750,7 +358,7 @@
+ 
+ bool CppBackendShim::isDeclared(const String16& name) {
+     bool declared;
+-    if (Status status = mUnifiedServiceManager->isDeclared(String8(name).c_str(), &declared);
++    if (Status status = mServiceManager->isDeclared(String8(name).c_str(), &declared);
+         !status.isOk()) {
+         ALOGW("Failed to get isDeclared for %s: %s", String8(name).c_str(),
+               status.toString8().c_str());
+@@ -762,7 +370,7 @@
+ Vector<String16> CppBackendShim::getDeclaredInstances(const String16& interface) {
+     std::vector<std::string> out;
+     if (Status status =
+-                mUnifiedServiceManager->getDeclaredInstances(String8(interface).c_str(), &out);
++                mServiceManager->getDeclaredInstances(String8(interface).c_str(), &out);
+         !status.isOk()) {
+         ALOGW("Failed to getDeclaredInstances for %s: %s", String8(interface).c_str(),
+               status.toString8().c_str());
+@@ -779,7 +387,7 @@
+ 
+ std::optional<String16> CppBackendShim::updatableViaApex(const String16& name) {
+     std::optional<std::string> declared;
+-    if (Status status = mUnifiedServiceManager->updatableViaApex(String8(name).c_str(), &declared);
++    if (Status status = mServiceManager->updatableViaApex(String8(name).c_str(), &declared);
+         !status.isOk()) {
+         ALOGW("Failed to get updatableViaApex for %s: %s", String8(name).c_str(),
+               status.toString8().c_str());
+@@ -790,7 +398,7 @@
+ 
+ Vector<String16> CppBackendShim::getUpdatableNames(const String16& apexName) {
+     std::vector<std::string> out;
+-    if (Status status = mUnifiedServiceManager->getUpdatableNames(String8(apexName).c_str(), &out);
++    if (Status status = mServiceManager->getUpdatableNames(String8(apexName).c_str(), &out);
+         !status.isOk()) {
+         ALOGW("Failed to getUpdatableNames for %s: %s", String8(apexName).c_str(),
+               status.toString8().c_str());
+@@ -809,7 +417,7 @@
+         const String16& name) {
+     std::optional<os::ConnectionInfo> connectionInfo;
+     if (Status status =
+-                mUnifiedServiceManager->getConnectionInfo(String8(name).c_str(), &connectionInfo);
++                mServiceManager->getConnectionInfo(String8(name).c_str(), &connectionInfo);
+         !status.isOk()) {
+         ALOGW("Failed to get ConnectionInfo for %s: %s", String8(name).c_str(),
+               status.toString8().c_str());
+@@ -830,7 +438,7 @@
+     sp<RegistrationWaiter> registrationWaiter = sp<RegistrationWaiter>::make(cb);
+     std::lock_guard<std::mutex> lock(mNameToRegistrationLock);
+     if (Status status =
+-                mUnifiedServiceManager->registerForNotifications(nameStr, registrationWaiter);
++                mServiceManager->registerForNotifications(nameStr, registrationWaiter);
+         !status.isOk()) {
+         ALOGW("Failed to registerForNotifications for %s: %s", nameStr.c_str(),
+               status.toString8().c_str());
+@@ -881,7 +489,7 @@
+         ALOGE("%s Callback passed wasn't used to register for notifications", __FUNCTION__);
+         return BAD_VALUE;
+     }
+-    if (Status status = mUnifiedServiceManager->unregisterForNotifications(String8(name).c_str(),
++    if (Status status = mServiceManager->unregisterForNotifications(String8(name).c_str(),
+                                                                            registrationWaiter);
+         !status.isOk()) {
+         ALOGW("Failed to get service manager to unregisterForNotifications for %s: %s",
+@@ -894,7 +502,7 @@
+ std::vector<IServiceManager::ServiceDebugInfo> CppBackendShim::getServiceDebugInfo() {
+     std::vector<os::ServiceDebugInfo> serviceDebugInfos;
+     std::vector<IServiceManager::ServiceDebugInfo> ret;
+-    if (Status status = mUnifiedServiceManager->getServiceDebugInfo(&serviceDebugInfos);
++    if (Status status = mServiceManager->getServiceDebugInfo(&serviceDebugInfos);
+         !status.isOk()) {
+         ALOGW("%s Failed to get ServiceDebugInfo", __FUNCTION__);
+         return ret;
+@@ -918,7 +526,7 @@
+     callerCtx.uid = callerUid;
+ 
+     if (Status status =
+-                mUnifiedServiceManager->checkServiceAccess(callerCtx, String8(name).c_str(),
++                mServiceManager->checkServiceAccess(callerCtx, String8(name).c_str(),
+                                                            String8(permission).c_str(), &res);
+         !status.isOk()) {
+         ALOGW("%s Failed to check callers access to service %s for permission %s", __FUNCTION__,
+@@ -928,44 +536,4 @@
+     return res;
+ }
+ 
+-#if defined(BINDER_SERVICEMANAGEMENT_DELEGATION_SUPPORT)
+-// CppBackendShim for host. Implements the old libbinder android::IServiceManager API.
+-// The internal implementation of the AIDL interface android::os::IServiceManager calls into
+-// on-device service manager.
+-class CppServiceManagerHostShim : public CppBackendShim {
+-public:
+-    CppServiceManagerHostShim(const sp<AidlServiceManager>& impl,
+-                              const RpcDelegateServiceManagerOptions& options)
+-          : CppBackendShim(sp<BackendUnifiedServiceManager>::make(impl)), mOptions(options) {}
+-    // CppBackendShim::getService is based on checkService, so no need to override it.
+-    sp<IBinder> checkService(const String16& name) const override {
+-        return getDeviceService({String8(name).c_str()}, mOptions);
+-    }
+-
+-protected:
+-    // Override realGetService for CppBackendShim::waitForService.
+-    Status realGetService(const std::string& name, sp<IBinder>* _aidl_return) override {
+-        *_aidl_return = getDeviceService({"-g", name}, mOptions);
+-        return Status::ok();
+-    }
+-
+-private:
+-    RpcDelegateServiceManagerOptions mOptions;
+-};
+-sp<IServiceManager> createRpcDelegateServiceManager(
+-        const RpcDelegateServiceManagerOptions& options) {
+-    auto binder = getDeviceService({"manager"}, options);
+-    if (binder == nullptr) {
+-        ALOGE("getDeviceService(\"manager\") returns null");
+-        return nullptr;
+-    }
+-    auto interface = AidlServiceManager::asInterface(binder);
+-    if (interface == nullptr) {
+-        ALOGE("getDeviceService(\"manager\") returns non service manager");
+-        return nullptr;
+-    }
+-    return sp<CppServiceManagerHostShim>::make(interface, options);
+-}
+-#endif
+-
+ } // namespace android
+--- a/upstream/frameworks-native/libs/binder/IServiceManagerFFI.cpp
++++ b/upstream/frameworks-native/libs/binder/IServiceManagerFFI.cpp
+@@ -17,13 +17,19 @@
+ 
+ #include <android/os/IServiceManager.h>
+ 
+-#include <BackendUnifiedServiceManager.h>
++#include <javaless/android17/kernel_service_manager.h>
++#include <log/log.h>
+ #include <binder/IServiceManagerFFI.h>
+ 
+ namespace android::impl {
+ sp<android::os::IServiceManager>
+-getJavaServicemanagerImplPrivateDoNotUseExceptInTheOnePlaceItIsUsed() {
+-    return getBackendUnifiedServiceManager();
++getJavaServicemanagerImplPrivateDoNotUseExceptInTheOnePlaceItIsUsed() noexcept {
++    auto manager = javaless::android17::connect_kernel_service_manager();
++    if (!manager) {
++        ALOGE("Cannot connect to kernel service manager: status=%d", manager.error());
++        return nullptr;
++    }
++    return *manager;
+ }
+ 
+ } // namespace android::impl
+--- a/upstream/frameworks-native/libs/binder/OS.h
++++ b/upstream/frameworks-native/libs/binder/OS.h
+@@ -24,16 +24,16 @@
+ 
+ namespace android::binder::os {
+ 
+-LIBBINDER_EXPORTED void trace_begin(uint64_t tag, const char* name);
+-LIBBINDER_EXPORTED void trace_end(uint64_t tag);
+-LIBBINDER_EXPORTED void trace_int(uint64_t tag, const char* name, int32_t value);
+-LIBBINDER_EXPORTED uint64_t get_trace_enabled_tags();
++LIBBINDER_EXPORTED void trace_begin(uint64_t tag, const char* name) noexcept;
++LIBBINDER_EXPORTED void trace_end(uint64_t tag) noexcept;
++LIBBINDER_EXPORTED void trace_int(uint64_t tag, const char* name, int32_t value) noexcept;
++LIBBINDER_EXPORTED uint64_t get_trace_enabled_tags() noexcept;
+ 
+ status_t setNonBlocking(borrowed_fd fd);
+ 
+ status_t getRandomBytes(uint8_t* data, size_t size);
+ 
+-LIBBINDER_INTERNAL_EXPORTED status_t dupFileDescriptor(int oldFd, int* newFd);
++LIBBINDER_INTERNAL_EXPORTED status_t dupFileDescriptor(int oldFd, int* newFd) noexcept;
+ 
+ std::unique_ptr<RpcTransportCtxFactory> makeDefaultRpcTransportCtxFactory();
+ 
+@@ -45,8 +45,8 @@
+ receiveMessageFromSocket(const RpcTransportFd& socket, iovec* iovs, int niovs,
+                          std::vector<std::variant<unique_fd, borrowed_fd>>* ancillaryFds);
+ 
+-uint64_t GetThreadId();
++uint64_t GetThreadId() noexcept;
+ 
+-bool report_sysprop_change();
++bool report_sysprop_change() noexcept;
+ 
+ } // namespace android::binder::os
+--- a/upstream/frameworks-native/libs/binder/OS_unix_base.cpp
++++ b/upstream/frameworks-native/libs/binder/OS_unix_base.cpp
+@@ -56,7 +56,7 @@
+     return OK;
+ }
+ 
+-status_t dupFileDescriptor(int oldFd, int* newFd) {
++status_t dupFileDescriptor(int oldFd, int* newFd) noexcept {
+     int ret = fcntl(oldFd, F_DUPFD_CLOEXEC, 0);
+     if (ret < 0) {
+         return -errno;
+--- a/upstream/frameworks-native/libs/binder/Parcel.cpp
++++ b/upstream/frameworks-native/libs/binder/Parcel.cpp
+@@ -48,7 +48,9 @@
+ #include <utils/String8.h>
+ 
+ #include "OS.h"
++#if JAVALESS_BINDER_ENABLE_RPC
+ #include "RpcState.h"
++#endif
+ #include "Static.h"
+ #include "Utils.h"
+ 
+@@ -213,6 +215,7 @@
+ }
+ #endif // BINDER_WITH_KERNEL_IPC
+ 
++#if JAVALESS_BINDER_ENABLE_RPC
+ static int toRawFd(const std::variant<unique_fd, borrowed_fd>& v) {
+     return std::visit([](const auto& fd) { return fd.get(); }, v);
+ }
+@@ -221,6 +224,8 @@
+     LOG_ALWAYS_FATAL_IF(mSession == nullptr);
+ }
+ 
++
++#endif // JAVALESS_BINDER_ENABLE_RPC
+ status_t Parcel::finishFlattenBinder(const sp<IBinder>& binder)
+ {
+     internal::Stability::tryMarkCompilationUnit(binder.get());
+@@ -254,6 +259,7 @@
+     if (binder) local = binder->localBinder();
+     if (local) local->setParceled();
+ 
++#if JAVALESS_BINDER_ENABLE_RPC
+     if (auto* rpcFields = maybeRpcFields()) {
+         if (binder) {
+             size_t dataPos = mDataPos;
+@@ -279,6 +285,8 @@
+         }
+         return finishFlattenBinder(binder);
+     }
++#endif // JAVALESS_BINDER_ENABLE_RPC
++
+ 
+ #ifdef BINDER_WITH_KERNEL_IPC
+     flat_binder_object obj;
+@@ -348,6 +356,7 @@
+ #endif // BINDER_WITH_KERNEL_IPC
+ }
+ 
++#if JAVALESS_BINDER_ENABLE_RPC
+ template <class T>
+ status_t Parcel::readPartialRpcObject(T* val) const {
+     static_assert(sizeof(T) == sizeof(int32_t) || sizeof(T) == sizeof(uint64_t));
+@@ -395,8 +404,11 @@
+     }
+ }
+ 
++
++#endif // JAVALESS_BINDER_ENABLE_RPC
+ status_t Parcel::unflattenBinder(sp<IBinder>* out) const
+ {
++#if JAVALESS_BINDER_ENABLE_RPC
+     if (const auto* rpcFields = maybeRpcFields()) {
+         const size_t objectPos = mDataPos;
+ 
+@@ -457,6 +469,8 @@
+ 
+         return finishUnflattenBinder(binder, out);
+     }
++#endif // JAVALESS_BINDER_ENABLE_RPC
++
+ 
+ #ifdef BINDER_WITH_KERNEL_IPC
+     const flat_binder_object* flat = readObject(false);
+@@ -610,6 +624,7 @@
+               "and objects are specific to a context.");
+         return BAD_TYPE;
+     }
++#if JAVALESS_BINDER_ENABLE_RPC
+     if (isForRpc()) {
+         if (maybeRpcFields()->mSession != parcel->maybeRpcFields()->mSession) {
+             ALOGE("Cannot append Parcels from different sessions");
+@@ -620,6 +635,8 @@
+             return BAD_TYPE;
+         }
+     }
++#endif // JAVALESS_BINDER_ENABLE_RPC
++
+ 
+     status_t err;
+     const uint8_t* data = parcel->mData;
+@@ -747,7 +764,9 @@
+         (void)kernelFields;
+         return INVALID_OPERATION;
+ #endif // BINDER_WITH_KERNEL_IPC
+-    } else {
++    }
++#if JAVALESS_BINDER_ENABLE_RPC
++    else {
+         auto* rpcFields = maybeRpcFields();
+         LOG_ALWAYS_FATAL_IF(rpcFields == nullptr);
+         auto* otherRpcFields = parcel->maybeRpcFields();
+@@ -847,6 +866,7 @@
+             }
+         }
+     }
++#endif // JAVALESS_BINDER_ENABLE_RPC
+ 
+     return err;
+ }
+@@ -899,9 +919,12 @@
+ 
+ bool Parcel::hasFileDescriptors() const
+ {
++#if JAVALESS_BINDER_ENABLE_RPC
+     if (const auto* rpcFields = maybeRpcFields()) {
+         return rpcFields->mImpl != nullptr && !rpcFields->mImpl->mFds.empty();
+     }
++#endif // JAVALESS_BINDER_ENABLE_RPC
++
+     auto* kernelFields = maybeKernelFields();
+     if (!kernelFields->mFdsKnown) {
+         scanForFds();
+@@ -966,11 +989,14 @@
+         LOG_ALWAYS_FATAL("Binder kernel driver disabled at build time");
+         (void)kernelFields;
+ #endif
+-    } else if (const auto* rpcFields = maybeRpcFields(); rpcFields && rpcFields->mImpl) {
++    }
++#if JAVALESS_BINDER_ENABLE_RPC
++    else if (const auto* rpcFields = maybeRpcFields(); rpcFields && rpcFields->mImpl) {
+         for (const auto& fd : rpcFields->mImpl->mFds) {
+             ret.push_back(toRawFd(fd));
+         }
+     }
++#endif // JAVALESS_BINDER_ENABLE_RPC
+ 
+     return ret;
+ }
+@@ -1010,9 +1036,12 @@
+         (void)kernelFields;
+         return INVALID_OPERATION;
+ #endif // BINDER_WITH_KERNEL_IPC
+-    } else if (maybeRpcFields()) {
++    }
++#if JAVALESS_BINDER_ENABLE_RPC
++    else if (maybeRpcFields()) {
+         return INVALID_OPERATION;
+     }
++#endif // JAVALESS_BINDER_ENABLE_RPC
+     return NO_ERROR;
+ }
+ 
+@@ -1051,7 +1080,9 @@
+         (void)kernelFields;
+         return INVALID_OPERATION;
+ #endif // BINDER_WITH_KERNEL_IPC
+-    } else if (const auto* rpcFields = maybeRpcFields()) {
++    }
++#if JAVALESS_BINDER_ENABLE_RPC
++    else if (const auto* rpcFields = maybeRpcFields()) {
+         for (uint32_t pos : rpcFields->mObjectPositions) {
+             if (offset <= pos && pos < limit) {
+                 const auto* type = reinterpret_cast<const RpcFields::ObjectType*>(mData + pos);
+@@ -1062,6 +1093,7 @@
+             }
+         }
+     }
++#endif // JAVALESS_BINDER_ENABLE_RPC
+     return NO_ERROR;
+ }
+ 
+@@ -1071,22 +1103,35 @@
+ }
+ 
+ void Parcel::markForBinder(const sp<IBinder>& binder) {
++#if !JAVALESS_BINDER_ENABLE_RPC
++    (void)binder;
++#endif
+     LOG_ALWAYS_FATAL_IF(mData != nullptr, "format must be set before data is written");
+ 
++#if JAVALESS_BINDER_ENABLE_RPC
+     if (binder && binder->remoteBinder() && binder->remoteBinder()->isRpcBinder()) {
+         markForRpc(binder->remoteBinder()->getPrivateAccessor().rpcSession());
+     }
+-}
+-
++#endif // JAVALESS_BINDER_ENABLE_RPC
++
++}
++
++#if JAVALESS_BINDER_ENABLE_RPC
+ void Parcel::markForRpc(sp<RpcSession> session) {
+     LOG_ALWAYS_FATAL_IF(mData != nullptr && mOwner == nullptr,
+                         "format must be set before data is written OR on IPC data");
+ 
+     mVariantFields.emplace<RpcFields>(std::move(session));
+ }
++#endif // JAVALESS_BINDER_ENABLE_RPC
++
+ 
+ bool Parcel::isForRpc() const {
++#if JAVALESS_BINDER_ENABLE_RPC
+     return std::holds_alternative<RpcFields>(mVariantFields);
++#else
++    return false;
++#endif
+ }
+ 
+ void Parcel::updateWorkSourceRequestHeaderPosition() const {
+@@ -1291,9 +1336,12 @@
+ {
+     if (const auto* kernelFields = maybeKernelFields()) {
+         return kernelFields->mObjectsSize;
+-    } else if (auto* rpcFields = maybeRpcFields()) {
++    }
++#if JAVALESS_BINDER_ENABLE_RPC
++    else if (auto* rpcFields = maybeRpcFields()) {
+         return rpcFields->mObjectPositions.size();
+     }
++#endif // JAVALESS_BINDER_ENABLE_RPC
+     LOG_ALWAYS_FATAL("Must be for kernel or for RPC");
+ }
+ 
+@@ -1725,6 +1773,7 @@
+ #endif
+ 
+ status_t Parcel::writeFileDescriptor(int fd, bool takeOwnership) {
++#if JAVALESS_BINDER_ENABLE_RPC
+     if (auto* rpcFields = maybeRpcFields()) {
+         std::variant<unique_fd, borrowed_fd> fdVariant;
+         if (takeOwnership) {
+@@ -1766,6 +1815,8 @@
+             }
+         }
+     }
++#endif // JAVALESS_BINDER_ENABLE_RPC
++
+ 
+ #ifdef BINDER_WITH_KERNEL_IPC
+     flat_binder_object obj;
+@@ -2031,6 +2082,7 @@
+     return status.writeToParcel(this);
+ }
+ 
++#if JAVALESS_BINDER_ENABLE_RPC
+ status_t Parcel::validateRpcReadData(size_t upperBound) const {
+     if (upperBound == 0) return OK;
+     auto* rpcFields = maybeRpcFields();
+@@ -2068,12 +2120,18 @@
+     }
+     return OK;
+ }
++#endif // JAVALESS_BINDER_ENABLE_RPC
++
+ 
+ status_t Parcel::validateReadData(size_t upperBound) const
+ {
+     const auto* kernelFields = maybeKernelFields();
+     if (kernelFields == nullptr) {
++#if JAVALESS_BINDER_ENABLE_RPC
+         return validateRpcReadData(upperBound);
++#else
++        return INVALID_OPERATION;
++#endif
+     }
+ 
+ #ifdef BINDER_WITH_KERNEL_IPC
+@@ -2622,6 +2680,7 @@
+ #endif
+ 
+ int Parcel::readFileDescriptor() const {
++#if JAVALESS_BINDER_ENABLE_RPC
+     if (const auto* rpcFields = maybeRpcFields()) {
+         if (!std::binary_search(rpcFields->mObjectPositions.begin(),
+                                 rpcFields->mObjectPositions.end(), mDataPos)) {
+@@ -2649,6 +2708,8 @@
+         }
+         return toRawFd(rpcFields->mImpl->mFds.at(fdIndex));
+     }
++#endif // JAVALESS_BINDER_ENABLE_RPC
++
+ 
+ #ifdef BINDER_WITH_KERNEL_IPC
+     const flat_binder_object* flat = readObject(true);
+@@ -2928,11 +2989,14 @@
+         LOG_ALWAYS_FATAL("Binder kernel driver disabled at build time");
+         (void)kernelFields;
+ #endif // BINDER_WITH_KERNEL_IPC
+-    } else if (auto* rpcFields = maybeRpcFields()) {
++    }
++#if JAVALESS_BINDER_ENABLE_RPC
++    else if (auto* rpcFields = maybeRpcFields()) {
+         if (rpcFields->mImpl) {
+             rpcFields->mImpl->mFds.clear();
+         }
+     }
++#endif // JAVALESS_BINDER_ENABLE_RPC
+ }
+ 
+ uintptr_t Parcel::ipcData() const
+@@ -2961,6 +3025,7 @@
+     return 0;
+ }
+ 
++#if JAVALESS_BINDER_ENABLE_RPC
+ static void do_nothing_release_func(const uint8_t* data, size_t dataSize,
+                                     const binder_size_t* objects, size_t objectsCount) {
+     (void)data;
+@@ -2968,6 +3033,8 @@
+     (void)objects;
+     (void)objectsCount;
+ }
++#endif // JAVALESS_BINDER_ENABLE_RPC
++
+ #ifdef BINDER_WITH_KERNEL_IPC
+ static void delete_data_release_func(const uint8_t* data, size_t dataSize,
+                                      const binder_size_t* objects, size_t objectsCount) {
+@@ -2979,6 +3046,7 @@
+ #endif // BINDER_WITH_KERNEL_IPC
+ 
+ void Parcel::makeDangerousViewOf(Parcel* p) {
++#if JAVALESS_BINDER_ENABLE_RPC
+     if (p->isForRpc()) {
+         // warning: this must match the logic in rpcSetDataReference
+         auto* rf = p->maybeRpcFields();
+@@ -2995,7 +3063,9 @@
+                                     rf->mObjectPositions.data(), rf->mObjectPositions.size(),
+                                     std::move(fds), do_nothing_release_func);
+         LOG_ALWAYS_FATAL_IF(result != OK, "Failed: %s", statusToString(result).c_str());
+-    } else {
++    } else
++#endif // JAVALESS_BINDER_ENABLE_RPC
++    {
+ #ifdef BINDER_WITH_KERNEL_IPC
+         // warning: this must match the logic in ipcSetDataReference
+         auto* kf = p->maybeKernelFields();
+@@ -3080,6 +3150,7 @@
+ #endif // BINDER_WITH_KERNEL_IPC
+ }
+ 
++#if JAVALESS_BINDER_ENABLE_RPC
+ void Parcel::rpcSend() const {
+     auto* rpcFields = maybeRpcFields();
+     // To support this, onBinderEntering needs to be re-run each time the Parcel is sent.
+@@ -3185,6 +3256,8 @@
+     return OK;
+ }
+ 
++
++#endif // JAVALESS_BINDER_ENABLE_RPC
+ void Parcel::print(std::ostream& to, uint32_t /*flags*/) const {
+     to << "Parcel(";
+ 
+@@ -3217,7 +3290,11 @@
+ {
+     auto* kernelFields = maybeKernelFields();
+     if (kernelFields == nullptr) {
++#if JAVALESS_BINDER_ENABLE_RPC
+         truncateRpcObjects(0);
++#else
++        LOG_ALWAYS_FATAL("RPC support disabled at build time");
++#endif
+         return;
+     }
+ 
+@@ -3399,11 +3476,14 @@
+         kernelFields->mObjectsSorted = false;
+         kernelFields->mHasFds = false;
+         kernelFields->mFdsKnown = true;
+-    } else if (auto* rpcFields = maybeRpcFields()) {
++    }
++#if JAVALESS_BINDER_ENABLE_RPC
++    else if (auto* rpcFields = maybeRpcFields()) {
+         rpcFields->mObjectPositions.clear();
+         rpcFields->mImpl.reset();
+         rpcFields->mSendState = RpcFields::RpcSendState::NOT_SENT;
+     }
++#endif // JAVALESS_BINDER_ENABLE_RPC
+     mAllowFds = true;
+ 
+     return NO_ERROR;
+@@ -3418,12 +3498,19 @@
+     }
+ 
+     auto* kernelFields = maybeKernelFields();
++#if JAVALESS_BINDER_ENABLE_RPC
+     auto* rpcFields = maybeRpcFields();
++#endif
+ 
+     // If shrinking, first adjust for any objects that appear
+     // after the new data size.
++#if JAVALESS_BINDER_ENABLE_RPC
+     size_t objectsSize =
+             kernelFields ? kernelFields->mObjectsSize : rpcFields->mObjectPositions.size();
++#else
++    LOG_ALWAYS_FATAL_IF(kernelFields == nullptr, "RPC support disabled at build time");
++    size_t objectsSize = kernelFields->mObjectsSize;
++#endif
+     if (desired < mDataSize) {
+         if (desired == 0) {
+             objectsSize = 0;
+@@ -3438,7 +3525,9 @@
+                     objectsSize--;
+                 }
+ #endif // BINDER_WITH_KERNEL_IPC
+-            } else {
++            }
++#if JAVALESS_BINDER_ENABLE_RPC
++            else {
+                 const size_t savedDataPos = mDataPos;
+                 auto scopeGuard = make_scope_guard([&]() { mDataPos = savedDataPos; });
+                 while (objectsSize > 0) {
+@@ -3453,6 +3542,7 @@
+                     objectsSize--;
+                 }
+             }
++#endif // JAVALESS_BINDER_ENABLE_RPC
+         }
+     }
+ 
+@@ -3484,12 +3574,15 @@
+             // only acquire references on objects we are keeping
+             reacquireObjects(objectsSize);
+         }
++#if JAVALESS_BINDER_ENABLE_RPC
+         if (rpcFields) {
+             if (status_t status = truncateRpcObjects(objectsSize); status != OK) {
+                 free(data);
+                 return status;
+             }
+         }
++#endif // JAVALESS_BINDER_ENABLE_RPC
++
+ 
+         if (mData) {
+             memcpy(data, mData, mDataSize < desired ? mDataSize : desired);
+@@ -3566,11 +3659,14 @@
+             LOG_ALWAYS_FATAL("Non-zero numObjects for RPC Parcel");
+ #endif // BINDER_WITH_KERNEL_IPC
+         }
++#if JAVALESS_BINDER_ENABLE_RPC
+         if (rpcFields) {
+             if (status_t status = truncateRpcObjects(objectsSize); status != OK) {
+                 return status;
+             }
+         }
++#endif // JAVALESS_BINDER_ENABLE_RPC
++
+ 
+         // We own the data, so we can just do a realloc().
+         if (desired > mDataCapacity) {
+@@ -3627,6 +3723,7 @@
+     return NO_ERROR;
+ }
+ 
++#if JAVALESS_BINDER_ENABLE_RPC
+ status_t Parcel::truncateRpcObjects(size_t newObjectsSize) {
+     auto* rpcFields = maybeRpcFields();
+ 
+@@ -3692,6 +3789,8 @@
+     }
+     return OK;
+ }
++#endif // JAVALESS_BINDER_ENABLE_RPC
++
+ 
+ void Parcel::initState()
+ {
+--- a/upstream/frameworks-native/libs/binder/ProcessState.cpp
++++ b/upstream/frameworks-native/libs/binder/ProcessState.cpp
+@@ -22,7 +22,6 @@
+ #include <binder/BpBinder.h>
+ #include <binder/Functional.h>
+ #include <binder/IPCThreadState.h>
+-#include <binder/IServiceManager.h>
+ #include <binder/Stability.h>
+ #include <utils/AndroidThreads.h>
+ #include <utils/String8.h>
+@@ -31,7 +30,9 @@
+ #include "Static.h"
+ #include "Utils.h"
+ #include "binder_module.h"
++#ifdef BINDER_WITH_OBSERVERS
+ #include "observer/BinderObserver.h"
++#endif
+ 
+ #include <errno.h>
+ #include <fcntl.h>
+--- a/upstream/frameworks-native/libs/binder/Utils.h
++++ b/upstream/frameworks-native/libs/binder/Utils.h
+@@ -25,6 +25,7 @@
+ #include <binder/Common.h>
+ #include <log/log.h>
+ #include <utils/Errors.h>
++#include <cstring>
+ 
+ #define PLOGE(fmt, ...)                                                     \
+     do {                                                                    \
+--- a/upstream/frameworks-native/libs/binder/include/binder/Binder.h
++++ b/upstream/frameworks-native/libs/binder/include/binder/Binder.h
+@@ -16,6 +16,8 @@
+ 
+ #pragma once
+ 
++#include <binder/PortConfig.h>
++
+ #include <binder/Common.h>
+ #include <binder/IBinder.h>
+ #include <stdint.h>
+@@ -107,8 +109,12 @@
+ 
+     // Default is 1. This is configured for each RpcSession attached to each
+     // BBinder object in an RpcServer.
++#if JAVALESS_BINDER_ENABLE_RPC
+     LIBBINDER_EXPORTED void setMinRpcThreads(uint16_t min);
++#endif
++#if JAVALESS_BINDER_ENABLE_RPC
+     LIBBINDER_EXPORTED uint16_t getMinRpcThreads() const;
++#endif
+ 
+     // Set default, overridden by setInheritRt. You must set this default early.
+     // Any binder objects sent out of the process before this is called will
+@@ -124,8 +130,10 @@
+     // to another process.
+     LIBBINDER_EXPORTED void setParceled();
+ 
++#if JAVALESS_BINDER_ENABLE_RPC
+     [[nodiscard]] LIBBINDER_EXPORTED status_t setRpcClientDebug(binder::unique_fd clientFd,
+                                                                 const sp<IBinder>& keepAliveBinder);
++#endif
+ 
+     LIBBINDER_EXPORTED void setTransactionCodeMap(const TransactionCodeData* data);
+     // Returns the function name OR "#<transactionCode>"
+@@ -204,13 +212,19 @@
+                         BBinder(const BBinder& o);
+             BBinder&    operator=(const BBinder& o);
+ 
++#if JAVALESS_BINDER_ENABLE_RPC
+     class RpcServerLink;
++#endif
+     class Extras;
+ 
+     Extras*             getOrCreateExtras();
+ 
++#if JAVALESS_BINDER_ENABLE_RPC
+     [[nodiscard]] status_t setRpcClientDebug(const Parcel& data);
++#endif
++#if JAVALESS_BINDER_ENABLE_RPC
+     void removeRpcServerLink(const sp<RpcServerLink>& link);
++#endif
+     [[nodiscard]] status_t startRecordingTransactions(const Parcel& data);
+     [[nodiscard]] status_t stopRecordingTransactions();
+     [[nodiscard]] std::optional<std::string> tryGetFunctionName(size_t transactionCode);
+--- a/upstream/frameworks-native/libs/binder/include/binder/BpBinder.h
++++ b/upstream/frameworks-native/libs/binder/include/binder/BpBinder.h
+@@ -16,6 +16,8 @@
+ 
+ #pragma once
+ 
++#include <binder/PortConfig.h>
++
+ #include <binder/Common.h>
+ #include <binder/IBinder.h>
+ #include <binder/RpcThreads.h>
+@@ -148,16 +150,22 @@
+         static sp<BpBinder> create(int32_t handle, std::function<void()>* postTask) {
+             return BpBinder::create(handle, postTask);
+         }
++#if JAVALESS_BINDER_ENABLE_RPC
+         static sp<BpBinder> create(sp<RpcSession>&& session, uint64_t address) {
+             return BpBinder::create(std::move(session), address);
+         }
++#endif
+ 
+         // valid if !isRpcBinder
+         int32_t binderHandle() const { return mBinder->binderHandle(); }
+ 
+         // valid if isRpcBinder
++#if JAVALESS_BINDER_ENABLE_RPC
+         uint64_t rpcAddress() const { return mBinder->rpcAddress(); }
++#endif
++#if JAVALESS_BINDER_ENABLE_RPC
+         const sp<RpcSession>& rpcSession() const { return mBinder->rpcSession(); }
++#endif
+ 
+         void onFrozenStateChanged(bool isFrozen) { mMutableBinder->onFrozenStateChanged(isFrozen); }
+         void onFrozenStateChangeListenerRemoved() {
+@@ -178,7 +186,9 @@
+     friend class sp<BpBinder>;
+ 
+     static sp<BpBinder> create(int32_t handle, std::function<void()>* postTask);
++#if JAVALESS_BINDER_ENABLE_RPC
+     static sp<BpBinder> create(sp<RpcSession>&& session, uint64_t address);
++#endif
+ 
+     struct BinderHandle {
+         int32_t handle;
+@@ -187,15 +197,25 @@
+         sp<RpcSession> session;
+         uint64_t address;
+     };
++#if JAVALESS_BINDER_ENABLE_RPC
+     using Handle = std::variant<BinderHandle, RpcHandle>;
++#else
++    using Handle = std::variant<BinderHandle>;
++#endif
+ 
+     int32_t binderHandle() const;
++#if JAVALESS_BINDER_ENABLE_RPC
+     uint64_t rpcAddress() const;
++#endif
++#if JAVALESS_BINDER_ENABLE_RPC
+     const sp<RpcSession>& rpcSession() const;
++#endif
+ 
+     explicit BpBinder(Handle&& handle);
+     BpBinder(BinderHandle&& handle, int32_t trackedUid);
++#if JAVALESS_BINDER_ENABLE_RPC
+     explicit BpBinder(RpcHandle&& handle);
++#endif
+ 
+     virtual ~BpBinder();
+     virtual void onFirstRef();
+--- a/upstream/frameworks-native/libs/binder/include/binder/IBinder.h
++++ b/upstream/frameworks-native/libs/binder/include/binder/IBinder.h
+@@ -16,6 +16,8 @@
+ 
+ #pragma once
+ 
++#include <binder/PortConfig.h>
++
+ #include <binder/Common.h>
+ #include <binder/unique_fd.h>
+ #include <utils/Errors.h>
+@@ -109,9 +111,7 @@
+     virtual bool            isBinderAlive() const = 0;
+     virtual status_t        pingBinder() = 0;
+     virtual status_t        dump(int fd, const Vector<String16>& args) = 0;
+-    static  status_t        shellCommand(const sp<IBinder>& target, int in, int out, int err,
+-                                         Vector<String16>& args, const sp<IShellCallback>& callback,
+-                                         const sp<IResultReceiver>& resultReceiver);
++
+ 
+     /**
+      * This allows someone to add their own additions to an interface without
+@@ -179,8 +179,10 @@
+      *
+      * On death of @a keepAliveBinder, the RpcServer shuts down.
+      */
++#if JAVALESS_BINDER_ENABLE_RPC
+     [[nodiscard]] status_t setRpcClientDebug(binder::unique_fd socketFd,
+                                              const sp<IBinder>& keepAliveBinder);
++#endif
+ 
+     // NOLINTNEXTLINE(google-default-arguments)
+     virtual status_t        transact(   uint32_t code,
+@@ -344,8 +346,12 @@
+     typedef sp<IBinder> (*object_make_func)(const void* makeArgs);
+     sp<IBinder> lookupOrCreateWeak(const void* objectID, object_make_func make,
+                                    const void* makeArgs);
++#if JAVALESS_BINDER_ENABLE_RPC
+     void setMinRpcThreads(uint16_t min);
++#endif
++#if JAVALESS_BINDER_ENABLE_RPC
+     uint16_t getMinRpcThreads();
++#endif
+ 
+ protected:
+     virtual          ~IBinder();
+--- a/upstream/frameworks-native/libs/binder/include/binder/IPCThreadState.h
++++ b/upstream/frameworks-native/libs/binder/include/binder/IPCThreadState.h
+@@ -212,11 +212,6 @@
+     // This constant needs to be kept in sync with Binder.UNSET_WORKSOURCE from the Java
+     // side.
+     LIBBINDER_EXPORTED static const int32_t kUnsetWorkSource = -1;
+-
+-    // Logs a PCC transaction to the audit log. Returns true if the transaction was logged
+-    // successfully, false otherwise.
+-    LIBBINDER_EXPORTED static bool logPccTransaction(BBinder* binder, uint32_t code,
+-                                                     uid_t callingUid);
+ 
+ private:
+     IPCThreadState();
+--- a/upstream/frameworks-native/libs/binder/include/binder/IServiceManager.h
++++ b/upstream/frameworks-native/libs/binder/include/binder/IServiceManager.h
+@@ -17,14 +17,9 @@
+ #pragma once
+ #include <binder/Common.h>
+ #include <binder/IInterface.h>
+-// Trusty has its own definition of socket APIs from trusty_ipc.h
+-#ifndef __TRUSTY__
+-#include <sys/socket.h>
+-#endif // __TRUSTY__
+ #include <utils/String16.h>
+ #include <utils/Vector.h>
+ #include <optional>
+-#include <set>
+ 
+ namespace android {
+ 
+@@ -158,12 +153,6 @@
+         int pid;
+     };
+     virtual std::vector<ServiceDebugInfo> getServiceDebugInfo() = 0;
+-
+-    /**
+-     * Directly enable or disable caching binder during addService calls.
+-     * Only used for testing. This is enabled by default.
+-     */
+-    virtual void enableAddServiceCache(bool value) = 0;
+ 
+     /**
+      * Check if this 'callerSid' has access for the 'permission' for a given service 'name'.
+@@ -185,7 +174,9 @@
+                                     const String16& permission) = 0;
+ };
+ 
+-LIBBINDER_EXPORTED sp<IServiceManager> defaultServiceManager();
++// Returns null if the kernel context object is unavailable. Call the project
++// connect_kernel_service_manager() helper when an explicit status is required.
++LIBBINDER_EXPORTED sp<IServiceManager> defaultServiceManager() noexcept;
+ 
+ /**
+  * Directly set the default service manager. Only used for testing.
+@@ -193,25 +184,25 @@
+  * *before* any call to defaultServiceManager(); if the latter is
+  * called first, setDefaultServiceManager() will abort.
+  */
+-LIBBINDER_EXPORTED void setDefaultServiceManager(const sp<IServiceManager>& sm);
++LIBBINDER_EXPORTED void setDefaultServiceManager(const sp<IServiceManager>& sm) noexcept;
+ 
+ template<typename INTERFACE>
+ sp<INTERFACE> waitForService(const String16& name) {
+     const sp<IServiceManager> sm = defaultServiceManager();
+-    return interface_cast<INTERFACE>(sm->waitForService(name));
++    return sm ? interface_cast<INTERFACE>(sm->waitForService(name)) : nullptr;
+ }
+ 
+ template<typename INTERFACE>
+ sp<INTERFACE> waitForDeclaredService(const String16& name) {
+     const sp<IServiceManager> sm = defaultServiceManager();
+-    if (!sm->isDeclared(name)) return nullptr;
+-    return interface_cast<INTERFACE>(sm->waitForService(name));
++    if (!sm || !sm->isDeclared(name)) return nullptr;
++    return sm ? interface_cast<INTERFACE>(sm->waitForService(name)) : nullptr;
+ }
+ 
+ template <typename INTERFACE>
+ sp<INTERFACE> checkDeclaredService(const String16& name) {
+     const sp<IServiceManager> sm = defaultServiceManager();
+-    if (!sm->isDeclared(name)) return nullptr;
++    if (!sm || !sm->isDeclared(name)) return nullptr;
+     return interface_cast<INTERFACE>(sm->checkService(name));
+ }
+ 
+@@ -243,131 +234,4 @@
+     return NAME_NOT_FOUND;
+ }
+ 
+-LIBBINDER_EXPORTED void* openDeclaredPassthroughHal(const String16& interface,
+-                                                    const String16& instance, int flag);
+-
+-LIBBINDER_EXPORTED bool checkCallingPermission(const String16& permission);
+-LIBBINDER_EXPORTED bool checkCallingPermission(const String16& permission, int32_t* outPid,
+-                                               int32_t* outUid);
+-LIBBINDER_EXPORTED bool checkPermission(const String16& permission, pid_t pid, uid_t uid,
+-                                        bool logPermissionFailure = true);
+-
+-// ----------------------------------------------------------------------
+-// Trusty's definition of the socket APIs does not include sockaddr types
+-#ifndef __TRUSTY__
+-typedef std::function<status_t(const String16& name, sockaddr* outAddr, socklen_t addrSize)>
+-        RpcSocketAddressProvider;
+-
+-/**
+- * This callback provides a way for clients to get access to remote services by
+- * providing an Accessor object from libbinder that can connect to the remote
+- * service over sockets.
+- *
+- * \param instance name of the service that the callback will provide an
+- *        Accessor for. The provided accessor will be used to set up a client
+- *        RPC connection in libbinder in order to return a binder for the
+- *        associated remote service.
+- *
+- * \return IBinder of the Accessor object that libbinder implements.
+- *         nullptr if the provider callback doesn't know how to reach the
+- *         service or doesn't want to provide access for any other reason.
+- */
+-typedef std::function<sp<IBinder>(const String16& instance)> RpcAccessorProvider;
+-
+-class AccessorProvider;
+-
+-/**
+- * Register a RpcAccessorProvider for the service manager APIs.
+- *
+- * \param instances that the RpcAccessorProvider knows about and can provide an
+- *        Accessor for.
+- * \param provider callback that generates Accessors.
+- *
+- * \return A pointer used as a recept for the successful addition of the
+- *         AccessorProvider. This is needed to unregister it later.
+- */
+-[[nodiscard]] LIBBINDER_EXPORTED std::weak_ptr<AccessorProvider> addAccessorProvider(
+-        std::set<std::string>&& instances, RpcAccessorProvider&& providerCallback);
+-
+-/**
+- * Remove an accessor provider using the pointer provided by addAccessorProvider
+- * along with the cookie pointer that was used.
+- *
+- * \param provider cookie that was returned by addAccessorProvider to keep track
+- *        of this instance.
+- */
+-[[nodiscard]] LIBBINDER_EXPORTED status_t
+-removeAccessorProvider(std::weak_ptr<AccessorProvider> provider);
+-
+-/**
+- * Create an Accessor associated with a service that can create a socket connection based
+- * on the connection info from the supplied RpcSocketAddressProvider.
+- *
+- * \param instance name of the service that this Accessor is associated with
+- * \param connectionInfoProvider a callback that returns connection info for
+- *        connecting to the service.
+- * \return the binder of the IAccessor implementation from libbinder
+- */
+-LIBBINDER_EXPORTED sp<IBinder> createAccessor(const String16& instance,
+-                                              RpcSocketAddressProvider&& connectionInfoProvider);
+-
+-/**
+- * Check to make sure this binder is the expected binder that is an IAccessor
+- * associated with a specific instance.
+- *
+- * This helper function exists to avoid adding the IAccessor type to
+- * libbinder_ndk.
+- *
+- * \param instance name of the service that this Accessor should be associated with
+- * \param binder to validate
+- *
+- * \return OK if the binder is an IAccessor for `instance`
+- */
+-LIBBINDER_EXPORTED status_t validateAccessor(const String16& instance, const sp<IBinder>& binder);
+-
+-/**
+- * Have libbinder wrap this IAccessor binder in an IAccessorDelegator and return
+- * it.
+- *
+- * This is required only in very specific situations when the process that has
+- * permissions to connect the to RPC service's socket and create the FD for it
+- * is in a separate process from this process that wants to service the Accessor
+- * binder and the communication between these two processes is binder RPC. This
+- * is needed because the binder passed over the binder RPC connection can not be
+- * used as a kernel binder, and needs to be wrapped by a kernel binder that can
+- * then be registered with service manager.
+- *
+- * \param instance name of the Accessor.
+- * \param binder to wrap in a Delegator and register with service manager.
+- * \param outDelegator the wrapped kernel binder for IAccessorDelegator
+- *
+- * \return OK if the binder is an IAccessor for `instance` and the delegator was
+- * successfully created.
+- */
+-LIBBINDER_EXPORTED status_t delegateAccessor(const String16& name, const sp<IBinder>& accessor,
+-                                             sp<IBinder>* delegator);
+-#endif // __TRUSTY__
+-
+-#ifndef __ANDROID__
+-// Create an IServiceManager that delegates the service manager on the device via adb.
+-// This is can be set as the default service manager at program start, so that
+-// defaultServiceManager() returns it:
+-//    int main() {
+-//        setDefaultServiceManager(createRpcDelegateServiceManager());
+-//        auto sm = defaultServiceManager();
+-//        // ...
+-//    }
+-// Resources are cleaned up when the object is destroyed.
+-//
+-// For each returned binder object, at most |maxOutgoingConnections| outgoing connections are
+-// instantiated, depending on how many the service on the device is configured with.
+-// Hence, only |maxOutgoingConnections| calls can be made simultaneously.
+-// See also RpcSession::setMaxOutgoingConnections.
+-struct RpcDelegateServiceManagerOptions {
+-    std::optional<size_t> maxOutgoingConnections;
+-};
+-LIBBINDER_EXPORTED sp<IServiceManager> createRpcDelegateServiceManager(
+-        const RpcDelegateServiceManagerOptions& options);
+-#endif
+-
+ } // namespace android
+--- a/upstream/frameworks-native/libs/binder/include/binder/IServiceManagerFFI.h
++++ b/upstream/frameworks-native/libs/binder/include/binder/IServiceManagerFFI.h
+@@ -20,6 +20,6 @@
+ namespace android::impl {
+ 
+ LIBBINDER_EXPORTED sp<android::os::IServiceManager>
+-getJavaServicemanagerImplPrivateDoNotUseExceptInTheOnePlaceItIsUsed();
++getJavaServicemanagerImplPrivateDoNotUseExceptInTheOnePlaceItIsUsed() noexcept;
+ 
+ } // namespace android::impl
+--- a/upstream/frameworks-native/libs/binder/include/binder/Parcel.h
++++ b/upstream/frameworks-native/libs/binder/include/binder/Parcel.h
+@@ -34,6 +34,7 @@
+ #include <utils/String16.h>
+ #include <utils/Vector.h>
+ 
++#include <binder/PortConfig.h>
+ #include <binder/Common.h>
+ #include <binder/IInterface.h>
+ #include <binder/Parcelable.h>
+@@ -128,7 +129,10 @@
+ 
+     // Whenever possible, markForBinder should be preferred. This method is
+     // called automatically on reply Parcels for RPC transactions.
++#if JAVALESS_BINDER_ENABLE_RPC
+     LIBBINDER_EXPORTED void markForRpc(sp<RpcSession> session);
++#endif // JAVALESS_BINDER_ENABLE_RPC
++
+ 
+     // Whether this Parcel is written for RPC transactions (after calls to
+     // markForBinder or markForRpc).
+@@ -670,6 +674,7 @@
+     size_t              ipcObjectsCount() const;
+     void ipcSetDataReference(const uint8_t* data, size_t dataSize, const binder_size_t* objects,
+                              size_t objectsCount, release_func relFunc);
++#if JAVALESS_BINDER_ENABLE_RPC
+     // Takes ownership even when an error is returned.
+     [[nodiscard]] status_t rpcSetDataReference(
+             RpcSession& session, const uint8_t* data, size_t dataSize, const uint32_t* objectTable,
+@@ -680,6 +685,8 @@
+     // This drops ownership of objects, as they are now taken by
+     // the remote object.
+     void rpcSend() const;
++#endif // JAVALESS_BINDER_ENABLE_RPC
++
+ 
+     status_t            finishWrite(size_t len);
+     void                releaseObjects();
+@@ -690,7 +697,10 @@
+     status_t            restartWrite(size_t desired);
+     // Set the capacity to `desired`, truncating the Parcel if necessary.
+     status_t            continueWrite(size_t desired);
++#if JAVALESS_BINDER_ENABLE_RPC
+     status_t truncateRpcObjects(size_t newObjectsSize);
++#endif // JAVALESS_BINDER_ENABLE_RPC
++
+     status_t writeObject(const flat_binder_object& val, bool nullMetaData);
+     status_t            writePointer(uintptr_t val);
+     status_t            readPointer(uintptr_t *pArg) const;
+@@ -702,7 +712,10 @@
+ 
+     // Only used to keep validateReadData function size down for performance
+     // in read* methods
++#if JAVALESS_BINDER_ENABLE_RPC
+     status_t validateRpcReadData(size_t len) const;
++#endif // JAVALESS_BINDER_ENABLE_RPC
++
+     status_t            validateReadData(size_t len) const;
+ 
+     void                updateWorkSourceRequestHeaderPosition() const;
+@@ -711,6 +724,7 @@
+     status_t            finishUnflattenBinder(const sp<IBinder>& binder, sp<IBinder>* out) const;
+     status_t            flattenBinder(const sp<IBinder>& binder);
+     status_t            unflattenBinder(sp<IBinder>* out) const;
++#if JAVALESS_BINDER_ENABLE_RPC
+     [[nodiscard]] status_t readRpcObjectType(int32_t* objectType) const;
+     [[nodiscard]] static constexpr size_t getRpcObjectSize(int32_t objectType);
+     [[nodiscard]] status_t readRpcBinderAddress(uint64_t* addr) const;
+@@ -721,6 +735,8 @@
+     // Used only for the readRpc* methods directly above.
+     template <class T>
+     [[nodiscard]] status_t readPartialRpcObject(T* val) const;
++#endif // JAVALESS_BINDER_ENABLE_RPC
++
+ 
+     LIBBINDER_EXPORTED status_t readOutVectorSizeWithCheck(size_t elmSize, int32_t* size) const;
+ 
+@@ -1388,6 +1404,7 @@
+         mutable bool mFdsKnown = true;
+         mutable bool mHasFds = false;
+     };
++#if JAVALESS_BINDER_ENABLE_RPC
+     // Fields only needed when parcelling for RPC Binder.
+     struct RpcFields {
+         RpcFields(sp<RpcSession>&& session);
+@@ -1454,16 +1471,25 @@
+         // connection.
+         mutable RpcSendState mSendState = RpcSendState::NOT_SENT;
+     };
++#endif // JAVALESS_BINDER_ENABLE_RPC
++
++#if JAVALESS_BINDER_ENABLE_RPC
+     std::variant<KernelFields, RpcFields> mVariantFields;
++#else
++    std::variant<KernelFields> mVariantFields;
++#endif
+ 
+     // Pointer to KernelFields in mVariantFields if present.
+     KernelFields* maybeKernelFields() { return std::get_if<KernelFields>(&mVariantFields); }
+     const KernelFields* maybeKernelFields() const {
+         return std::get_if<KernelFields>(&mVariantFields);
+     }
++#if JAVALESS_BINDER_ENABLE_RPC
+     // Pointer to RpcFields in mVariantFields if present.
+     RpcFields* maybeRpcFields() { return std::get_if<RpcFields>(&mVariantFields); }
+     const RpcFields* maybeRpcFields() const { return std::get_if<RpcFields>(&mVariantFields); }
++#endif // JAVALESS_BINDER_ENABLE_RPC
++
+ 
+     bool                mAllowFds;
+ 
+--- a/upstream/frameworks-native/libs/binder/include/binder/RpcServer.h
++++ b/upstream/frameworks-native/libs/binder/include/binder/RpcServer.h
+@@ -15,6 +15,11 @@
+  */
+ #pragma once
+ 
++#include <binder/PortConfig.h>
++#if !JAVALESS_BINDER_ENABLE_RPC
++#error "Enable //third_party/aosp_binder:enable_rpc to use Binder RPC APIs"
++#endif
++
+ #include <binder/Common.h>
+ #include <binder/IBinder.h>
+ #include <binder/RpcSession.h>
+--- a/upstream/frameworks-native/libs/binder/include/binder/RpcSession.h
++++ b/upstream/frameworks-native/libs/binder/include/binder/RpcSession.h
+@@ -14,6 +14,11 @@
+  * limitations under the License.
+  */
+ #pragma once
++
++#include <binder/PortConfig.h>
++#if !JAVALESS_BINDER_ENABLE_RPC
++#error "Enable //third_party/aosp_binder:enable_rpc to use Binder RPC APIs"
++#endif
+ 
+ #include <binder/Common.h>
+ #include <binder/IBinder.h>
+--- a/upstream/frameworks-native/libs/binder/include/binder/RpcTransportRaw.h
++++ b/upstream/frameworks-native/libs/binder/include/binder/RpcTransportRaw.h
+@@ -18,6 +18,11 @@
+ // Note: don't use directly. You probably want newServerRpcTransportCtx / newClientRpcTransportCtx.
+ 
+ #pragma once
++
++#include <binder/PortConfig.h>
++#if !JAVALESS_BINDER_ENABLE_RPC
++#error "Enable //third_party/aosp_binder:enable_rpc to use Binder RPC APIs"
++#endif
+ 
+ #include <memory>
+ 
+--- a/upstream/frameworks-native/libs/binder/include/binder/Trace.h
++++ b/upstream/frameworks-native/libs/binder/include/binder/Trace.h
+@@ -39,10 +39,10 @@
+ namespace os {
+ // Trampoline functions allowing generated aidls to trace binder transactions without depending on
+ // libcutils/libutils
+-void trace_begin(uint64_t tag, const char* name);
+-void trace_end(uint64_t tag);
+-void trace_int(uint64_t tag, const char* name, int32_t value);
+-uint64_t get_trace_enabled_tags();
++void trace_begin(uint64_t tag, const char* name) noexcept;
++void trace_end(uint64_t tag) noexcept;
++void trace_int(uint64_t tag, const char* name, int32_t value) noexcept;
++uint64_t get_trace_enabled_tags() noexcept;
+ } // namespace os
+ 
+ class LIBBINDER_EXPORTED ScopedTrace {
+--- a/upstream/frameworks-native/libs/binder/include_tls/binder/RpcTransportTls.h
++++ b/upstream/frameworks-native/libs/binder/include_tls/binder/RpcTransportTls.h
+@@ -17,6 +17,11 @@
+ // Wraps the transport layer of RPC. Implementation uses TLS.
+ 
+ #pragma once
++
++#include <binder/PortConfig.h>
++#if !JAVALESS_BINDER_ENABLE_RPC
++#error "Enable //third_party/aosp_binder:enable_rpc to use Binder RPC APIs"
++#endif
+ 
+ #include <binder/RpcAuth.h>
+ #include <binder/RpcCertificateVerifier.h>
+--- a/upstream/frameworks-native/libs/binder/liblog_stub/include/log/log.h
++++ b/upstream/frameworks-native/libs/binder/liblog_stub/include/log/log.h
+@@ -43,7 +43,13 @@
+ #define __ANDROID_LOG_STUB_PRINT_ATTR
+ #endif
+ 
+-int __android_log_print(int prio, const char* tag, const char* fmt, ...)
++#if defined(__ANDROID__)
++#define JAVALESS_LOG_NOEXCEPT
++#else
++#define JAVALESS_LOG_NOEXCEPT noexcept
++#endif
++
++int __android_log_print(int prio, const char* tag, const char* fmt, ...) JAVALESS_LOG_NOEXCEPT
+         __attribute__((format(printf, 3, 4))) __ANDROID_LOG_STUB_PRINT_ATTR;
+ 
+ #define IF_ALOG(priority, tag) \
+--- a/upstream/system-core/libcutils/ashmem-host.cpp
++++ b/upstream/system-core/libcutils/ashmem-host.cpp
+@@ -89,15 +89,19 @@
+ }
+ 
+ int ashmem_set_prot_region(int /*fd*/, int /*prot*/) {
+-    return 0;
++    // A temporary regular file cannot enforce Android ashmem protection rules.
++    errno = ENOTSUP;
++    return -1;
+ }
+ 
+ int ashmem_pin_region(int /*fd*/, size_t /*offset*/, size_t /*len*/) {
+-    return 0 /*ASHMEM_NOT_PURGED*/;
++    errno = ENOTSUP;
++    return -1;
+ }
+ 
+ int ashmem_unpin_region(int /*fd*/, size_t /*offset*/, size_t /*len*/) {
+-    return 0 /*ASHMEM_IS_UNPINNED*/;
++    errno = ENOTSUP;
++    return -1;
+ }
+ 
+ int ashmem_get_size_region(int fd)
+--- a/upstream/system-core/libutils/Threads.cpp
++++ b/upstream/system-core/libutils/Threads.cpp
+@@ -20,6 +20,13 @@
+ #include <assert.h>
+ #include <utils/AndroidThreads.h>
+ #include <utils/Thread.h>
++
++// Clang's nullability spelling is an annotation, not a runtime requirement.
++// GCC is supported by the standalone Linux host port as well.
++#ifndef __clang__
++#define _Nonnull
++#define _Nullable
++#endif
+ 
+ #if !defined(_WIN32)
+ # include <sys/resource.h>
+--- a/upstream/system-core/libutils/binder/RefBase.cpp
++++ b/upstream/system-core/libutils/binder/RefBase.cpp
+@@ -67,7 +67,7 @@
+ #endif  // !defined(ANDROID_UTILS_CALLSTACK_ENABLED)
+ 
+ #if ANDROID_UTILS_CALLSTACK_ENABLED
+-#include "../../include/utils/CallStack.h"
++#include <utils/CallStack.h>
+ #endif
+ 
+ // ---------------------------------------------------------------------------
+--- a/upstream/system-core/libutils/misc.cpp
++++ b/upstream/system-core/libutils/misc.cpp
+@@ -23,10 +23,7 @@
+ #include <log/log.h>
+ #include <utils/Vector.h>
+ 
+-#if defined(__ANDROID__) && !defined(__ANDROID_RECOVERY__)
+-#include <dlfcn.h>
+-#include <vndksupport/linker.h>
+-#endif
++
+ 
+ extern "C" void do_report_sysprop_change();
+ 
+@@ -70,31 +67,12 @@
+ void add_sysprop_change_callback(sysprop_change_callback, int) {}
+ #endif
+ 
+-#if defined(__ANDROID__) && !defined(__ANDROID_RECOVERY__)
+-void (*get_report_sysprop_change_func())() {
+-    void (*func)() = nullptr;
+-    void* handle = android_load_sphal_library("libutils.so", RTLD_NOW);
+-    if (handle != nullptr) {
+-        func = reinterpret_cast<decltype(func)>(dlsym(handle, "do_report_sysprop_change"));
+-    }
+ 
+-    return func;
+-}
+-#endif
+ 
+ void report_sysprop_change() {
+     do_report_sysprop_change();
+ 
+-#if defined(__ANDROID__) && !defined(__ANDROID_RECOVERY__)
+-    // libutils.so is double loaded; from the default namespace and from the
+-    // 'sphal' namespace. Redirect the sysprop change event to the other instance
+-    // of libutils.so loaded in the 'sphal' namespace so that listeners attached
+-    // to that instance is also notified with this event.
+-    static auto func = get_report_sysprop_change_func();
+-    if (func != nullptr) {
+-        (*func)();
+-    }
+-#endif
++
+ }
+ 
+ };  // namespace android

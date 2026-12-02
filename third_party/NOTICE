@@ -7,6 +7,19 @@ NOTICE files for Apache License, Version 2.0 notices.
 Only the selected parser/verification/decoding subset is linked in bootstrap.
 It does not supply an ART runtime or JVM.
 
+Selected Android Open Source Project Binder, libutils, and shared libbase sources
+https://android.googlesource.com/platform/frameworks/native/
+https://android.googlesource.com/platform/system/core/
+https://android.googlesource.com/platform/system/libbase/
+The Android 17 r1 source revisions, exact selected files, original hashes, and
+local adaptations are recorded in aosp_binder/UPSTREAM.json and
+android_support/UPSTREAM.json. See their NOTICE files and preserved upstream
+notices. Most files are Apache-2.0; the Binder kernel UAPI is GPL-2.0 WITH
+Linux-syscall-note, with its original copyright, GPL text and syscall exception
+under aosp_binder/licenses/. The application uses owned, data-only Parcel
+samples in bootstrap; it never borrows a platform-owned AParcel into this port.
+Binder RPC/TLS is optional, disabled by default, and adds BoringSSL when enabled.
+
 LLVM and LLD 17.0.4
 https://llvm.org/
 Resolved from Bazel Central Registry llvm-project 17.0.4.bcr.1.

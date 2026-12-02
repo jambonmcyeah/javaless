@@ -63,6 +63,32 @@ class AospDexDependencyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "archive checksum changed"):
             dependency.host_inputs(self.manifest, self.source)
 
+    def test_external_archive_resolves_only_declared_bazel_layouts(self):
+        external = self.build / "external/boringssl+/libssl.a"
+        external.parent.mkdir(parents=True)
+        external.write_bytes(b"!<arch>\nexternal checksum fixture\n")
+        self.plan["kind"] = "aosp_binder"
+        self.plan["name"] = "AOSP Binder and libutils subset"
+        self.plan["archives"].append({"path": str(external),
+                                      "runfiles_path": "../boringssl+/libssl.a"})
+        self.record()
+        resolved = dependency.host_inputs(self.manifest, self.source)
+        self.assertEqual(resolved["libraries"], [self.archive, external])
+        self.assertEqual(resolved["manifest"]["kind"], "aosp_binder")
+        runfile = self.source.parent / "boringssl+/libssl.a"
+        runfile.parent.mkdir()
+        external.rename(runfile)
+        resolved = dependency.host_inputs(self.manifest, self.source)
+        self.assertEqual(resolved["libraries"], [self.archive, runfile])
+        runfile.write_bytes(b"!<arch>\nchanged dependency\n")
+        with self.assertRaisesRegex(ValueError, "archive checksum changed"):
+            dependency.host_inputs(self.manifest, self.source)
+
+    def test_external_archive_rejects_traversal_and_nested_repository(self):
+        for path in ("../../escape.a", "../repo/../escape.a", "../repo", "/outside.a"):
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "non-relative path"):
+                dependency.archive_identity(path)
+
     def test_rejects_modified_source_header(self):
         self.record()
         self.header.write_text("// changed ABI fixture\n")

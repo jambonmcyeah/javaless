@@ -5,19 +5,43 @@
 - Write all new or substantially changed project-owned SDK, application, and
   native backend code in modern, idiomatic **C++23**. Follow
   [docs/CODE_STANDARDS.md](docs/CODE_STANDARDS.md).
-- Project-owned operations use **`noexcept`**. Fallible APIs return
-  **`std::expected<T, Error>`**; use a fallible factory when construction can
-  fail. Wrap throwing dependencies when their failures must be recoverable.
-  A throwing call may remain unwrapped inside `noexcept` when immediate process
-  termination is the intended behavior; document that decision at the boundary.
-  Do not accidentally turn a recoverable failure into termination by adding
-  `noexcept`. Prefer nonallocating error values when allocation failure must be
-  reported safely. Treat
-  remaining experimental exception-based interfaces as migration debt, not a
-  precedent for new APIs. Third-party source retains its upstream conventions.
+- **Every new project-owned function is `noexcept`; `throw` is prohibited.**
+  Use **`std::expected<T, Error>`** for recoverable failures and
+  **`std::terminate()`** for unrecoverable failures. Use a fallible factory when
+  construction can fail. `try`/`catch` is restricted to calls into third-party
+  libraries whose exceptions we deliberately intend to recover from. Otherwise
+  let an unexpected dependency exception reach the `noexcept` boundary and
+  terminate; do not add a catch-all conversion layer. Whether a dependency
+  failure should be recovered from requires human review, not a checker.
+  Do not turn an ordinary recoverable failure into termination merely by adding
+  `noexcept`. Migrate old code incrementally as it is touched; a repository-wide
+  conversion is not a prerequisite for unrelated progress. Third-party sources
+  and generated bindings retain their upstream conventions.
+- Define optional C++ policy checks only with **clang-tidy**. Do not add a
+  parallel checker, AST framework, or dependency solely for these checks.
+  Checker work must not block product work; the rule applies even when a check
+  is unavailable or cannot enforce a particular part of the policy.
 - Keep the portable public SDK in `include/javaless/` and its implementation in
   `src/sdk/`. Neither may depend on Android private interfaces, JNI, ART DEX APIs, LLVM,
   platform headers, transaction numbers, or device-specific Parcel layouts.
+- The SDK has two logical layers: a shared frontend and a lean version-specific
+  backend. Frontend APIs, policies, ownership, errors, and stable NDK wrappers
+  are shared across Android versions. A backend owns only the version-specific
+  protocol, discovery, and private platform adaptation. Implement Android 17
+  only for now; keep a narrow contract so later backends reuse the frontend.
+  Do not add speculative implementations for other Android versions or spread
+  version switches through shared APIs.
+- Aim for **zero-cost abstractions**: callers should not pay for unused
+  features, and a useful abstraction should compile to the equivalent direct
+  operation where practical. Prefer value types, RAII, views and compile-time
+  composition. Avoid hidden allocation, copies, type erasure and dynamic
+  dispatch; justify necessary runtime costs, especially on hot paths. Do not
+  replace clear code with elaborate templates merely to claim zero cost.
+- Shape SDK responsibilities and operations roughly after Android's Java APIs,
+  using idiomatic C++ ownership and value types. Recoverable API failures use
+  `std::expected<T, E>`; when an operation has several distinct error types,
+  use `std::variant<...>` as `E`. Do not collapse typed failures into exceptions
+  or a universal string-only error.
 - Public C++ wrappers around stable NDK APIs belong in `include/javaless/ndk/`,
   with implementations in `src/platform/ndk/`. Prefer these wrappers whenever
   an existing usable NDK API supplies the required operation.
@@ -30,6 +54,13 @@
 - Preserve the pre-exec/post-exec boundary: AOSP DEX parsing, LLVM, and LLD run in bootstrap;
   the replacement process uses generated native code and C++/platform APIs.
   Do not add a JVM, DEX interpreter, compiler runtime, or other VM after exec.
+- The vendored Binder/libutils/libbase port is a reusable standalone library,
+  including its optional RPC/TLS and service targets. This app may link it only
+  in bootstrap and host tests. The post-exec SDK aims to need only project code,
+  libc++, and Android system/NDK services: no bundled or statically absorbed
+  third-party libraries. Generated reader DSOs call the platform NDK Binder API.
+  Keep existing private OS graphics dependencies explicit and version-isolated;
+  never confuse them with vendored objects or claim they are public NDK APIs.
 
 ## Dependencies and builds
 

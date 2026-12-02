@@ -26,7 +26,9 @@ manufacturer is represented by this corpus yet.
 
 ## Running the check
 
-Use the declared system LLVM/LLD installation and the native Bazel AOSP DEX archive.
+Use the declared system LLVM/LLD installation and the native Bazel AOSP DEX and
+Binder archives. The owned pre-exec sample reader uses the same Binder library
+as the application bootstrap.
 Bazel configures the former automatically from the installed LLVM 17 development
 files, matching LLD ELF/Common archives and headers. For a direct invocation,
 first create that declaration with `tools/system_llvm.py configure`:
@@ -37,14 +39,15 @@ python3 tools/system_llvm.py configure \
   --output /path/to/declared-llvm
 ```
 
-Build the small native DEX archive, then run the corpus:
+Build the native archives, then run the corpus:
 
 ```sh
-bazel build //:dex_host
+bazel build //:dex_host //:binder_host
 python3 tools/test_framework_corpus.py \
   --llvm-config /path/to/declared-llvm/bin/llvm-config \
   --system-llvm-prefix /path/to/declared-llvm \
   --aosp-dex-manifest bazel-bin/dex_host-build.json \
+  --aosp-binder-manifest bazel-bin/binder_host-build.json \
   --output evidence/framework-corpus.json
 ```
 

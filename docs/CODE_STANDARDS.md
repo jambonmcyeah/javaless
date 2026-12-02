@@ -1,15 +1,19 @@
 # C++23 code standards
 
 These standards apply to project-owned SDK, application, and native backend
-code. New code and substantial changes must follow them. Moving existing
+code. All new code must follow them; migrate existing code incrementally as it
+is touched. A repository-wide migration is not a prerequisite for other work.
+Moving existing
 experimental code into a versioned directory does not certify that it has been
 fully modernized. Generated AIDL output and third-party dependencies retain their
 own requirements; Python and shell build tools are not application code.
 
 ## Public API design
 
-Use Android's familiar responsibility domains where they help developers find
-functionality: `app`, `content`, `view`, `graphics`, `media`, `hardware`, and `os`.
+Shape the SDK roughly after Android's Java APIs: preserve familiar
+responsibilities and operations for `Activity`, `Context`, `Window`, services,
+resources, and the `app`, `content`, `view`, `graphics`, `media`, `hardware`, and
+`os` domains.
 The SDK provides C++ value types, ownership, and error handling rather than
 reproducing Java object hierarchies. Public names live in `javaless` and its
 domain namespaces. Types use `PascalCase`; functions, variables, enumerators,
@@ -21,22 +25,35 @@ storage, and `std::string_view` for borrowed text. Use strong types or explicit
 units when two numeric values could be confused. Document the lifetime of every
 borrowed view, handle, callback argument, and returned reference.
 
-Use `std::expected<T, Error>` (`javaless::Result<T>`) for expected operational
-failures. `Status` is `Result<void>`. Check fallible return values, retain useful
+Use `std::expected<T, E>` (`javaless::Result<T, E>`) for expected operational
+failures. Give an API a domain-specific error type. If it has several distinct
+possible error types, use `std::variant<ErrorA, ErrorB, ...>` as `E`; callers can
+handle the alternatives explicitly with `std::visit`. Error alternatives should
+carry the useful data for their case. A function with no success payload uses
+`std::expected<void, E>`. The existing `Result<T>` default and `Status` alias keep
+their common `Error` type during gradual migration; they do not require new APIs
+to flatten distinct typed failures into one generic message.
+
+Check fallible return values, retain useful
 native error codes, and explain the failed operation. Unsupported operations,
 invalid state, invalid input, and permission denial are distinct outcomes. Add
 more specific outcomes as real APIs require them; do not collapse every error
 into a generic boolean. A default optional activity callback may do nothing; an
 unimplemented system operation must never report success.
 
-Project-owned operations are `noexcept`. Fallible APIs return
+Every new project-owned function is `noexcept`. This includes helpers,
+constructors, callbacks, and test code. Implicitly nonthrowing defaulted special
+members retain their language-defined exception specification. Fallible APIs return
 `std::expected<T, Error>`; a successful result and an error are separate states.
 Use a `noexcept` factory returning `std::expected<Owner, Error>` when resource
 acquisition or construction can fail. Keep the resulting owner move-only when
 appropriate, with nonthrowing moves and destruction. Mark fallible results
 `[[nodiscard]]` and handle them before accessing their values.
 
-Wrap dependencies that throw when their failures must be recoverable. Catch
+`throw` is prohibited in project-owned code. Use `std::terminate()` for an
+explicit unrecoverable failure. `try`/`catch` is restricted to third-party
+library calls whose exceptions we deliberately intend to recover from; anything
+that throws in such a `try` block must come from a third-party library. Catch
 those exceptions at the adapter boundary and convert them into explicit errors.
 A dependency call may remain unwrapped inside `noexcept` when immediately
 terminating the process on its exception is the intended behavior. Document
@@ -51,8 +68,8 @@ case. Convert the errors a library reports through its normal status/result API
 into `std::expected`; an unexpected exception terminates at the nonthrowing
 boundary.
 
-Do not throw for project-owned operational failures, and never let an exception
-escape through a C, JNI, Binder, application callback, or SDK boundary. When an
+Never let an exception escape through a C, JNI, Binder, application callback,
+or SDK boundary. When an
 allocation failure is recoverable, its error path must not depend on an
 allocation that can fail again: prefer a typed error code, native status and
 bounded owned diagnostic, with a nonallocating resource-exhaustion fallback.
@@ -62,12 +79,20 @@ implicit throwing error handler.
 Adding `noexcept` to a throwing implementation turns an uncaught exception into
 termination. Choose that outcome deliberately or convert the actual error
 propagation, and add a
-focused failure-path check when changing a boundary. The existing experimental
-Parcel interpreter and runtime adapters still contain an exception-based
-protocol; identify that compatibility code as migration debt and do not expose
-it as a new SDK contract. Migrate these paths when they are substantially
-rewritten. Generated bindings and imported dependencies retain upstream
+focused failure-path check when changing a boundary. Existing experimental
+exception-based interfaces are migration debt, not permission to introduce new
+throwing functions. Migrate them incrementally as they are touched, with a
+coherent error contract for their callers. Do not block unrelated feature work
+on a complete conversion. Generated bindings and imported dependencies retain upstream
 requirements, with project-owned wrappers enforcing the rule.
+
+Use clang-tidy for any automated C++ policy checks; do not introduce another
+checker or AST dependency for this purpose. Automation can check mechanical
+properties such as a function's exception specification or an explicit `throw`.
+It cannot decide whether recovering from a third-party failure is appropriate;
+that decision remains part of code review. Checker implementation runs as
+background work and must not block implementation or relax the rule when a
+check is unavailable.
 
 No callback may invoke application code while holding transport locks. Document
 its thread and ordering guarantees. Project-owned callback contracts also
@@ -94,6 +119,20 @@ appropriate. Do not retain pointers across `execve`; only validated serialized
 data and intentionally inherited file descriptors survive that boundary.
 
 ## Idiomatic implementation
+
+Aim for zero-cost abstractions: unused capabilities should impose no cost,
+and the abstraction should compile to the equivalent direct operation where
+practical. Prefer value types, RAII owners, `std::span`/`std::string_view`,
+`constexpr`, and compile-time composition. Do not hide allocations, copies,
+reference counting, type erasure, or virtual dispatch behind an apparently
+simple operation. `std::expected` and `std::variant` represent values directly;
+the particular payload types and operations still determine their costs.
+
+Runtime work is acceptable when the requirement needs it, such as native
+resource acquisition or a real polymorphic boundary. Keep that cost explicit,
+use a narrow boundary, and measure meaningful rendering/input hot paths before
+adding complexity. Existing interfaces migrate as they are touched; this goal
+does not require a speculative template framework or an unrelated rewrite.
 
 Compile project code with `-std=c++23`. Public SDK builds must verify both C++23
 mode and the library facilities they require, including `std::expected`.
@@ -131,6 +170,14 @@ public API availability, but they may not import private framework definitions.
 AOSP DEX/LLVM/LLD and any semantic discovery representation belong to the pre-exec
 compiler path. The runtime boundary is audited from the linked executable, not
 only from source naming conventions. See [ARCHITECTURE.md](ARCHITECTURE.md).
+
+The vendored Binder/libutils/libbase implementation can be linked into bootstrap
+and host tests. Its independent Bazel targets also serve other projects. The
+post-exec SDK should depend only on project code, libc++, and the phone's
+system/NDK libraries wherever possible; no vendored dependency may cross that
+boundary, including through static linkage. Generated reader DSOs import the
+platform NDK Binder interface. Existing private platform graphics calls remain
+explicit Android-version-specific adapters, with their own compatibility limits.
 
 ## Validation and truthful capabilities
 

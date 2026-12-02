@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Record native AOSP DEX inputs and resolve their verified host-test artifacts."""
+"""Record native AOSP inputs and resolve their verified host-test artifacts."""
 
 from __future__ import annotations
 
@@ -23,6 +23,17 @@ def relative_path(value: str) -> Path:
     return Path(*path.parts)
 
 
+def archive_identity(value: str) -> dict[str, str]:
+    """Normalize Bazel's one-level external-repository runfiles notation."""
+    if value.startswith("../"):
+        relative = relative_path(value[3:])
+        if len(relative.parts) < 2:
+            raise ValueError("AOSP archive has a non-relative path without a repository file")
+        return {"repository": relative.parts[0],
+                "path": Path(*relative.parts[1:]).as_posix()}
+    return {"path": relative_path(value).as_posix()}
+
+
 def record(plan_path: Path, output: Path) -> None:
     plan = json.loads(plan_path.read_text())
     if plan.get("schema_version") != 1 or plan["target"]["platform"] not in ("host", "android"):
@@ -37,7 +48,8 @@ def record(plan_path: Path, output: Path) -> None:
     archives = []
     names = set()
     for item in plan["archives"]:
-        name = relative_path(item["runfiles_path"]).as_posix()
+        identity = archive_identity(item["runfiles_path"])
+        name = (identity.get("repository", ""), identity["path"])
         if name in names:
             raise ValueError("Repeated AOSP DEX archive")
         names.add(name)
@@ -45,7 +57,7 @@ def record(plan_path: Path, output: Path) -> None:
         with path.open("rb") as stream:
             if stream.read(8) != b"!<arch>\n":
                 raise ValueError("AOSP DEX dependency must be a self-contained static archive")
-        archives.append({"path": name, "sha256": sha256(path)})
+        archives.append({**identity, "sha256": sha256(path)})
     if not archives:
         raise ValueError("No AOSP DEX archives were built")
     sources = {relative_path(name).as_posix(): sha256(Path(path))
@@ -53,8 +65,9 @@ def record(plan_path: Path, output: Path) -> None:
     includes = [relative_path(name).as_posix() for name in plan["include_roots"]]
     source_manifest = Path(plan["source_manifest"])
     report = {
-        "schema_version": 1, "name": "AOSP libdexfile subset", "build_system": "bazel_native",
-        "scope": "bootstrap-only", "target": target,
+        "schema_version": 1, "name": plan.get("name", "AOSP libdexfile subset"),
+        "kind": plan.get("kind", "aosp_dex"), "build_system": "bazel_native",
+        "scope": plan.get("scope", "bootstrap-only"), "target": target,
         "source": json.loads(source_manifest.read_text()),
         "source_manifest_sha256": sha256(source_manifest),
         "source_file_sha256": sources, "archives": archives,
@@ -75,7 +88,18 @@ def host_inputs(manifest_path: Path, source_root: Path) -> dict:
         raise ValueError("AOSP DEX archive is not built for this host")
     libraries = []
     for item in manifest["archives"]:
-        path = manifest_path.parent / relative_path(item["path"])
+        relative = relative_path(item["path"])
+        if "repository" in item:
+            repository = relative_path(item["repository"])
+            if len(repository.parts) != 1:
+                raise ValueError("AOSP archive repository must be a single directory")
+            # Native build output and declared test runfiles have different,
+            # explicit layouts. Neither permits arbitrary parent traversal.
+            candidates = [manifest_path.parent / "external" / repository / relative,
+                          source_root.parent / repository / relative]
+            path = next((candidate for candidate in candidates if candidate.is_file()), candidates[0])
+        else:
+            path = manifest_path.parent / relative
         if sha256(path) != item["sha256"]:
             raise ValueError("AOSP DEX archive checksum changed: " + str(path))
         libraries.append(path)

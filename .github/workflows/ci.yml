@@ -54,18 +54,30 @@ jobs:
           - MODULE.bazel
           - MODULE.bazel.lock
           - third_party/aosp_dex/UPSTREAM.json
+          - third_party/aosp_binder/UPSTREAM.json
+          - third_party/android_support/UPSTREAM.json
           - third_party/llvm.lock.json
           - build/ci-cache-key.txt
         external-cache: false
         cache-version: javaless-v3
         output-base: ${{ runner.temp }}/javaless-bazel-output
-    - name: Run Python, AOSP DEX, LLVM, and native host tests
+    - name: Run Python, AOSP DEX/Binder, LLVM, and native host tests
       run: |
         mkdir -p build/ci-host
-        bash .github/scripts/bazel-ci.sh test //:host_tests //third_party/aosp_dex:memory_loader_test //third_party/aosp_dex:source_integrity_test \
+        bash .github/scripts/bazel-ci.sh test \
+          //:host_tests //:sdk_core_test //:parcel_memory_reader_test \
+          //third_party/aosp_dex:memory_loader_test //third_party/aosp_dex:source_integrity_test \
+          //third_party/aosp_binder:libutils_test //third_party/aosp_binder:source_integrity_test \
+          //third_party/android_support:android_base_support_test //third_party/android_support:source_integrity_test \
+          //src/platform/android17/protocol/binder_services:source_integrity_test \
           --test_output=all \
           --build_event_json_file="$PWD/build/ci-host/bazel-events.json" \
           2>&1 | tee build/ci-host/host-tests.log
+    - name: Test optional Binder RPC and TLS
+      run: |
+        bash .github/scripts/bazel-ci.sh test //third_party/aosp_binder:rpc_roundtrip_test \
+          --//third_party/aosp_binder:enable_rpc=true --test_output=all \
+          2>&1 | tee build/ci-host/binder-rpc-tests.log
     - name: Check JNI snapshots against a real JVM
       run: |
         python3 tests/run_snapshot_jvm_test.py --require-jdk \
@@ -126,6 +138,8 @@ jobs:
           - MODULE.bazel
           - MODULE.bazel.lock
           - third_party/aosp_dex/UPSTREAM.json
+          - third_party/aosp_binder/UPSTREAM.json
+          - third_party/android_support/UPSTREAM.json
           - third_party/llvm.lock.json
           - build/ci-cache-key.txt
         external-cache: false
@@ -157,7 +171,7 @@ jobs:
           "build-tools;$ANDROID_BUILD_TOOLS" \
           "ndk;$ANDROID_NDK" \
           2>&1 | tee "build/ci-$ABI/sdk-install.log"
-    - name: Build AOSP DEX, LLVM, and both APK variants through Bazel
+    - name: Build AOSP DEX/Binder, LLVM, and both APK variants through Bazel
       run: bash .github/scripts/build-android.sh
     - name: Upload APKs, symbols, reports, and build logs
       if: always()

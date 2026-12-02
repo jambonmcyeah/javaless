@@ -3,9 +3,10 @@
 This package supplies the DEX file access, verification, typed Dalvik instruction
 decoding, and disassembly used by the Android 17 bootstrap. It imports selected
 files from AOSP's `art/libdexfile`, the headers they actually use from
-`art/libartbase`, three libbase string utility implementation files, and the JNI
-type declarations. It does not build the ART runtime or the complete upstream
-libraries.
+`art/libartbase`, and the JNI type declarations. Shared string/logging support
+comes from `//third_party/android_support:android_base_support`; DEX and Binder
+link the same definitions once. This package does not build the ART runtime or
+the complete upstream libraries.
 
 The source tag is **android-17.0.0_r1**. Exact revisions are:
 
@@ -18,16 +19,17 @@ The source tag is **android-17.0.0_r1**. Exact revisions are:
 `UPSTREAM.json` records every imported file's exact URL, original SHA-256 and
 checked-in SHA-256. Local changes have reviewable patches under `patches/`.
 Original copyright notices and the projects' complete NOTICE files are retained
-under `upstream/`. Selected source files carry Apache-2.0 notices; libbase's
-repository NOTICE also retains its additional upstream notices.
+under `upstream/`. The shared libbase file hashes and NOTICE are maintained in
+`third_party/android_support/`; the dependency and revision are identified in
+this package's manifest. Selected source files carry Apache-2.0 notices.
 
 ## API and build
 
 Depend on `//third_party/aosp_dex:dexfile`. Public include paths are exported by
-`build_config.bzl`; the library uses C++23 with upstream GNU extensions. It links
-the platform's zlib, and Android builds also link the stable NDK `liblog` API.
-The `source_files` filegroup exposes all imported and adapted implementation
-inputs for build provenance. The upstream `generate_operator_out.py` script runs
+`build_config.bzl` and the shared support dependency; the library uses C++23
+with upstream GNU extensions. It links the platform's zlib. Shared support
+supplies the stable NDK `liblog` dependency on Android. The `source_files`
+filegroup exposes all DEX and shared-support inputs for build provenance. The upstream `generate_operator_out.py` script runs
 as a declared Bazel action to generate the selected enum diagnostic functions.
 
 `javaless::aosp_dex::open_memory` in `<javaless/aosp_dex.h>` accepts a shared,
@@ -64,8 +66,10 @@ accessor safe on arbitrary bytecode. The project performs a bounded instruction
 and payload walk before using the typed operand accessors. Full ART method
 verification, class linking and execution are not included.
 
-All these sources belong to bootstrap and host tests. They are not linked into
-the replacement application process after `execve`.
+The DEX implementation belongs to bootstrap and host tests. It is not linked
+into the replacement process after `execve`. The shared libbase target may also
+be used independently by the native Binder runtime; that dependency does not
+pull DEX parsing into the runtime.
 
 ## Local adaptations
 
@@ -74,15 +78,10 @@ the replacement application process after `execve`.
    from `DexFileLoader::Open`. It adds explicit ownership, checked container
    envelopes, exact whole-image framing and `std::expected` errors. File descriptors, ZIP extraction,
    mapping, OAT files and compatibility overloads are omitted.
-2. `adapters/logging.cpp` selects `LogMessage`, its data object and severity
-   support from libbase. Messages go to stderr on the host and NDK logging on
-   Android; fatal checks call `abort`. It does not install process-wide logging
-   or abort callbacks in the already running ART process. Unused libbase logging
-   APIs are not provided by this source slice.
-3. `dex_file.cc` drops an unused include of the complete loader interface.
-4. `base/macros.h` drops the unused `ART_FORMAT` macro and its fmt include.
+2. `dex_file.cc` drops an unused include of the complete loader interface.
+3. `base/macros.h` drops the unused `ART_FORMAT` macro and its fmt include.
    None of the selected sources uses that formatter; no substitute is defined.
-5. `DexFileVerifier::CheckInterSection` only forms a string-ID pointer when the
+4. `DexFileVerifier::CheckInterSection` only forms a string-ID pointer when the
    section is nonempty. Upstream otherwise asserts on offset zero for an empty
    string section in a later DEX041 container entry. The verification loop and
    debug checks remain intact.

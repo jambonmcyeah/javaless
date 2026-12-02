@@ -74,6 +74,11 @@ def verify_runtime_engine(path: Path, tools: dict, env: dict, *, runner=run) -> 
                            if re.search(r"llvm|lld|dexfile|libart|lief|wasm|wamr|wasmtime|wasmer|cranelift", name, re.I)]
     if forbidden_libraries:
         raise ValueError("Post-exec runtime depends on compiler/VM libraries: " + ", ".join(forbidden_libraries))
+    non_ndk_binder = [name for name in dependencies
+                     if re.fullmatch(r"lib(?:binder|utils|base|binder_rpc|binder_services)(?:\.so(?:\..*)?)", name)]
+    if non_ndk_binder:
+        raise ValueError("Post-exec executable directly links non-NDK Binder/support libraries: " +
+                         ", ".join(non_ndk_binder))
     symbols = runner([tools["readelf"], "--symbols", "--demangle", "--wide", path], env=env,
                   capture=True, display_output=False)
     if ".symtab" not in symbols:
@@ -86,6 +91,16 @@ def verify_runtime_engine(path: Path, tools: dict, env: dict, *, runner=run) -> 
     matches = [line.strip() for line in symbols.splitlines() if forbidden.search(line)]
     if matches:
         raise ValueError("Post-exec runtime contains compiler/VM/interpreter symbols: " + "; ".join(matches[:8]))
+    vendored_binder = re.compile(
+        r"\bandroid::(?:Parcel|IBinder|BBinder|BpBinder|IPCThreadState|ProcessState|RefBase|"
+        r"String8|String16|VectorImpl|SharedBuffer|RpcSession|RpcServer|RpcState|RpcTransport\w*)\b|"
+        r"\bandroid::base::|\bexecapp::(?:OwnedParcelReader|ParcelMemoryReader)::")
+    binder_matches = [line.strip() for line in symbols.splitlines() if vendored_binder.search(line)]
+    if binder_matches:
+        raise ValueError("Post-exec runtime contains vendored Binder/support or owned-reader symbols: " +
+                         "; ".join(binder_matches[:8]))
     return {"engine": "native-aot", "checked_binary": path.name,
             "checked_full_symbol_table": True, "dynamic_dependencies": dependencies,
-            "compiler_vm_interpreter_symbols_absent": True, "linker_symbols_absent": True}
+            "compiler_vm_interpreter_symbols_absent": True, "linker_symbols_absent": True,
+            "vendored_binder_support_symbols_absent": True,
+            "owned_sample_reader_symbols_absent": True}

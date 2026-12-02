@@ -9,9 +9,9 @@ The [CI workflow](workflows/ci.yml) runs on every push, pull request, and manual
 
 | Job | What it does | Downloadable artifact |
 | --- | --- | --- |
-| Host tests | Builds the selected AOSP DEX sources, uses system LLVM/LLD 17, runs Python/native/SDK/compiler tests and the committed Nothing/Pixel framework corpus, then checks JNI snapshots against JDK 21. | `host-tests` |
-| Android APKs (arm64-v8a) | Builds target AOSP DEX/LLVM/LLD and both APK variants for an ARM64 phone. | `android17-arm64-v8a` |
-| Android APKs (x86_64) | Builds target AOSP DEX/LLVM/LLD and both variants for a native x86_64 emulator. | `android17-x86_64` |
+| Host tests | Builds selected AOSP DEX/Binder/libutils and shared libbase, uses system LLVM/LLD 17, runs Python/native/SDK/compiler tests and the Nothing/Pixel framework corpus, tests optional RPC/TLS explicitly, then checks JNI snapshots against JDK 21. | `host-tests` |
+| Android APKs (arm64-v8a) | Builds target bootstrap dependencies, the standalone service facade, and both APK variants for ARM64. | `android17-arm64-v8a` |
+| Android APKs (x86_64) | Builds target bootstrap dependencies, the standalone service facade, and both variants for native x86_64. | `android17-x86_64` |
 
 Host tests and both Android ABI builds start independently in parallel. Each successful Android
 artifact contains:
@@ -19,7 +19,7 @@ artifact contains:
 - `android17-exec-debug.apk` and `android17-exec-release.apk`;
 - `build-report.json`, including manifest, DEX absence, APK signature,
   alignment, native architecture, and executable-interpreter checks;
-- AOSP DEX/LLVM/LLD build provenance in that report, with source, build-definition,
+- AOSP DEX/Binder/libutils/libbase and LLVM/LLD build provenance in that report, with source, build-definition,
   and compiled-library hashes;
 - `native-libraries.zip` with unstripped native libraries, and `generated-aidl.zip`;
 - `toolchain.json` with the installed SDK/NDK package revisions;
@@ -59,8 +59,15 @@ sources are checked in under `third_party/aosp_dex/`. They compile with native
 Bazel C++ actions for both host and Android. The upstream enum generator is a
 separate declared action. `UPSTREAM.json` records the original revisions and
 file hashes, and the source-integrity test checks the documented adaptations.
-The `AospDexProvenance` action hashes the source files and actual static archive;
+The `AospNativeProvenance` action hashes source files and actual static archives;
 it neither compiles nor downloads dependencies. There is no LIEF dependency.
+
+The selected Binder/libutils port and shared libbase also use native Bazel C++
+actions. Default builds exclude RPC/TLS; its explicitly enabled host test links
+BoringSSL and exercises real raw and mutually pinned TLS Binder transactions.
+The optional Android service facade generates its seven structured C++ AIDL
+bindings with SDK `--lang=cpp` actions. These inputs live under the Android 17
+backend; generated bindings are build outputs and are not stored in `prebuilt/`.
 
 Android LLVM's source comes from the actual BCR `llvm-project` repository.
 Our maintained snapshot of the upstream `utils/bazel` build definitions is in
@@ -99,9 +106,11 @@ An APK bootstrap-only action embeds the selected ABI/API NDK Binder link stub.
 The generated readers import the public platform Binder library; the stub is
 not a substitute runtime library and does not enter the replacement executable.
 
-Only `libbootstrap.so` links AOSP DEX, LLVM, and LLD. The packaging driver checks the
+Only `libbootstrap.so` links AOSP DEX, vendored Binder/support, LLVM, and LLD. The packaging driver checks the
 replacement executable's actual dynamic dependencies and symbol table for
-compiler, VM, or reader-interpreter leakage. Both APK variants discover and
+compiler, VM, reader-interpreter, or vendored Binder/support leakage. Existing
+private graphics calls use libraries supplied by the phone; this audit does not
+claim that every version-specific runtime call is a public NDK API. Both APK variants discover and
 compile framework readers before `execve`; debug does not package the old
 `wrap.sh` shortcut.
 
@@ -120,7 +129,8 @@ project host tests use the Python 3.12 installed by the workflow.
 | --- | --- |
 | Bazel | 9.3.3, matching `.bazelversion` |
 | rules_android / rules_android_ndk | 0.8.1 / 0.1.3 with the Bazel 9 explicit-load patch |
-| rules_cc | 0.2.18 |
+| rules_cc | 0.2.19 |
+| Optional Binder RPC/TLS | `boringssl@0.20261105.0`; disabled in default app builds |
 | AOSP DEX | Selected Android 17 r1 sources; exact component commits in `third_party/aosp_dex/UPSTREAM.json` |
 | Android LLVM BCR module | `llvm-project@17.0.4.bcr.1`, upstream LLVM 17.0.4 |
 | Host LLVM/LLD | Matching system LLVM/LLD 17; actual files and versions recorded |

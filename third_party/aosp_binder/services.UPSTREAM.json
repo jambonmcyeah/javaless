@@ -1,0 +1,136 @@
+{
+  "schema_version": 1,
+  "repository": "https://android.googlesource.com/platform/frameworks/native",
+  "revision": "ae266dcb706d083868578cfedce381ef44488a07",
+  "tag": "android-17.0.0_r1",
+  "archive_url": "https://android.googlesource.com/platform/frameworks/native/+archive/ae266dcb706d083868578cfedce381ef44488a07/libs/binder.tar.gz",
+  "archive_sha256": "35dfa46fdc602e31bf72ee93ed1e95d70163970ea76eae225e7cf70dae218a33",
+  "scope": "Optional Android-only kernel service facade; generated AIDL source remains build output.",
+  "files": [
+    {
+      "path": "upstream/frameworks-native/libs/binder/IServiceManager.cpp",
+      "bytes": 22368,
+      "sha256": "1b73149b9865baf4852c3b3c5d0255d31a45beab1ef16dcfc59d62381ca4b3e1",
+      "upstream": {
+        "project": "frameworks-native",
+        "revision": "ae266dcb706d083868578cfedce381ef44488a07",
+        "path": "libs/binder/IServiceManager.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/IServiceManager.cpp?format=TEXT",
+        "sha256": "142e9567f3d6f940d6190db5e5bbc3216198abd56305d0fb13d6061da43a59e2"
+      },
+      "patch": "patches/kernel-service-facade.patch"
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/IServiceManagerFFI.cpp",
+      "bytes": 1229,
+      "sha256": "df79bfd2fbb2df2d6b27f74b4e5705dfd1eae0af9b5e4b2ce57a65fa965124da",
+      "upstream": {
+        "project": "frameworks-native",
+        "revision": "ae266dcb706d083868578cfedce381ef44488a07",
+        "path": "libs/binder/IServiceManagerFFI.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/IServiceManagerFFI.cpp?format=TEXT",
+        "sha256": "25eb2c1c2bb461b131cdefdd0848ca6652faf8ba87e7a1725fe85a428124c952"
+      },
+      "patch": "patches/kernel-service-facade.patch"
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/IShellCallback.cpp",
+      "bytes": 2801,
+      "sha256": "2cc3efdc0ec2072d2581e3890305bf2cccb764613a7fec6a80da21bfdab65512",
+      "upstream": {
+        "project": "frameworks-native",
+        "revision": "ae266dcb706d083868578cfedce381ef44488a07",
+        "path": "libs/binder/IShellCallback.cpp",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/IShellCallback.cpp?format=TEXT",
+        "sha256": "2cc3efdc0ec2072d2581e3890305bf2cccb764613a7fec6a80da21bfdab65512"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/IServiceManager.h",
+      "bytes": 9346,
+      "sha256": "0321611255aa8067d651acb0502a735191566cb9bc0e2b965daabc3fa11e4429",
+      "upstream": {
+        "project": "frameworks-native",
+        "revision": "ae266dcb706d083868578cfedce381ef44488a07",
+        "path": "libs/binder/include/binder/IServiceManager.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/IServiceManager.h?format=TEXT",
+        "sha256": "d7a93fed058bbf1588b96151611a9eb8c82abc598602a5fdce13205ba4b85875"
+      },
+      "patch": "patches/kernel-service-facade.patch"
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/IServiceManagerFFI.h",
+      "bytes": 864,
+      "sha256": "fb6e1650fa364be512303f4a573bb8c3385fbfe3505c9d729f34cc8861463cd5",
+      "upstream": {
+        "project": "frameworks-native",
+        "revision": "ae266dcb706d083868578cfedce381ef44488a07",
+        "path": "libs/binder/include/binder/IServiceManagerFFI.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/IServiceManagerFFI.h?format=TEXT",
+        "sha256": "003ac7462dc86d7efbe0fef0161186608c46674f060b322f310e0fd96e98e97e"
+      },
+      "patch": "patches/kernel-service-facade.patch"
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/IShellCallback.h",
+      "bytes": 1634,
+      "sha256": "3e2ccc98d8f5185dfc3e366bfa78ce0c93b13d249654a1f56d50a82137a73e36",
+      "upstream": {
+        "project": "frameworks-native",
+        "revision": "ae266dcb706d083868578cfedce381ef44488a07",
+        "path": "libs/binder/include/binder/IShellCallback.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/IShellCallback.h?format=TEXT",
+        "sha256": "3e2ccc98d8f5185dfc3e366bfa78ce0c93b13d249654a1f56d50a82137a73e36"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/Enums.h",
+      "bytes": 1421,
+      "sha256": "57a62020282e25133dd1dd0ea9522e8408efbfc5681e3de55393d1f7ed53079f",
+      "upstream": {
+        "project": "frameworks-native",
+        "revision": "ae266dcb706d083868578cfedce381ef44488a07",
+        "path": "libs/binder/include/binder/Enums.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/Enums.h?format=TEXT",
+        "sha256": "57a62020282e25133dd1dd0ea9522e8408efbfc5681e3de55393d1f7ed53079f"
+      }
+    },
+    {
+      "path": "upstream/frameworks-native/libs/binder/include/binder/Delegate.h",
+      "bytes": 3398,
+      "sha256": "51e12c212ae01d390b0edf9962edce5c9cb3e417f04caf9482bb34714b055dfd",
+      "upstream": {
+        "project": "frameworks-native",
+        "revision": "ae266dcb706d083868578cfedce381ef44488a07",
+        "path": "libs/binder/include/binder/Delegate.h",
+        "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/include/binder/Delegate.h?format=TEXT",
+        "sha256": "51e12c212ae01d390b0edf9962edce5c9cb3e417f04caf9482bb34714b055dfd"
+      }
+    }
+  ],
+  "adaptations": [
+    {
+      "path": "adapters/kernel_service_manager.cpp",
+      "bytes": 1223,
+      "sha256": "0d0fae7755c053c8fbf1ab5076e5307e5bb67592d8a9237b793848cf0115efe3",
+      "purpose": "Project-owned noexcept/expected adapter to the real ProcessState kernel context object; no alternate backend or service stub."
+    },
+    {
+      "path": "include/javaless/android17/kernel_service_manager.h",
+      "bytes": 723,
+      "sha256": "fbb8f14ccb7b9dde409a858ebf218f02db8fdd07e9e126fb69af1981e43946d8",
+      "purpose": "Project-owned noexcept/expected adapter to the real ProcessState kernel context object; no alternate backend or service stub."
+    }
+  ],
+  "removed_apis": [
+    "checkCallingPermission (both overloads)",
+    "checkPermission",
+    "openDeclaredPassthroughHal",
+    "enableAddServiceCache",
+    "RpcSocketAddressProvider/RpcAccessorProvider/AccessorProvider",
+    "addAccessorProvider/removeAccessorProvider/createAccessor/validateAccessor/delegateAccessor",
+    "RpcDelegateServiceManagerOptions/createRpcDelegateServiceManager",
+    "BackendUnified service routing, caches, and injected accessor helpers",
+    "IServiceManagerUnitTestHelper.h/getServiceManagerShimFromAidlServiceManagerForTests"
+  ]
+}

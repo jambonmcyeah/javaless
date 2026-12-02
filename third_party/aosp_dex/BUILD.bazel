@@ -16,6 +16,7 @@ filegroup(
         "README.md",
         "NOTICE",
         "verify_sources.py",
+        "//third_party/android_support:source_files",
     ],
 )
 
@@ -48,6 +49,7 @@ cc_library(
     includes = AOSP_DEX_INCLUDE_DIRS,
     linkopts = AOSP_DEX_LINKOPTS,
     linkstatic = True,
+    deps = ["//third_party/android_support:android_base_support"],
 )
 
 cc_test(

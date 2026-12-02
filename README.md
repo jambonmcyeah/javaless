@@ -83,16 +83,19 @@ device's IDs. The archived debug wrapper used a pinned AOSP profile. Other
 private argument layouts outside the two adaptive payloads remain subject to
 the scope limits documented below.
 
-| Artifact directory | Architecture | Runtime validation |
-| --- | --- | --- |
-| `prebuilt/x86_64/` | Native x86_64 | Debug and release passed on the software-emulated Android 17 image below |
-| `prebuilt/arm64-v8a/` | Native ARM64 | Rebuilt and APK/ELF-verified; not run on an ARM64 emulator or physical device |
+Download APKs and build evidence from the successful GitHub Actions run for the
+exact source commit being tested. The `android17-arm64-v8a` and
+`android17-x86_64` artifacts contain the APKs, build report, generated AIDL and
+native-library archives. Generated AIDL sources and old build reports are not
+checked into a `prebuilt/` directory: the configured Android SDK generates them
+as declared Bazel action outputs from the versioned `.aidl` inputs.
 
-Each directory contains `android17-exec-debug.apk`,
-`android17-exec-release.apk`, a build report, generated AIDL, and unstripped
-native libraries. Both variants use package `dev.execapp`, so installing one
-replaces the other. The APKs have no DEX; `hasCode=false` and
-`extractNativeLibs=true` are verified in the compiled manifest.
+Both APK variants use package `dev.execapp`, so installing one replaces the
+other. Packaging verifies that the APKs have no DEX and that `hasCode=false` and
+`extractNativeLibs=true` appear in the compiled manifest. Earlier x86_64 debug
+and release builds passed the emulator scenario below; that historical result
+does not establish device compatibility for a later source revision. ARM64
+build/ELF checks likewise do not replace a run on an ARM64 device.
 
 The tested image is AOSP API 37.0, x86_64, revision 6:
 
@@ -309,11 +312,11 @@ Install the screenshot-check dependency and run each variant:
 ```sh
 python3 -m pip install -r requirements-test.txt
 
-python3 tools/run_device.py prebuilt/x86_64/android17-exec-debug.apk \
+python3 tools/run_device.py build/ci-x86_64/android17-exec-debug.apk \
   --serial emulator-5554 --emulator-only --exercise-input --seconds 90 \
   --output evidence/retest-debug
 
-python3 tools/run_device.py prebuilt/x86_64/android17-exec-release.apk \
+python3 tools/run_device.py build/ci-x86_64/android17-exec-release.apk \
   --serial emulator-5554 --emulator-only --exercise-input --seconds 90 \
   --output evidence/retest-release
 ```
