@@ -134,7 +134,12 @@ use a narrow boundary, and measure meaningful rendering/input hot paths before
 adding complexity. Existing interfaces migrate as they are touched; this goal
 does not require a speculative template framework or an unrelated rewrite.
 
-Compile project code with `-std=c++23`. Public SDK builds must verify both C++23
+Compile project code with Clang and `-std=c++23`. Use
+`[[clang::trivial_abi]]` and `[[clang::always_inline]]` directly, without compiler
+portability macros. Apply forced inlining to small header-visible forwarding,
+mapping, and accessor operations. A declaration alone cannot force an out-of-line
+body into callers; keep heavy IPC/compiler leaves as ordinary calls unless a
+measured reason justifies moving them. Public SDK builds must verify both C++23
 mode and the library facilities they require, including `std::expected`.
 Prefer the standard library, value semantics, range-based iteration, `constexpr`
 where useful, `[[nodiscard]]` on fallible/ownership results, and const-correctness.
