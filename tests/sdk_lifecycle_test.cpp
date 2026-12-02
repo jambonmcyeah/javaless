@@ -1,4 +1,6 @@
 #include "runtime/sdk_lifecycle.h"
+#include <javaless/integration/context.hpp>
+#include "tests/backends/fake/backend.hpp"
 
 #include <cstdio>
 #include <functional>
@@ -10,7 +12,7 @@
 namespace {
 
 using execapp::LifecycleTarget;
-using javaless::app::ActivityState;
+using ActivityState = javaless::app::ActivityState<>;
 
 int checks = 0;
 int failures = 0;
@@ -23,56 +25,39 @@ void check(bool condition, const char* description) noexcept {
     }
 }
 
-class Window final : public javaless::view::Window {
-public:
-    javaless::graphics::Extent extent() const noexcept override { return {1, 1}; }
-    javaless::Status redraw() noexcept override { return {}; }
-};
-
-class Context final : public javaless::content::Context {
-public:
-    javaless::ref<javaless::view::Window> window() noexcept override { return window_; }
-    javaless::Status finish() noexcept override { return {}; }
-    std::string_view package_name() const noexcept override { return "test.lifecycle"; }
-    javaless::ref<const javaless::os::Capabilities> capabilities() const noexcept override { return capabilities_; }
-
-private:
-    Window window_;
-    javaless::os::Capabilities capabilities_;
-};
-
-class Activity final : public javaless::app::Activity {
+class Activity final : public javaless::app::Activity<> {
 public:
     std::vector<std::string_view> calls;
     std::optional<std::string_view> fail_next;
     std::function<void()> on_start_hook;
 
-    javaless::Status on_create(javaless::ref<javaless::content::Context>) noexcept override { return record("create"); }
-    javaless::Status on_start() noexcept override {
+    javaless::Status<> on_create(javaless::ref<javaless::content::Context<>>) noexcept override { return record("create"); }
+    javaless::Status<> on_start() noexcept override {
         if (on_start_hook) on_start_hook();
         return record("start");
     }
-    javaless::Status on_resume() noexcept override { return record("resume"); }
-    javaless::Status on_pause() noexcept override { return record("pause"); }
-    javaless::Status on_stop() noexcept override { return record("stop"); }
-    javaless::Status on_destroy() noexcept override { return record("destroy"); }
+    javaless::Status<> on_resume() noexcept override { return record("resume"); }
+    javaless::Status<> on_pause() noexcept override { return record("pause"); }
+    javaless::Status<> on_stop() noexcept override { return record("stop"); }
+    javaless::Status<> on_destroy() noexcept override { return record("destroy"); }
 
 private:
-    javaless::Status record(std::string_view callback) noexcept {
+    javaless::Status<> record(std::string_view callback) noexcept {
         calls.push_back(callback);
         if (fail_next == callback) {
             fail_next.reset();
-            return std::unexpected(javaless::Error{
-                javaless::ErrorCode::platform_error, std::string(callback), 73});
+            return std::unexpected(javaless::Error<>{
+                javaless::ErrorCode<>::platform_error, std::string(callback), 73});
         }
         return {};
     }
 };
 
 struct Fixture {
-    Context context;
+    javaless::testing::fake::State state;
+    javaless::content::Context<> context = javaless::integration::ContextAccess::create(state);
     Activity activity;
-    javaless::app::ActivitySession session{activity, context};
+    javaless::app::ActivitySession<> session{activity, context};
 
     explicit Fixture(ActivityState initial = ActivityState::created) noexcept {
         if (initial == ActivityState::constructed) return;

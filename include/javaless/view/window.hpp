@@ -17,7 +17,6 @@ namespace javaless::view {
 template<backend::WindowBackend T = Backend>
 class Window final {
 public:
-    explicit Window(ref<typename T::State> state) noexcept : state_(state) {}
     Window(const Window&) noexcept = default;
     Window(Window&&) noexcept = default;
     Window& operator=(const Window&) = delete;
@@ -32,6 +31,7 @@ public:
     }
 
 private:
+    explicit Window(ref<typename T::State> state) noexcept : state_(state) {}
     template<backend::ContextBackend U>
     friend class content::Context;
     ref<typename T::State> state_;

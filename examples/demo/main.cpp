@@ -7,15 +7,15 @@
 
 namespace {
 
-class DemoActivity final : public javaless::app::Activity {
+class DemoActivity final : public javaless::app::Activity<> {
 public:
-    [[nodiscard]] javaless::Status on_create(javaless::ref<javaless::content::Context> context) noexcept override {
+    [[nodiscard]] javaless::Status<> on_create(javaless::ref<javaless::content::Context<>> context) noexcept override {
         context_.emplace(context);
         return {};
     }
 
-    [[nodiscard]] javaless::Status on_draw(javaless::ref<javaless::graphics::Canvas> canvas) noexcept override {
-        using javaless::graphics::Color;
+    [[nodiscard]] javaless::Status<> on_draw(javaless::ref<javaless::graphics::Canvas<>> canvas) noexcept override {
+        using Color = javaless::graphics::Color<>;
         canvas->clear(Color{20, 24, 35});
         const auto extent = canvas->extent();
         const auto left = extent.width / 6;
@@ -35,17 +35,17 @@ public:
         return {};
     }
 
-    [[nodiscard]] javaless::Result<bool> on_input(javaless::ref<const javaless::view::InputEvent> event) noexcept override {
-        const auto* motion = std::get_if<javaless::view::MotionEvent>(&*event);
+    [[nodiscard]] javaless::Result<bool, javaless::Error<>> on_input(javaless::ref<const javaless::view::InputEvent<>> event) noexcept override {
+        const auto* motion = std::get_if<javaless::view::MotionEvent<>>(&*event);
         if (motion == nullptr) {
             return false;
         }
-        if (motion->action != javaless::view::MotionAction::down) {
+        if (motion->action != javaless::view::MotionAction<>::down) {
             return true;
         }
         if (!context_) {
-            return std::unexpected(javaless::Error{
-                javaless::ErrorCode::invalid_state, "Input requires an active demo context"});
+            return std::unexpected(javaless::Error<>{
+                javaless::ErrorCode<>::invalid_state, "Input requires an active demo context"});
         }
         toggled_ = !toggled_;
         if (auto result = (*context_)->window()->redraw(); !result) {
@@ -54,10 +54,10 @@ public:
         return true;
     }
 
-    [[nodiscard]] javaless::Result<bool> on_back() noexcept override {
+    [[nodiscard]] javaless::Result<bool, javaless::Error<>> on_back() noexcept override {
         if (!context_) {
-            return std::unexpected(javaless::Error{
-                javaless::ErrorCode::invalid_state, "Back requires an active demo context"});
+            return std::unexpected(javaless::Error<>{
+                javaless::ErrorCode<>::invalid_state, "Back requires an active demo context"});
         }
         if (auto result = (*context_)->finish(); !result) {
             return std::unexpected(result.error());
@@ -65,13 +65,13 @@ public:
         return true;
     }
 
-    [[nodiscard]] javaless::Status on_destroy() noexcept override {
+    [[nodiscard]] javaless::Status<> on_destroy() noexcept override {
         context_.reset();
         return {};
     }
 
 private:
-    std::optional<javaless::ref<javaless::content::Context>> context_;
+    std::optional<javaless::ref<javaless::content::Context<>>> context_;
     bool toggled_ = false;
 };
 
