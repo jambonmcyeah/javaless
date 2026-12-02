@@ -29,12 +29,16 @@ class SdkBoundaryTests(unittest.TestCase):
         self.write("src/sdk/context.cpp", '#include "javaless/core/result.hpp"\n')
         self.write("include/javaless/ndk/buffer.hpp", '#include <android/hardware_buffer.h>\n#include "javaless/core/result.hpp"\n')
         self.write("src/platform/ndk/buffer.cpp", '#include "javaless/ndk/buffer.hpp"\n')
+        self.write("include/javaless/backend/ndk/parcel.hpp", '#include <android/binder_parcel.h>\n')
+        self.write("src/platform/ndk/parcel.cpp", '#include "javaless/backend/ndk/parcel.hpp"\n')
         self.write("src/platform/android17/runtime.cpp", '#include "private_protocol.h"\n')
         self.assertEqual(CHECKER.check(self.root), [])
 
     def test_core_cannot_include_ndk_even_through_public_wrapper(self):
         self.write("include/javaless/ndk/buffer.hpp", "#include <android/hardware_buffer.h>\n")
-        for dependency in ("android/native_window.h", "javaless/ndk/buffer.hpp", "jni.h"):
+        self.write("include/javaless/backend/ndk/parcel.hpp", "#include <android/binder_parcel.h>\n")
+        for dependency in ("android/native_window.h", "javaless/ndk/buffer.hpp",
+                           "javaless/backend/ndk/parcel.hpp", "jni.h"):
             self.write("src/sdk/window.cpp", f"#include <{dependency}>\n")
             with self.subTest(dependency=dependency):
                 self.assertTrue(CHECKER.check(self.root))

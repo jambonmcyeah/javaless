@@ -60,6 +60,12 @@ def main() -> int:
         reference_test = output / "ref_test"
         run(*language_flags, "-Iinclude", "tests/ref_test.cpp", "-o", reference_test)
         run(reference_test)
+        ndk_reader_sources = ["src/platform/ndk/parcel.cpp"]
+        ndk_reader_test = output / "ndk_parcel_test"
+        run(*language_flags, "-Iinclude", "-Itests/ndk_host", *binder_includes, *binder_defines,
+            *ndk_reader_sources, "tests/ndk_host/binder_parcel.cpp", "tests/ndk_parcel_test.cpp",
+            *binder_links, "-o", ndk_reader_test)
+        run(ndk_reader_test)
         # Portable and stable-NDK tests cannot include Android-version internals.
         sdk_test = output / "sdk_core_test"
         run(*language_flags, "-Iinclude", "src/sdk/graphics/canvas.cpp", "src/sdk/app/activity_session.cpp",
