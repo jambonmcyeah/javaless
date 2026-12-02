@@ -61,7 +61,7 @@ bool is_closed(int descriptor) {
 
 void owner_and_mapping_lifetimes() {
     reset();
-    auto allocated = javaless::ndk::HardwareBuffer::allocate(rgba_description());
+    auto allocated = jl::ndk::HardwareBuffer::allocate(rgba_description());
     check(allocated.has_value(), "allocation failed");
     auto buffer = std::move(*allocated);
     check(allocated->native_handle() == nullptr, "moved-from buffer retained ownership");
@@ -87,7 +87,7 @@ void owner_and_mapping_lifetimes() {
 void explicit_unlock_transfers_fence() {
     reset();
     {
-        auto buffer = javaless::ndk::HardwareBuffer::allocate(rgba_description());
+        auto buffer = jl::ndk::HardwareBuffer::allocate(rgba_description());
         auto mapping = buffer->lock_rgba8888(AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN);
         const int output = descriptor();
         fake.release_fence = output;
@@ -109,12 +109,12 @@ void explicit_unlock_transfers_fence() {
 void errors_release_resources() {
     reset();
     fake.allocate_error = -ENOMEM;
-    auto allocation = javaless::ndk::HardwareBuffer::allocate(rgba_description());
+    auto allocation = jl::ndk::HardwareBuffer::allocate(rgba_description());
     check(!allocation && allocation.error().native_code == -ENOMEM,
           "allocation error did not preserve the native status");
     fake.allocate_error = 0;
     {
-        auto buffer = javaless::ndk::HardwareBuffer::allocate(rgba_description());
+        auto buffer = jl::ndk::HardwareBuffer::allocate(rgba_description());
         fake.lock_error = -EACCES;
         auto denied = buffer->lock_rgba8888(AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN);
         check(!denied && denied.error().native_code == -EACCES,
@@ -143,7 +143,7 @@ void errors_release_resources() {
 void format_and_usage_validation() {
     reset();
     {
-        auto buffer = javaless::ndk::HardwareBuffer::allocate(rgba_description());
+        auto buffer = jl::ndk::HardwareBuffer::allocate(rgba_description());
         check(!buffer->lock_rgba8888(AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE),
               "non-CPU mapping usage was accepted");
         check(!buffer->lock_rgba8888(0), "empty mapping usage was accepted");
@@ -151,7 +151,7 @@ void format_and_usage_validation() {
               "read-only lock exposed a writable mapping");
         buffer->native_handle()->description.layers = 2;
         auto layered = buffer->lock_rgba8888(AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN);
-        check(!layered && layered.error().code == javaless::ErrorCode::not_supported,
+        check(!layered && layered.error().code == jl::ErrorCode::not_supported,
               "multiple layers were treated as a flat image");
         buffer->native_handle()->description.layers = 1;
         buffer->native_handle()->description.format = 0x21;
@@ -160,12 +160,12 @@ void format_and_usage_validation() {
     }
     fake.forced_stride = 2;
     {
-        auto buffer = javaless::ndk::HardwareBuffer::allocate(rgba_description());
+        auto buffer = jl::ndk::HardwareBuffer::allocate(rgba_description());
         check(!buffer->lock_rgba8888(AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN),
               "stride narrower than visible pixels was accepted");
     }
     check(fake.lock_calls == 0, "invalid descriptions reached the NDK lock call");
-    javaless::ndk::HardwareBuffer empty;
+    jl::ndk::HardwareBuffer empty;
     check(!empty.description() && !empty.lock_rgba8888(AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN),
           "empty owner allowed buffer access");
 }
@@ -173,8 +173,8 @@ void format_and_usage_validation() {
 void move_assignment_releases_previous_resources() {
     reset();
     {
-        auto first = javaless::ndk::HardwareBuffer::allocate(rgba_description());
-        auto second = javaless::ndk::HardwareBuffer::allocate(rgba_description());
+        auto first = jl::ndk::HardwareBuffer::allocate(rgba_description());
+        auto second = jl::ndk::HardwareBuffer::allocate(rgba_description());
         auto left = first->lock_rgba8888(AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN);
         auto right = second->lock_rgba8888(AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN);
         *left = std::move(*right);
@@ -186,8 +186,8 @@ void move_assignment_releases_previous_resources() {
     const int old_descriptor = descriptor();
     const int new_descriptor = descriptor();
     {
-        auto first = javaless::ndk::SyncFence::adopt(old_descriptor);
-        auto second = javaless::ndk::SyncFence::adopt(new_descriptor);
+        auto first = jl::ndk::SyncFence::adopt(old_descriptor);
+        auto second = jl::ndk::SyncFence::adopt(new_descriptor);
         first = std::move(second);
         check(is_closed(old_descriptor) && !is_closed(new_descriptor),
               "fence assignment did not replace ownership correctly");

@@ -6,7 +6,7 @@
 #include <string>
 #include <utility>
 
-namespace javaless::ndk {
+namespace jl::ndk {
 namespace {
 
 Error platform_error(std::string operation, int status) {
@@ -166,4 +166,4 @@ Result<RgbaMapping> HardwareBuffer::lock_rgba8888(std::uint64_t usage, int acqui
 // Ownership and fence semantics follow the stable NDK contract:
 // https://developer.android.com/ndk/reference/group/a-hardware-buffer
 
-} // namespace javaless::ndk
+} // namespace jl::ndk

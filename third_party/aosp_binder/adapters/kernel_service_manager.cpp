@@ -3,7 +3,7 @@
 #include <binder/IInterface.h>
 #include <binder/ProcessState.h>
 
-namespace javaless::android17 {
+namespace jl::android17 {
 
 std::expected<android::sp<android::os::IServiceManager>, android::status_t>
 connect_kernel_service_manager() noexcept {
@@ -25,4 +25,4 @@ connect_kernel_service_manager() noexcept {
     return manager;
 }
 
-}  // namespace javaless::android17
+}  // namespace jl::android17

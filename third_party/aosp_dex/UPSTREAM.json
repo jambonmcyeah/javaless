@@ -722,8 +722,8 @@
   "adaptations": [
     {
       "path": "adapters/memory_dex_file_loader.cpp",
-      "sha256": "c9c7432fed1c92084b6015445e8b686de5970ec187420e6f9162ef29aa3e9bc3",
-      "bytes": 6257,
+      "sha256": "b8b20f53aa9dc44aa9bbe28ed1e9a53d30831194d49f59f64c9a35d17ddf8b5b",
+      "bytes": 6245,
       "origin": {
         "project": "art",
         "path": "libdexfile/dex/dex_file_loader.cc",
@@ -737,8 +737,8 @@
     },
     {
       "path": "include/javaless/aosp_dex.h",
-      "sha256": "bf1d4d98a40d1713ed6db2d62beda2267727eedad2763d087e1f8bdb785ab2cd",
-      "bytes": 847
+      "sha256": "2541688f4a6aa590d26fde06220f499be0928af488cafcd002d540cbed04bfe0",
+      "bytes": 835
     },
     {
       "path": "build_config.bzl",

@@ -5,7 +5,7 @@
 #include <type_traits>
 #include <utility>
 
-namespace javaless::testing::jni {
+namespace jl::testing::jni {
 namespace {
 
 [[nodiscard]] Result<void> java_status(JNIEnv& environment, std::string_view operation) noexcept {
@@ -220,4 +220,4 @@ Result<void> Backend::request_finish() noexcept {
 Status Backend::finish() noexcept { return frontend_status(request_finish()); }
 Status Backend::Window::redraw() noexcept { return frontend_status(owner_.request_redraw()); }
 
-} // namespace javaless::testing::jni
+} // namespace jl::testing::jni

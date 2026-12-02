@@ -157,7 +157,7 @@ protected:
 sp<IServiceManager> defaultServiceManager() noexcept
 {
     std::call_once(gSmOnce, []() {
-        auto manager = javaless::android17::connect_kernel_service_manager();
+        auto manager = jl::android17::connect_kernel_service_manager();
         if (!manager) {
             ALOGE("Cannot connect to kernel service manager: status=%d", manager.error());
             return;

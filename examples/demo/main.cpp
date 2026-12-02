@@ -6,15 +6,15 @@
 
 namespace {
 
-class DemoActivity final : public javaless::app::Activity {
+class DemoActivity final : public jl::app::Activity {
 public:
-    [[nodiscard]] javaless::Status on_create(javaless::content::Context& context) override {
+    [[nodiscard]] jl::Status on_create(jl::content::Context& context) override {
         context_ = &context;
         return {};
     }
 
-    [[nodiscard]] javaless::Status on_draw(javaless::graphics::Canvas& canvas) override {
-        using javaless::graphics::Color;
+    [[nodiscard]] jl::Status on_draw(jl::graphics::Canvas& canvas) override {
+        using jl::graphics::Color;
         canvas.clear(Color{20, 24, 35});
         const auto extent = canvas.extent();
         const auto left = extent.width / 6;
@@ -34,12 +34,12 @@ public:
         return {};
     }
 
-    [[nodiscard]] javaless::Result<bool> on_input(const javaless::view::InputEvent& event) override {
-        const auto* motion = std::get_if<javaless::view::MotionEvent>(&event);
+    [[nodiscard]] jl::Result<bool> on_input(const jl::view::InputEvent& event) override {
+        const auto* motion = std::get_if<jl::view::MotionEvent>(&event);
         if (motion == nullptr) {
             return false;
         }
-        if (motion->action != javaless::view::MotionAction::down) {
+        if (motion->action != jl::view::MotionAction::down) {
             return true;
         }
         toggled_ = !toggled_;
@@ -49,25 +49,25 @@ public:
         return true;
     }
 
-    [[nodiscard]] javaless::Result<bool> on_back() override {
+    [[nodiscard]] jl::Result<bool> on_back() override {
         if (auto result = context_->finish(); !result) {
             return std::unexpected(result.error());
         }
         return true;
     }
 
-    [[nodiscard]] javaless::Status on_destroy() override {
+    [[nodiscard]] jl::Status on_destroy() override {
         context_ = nullptr;
         return {};
     }
 
 private:
-    javaless::content::Context* context_ = nullptr; // Borrowed from the activity session.
+    jl::content::Context* context_ = nullptr; // Borrowed from the activity session.
     bool toggled_ = false;
 };
 
 } // namespace
 
 int main(int argc, char** argv) {
-    return javaless::app::run(argc, argv, std::make_unique<DemoActivity>());
+    return jl::app::run(argc, argv, std::make_unique<DemoActivity>());
 }

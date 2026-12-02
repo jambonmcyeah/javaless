@@ -174,7 +174,7 @@ DexCatalog::Result<bool> DexCatalog::add_image(const DexImage& image,
     }
 
     auto bytes = std::make_shared<const std::vector<std::uint8_t>>(image.bytes);
-    auto opened = javaless::aosp_dex::open_memory(bytes, image.source_path + "!/" + image.entry_name);
+    auto opened = jl::aosp_dex::open_memory(bytes, image.source_path + "!/" + image.entry_name);
     if (!opened) return catalog_error(opened.error());
     if (opened->empty()) return catalog_error("verified image contains no standard DEX units");
     Impl::Image pending{image.source_path, image.entry_name, std::move(bytes), {}};

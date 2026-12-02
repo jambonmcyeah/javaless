@@ -335,11 +335,11 @@ bool GraphicsBridge::draw(int32_t width, int32_t height, const DrawFrame& draw_f
     description.usage = AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN |
                         AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE |
                         AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY;
-    auto buffer = javaless::ndk::HardwareBuffer::allocate(description);
+    auto buffer = jl::ndk::HardwareBuffer::allocate(description);
     if (!buffer) return fail(error, buffer.error().message);
     auto mapping = buffer->lock_rgba8888(AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN);
     if (!mapping) return fail(error, mapping.error().message);
-    auto canvas = javaless::graphics::Canvas::from_rgba8888(
+    auto canvas = jl::graphics::Canvas::from_rgba8888(
         mapping->bytes(), {width, height}, mapping->stride_bytes());
     if (!canvas) return fail(error, canvas.error().message);
     if (const auto drawn = draw_frame(*canvas); !drawn) {

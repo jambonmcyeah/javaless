@@ -3,7 +3,7 @@
 #include <string>
 #include <utility>
 
-namespace javaless::app {
+namespace jl::app {
 namespace {
 
 [[nodiscard]] std::unexpected<Error> invalid(std::string message) {
@@ -177,4 +177,4 @@ Result<bool> ActivitySession::back() {
     return activity_.on_back();
 }
 
-} // namespace javaless::app
+} // namespace jl::app

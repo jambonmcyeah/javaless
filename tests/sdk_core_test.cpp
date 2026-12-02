@@ -15,7 +15,7 @@
 
 namespace {
 
-using namespace javaless;
+using namespace jl;
 
 int checks = 0;
 int failures = 0;

@@ -6,7 +6,7 @@
 
 #include <string_view>
 
-namespace javaless::content {
+namespace jl::content {
 
 // Owned by the platform for the activity session. References and string views
 // returned here are borrowed and must not outlive the session.
@@ -19,4 +19,4 @@ public:
     [[nodiscard]] virtual const os::Capabilities& capabilities() const noexcept = 0;
 };
 
-} // namespace javaless::content
+} // namespace jl::content

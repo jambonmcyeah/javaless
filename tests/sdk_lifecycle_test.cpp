@@ -11,53 +11,53 @@
 namespace {
 
 using execapp::LifecycleTarget;
-using javaless::app::ActivityState;
+using jl::app::ActivityState;
 
 void check(bool condition, const char* description) {
     if (!condition) throw std::runtime_error(description);
 }
 
-class Window final : public javaless::view::Window {
+class Window final : public jl::view::Window {
 public:
-    javaless::graphics::Extent extent() const noexcept override { return {1, 1}; }
-    javaless::Status redraw() override { return {}; }
+    jl::graphics::Extent extent() const noexcept override { return {1, 1}; }
+    jl::Status redraw() override { return {}; }
 };
 
-class Context final : public javaless::content::Context {
+class Context final : public jl::content::Context {
 public:
-    javaless::view::Window& window() override { return window_; }
-    javaless::Status finish() override { return {}; }
+    jl::view::Window& window() override { return window_; }
+    jl::Status finish() override { return {}; }
     std::string_view package_name() const noexcept override { return "test.lifecycle"; }
-    const javaless::os::Capabilities& capabilities() const noexcept override { return capabilities_; }
+    const jl::os::Capabilities& capabilities() const noexcept override { return capabilities_; }
 
 private:
     Window window_;
-    javaless::os::Capabilities capabilities_;
+    jl::os::Capabilities capabilities_;
 };
 
-class Activity final : public javaless::app::Activity {
+class Activity final : public jl::app::Activity {
 public:
     std::vector<std::string_view> calls;
     std::optional<std::string_view> fail_next;
     std::function<void()> on_start_hook;
 
-    javaless::Status on_create(javaless::content::Context&) override { return record("create"); }
-    javaless::Status on_start() override {
+    jl::Status on_create(jl::content::Context&) override { return record("create"); }
+    jl::Status on_start() override {
         if (on_start_hook) on_start_hook();
         return record("start");
     }
-    javaless::Status on_resume() override { return record("resume"); }
-    javaless::Status on_pause() override { return record("pause"); }
-    javaless::Status on_stop() override { return record("stop"); }
-    javaless::Status on_destroy() override { return record("destroy"); }
+    jl::Status on_resume() override { return record("resume"); }
+    jl::Status on_pause() override { return record("pause"); }
+    jl::Status on_stop() override { return record("stop"); }
+    jl::Status on_destroy() override { return record("destroy"); }
 
 private:
-    javaless::Status record(std::string_view callback) {
+    jl::Status record(std::string_view callback) {
         calls.push_back(callback);
         if (fail_next == callback) {
             fail_next.reset();
-            return std::unexpected(javaless::Error{
-                javaless::ErrorCode::platform_error, std::string(callback), 73});
+            return std::unexpected(jl::Error{
+                jl::ErrorCode::platform_error, std::string(callback), 73});
         }
         return {};
     }
@@ -66,7 +66,7 @@ private:
 struct Fixture {
     Context context;
     Activity activity;
-    javaless::app::ActivitySession session{activity, context};
+    jl::app::ActivitySession session{activity, context};
 
     explicit Fixture(ActivityState initial = ActivityState::created) {
         if (initial == ActivityState::constructed) return;

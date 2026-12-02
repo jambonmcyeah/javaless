@@ -6,7 +6,7 @@
 #include <cstddef>
 #include <initializer_list>
 
-namespace javaless::os {
+namespace jl::os {
 
 enum class Capability {
     activity_lifecycle,
@@ -57,4 +57,4 @@ private:
     std::array<bool, static_cast<std::size_t>(Capability::count)> values_{};
 };
 
-} // namespace javaless::os
+} // namespace jl::os

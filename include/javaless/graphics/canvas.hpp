@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <span>
 
-namespace javaless::graphics {
+namespace jl::graphics {
 
 struct Extent {
     std::int32_t width;
@@ -53,4 +53,4 @@ private:
     std::size_t stride_bytes_;
 };
 
-} // namespace javaless::graphics
+} // namespace jl::graphics

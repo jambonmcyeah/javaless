@@ -1,10 +1,10 @@
 # JNI reference backend for frontend tests
 
-This optional backend implements the existing `javaless::content::Context` and
-`javaless::view::Window` contracts by calling Java methods through JNI. It lives
+This optional backend implements the existing `jl::content::Context` and
+`jl::view::Window` contracts by calling Java methods through JNI. It lives
 entirely under `tests/`, has a Bazel `testonly` library, and is absent from the
 production SDK and APK dependency graph. It does not define the production
-`javaless::app::run` entry point or change the application's execve boundary.
+`jl::app::run` entry point or change the application's execve boundary.
 
 ## Implemented calls
 

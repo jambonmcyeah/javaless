@@ -3,7 +3,7 @@
 #include <javaless/core/result.hpp>
 #include <javaless/graphics/canvas.hpp>
 
-namespace javaless::view {
+namespace jl::view {
 
 class Window {
 public:
@@ -13,4 +13,4 @@ public:
     [[nodiscard]] virtual Status redraw() = 0;
 };
 
-} // namespace javaless::view
+} // namespace jl::view
