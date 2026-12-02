@@ -13,7 +13,7 @@ The [CI workflow](workflows/ci.yml) runs on every push, pull request, and manual
 | Android APKs (arm64-v8a) | Builds target AOSP DEX/LLVM/LLD and both APK variants for an ARM64 phone. | `android17-arm64-v8a` |
 | Android APKs (x86_64) | Builds target AOSP DEX/LLVM/LLD and both variants for a native x86_64 emulator. | `android17-x86_64` |
 
-The Android jobs start after the host suite passes. Each successful Android
+Host tests and both Android ABI builds start independently in parallel. Each successful Android
 artifact contains:
 
 - `android17-exec-debug.apk` and `android17-exec-release.apk`;
