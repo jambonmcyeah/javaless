@@ -53,6 +53,14 @@ and links the actual Binder archives named by `binder_host-build.json`. Its
 fixtures also use genuine `android::Parcel` writers and readers to check wire
 compatibility. The fixture and adapter allocate no Android resources.
 
+The focused direct host build passed **266 checks, 0 failures** with GCC 14,
+C++23, `-Wall -Wextra -Werror`, and the checksum-verified native Bazel Binder
+archives. It checks ownership and moves, scalar reads and writes against AOSP,
+unaligned scalar cursors, truncation and seek bounds, view invalidation after
+growth, nullable/Unicode strings, malformed string input, and UTF-8 allocation
+limits. The invalid-UTF-8 and unterminated-string cases intentionally produce
+upstream diagnostic log lines. Source hashes were unchanged during that run.
+
 These host tests exercise the wrapper and selected pinned NDK glue. They do
 not establish device Binder-driver behavior, vendor compatibility, JNI
 interoperation, or Android linker behavior. Android builds continue to use
