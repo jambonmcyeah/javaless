@@ -59,18 +59,18 @@ template<class T>
 Result<Canvas<T>, Error<T>> Canvas<T>::from_rgba8888(std::span<std::byte> storage, Extent<T> extent,
                                     std::size_t stride_bytes) noexcept {
     if (extent.width <= 0 || extent.height <= 0) {
-        return std::unexpected(Error<T>{ErrorCode<T>::invalid_argument, "Canvas dimensions must be positive"});
+        return std::unexpected(Error<T>{ErrorCode<T>::invalid_argument(), "Canvas dimensions must be positive"});
     }
     const auto width = static_cast<std::size_t>(extent.width);
     const auto height = static_cast<std::size_t>(extent.height);
     constexpr auto maximum = std::numeric_limits<std::size_t>::max();
     if (width > maximum / 4 || stride_bytes < width * 4) {
-        return std::unexpected(Error<T>{ErrorCode<T>::invalid_argument, "Canvas stride is smaller than its pixels"});
+        return std::unexpected(Error<T>{ErrorCode<T>::invalid_argument(), "Canvas stride is smaller than its pixels"});
     }
     const auto row_bytes = width * 4;
     if (height - 1 > (maximum - row_bytes) / stride_bytes ||
         storage.size() < (height - 1) * stride_bytes + row_bytes) {
-        return std::unexpected(Error<T>{ErrorCode<T>::invalid_argument, "Canvas storage does not cover its pixels"});
+        return std::unexpected(Error<T>{ErrorCode<T>::invalid_argument(), "Canvas storage does not cover its pixels"});
     }
     return Canvas<T>(storage, extent, stride_bytes);
 }

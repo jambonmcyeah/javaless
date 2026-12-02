@@ -58,11 +58,11 @@ javaless::Status<> apply_lifecycle_request(ref<ActivitySession> session, Lifecyc
     const auto start = position(session->state());
     const auto finish = position(target);
     if (!finish) {
-        return std::unexpected(javaless::Error<>{javaless::ErrorCode<>::invalid_argument,
+        return std::unexpected(javaless::Error<>{javaless::ErrorCode<>::invalid_argument(),
                                               "Invalid Android lifecycle target"});
     }
     if (!start) {
-        return std::unexpected(javaless::Error<>{javaless::ErrorCode<>::invalid_state,
+        return std::unexpected(javaless::Error<>{javaless::ErrorCode<>::invalid_state(),
                                               "Android lifecycle request preceded activity creation"});
     }
     if (*start == *finish) {
@@ -71,7 +71,7 @@ javaless::Status<> apply_lifecycle_request(ref<ActivitySession> session, Lifecyc
         return (session.get().*callbacks[*finish])();
     }
     if (*start == 5) {
-        return std::unexpected(javaless::Error<>{javaless::ErrorCode<>::invalid_state,
+        return std::unexpected(javaless::Error<>{javaless::ErrorCode<>::invalid_state(),
                                               "A destroyed activity needs a new session"});
     }
     if (*start < *finish) {

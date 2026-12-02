@@ -47,7 +47,7 @@ private:
         if (fail_next == callback) {
             fail_next.reset();
             return std::unexpected(javaless::Error<>{
-                javaless::ErrorCode<>::platform_error, std::string(callback), 73});
+                javaless::ErrorCode<>::platform_error(), std::string(callback), 73});
         }
         return {};
     }
