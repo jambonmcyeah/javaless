@@ -86,7 +86,7 @@ class DexFileLoader {
 
 }  // namespace art
 
-namespace javaless::aosp_dex {
+namespace jl::aosp_dex {
 namespace {
 
 class OwnedMemoryContainer final : public art::MemoryDexFileContainer {
@@ -148,4 +148,4 @@ std::expected<DexFiles, std::string> open_memory(
   }
 }
 
-}  // namespace javaless::aosp_dex
+}  // namespace jl::aosp_dex
