@@ -23,18 +23,18 @@ public:
     Context& operator=(const Context&) = delete;
     Context& operator=(Context&&) = delete;
 
-    [[nodiscard]] ref<view::Window<T>> window() & noexcept { return window_; }
-    [[nodiscard]] ref<const view::Window<T>> window() const & noexcept { return window_; }
+    [[nodiscard]] JAVALESS_FORCE_INLINE ref<view::Window<T>> window() & noexcept { return window_; }
+    [[nodiscard]] JAVALESS_FORCE_INLINE ref<const view::Window<T>> window() const & noexcept { return window_; }
     ref<view::Window<T>> window() && = delete;
     ref<const view::Window<T>> window() const && = delete;
 
-    [[nodiscard]] Status<T> finish() noexcept {
+    [[nodiscard]] JAVALESS_FORCE_INLINE Status<T> finish() noexcept {
         return semantic::map_status<semantic::FrontendDomain<T>>(T::finish(window_.state_));
     }
-    [[nodiscard]] std::string_view package_name() const noexcept {
+    [[nodiscard]] JAVALESS_FORCE_INLINE std::string_view package_name() const noexcept {
         return T::package_name(window_.state_);
     }
-    [[nodiscard]] os::Capabilities<T> capabilities() const noexcept {
+    [[nodiscard]] JAVALESS_FORCE_INLINE os::Capabilities<T> capabilities() const noexcept {
         return semantic::map_capabilities<semantic::FrontendDomain<T>>(
             T::capabilities(window_.state_));
     }

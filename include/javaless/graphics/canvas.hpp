@@ -37,8 +37,8 @@ public:
     [[nodiscard]] static Result<Canvas, Error<T>> from_rgba8888(
         std::span<std::byte> storage, Extent<T> extent, std::size_t stride_bytes) noexcept;
 
-    [[nodiscard]] Extent<T> extent() const noexcept { return extent_; }
-    [[nodiscard]] std::size_t stride_bytes() const noexcept { return stride_bytes_; }
+    [[nodiscard]] JAVALESS_FORCE_INLINE Extent<T> extent() const noexcept { return extent_; }
+    [[nodiscard]] JAVALESS_FORCE_INLINE std::size_t stride_bytes() const noexcept { return stride_bytes_; }
 
     // Returns the visible pixels, excluding row padding. Out-of-range rows are
     // empty. A returned span has the same borrowed lifetime as this canvas.

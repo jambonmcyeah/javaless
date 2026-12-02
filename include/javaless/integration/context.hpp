@@ -8,7 +8,7 @@ namespace javaless::integration {
 // Activity callback; backend state construction is absent from that API.
 struct ContextAccess final {
     template<backend::ContextBackend T = Backend>
-    [[nodiscard]] static content::Context<T> create(ref<typename T::State> state) noexcept {
+    [[nodiscard]] static JAVALESS_FORCE_INLINE content::Context<T> create(ref<typename T::State> state) noexcept {
         return content::Context<T>(state);
     }
 };

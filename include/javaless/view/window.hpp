@@ -22,11 +22,11 @@ public:
     Window& operator=(const Window&) = delete;
     Window& operator=(Window&&) = delete;
 
-    [[nodiscard]] graphics::Extent<T> extent() const noexcept {
+    [[nodiscard]] JAVALESS_FORCE_INLINE graphics::Extent<T> extent() const noexcept {
         return semantic::map_extent<semantic::FrontendDomain<T>>(T::extent(state_));
     }
     // Schedules a frame after the current callback returns; requests may be coalesced.
-    [[nodiscard]] Status<T> redraw() noexcept {
+    [[nodiscard]] JAVALESS_FORCE_INLINE Status<T> redraw() noexcept {
         return semantic::map_status<semantic::FrontendDomain<T>>(T::redraw(state_));
     }
 

@@ -39,7 +39,7 @@ struct ErrorCodes {
         [[nodiscard]] static consteval Code not_supported() noexcept { return Code(Value::not_supported); }
         [[nodiscard]] static consteval Code permission_denied() noexcept { return Code(Value::permission_denied); }
         [[nodiscard]] static consteval Code platform_error() noexcept { return Code(Value::platform_error); }
-        friend constexpr bool operator==(Code, Code) noexcept = default;
+        friend JAVALESS_FORCE_INLINE constexpr bool operator==(Code, Code) noexcept = default;
 
     private:
         friend struct detail::ErrorCodeAccess;
@@ -57,7 +57,7 @@ using ErrorCode = typename ErrorCodes<Domain>::Code;
 namespace detail {
 struct ErrorCodeAccess final {
     template<class Code>
-    [[nodiscard]] static constexpr auto ordinal(Code code) noexcept {
+    [[nodiscard]] static JAVALESS_FORCE_INLINE constexpr auto ordinal(Code code) noexcept {
         return std::to_underlying(code.value_);
     }
     template<class Code>
@@ -65,7 +65,7 @@ struct ErrorCodeAccess final {
         return static_cast<std::size_t>(Code::Value::count);
     }
     template<class ToDomain, class FromDomain>
-    [[nodiscard]] static constexpr ErrorCode<ToDomain> translate(ErrorCode<FromDomain> code) noexcept {
+    [[nodiscard]] static JAVALESS_FORCE_INLINE constexpr ErrorCode<ToDomain> translate(ErrorCode<FromDomain> code) noexcept {
         using To = ErrorCode<ToDomain>;
         return To(static_cast<typename To::Value>(code.value_));
     }
@@ -108,20 +108,20 @@ template<class FromDomain, class ToDomain>
 }
 
 template<class ToDomain, class FromDomain>
-[[nodiscard]] constexpr ErrorCode<ToDomain> map_error_code(ErrorCode<FromDomain> code) noexcept {
+[[nodiscard]] JAVALESS_FORCE_INLINE constexpr ErrorCode<ToDomain> map_error_code(ErrorCode<FromDomain> code) noexcept {
     static_assert(error_codes_correspond<FromDomain, ToDomain>());
     return detail::ErrorCodeAccess::translate<ToDomain, FromDomain>(code);
 }
 
 template<class ToDomain, class FromDomain>
-[[nodiscard]] constexpr Error<ToDomain> map_error(Error<FromDomain> error) noexcept {
+[[nodiscard]] JAVALESS_FORCE_INLINE constexpr Error<ToDomain> map_error(Error<FromDomain> error) noexcept {
     static_assert(error_codes_correspond<FromDomain, ToDomain>());
     return {map_error_code<ToDomain, FromDomain>(error.code),
             std::move(error.message), error.native_code};
 }
 
 template<class ToDomain, class FromDomain>
-[[nodiscard]] constexpr Status<ToDomain> map_status(Status<FromDomain> status) noexcept {
+[[nodiscard]] JAVALESS_FORCE_INLINE constexpr Status<ToDomain> map_status(Status<FromDomain> status) noexcept {
     if (status) return {};
     return std::unexpected(map_error<ToDomain>(std::move(status.error())));
 }
@@ -130,11 +130,11 @@ template<class Domain>
 struct Extent {
     std::int32_t width;
     std::int32_t height;
-    friend bool operator==(Extent, Extent) noexcept = default;
+    friend JAVALESS_FORCE_INLINE bool operator==(Extent, Extent) noexcept = default;
 };
 
 template<class ToDomain, class FromDomain>
-[[nodiscard]] constexpr Extent<ToDomain> map_extent(Extent<FromDomain> extent) noexcept {
+[[nodiscard]] JAVALESS_FORCE_INLINE constexpr Extent<ToDomain> map_extent(Extent<FromDomain> extent) noexcept {
     return {extent.width, extent.height};
 }
 
@@ -160,7 +160,7 @@ struct CapabilityCodes {
         [[nodiscard]] static consteval Code clipboard() noexcept { return Code(Value::clipboard); }
         [[nodiscard]] static consteval Code file_dialogs() noexcept { return Code(Value::file_dialogs); }
         [[nodiscard]] static consteval Code permissions() noexcept { return Code(Value::permissions); }
-        friend constexpr bool operator==(Code, Code) noexcept = default;
+        friend JAVALESS_FORCE_INLINE constexpr bool operator==(Code, Code) noexcept = default;
 
     private:
         friend struct detail::CapabilityAccess;
@@ -178,7 +178,7 @@ using Capability = typename CapabilityCodes<Domain>::Code;
 namespace detail {
 struct CapabilityAccess final {
     template<class Code>
-    [[nodiscard]] static constexpr auto ordinal(Code code) noexcept {
+    [[nodiscard]] static JAVALESS_FORCE_INLINE constexpr auto ordinal(Code code) noexcept {
         return std::to_underlying(code.value_);
     }
     template<class Code>
@@ -196,13 +196,13 @@ public:
         for (const auto capability : supported) set(capability);
     }
 
-    [[nodiscard]] constexpr bool supports(Capability<Domain> capability) const noexcept {
+    [[nodiscard]] JAVALESS_FORCE_INLINE constexpr bool supports(Capability<Domain> capability) const noexcept {
         const auto index = static_cast<std::uint64_t>(detail::CapabilityAccess::ordinal(capability));
         return index < detail::CapabilityAccess::count<Capability<Domain>>() &&
                (bits_ & (std::uint64_t{1} << index)) != 0;
     }
 
-    constexpr void set(Capability<Domain> capability, bool supported = true) noexcept {
+    JAVALESS_FORCE_INLINE constexpr void set(Capability<Domain> capability, bool supported = true) noexcept {
         const auto index = static_cast<std::uint64_t>(detail::CapabilityAccess::ordinal(capability));
         if (index < detail::CapabilityAccess::count<Capability<Domain>>()) {
             const auto mask = std::uint64_t{1} << index;
@@ -210,7 +210,7 @@ public:
         }
     }
 
-    friend bool operator==(Capabilities, Capabilities) noexcept = default;
+    friend JAVALESS_FORCE_INLINE bool operator==(Capabilities, Capabilities) noexcept = default;
 
 private:
     friend struct detail::CapabilityStorageAccess;
@@ -221,7 +221,7 @@ private:
 namespace detail {
 struct CapabilityStorageAccess final {
     template<class ToDomain, class FromDomain>
-    [[nodiscard]] static constexpr Capabilities<ToDomain> translate(
+    [[nodiscard]] static JAVALESS_FORCE_INLINE constexpr Capabilities<ToDomain> translate(
         Capabilities<FromDomain> source) noexcept {
         Capabilities<ToDomain> result;
         result.bits_ = source.bits_;
@@ -258,7 +258,7 @@ template<class FromDomain, class ToDomain>
 }
 
 template<class ToDomain, class FromDomain>
-[[nodiscard]] constexpr Capabilities<ToDomain> map_capabilities(
+[[nodiscard]] JAVALESS_FORCE_INLINE constexpr Capabilities<ToDomain> map_capabilities(
     Capabilities<FromDomain> capabilities) noexcept {
     static_assert(capabilities_correspond<FromDomain, ToDomain>());
     return detail::CapabilityStorageAccess::translate<ToDomain>(capabilities);
