@@ -5,7 +5,7 @@
 #include <type_traits>
 #include <utility>
 
-namespace javaless::backend::jni {
+namespace jl::backend::jni {
 namespace {
 
 [[nodiscard]] Result<void> java_status(ref<JNIEnv> environment, std::string_view operation) noexcept {
@@ -224,4 +224,4 @@ Provider::Status Provider::redraw(ref<State> state) noexcept {
     return context_status(state->request_redraw());
 }
 
-} // namespace javaless::backend::jni
+} // namespace jl::backend::jni

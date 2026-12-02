@@ -6,7 +6,7 @@
 #include <concepts>
 #include <string_view>
 
-namespace javaless::backend {
+namespace jl::backend {
 
 enum class Kind { android17, jni, test };
 
@@ -47,4 +47,4 @@ concept ContextBackend = WindowBackend<Backend> &&
             std::same_as<semantic::Capabilities<typename Backend::Domain>>;
     };
 
-} // namespace javaless::backend
+} // namespace jl::backend

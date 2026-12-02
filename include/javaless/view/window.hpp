@@ -5,12 +5,12 @@
 #include <javaless/core/ref.hpp>
 #include <javaless/graphics/canvas.hpp>
 
-namespace javaless::content {
+namespace jl::content {
 template<backend::ContextBackend T>
 class Context;
 }
 
-namespace javaless::view {
+namespace jl::view {
 
 // A borrowed facade. The selected backend state must outlive every copy.
 // Assignment is deleted because ref assignment writes through its binding.
@@ -22,11 +22,11 @@ public:
     Window& operator=(const Window&) = delete;
     Window& operator=(Window&&) = delete;
 
-    [[nodiscard]] JAVALESS_FORCE_INLINE graphics::Extent<T> extent() const noexcept {
+    [[nodiscard]] [[clang::always_inline]] inline graphics::Extent<T> extent() const noexcept {
         return semantic::map_extent<semantic::FrontendDomain<T>>(T::extent(state_));
     }
     // Schedules a frame after the current callback returns; requests may be coalesced.
-    [[nodiscard]] JAVALESS_FORCE_INLINE Status<T> redraw() noexcept {
+    [[nodiscard]] [[clang::always_inline]] inline Status<T> redraw() noexcept {
         return semantic::map_status<semantic::FrontendDomain<T>>(T::redraw(state_));
     }
 
@@ -37,4 +37,4 @@ private:
     ref<typename T::State> state_;
 };
 
-} // namespace javaless::view
+} // namespace jl::view

@@ -1,4 +1,4 @@
-#include <javaless/ndk/parcel.hpp>
+#include <javaless/backend/ndk/parcel.hpp>
 
 #include "ndk_host/parcel_test_support.hpp"
 
@@ -22,12 +22,12 @@
 
 namespace {
 
-using javaless::ndk::Parcel;
-using javaless::ndk::ParcelErrorCode;
-using javaless::ndk::ParcelReader;
-using javaless::ndk::ParcelResult;
-using javaless::ndk::ParcelWriter;
-using javaless::testing::ndk_host::live_parcels;
+using jl::backend::ndk::Parcel;
+using jl::backend::ndk::ParcelErrorCode;
+using jl::backend::ndk::ParcelReader;
+using jl::backend::ndk::ParcelResult;
+using jl::backend::ndk::ParcelWriter;
+using jl::testing::ndk_host::live_parcels;
 
 int checks = 0;
 int failures = 0;
@@ -116,9 +116,9 @@ void test_ownership_and_borrowing() noexcept {
     static_assert(std::is_nothrow_move_constructible_v<Parcel>);
     static_assert(std::is_nothrow_move_assignable_v<Parcel>);
     static_assert(std::is_nothrow_destructible_v<Parcel>);
-    static_assert(javaless::ResourceReferenceOwner<Parcel>);
-    static_assert(sizeof(javaless::ref<Parcel>) == sizeof(AParcel*));
-    static_assert(!std::is_constructible_v<javaless::ref<Parcel>, Parcel&&>);
+    static_assert(jl::ResourceReferenceOwner<Parcel>);
+    static_assert(sizeof(jl::ref<Parcel>) == sizeof(AParcel*));
+    static_assert(!std::is_constructible_v<jl::ref<Parcel>, Parcel&&>);
     static_assert(!std::is_copy_constructible_v<Parcel>);
     static_assert(std::is_trivially_copyable_v<ParcelReader>);
     static_assert(std::is_trivially_copyable_v<ParcelWriter>);
@@ -172,8 +172,8 @@ void test_ownership_and_borrowing() noexcept {
     {
         auto owner = create_parcel();
         {
-            javaless::ref borrow(owner);
-            const javaless::ref<const Parcel> constant_borrow(borrow);
+            jl::ref borrow(owner);
+            const jl::ref<const Parcel> constant_borrow(borrow);
             auto copied_borrow = borrow;
             check(borrow->native_handle() == owner.native_handle() &&
                   copied_borrow->native_handle() == owner.native_handle() &&

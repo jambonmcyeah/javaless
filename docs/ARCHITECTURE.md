@@ -85,7 +85,7 @@ performs the authoritative JNI and Parcel writer validation.
 
 ## Application dispatch
 
-An application implements `javaless::app::Activity` and calls `app::run` with an
+An application implements `jl::app::Activity` and calls `app::run` with an
 owned instance. The linked backend supplies the entry point, `content::Context`,
 and `view::Window`. `ActivitySession` sequences lifecycle transitions and invokes
 callbacks serially. It rejects callback re-entry and invalid transitions. Each

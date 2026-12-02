@@ -8,9 +8,9 @@
 
 #include <string_view>
 
-namespace javaless::integration { struct ContextAccess; }
+namespace jl::integration { struct ContextAccess; }
 
-namespace javaless::content {
+namespace jl::content {
 
 // Runtime owns the backend state. This facade stores one state borrow inside
 // its window. Returned references and string views must not outlive that state;
@@ -23,18 +23,18 @@ public:
     Context& operator=(const Context&) = delete;
     Context& operator=(Context&&) = delete;
 
-    [[nodiscard]] JAVALESS_FORCE_INLINE ref<view::Window<T>> window() & noexcept { return window_; }
-    [[nodiscard]] JAVALESS_FORCE_INLINE ref<const view::Window<T>> window() const & noexcept { return window_; }
+    [[nodiscard]] [[clang::always_inline]] inline ref<view::Window<T>> window() & noexcept { return window_; }
+    [[nodiscard]] [[clang::always_inline]] inline ref<const view::Window<T>> window() const & noexcept { return window_; }
     ref<view::Window<T>> window() && = delete;
     ref<const view::Window<T>> window() const && = delete;
 
-    [[nodiscard]] JAVALESS_FORCE_INLINE Status<T> finish() noexcept {
+    [[nodiscard]] [[clang::always_inline]] inline Status<T> finish() noexcept {
         return semantic::map_status<semantic::FrontendDomain<T>>(T::finish(window_.state_));
     }
-    [[nodiscard]] JAVALESS_FORCE_INLINE std::string_view package_name() const noexcept {
+    [[nodiscard]] [[clang::always_inline]] inline std::string_view package_name() const noexcept {
         return T::package_name(window_.state_);
     }
-    [[nodiscard]] JAVALESS_FORCE_INLINE os::Capabilities<T> capabilities() const noexcept {
+    [[nodiscard]] [[clang::always_inline]] inline os::Capabilities<T> capabilities() const noexcept {
         return semantic::map_capabilities<semantic::FrontendDomain<T>>(
             T::capabilities(window_.state_));
     }
@@ -45,4 +45,4 @@ private:
     view::Window<T> window_;
 };
 
-} // namespace javaless::content
+} // namespace jl::content

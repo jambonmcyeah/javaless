@@ -1,7 +1,6 @@
 #pragma once
 
 #include <javaless/core/build.hpp>
-#include <javaless/core/abi.hpp>
 
 #include <array>
 #include <cstdint>
@@ -11,7 +10,7 @@
 #include <type_traits>
 #include <utility>
 
-namespace javaless::semantic {
+namespace jl::semantic {
 
 // Domain tags generate different C++ types from one semantic definition. The
 // implicit enum ordinals are an implementation detail, not a numeric SDK ABI.
@@ -32,14 +31,14 @@ struct CapabilityStorageAccess;
 
 template<class Domain>
 struct ErrorCodes {
-    class JAVALESS_TRIVIAL_ABI Code final {
+    class [[clang::trivial_abi]] Code final {
     public:
-        [[nodiscard]] static consteval Code invalid_argument() noexcept { return Code(Value::invalid_argument); }
-        [[nodiscard]] static consteval Code invalid_state() noexcept { return Code(Value::invalid_state); }
-        [[nodiscard]] static consteval Code not_supported() noexcept { return Code(Value::not_supported); }
-        [[nodiscard]] static consteval Code permission_denied() noexcept { return Code(Value::permission_denied); }
-        [[nodiscard]] static consteval Code platform_error() noexcept { return Code(Value::platform_error); }
-        friend JAVALESS_FORCE_INLINE constexpr bool operator==(Code, Code) noexcept = default;
+        [[nodiscard]] static constexpr Code invalid_argument() noexcept { return Code(Value::invalid_argument); }
+        [[nodiscard]] static constexpr Code invalid_state() noexcept { return Code(Value::invalid_state); }
+        [[nodiscard]] static constexpr Code not_supported() noexcept { return Code(Value::not_supported); }
+        [[nodiscard]] static constexpr Code permission_denied() noexcept { return Code(Value::permission_denied); }
+        [[nodiscard]] static constexpr Code platform_error() noexcept { return Code(Value::platform_error); }
+        [[clang::always_inline]] friend inline constexpr bool operator==(Code, Code) noexcept = default;
 
     private:
         friend struct detail::ErrorCodeAccess;
@@ -57,15 +56,15 @@ using ErrorCode = typename ErrorCodes<Domain>::Code;
 namespace detail {
 struct ErrorCodeAccess final {
     template<class Code>
-    [[nodiscard]] static JAVALESS_FORCE_INLINE constexpr auto ordinal(Code code) noexcept {
+    [[nodiscard]] [[clang::always_inline]] static inline constexpr auto ordinal(Code code) noexcept {
         return std::to_underlying(code.value_);
     }
     template<class Code>
-    [[nodiscard]] static consteval std::size_t count() noexcept {
+    [[nodiscard]] static constexpr std::size_t count() noexcept {
         return static_cast<std::size_t>(Code::Value::count);
     }
     template<class ToDomain, class FromDomain>
-    [[nodiscard]] static JAVALESS_FORCE_INLINE constexpr ErrorCode<ToDomain> translate(ErrorCode<FromDomain> code) noexcept {
+    [[nodiscard]] [[clang::always_inline]] static inline constexpr ErrorCode<ToDomain> translate(ErrorCode<FromDomain> code) noexcept {
         using To = ErrorCode<ToDomain>;
         return To(static_cast<typename To::Value>(code.value_));
     }
@@ -108,20 +107,20 @@ template<class FromDomain, class ToDomain>
 }
 
 template<class ToDomain, class FromDomain>
-[[nodiscard]] JAVALESS_FORCE_INLINE constexpr ErrorCode<ToDomain> map_error_code(ErrorCode<FromDomain> code) noexcept {
+[[nodiscard]] [[clang::always_inline]] inline constexpr ErrorCode<ToDomain> map_error_code(ErrorCode<FromDomain> code) noexcept {
     static_assert(error_codes_correspond<FromDomain, ToDomain>());
     return detail::ErrorCodeAccess::translate<ToDomain, FromDomain>(code);
 }
 
 template<class ToDomain, class FromDomain>
-[[nodiscard]] JAVALESS_FORCE_INLINE constexpr Error<ToDomain> map_error(Error<FromDomain> error) noexcept {
+[[nodiscard]] [[clang::always_inline]] inline constexpr Error<ToDomain> map_error(Error<FromDomain> error) noexcept {
     static_assert(error_codes_correspond<FromDomain, ToDomain>());
     return {map_error_code<ToDomain, FromDomain>(error.code),
             std::move(error.message), error.native_code};
 }
 
 template<class ToDomain, class FromDomain>
-[[nodiscard]] JAVALESS_FORCE_INLINE constexpr Status<ToDomain> map_status(Status<FromDomain> status) noexcept {
+[[nodiscard]] [[clang::always_inline]] inline constexpr Status<ToDomain> map_status(Status<FromDomain> status) noexcept {
     if (status) return {};
     return std::unexpected(map_error<ToDomain>(std::move(status.error())));
 }
@@ -130,37 +129,37 @@ template<class Domain>
 struct Extent {
     std::int32_t width;
     std::int32_t height;
-    friend JAVALESS_FORCE_INLINE bool operator==(Extent, Extent) noexcept = default;
+    [[clang::always_inline]] friend inline bool operator==(Extent, Extent) noexcept = default;
 };
 
 template<class ToDomain, class FromDomain>
-[[nodiscard]] JAVALESS_FORCE_INLINE constexpr Extent<ToDomain> map_extent(Extent<FromDomain> extent) noexcept {
+[[nodiscard]] [[clang::always_inline]] inline constexpr Extent<ToDomain> map_extent(Extent<FromDomain> extent) noexcept {
     return {extent.width, extent.height};
 }
 
 template<class Domain>
 struct CapabilityCodes {
-    class JAVALESS_TRIVIAL_ABI Code final {
+    class [[clang::trivial_abi]] Code final {
     public:
-        [[nodiscard]] static consteval Code activity_lifecycle() noexcept { return Code(Value::activity_lifecycle); }
-        [[nodiscard]] static consteval Code software_window() noexcept { return Code(Value::software_window); }
-        [[nodiscard]] static consteval Code native_window() noexcept { return Code(Value::native_window); }
-        [[nodiscard]] static consteval Code opengl_es() noexcept { return Code(Value::opengl_es); }
-        [[nodiscard]] static consteval Code vulkan() noexcept { return Code(Value::vulkan); }
-        [[nodiscard]] static consteval Code primary_pointer() noexcept { return Code(Value::primary_pointer); }
-        [[nodiscard]] static consteval Code keyboard() noexcept { return Code(Value::keyboard); }
-        [[nodiscard]] static consteval Code text_input() noexcept { return Code(Value::text_input); }
-        [[nodiscard]] static consteval Code mouse() noexcept { return Code(Value::mouse); }
-        [[nodiscard]] static consteval Code gamepad() noexcept { return Code(Value::gamepad); }
-        [[nodiscard]] static consteval Code haptics() noexcept { return Code(Value::haptics); }
-        [[nodiscard]] static consteval Code audio_playback() noexcept { return Code(Value::audio_playback); }
-        [[nodiscard]] static consteval Code audio_capture() noexcept { return Code(Value::audio_capture); }
-        [[nodiscard]] static consteval Code sensors() noexcept { return Code(Value::sensors); }
-        [[nodiscard]] static consteval Code camera() noexcept { return Code(Value::camera); }
-        [[nodiscard]] static consteval Code clipboard() noexcept { return Code(Value::clipboard); }
-        [[nodiscard]] static consteval Code file_dialogs() noexcept { return Code(Value::file_dialogs); }
-        [[nodiscard]] static consteval Code permissions() noexcept { return Code(Value::permissions); }
-        friend JAVALESS_FORCE_INLINE constexpr bool operator==(Code, Code) noexcept = default;
+        [[nodiscard]] static constexpr Code activity_lifecycle() noexcept { return Code(Value::activity_lifecycle); }
+        [[nodiscard]] static constexpr Code software_window() noexcept { return Code(Value::software_window); }
+        [[nodiscard]] static constexpr Code native_window() noexcept { return Code(Value::native_window); }
+        [[nodiscard]] static constexpr Code opengl_es() noexcept { return Code(Value::opengl_es); }
+        [[nodiscard]] static constexpr Code vulkan() noexcept { return Code(Value::vulkan); }
+        [[nodiscard]] static constexpr Code primary_pointer() noexcept { return Code(Value::primary_pointer); }
+        [[nodiscard]] static constexpr Code keyboard() noexcept { return Code(Value::keyboard); }
+        [[nodiscard]] static constexpr Code text_input() noexcept { return Code(Value::text_input); }
+        [[nodiscard]] static constexpr Code mouse() noexcept { return Code(Value::mouse); }
+        [[nodiscard]] static constexpr Code gamepad() noexcept { return Code(Value::gamepad); }
+        [[nodiscard]] static constexpr Code haptics() noexcept { return Code(Value::haptics); }
+        [[nodiscard]] static constexpr Code audio_playback() noexcept { return Code(Value::audio_playback); }
+        [[nodiscard]] static constexpr Code audio_capture() noexcept { return Code(Value::audio_capture); }
+        [[nodiscard]] static constexpr Code sensors() noexcept { return Code(Value::sensors); }
+        [[nodiscard]] static constexpr Code camera() noexcept { return Code(Value::camera); }
+        [[nodiscard]] static constexpr Code clipboard() noexcept { return Code(Value::clipboard); }
+        [[nodiscard]] static constexpr Code file_dialogs() noexcept { return Code(Value::file_dialogs); }
+        [[nodiscard]] static constexpr Code permissions() noexcept { return Code(Value::permissions); }
+        [[clang::always_inline]] friend inline constexpr bool operator==(Code, Code) noexcept = default;
 
     private:
         friend struct detail::CapabilityAccess;
@@ -178,11 +177,11 @@ using Capability = typename CapabilityCodes<Domain>::Code;
 namespace detail {
 struct CapabilityAccess final {
     template<class Code>
-    [[nodiscard]] static JAVALESS_FORCE_INLINE constexpr auto ordinal(Code code) noexcept {
+    [[nodiscard]] [[clang::always_inline]] static inline constexpr auto ordinal(Code code) noexcept {
         return std::to_underlying(code.value_);
     }
     template<class Code>
-    [[nodiscard]] static consteval std::size_t count() noexcept {
+    [[nodiscard]] static constexpr std::size_t count() noexcept {
         return static_cast<std::size_t>(Code::Value::count);
     }
 };
@@ -196,13 +195,13 @@ public:
         for (const auto capability : supported) set(capability);
     }
 
-    [[nodiscard]] JAVALESS_FORCE_INLINE constexpr bool supports(Capability<Domain> capability) const noexcept {
+    [[nodiscard]] [[clang::always_inline]] inline constexpr bool supports(Capability<Domain> capability) const noexcept {
         const auto index = static_cast<std::uint64_t>(detail::CapabilityAccess::ordinal(capability));
         return index < detail::CapabilityAccess::count<Capability<Domain>>() &&
                (bits_ & (std::uint64_t{1} << index)) != 0;
     }
 
-    JAVALESS_FORCE_INLINE constexpr void set(Capability<Domain> capability, bool supported = true) noexcept {
+    [[clang::always_inline]] inline constexpr void set(Capability<Domain> capability, bool supported = true) noexcept {
         const auto index = static_cast<std::uint64_t>(detail::CapabilityAccess::ordinal(capability));
         if (index < detail::CapabilityAccess::count<Capability<Domain>>()) {
             const auto mask = std::uint64_t{1} << index;
@@ -210,7 +209,7 @@ public:
         }
     }
 
-    friend JAVALESS_FORCE_INLINE bool operator==(Capabilities, Capabilities) noexcept = default;
+    [[clang::always_inline]] friend inline bool operator==(Capabilities, Capabilities) noexcept = default;
 
 private:
     friend struct detail::CapabilityStorageAccess;
@@ -221,7 +220,7 @@ private:
 namespace detail {
 struct CapabilityStorageAccess final {
     template<class ToDomain, class FromDomain>
-    [[nodiscard]] static JAVALESS_FORCE_INLINE constexpr Capabilities<ToDomain> translate(
+    [[nodiscard]] [[clang::always_inline]] static inline constexpr Capabilities<ToDomain> translate(
         Capabilities<FromDomain> source) noexcept {
         Capabilities<ToDomain> result;
         result.bits_ = source.bits_;
@@ -258,10 +257,10 @@ template<class FromDomain, class ToDomain>
 }
 
 template<class ToDomain, class FromDomain>
-[[nodiscard]] JAVALESS_FORCE_INLINE constexpr Capabilities<ToDomain> map_capabilities(
+[[nodiscard]] [[clang::always_inline]] inline constexpr Capabilities<ToDomain> map_capabilities(
     Capabilities<FromDomain> capabilities) noexcept {
     static_assert(capabilities_correspond<FromDomain, ToDomain>());
     return detail::CapabilityStorageAccess::translate<ToDomain>(capabilities);
 }
 
-} // namespace javaless::semantic
+} // namespace jl::semantic

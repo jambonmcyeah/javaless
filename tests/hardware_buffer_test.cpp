@@ -1,4 +1,4 @@
-#include <javaless/ndk/hardware_buffer.hpp>
+#include <javaless/backend/ndk/hardware_buffer.hpp>
 #include <javaless/graphics/hardware_buffer.hpp>
 
 #include <fcntl.h>
@@ -16,42 +16,42 @@ namespace hardware_test {
 
 // An explicit hardware-capable composition leaves the selected ordinary test
 // provider honest about the capabilities it implements itself.
-struct Provider : javaless::Backend {
-    using HardwareBuffer = javaless::ndk::HardwareBuffer;
-    using RgbaMapping = javaless::ndk::RgbaMapping;
-    using SyncFence = javaless::ndk::SyncFence;
+struct Provider : jl::Backend {
+    using HardwareBuffer = jl::backend::ndk::HardwareBuffer;
+    using RgbaMapping = jl::backend::ndk::RgbaMapping;
+    using SyncFence = jl::backend::ndk::SyncFence;
 };
 struct OtherProvider : Provider {};
 
-using Buffer = javaless::graphics::HardwareBuffer<Provider>;
-using Mapping = javaless::graphics::RgbaMapping<Provider>;
-using Fence = javaless::graphics::SyncFence<Provider>;
-using Description = javaless::graphics::HardwareBufferDescription<Provider>;
-using Format = javaless::graphics::HardwareBufferFormat<Provider>;
-using Usage = javaless::graphics::HardwareBufferUsage<Provider>;
-using Flag = javaless::graphics::HardwareBufferUsageFlag<Provider>;
+using Buffer = jl::graphics::HardwareBuffer<Provider>;
+using Mapping = jl::graphics::RgbaMapping<Provider>;
+using Fence = jl::graphics::SyncFence<Provider>;
+using Description = jl::graphics::HardwareBufferDescription<Provider>;
+using Format = jl::graphics::HardwareBufferFormat<Provider>;
+using Usage = jl::graphics::HardwareBufferUsage<Provider>;
+using Flag = jl::graphics::HardwareBufferUsageFlag<Provider>;
 
-struct MissingUnlock : javaless::ndk::RgbaMapping {
+struct MissingUnlock : jl::backend::ndk::RgbaMapping {
     MissingUnlock(MissingUnlock&&) noexcept = default;
     MissingUnlock& operator=(MissingUnlock&&) noexcept = default;
-    javaless::ndk::Result<javaless::ndk::SyncFence> unlock() noexcept = delete;
+    jl::backend::ndk::Result<jl::backend::ndk::SyncFence> unlock() noexcept = delete;
 };
-struct WrongErrorDomain : javaless::ndk::RgbaMapping {
+struct WrongErrorDomain : jl::backend::ndk::RgbaMapping {
     WrongErrorDomain(WrongErrorDomain&&) noexcept = default;
     WrongErrorDomain& operator=(WrongErrorDomain&&) noexcept = default;
-    javaless::Result<javaless::ndk::SyncFence, javaless::Error<Provider>> unlock() noexcept;
+    jl::Result<jl::backend::ndk::SyncFence, jl::Error<Provider>> unlock() noexcept;
 };
-struct ThrowingOperation : javaless::ndk::RgbaMapping {
+struct ThrowingOperation : jl::backend::ndk::RgbaMapping {
     ThrowingOperation(ThrowingOperation&&) noexcept = default;
     ThrowingOperation& operator=(ThrowingOperation&&) noexcept = default;
     // Deliberately invalid signature, never defined/executed: the contract
     // must reject a library operation that lacks noexcept.
-    javaless::ndk::Result<javaless::ndk::SyncFence> unlock();
+    jl::backend::ndk::Result<jl::backend::ndk::SyncFence> unlock();
 };
 
 class [[clang::trivial_abi]] WrongFenceDomain {
 public:
-    using Domain = javaless::semantic::FrontendDomain<Provider>;
+    using Domain = jl::semantic::FrontendDomain<Provider>;
     WrongFenceDomain() noexcept = default;
     WrongFenceDomain(const WrongFenceDomain&) = delete;
     WrongFenceDomain& operator=(const WrongFenceDomain&) = delete;
@@ -60,8 +60,8 @@ public:
     ~WrongFenceDomain() noexcept = default;
     [[nodiscard]] bool has_fence() const noexcept { return descriptor_ >= 0; }
 private:
-    template<class> friend class javaless::ref;
-    WrongFenceDomain(javaless::detail::BorrowedReferenceTag, const WrongFenceDomain& other) noexcept
+    template<class> friend class jl::ref;
+    WrongFenceDomain(jl::detail::BorrowedReferenceTag, const WrongFenceDomain& other) noexcept
         : descriptor_(other.descriptor_) {}
     int descriptor_ = -1;
 };
@@ -73,22 +73,22 @@ concept ExposesBackend = requires(const T& value) { value.backend(); };
 
 } // namespace hardware_test
 
-namespace javaless {
+namespace jl {
 template<>
 inline constexpr bool enable_resource_ref<hardware_test::WrongFenceDomain> = true;
-} // namespace javaless
+} // namespace jl
 
-static_assert(javaless::backend::HardwareBufferProvider<hardware_test::Provider>);
-static_assert(!javaless::backend::RgbaMappingBackend<hardware_test::MissingUnlock>);
-static_assert(!javaless::backend::RgbaMappingBackend<hardware_test::WrongErrorDomain>);
-static_assert(!javaless::backend::RgbaMappingBackend<hardware_test::ThrowingOperation>);
-static_assert(javaless::ResourceReferenceOwner<hardware_test::WrongFenceDomain>);
-static_assert(!javaless::backend::SyncFenceBackend<hardware_test::WrongFenceDomain>);
-static_assert(sizeof(hardware_test::Buffer) == sizeof(javaless::ndk::HardwareBuffer));
-static_assert(sizeof(javaless::ref<hardware_test::Buffer>) == sizeof(AHardwareBuffer*));
-static_assert(sizeof(javaless::ref<hardware_test::Fence>) == sizeof(int));
-static_assert(sizeof(javaless::ref<hardware_test::Mapping>) == sizeof(void*));
-static_assert(!javaless::enable_resource_ref<hardware_test::Mapping>);
+static_assert(jl::backend::HardwareBufferProvider<hardware_test::Provider>);
+static_assert(!jl::backend::RgbaMappingBackend<hardware_test::MissingUnlock>);
+static_assert(!jl::backend::RgbaMappingBackend<hardware_test::WrongErrorDomain>);
+static_assert(!jl::backend::RgbaMappingBackend<hardware_test::ThrowingOperation>);
+static_assert(jl::ResourceReferenceOwner<hardware_test::WrongFenceDomain>);
+static_assert(!jl::backend::SyncFenceBackend<hardware_test::WrongFenceDomain>);
+static_assert(sizeof(hardware_test::Buffer) == sizeof(jl::backend::ndk::HardwareBuffer));
+static_assert(sizeof(jl::ref<hardware_test::Buffer>) == sizeof(AHardwareBuffer*));
+static_assert(sizeof(jl::ref<hardware_test::Fence>) == sizeof(int));
+static_assert(sizeof(jl::ref<hardware_test::Mapping>) == sizeof(void*));
+static_assert(!jl::enable_resource_ref<hardware_test::Mapping>);
 static_assert(!hardware_test::ExposesBackend<hardware_test::Buffer>);
 static_assert(!hardware_test::ExposesNativeOwner<hardware_test::Buffer>);
 static_assert(!std::is_default_constructible_v<hardware_test::Format>);
@@ -98,23 +98,23 @@ static_assert(!std::is_default_constructible_v<hardware_test::Flag>);
 static_assert(!std::is_constructible_v<hardware_test::Flag, int>);
 static_assert(!std::is_convertible_v<hardware_test::Flag, int>);
 static_assert(!std::is_constructible_v<hardware_test::Usage, std::uint32_t>);
-static_assert(!std::is_same_v<hardware_test::Description, javaless::ndk::HardwareBufferDescription>);
-static_assert(!std::is_same_v<hardware_test::Format, javaless::ndk::HardwareBufferFormat>);
-static_assert(!std::is_same_v<hardware_test::Flag, javaless::ndk::HardwareBufferUsageFlag>);
-static_assert(!std::is_same_v<hardware_test::Usage, javaless::ndk::HardwareBufferUsage>);
-static_assert(!std::is_same_v<javaless::Error<hardware_test::Provider>, javaless::ndk::Error>);
-static_assert(!std::is_same_v<javaless::Error<hardware_test::Provider>, javaless::Error<>>);
-static_assert(!std::is_same_v<javaless::Error<hardware_test::Provider>, javaless::Error<hardware_test::OtherProvider>>);
+static_assert(!std::is_same_v<hardware_test::Description, jl::backend::ndk::HardwareBufferDescription>);
+static_assert(!std::is_same_v<hardware_test::Format, jl::backend::ndk::HardwareBufferFormat>);
+static_assert(!std::is_same_v<hardware_test::Flag, jl::backend::ndk::HardwareBufferUsageFlag>);
+static_assert(!std::is_same_v<hardware_test::Usage, jl::backend::ndk::HardwareBufferUsage>);
+static_assert(!std::is_same_v<jl::Error<hardware_test::Provider>, jl::backend::ndk::Error>);
+static_assert(!std::is_same_v<jl::Error<hardware_test::Provider>, jl::Error<>>);
+static_assert(!std::is_same_v<jl::Error<hardware_test::Provider>, jl::Error<hardware_test::OtherProvider>>);
 static_assert(std::is_same_v<typename decltype(std::declval<const hardware_test::Buffer&>().description())::error_type,
-                             javaless::Error<hardware_test::Provider>>);
+                             jl::Error<hardware_test::Provider>>);
 static_assert(std::is_same_v<typename decltype(std::declval<hardware_test::Mapping&>().unlock())::value_type,
                              hardware_test::Fence>);
-static_assert(javaless::semantic::hardware_buffer_codes_correspond<
-    javaless::semantic::FrontendDomain<hardware_test::Provider>, javaless::ndk::NdkDomain>());
-static_assert(javaless::semantic::map_hardware_buffer_format<javaless::ndk::NdkDomain>(
-    hardware_test::Format::rgba8_unorm()) == javaless::ndk::HardwareBufferFormat::rgba8_unorm());
-static_assert(javaless::semantic::map_hardware_buffer_usage_flag<javaless::ndk::NdkDomain>(
-    hardware_test::Flag::gpu_sampled()) == javaless::ndk::HardwareBufferUsageFlag::gpu_sampled());
+static_assert(jl::semantic::hardware_buffer_codes_correspond<
+    jl::semantic::FrontendDomain<hardware_test::Provider>, jl::backend::ndk::NdkDomain>());
+static_assert(jl::semantic::map_hardware_buffer_format<jl::backend::ndk::NdkDomain>(
+    hardware_test::Format::rgba8_unorm()) == jl::backend::ndk::HardwareBufferFormat::rgba8_unorm());
+static_assert(jl::semantic::map_hardware_buffer_usage_flag<jl::backend::ndk::NdkDomain>(
+    hardware_test::Flag::gpu_sampled()) == jl::backend::ndk::HardwareBufferUsageFlag::gpu_sampled());
 
 struct AHardwareBuffer {
     AHardwareBuffer_Desc description{};
@@ -177,7 +177,7 @@ bool is_closed(int descriptor) noexcept {
 
 void owner_and_mapping_lifetimes() noexcept {
     reset();
-    auto allocated = javaless::ndk::HardwareBuffer::allocate(rgba_description());
+    auto allocated = jl::backend::ndk::HardwareBuffer::allocate(rgba_description());
     check(allocated.has_value(), "allocation failed");
     auto buffer = std::move(*allocated);
     check(allocated->native_handle() == nullptr, "moved-from buffer retained ownership");
@@ -203,7 +203,7 @@ void owner_and_mapping_lifetimes() noexcept {
 void explicit_unlock_transfers_fence() noexcept {
     reset();
     {
-        auto buffer = javaless::ndk::HardwareBuffer::allocate(rgba_description());
+        auto buffer = jl::backend::ndk::HardwareBuffer::allocate(rgba_description());
         auto mapping = buffer->lock_rgba8888(AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN);
         const int output = descriptor();
         fake.release_fence = output;
@@ -225,12 +225,12 @@ void explicit_unlock_transfers_fence() noexcept {
 void errors_release_resources() noexcept {
     reset();
     fake.allocate_error = -ENOMEM;
-    auto allocation = javaless::ndk::HardwareBuffer::allocate(rgba_description());
+    auto allocation = jl::backend::ndk::HardwareBuffer::allocate(rgba_description());
     check(!allocation && allocation.error().native_code == -ENOMEM,
           "allocation error did not preserve the native status");
     fake.allocate_error = 0;
     {
-        auto buffer = javaless::ndk::HardwareBuffer::allocate(rgba_description());
+        auto buffer = jl::backend::ndk::HardwareBuffer::allocate(rgba_description());
         fake.lock_error = -EACCES;
         auto denied = buffer->lock_rgba8888(AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN);
         check(!denied && denied.error().native_code == -EACCES,
@@ -259,7 +259,7 @@ void errors_release_resources() noexcept {
 void format_and_usage_validation() noexcept {
     reset();
     {
-        auto buffer = javaless::ndk::HardwareBuffer::allocate(rgba_description());
+        auto buffer = jl::backend::ndk::HardwareBuffer::allocate(rgba_description());
         check(!buffer->lock_rgba8888(AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE),
               "non-CPU mapping usage was accepted");
         check(!buffer->lock_rgba8888(0), "empty mapping usage was accepted");
@@ -267,7 +267,7 @@ void format_and_usage_validation() noexcept {
               "read-only lock exposed a writable mapping");
         buffer->native_handle()->description.layers = 2;
         auto layered = buffer->lock_rgba8888(AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN);
-        check(!layered && layered.error().code == javaless::ndk::ErrorCode::not_supported(),
+        check(!layered && layered.error().code == jl::backend::ndk::ErrorCode::not_supported(),
               "multiple layers were treated as a flat image");
         buffer->native_handle()->description.layers = 1;
         buffer->native_handle()->description.format = 0x21;
@@ -276,12 +276,12 @@ void format_and_usage_validation() noexcept {
     }
     fake.forced_stride = 2;
     {
-        auto buffer = javaless::ndk::HardwareBuffer::allocate(rgba_description());
+        auto buffer = jl::backend::ndk::HardwareBuffer::allocate(rgba_description());
         check(!buffer->lock_rgba8888(AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN),
               "stride narrower than visible pixels was accepted");
     }
     check(fake.lock_calls == 0, "invalid descriptions reached the NDK lock call");
-    javaless::ndk::HardwareBuffer empty;
+    jl::backend::ndk::HardwareBuffer empty;
     check(!empty.description() && !empty.lock_rgba8888(AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN),
           "empty owner allowed buffer access");
 }
@@ -289,8 +289,8 @@ void format_and_usage_validation() noexcept {
 void move_assignment_releases_previous_resources() noexcept {
     reset();
     {
-        auto first = javaless::ndk::HardwareBuffer::allocate(rgba_description());
-        auto second = javaless::ndk::HardwareBuffer::allocate(rgba_description());
+        auto first = jl::backend::ndk::HardwareBuffer::allocate(rgba_description());
+        auto second = jl::backend::ndk::HardwareBuffer::allocate(rgba_description());
         auto left = first->lock_rgba8888(AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN);
         auto right = second->lock_rgba8888(AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN);
         *left = std::move(*right);
@@ -302,8 +302,8 @@ void move_assignment_releases_previous_resources() noexcept {
     const int old_descriptor = descriptor();
     const int new_descriptor = descriptor();
     {
-        auto first = javaless::ndk::SyncFence::adopt(old_descriptor);
-        auto second = javaless::ndk::SyncFence::adopt(new_descriptor);
+        auto first = jl::backend::ndk::SyncFence::adopt(old_descriptor);
+        auto second = jl::backend::ndk::SyncFence::adopt(new_descriptor);
         first = std::move(second);
         check(is_closed(old_descriptor) && !is_closed(new_descriptor),
               "fence assignment did not replace ownership correctly");
@@ -330,10 +330,10 @@ void frontend_resource_borrowing_and_mapping() noexcept {
         const auto initial_acquires = fake.acquire_calls;
         const auto initial_releases = fake.release_calls;
         {
-            javaless::ref borrowed = owner;
-            javaless::ref copied = borrowed;
-            javaless::ref moved = std::move(copied);
-            javaless::ref<const hardware_test::Buffer> immutable = moved;
+            jl::ref borrowed = owner;
+            jl::ref copied = borrowed;
+            jl::ref moved = std::move(copied);
+            jl::ref<const hardware_test::Buffer> immutable = moved;
             auto actual = immutable->description();
             check(actual && actual->width == 3 && actual->height == 2 && actual->stride_pixels == 5,
                   "frontend description lost native dimensions or row padding");
@@ -346,14 +346,14 @@ void frontend_resource_borrowing_and_mapping() noexcept {
         }
         check(fake.release_calls == initial_releases && fake.live_buffers == 1,
               "borrowed facade destruction released frontend/backend ownership");
-        javaless::ref snapshot = owner;
+        jl::ref snapshot = owner;
         {
             auto mapping = snapshot->lock_rgba8888({hardware_test::Flag::cpu_write()});
             check(mapping.has_value(), "frontend mapping failed");
             check(fake.acquire_calls == initial_acquires + 1 && mapping->stride_bytes() == 20 &&
                       mapping->bytes().size() == 40,
                   "frontend mapping failed to retain the bounded backend storage");
-            javaless::ref mapping_ref = *mapping;
+            jl::ref mapping_ref = *mapping;
             check(std::addressof(mapping_ref.get()) == std::addressof(*mapping),
                   "composite mapping ref did not use an ordinary object reference");
             owner = {};
@@ -385,8 +385,8 @@ void frontend_fence_and_error_domains() noexcept {
         check(fence && fence->has_fence() && mapping->bytes().empty(),
               "frontend unlock lost its fence or retained mapped storage");
         {
-            javaless::ref borrowed_fence = *fence;
-            javaless::ref<const hardware_test::Fence> copied = borrowed_fence;
+            jl::ref borrowed_fence = *fence;
+            jl::ref<const hardware_test::Fence> copied = borrowed_fence;
             check(copied->has_fence() && !is_closed(output), "frontend fence borrow changed ownership");
         }
         check(!is_closed(output), "borrowed frontend fence destructor closed the native descriptor");
@@ -402,7 +402,7 @@ void frontend_fence_and_error_domains() noexcept {
         check(is_closed(output), "frontend fence destruction did not release the backend descriptor");
 
         auto denied = buffer->lock_rgba8888({hardware_test::Flag::gpu_sampled()});
-        check(!denied && denied.error().code == javaless::ErrorCode<hardware_test::Provider>::invalid_argument(),
+        check(!denied && denied.error().code == jl::ErrorCode<hardware_test::Provider>::invalid_argument(),
               "invalid frontend mapping usage did not return its own error domain");
         auto failed_mapping = buffer->lock_rgba8888({hardware_test::Flag::cpu_write()});
         check(failed_mapping.has_value(), "frontend failure fixture mapping failed");
@@ -411,7 +411,7 @@ void frontend_fence_and_error_domains() noexcept {
         fake.unlock_error = -EIO;
         auto failed_fence = failed_mapping->unlock();
         check(!failed_fence && failed_fence.error().native_code == -EIO &&
-                  failed_fence.error().code == javaless::ErrorCode<hardware_test::Provider>::platform_error(),
+                  failed_fence.error().code == jl::ErrorCode<hardware_test::Provider>::platform_error(),
               "frontend error conversion lost semantic code or native status");
         check(is_closed(failed_output) && failed_mapping->bytes().empty(),
               "frontend error path leaked an output fence or left mapped storage usable");
@@ -423,13 +423,13 @@ void frontend_fence_and_error_domains() noexcept {
     auto invalid = description;
     invalid.width = 0;
     const auto rejected = hardware_test::Buffer::allocate(invalid);
-    check(!rejected && rejected.error().code == javaless::ErrorCode<hardware_test::Provider>::invalid_argument() &&
+    check(!rejected && rejected.error().code == jl::ErrorCode<hardware_test::Provider>::invalid_argument() &&
               fake.allocate_calls == before,
           "invalid frontend dimensions reached the native allocator");
     fake.allocate_error = -ENOMEM;
     auto failed = hardware_test::Buffer::allocate(description);
     check(!failed && failed.error().native_code == -ENOMEM &&
-              failed.error().code == javaless::ErrorCode<hardware_test::Provider>::platform_error(),
+              failed.error().code == jl::ErrorCode<hardware_test::Provider>::platform_error(),
           "frontend allocation lost the backend error code or native allocation status");
 }
 

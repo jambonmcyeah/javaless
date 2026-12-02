@@ -12,7 +12,7 @@ namespace reference_test {
 
 class NativeFrontend;
 
-class JAVALESS_TRIVIAL_ABI NativeOwner final {
+class [[clang::trivial_abi]] NativeOwner final {
 public:
     explicit NativeOwner(int* native) noexcept : native_(native) {}
     NativeOwner(const NativeOwner&) = delete;
@@ -37,16 +37,16 @@ public:
     inline static int moves = 0;
 
 private:
-    template<class> friend class javaless::ref;
+    template<class> friend class jl::ref;
     friend class NativeFrontend;
-    NativeOwner(javaless::detail::BorrowedReferenceTag, const NativeOwner& owner) noexcept
+    NativeOwner(jl::detail::BorrowedReferenceTag, const NativeOwner& owner) noexcept
         : native_(owner.native_) {}
     int* native_;
 };
 
 // The frontend owns its selected backend by value. Both are real objects, and
 // borrowing constructs both layers through narrowly permitted constructors.
-class JAVALESS_TRIVIAL_ABI NativeFrontend final {
+class [[clang::trivial_abi]] NativeFrontend final {
 public:
     explicit NativeFrontend(int* native) noexcept : backend_(native) {}
     NativeFrontend(const NativeFrontend&) = delete;
@@ -61,8 +61,8 @@ public:
     void set_value(int value) const noexcept { backend_.set_value(value); }
 
 private:
-    template<class> friend class javaless::ref;
-    NativeFrontend(javaless::detail::BorrowedReferenceTag tag,
+    template<class> friend class jl::ref;
+    NativeFrontend(jl::detail::BorrowedReferenceTag tag,
                    const NativeFrontend& owner) noexcept : backend_(tag, owner.backend_) {}
     NativeOwner backend_;
 };
@@ -85,16 +85,16 @@ struct Callback {
 
 } // namespace reference_test
 
-namespace javaless {
+namespace jl {
 template<>
 inline constexpr bool enable_resource_ref<reference_test::NativeOwner> = true;
 template<>
 inline constexpr bool enable_resource_ref<reference_test::NativeFrontend> = true;
-} // namespace javaless
+} // namespace jl
 
 namespace {
 
-using javaless::ref;
+using jl::ref;
 using reference_test::NativeOwner;
 using reference_test::NativeFrontend;
 
@@ -108,10 +108,10 @@ static_assert(sizeof(ref<int>) == sizeof(int*));
 static_assert(sizeof(ref<std::string>) == sizeof(std::string*));
 static_assert(sizeof(ref<NativeOwner>) == sizeof(int*));
 static_assert(sizeof(ref<const NativeOwner>) == sizeof(int*));
-static_assert(javaless::ResourceReferenceOwner<NativeOwner>);
-static_assert(javaless::ResourceReferenceOwner<const NativeOwner>);
-static_assert(javaless::ResourceReferenceOwner<NativeFrontend>);
-static_assert(!javaless::ResourceReferenceOwner<std::string>);
+static_assert(jl::ResourceReferenceOwner<NativeOwner>);
+static_assert(jl::ResourceReferenceOwner<const NativeOwner>);
+static_assert(jl::ResourceReferenceOwner<NativeFrontend>);
+static_assert(!jl::ResourceReferenceOwner<std::string>);
 static_assert(sizeof(NativeFrontend) == sizeof(NativeOwner));
 static_assert(sizeof(ref<NativeFrontend>) == sizeof(int*));
 static_assert(!std::is_convertible_v<ref<NativeFrontend>, NativeFrontend>);

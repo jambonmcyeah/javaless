@@ -46,7 +46,7 @@ struct Message {
   std::map<std::string, ndk::SpAIBinder> services = {};
 };
 
-void require(javaless::Status<> status, std::string_view operation) {
+void require(jl::Status<> status, std::string_view operation) {
   if (!status) throw WireError(std::string(operation) + ": " + status.error().message);
 }
 
@@ -54,29 +54,29 @@ void require(javaless::Status<> status, std::string_view operation) {
 
 class Runtime final {
  public:
-  Runtime(const LaunchOptions& options, std::unique_ptr<javaless::app::Activity<>> activity) noexcept
+  Runtime(const LaunchOptions& options, std::unique_ptr<jl::app::Activity<>> activity) noexcept
       : options_(options), wake_fd_(eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)),
         backend_state_(*this, "dev.execapp", {
             Android17Backend::Capability::activity_lifecycle(),
             Android17Backend::Capability::software_window(),
             Android17Backend::Capability::primary_pointer(),
             Android17Backend::Capability::keyboard()}),
-        context_(javaless::integration::ContextAccess::create<>(backend_state_)),
+        context_(jl::integration::ContextAccess::create<>(backend_state_)),
         activity_(std::move(activity)), activity_session_(*activity_, context_),
         window_([this](ClientEvent event) noexcept {
           Message message{Message::Kind::Window, {}, {}};
           message.events.push_back(std::move(event)); post(std::move(message));
-        }, [this](javaless::ref<RgbaFrame> frame) noexcept -> Android17Backend::Status {
+        }, [this](jl::ref<RgbaFrame> frame) noexcept -> Android17Backend::Status {
           redraw_requested_ = false;
           backend_state_.extent = frame->extent;
-          auto canvas = javaless::graphics::Canvas<>::from_rgba8888(
+          auto canvas = jl::graphics::Canvas<>::from_rgba8888(
               frame->storage,
-              javaless::semantic::map_extent<javaless::semantic::FrontendDomain<javaless::Backend>>(
+              jl::semantic::map_extent<jl::semantic::FrontendDomain<jl::Backend>>(
                   frame->extent),
               frame->stride_bytes);
           if (!canvas) return std::unexpected(
-              javaless::semantic::map_error<Android17Domain>(std::move(canvas.error())));
-          return javaless::semantic::map_status<Android17Domain>(activity_session_.draw(*canvas));
+              jl::semantic::map_error<Android17Domain>(std::move(canvas.error())));
+          return jl::semantic::map_status<Android17Domain>(activity_session_.draw(*canvas));
         }) {}
 
   Android17Backend::Status redraw() noexcept {
@@ -84,7 +84,7 @@ class Runtime final {
       return std::unexpected(Android17Backend::Error{Android17Backend::ErrorCode::invalid_state(),
                                             "Window.redraw must run on the application thread"});
     }
-    if (!window_.exists() || activity_session_.state() == javaless::app::ActivityState<>::destroyed) {
+    if (!window_.exists() || activity_session_.state() == jl::app::ActivityState<>::destroyed) {
       return std::unexpected(Android17Backend::Error{Android17Backend::ErrorCode::invalid_state(),
                                             "Window.redraw requires a live activity window"});
     }
@@ -384,7 +384,7 @@ class Runtime final {
   bool input(const InputEvent& event) {
     // The framework may send focus/control notifications before resume. They
     // still receive transport ACKs, but inactive applications get no callbacks.
-    if (activity_session_.state() != javaless::app::ActivityState<>::resumed) return false;
+    if (activity_session_.state() != jl::app::ActivityState<>::resumed) return false;
     auto translated = to_sdk_input(event);
     if (!translated) return false;
     auto handled = activity_session_.input(*translated);
@@ -400,7 +400,7 @@ class Runtime final {
   }
 
   bool dispatchBack() {
-    if (activity_session_.state() != javaless::app::ActivityState<>::resumed) return false;
+    if (activity_session_.state() != jl::app::ActivityState<>::resumed) return false;
     auto handled = activity_session_.back();
     if (!handled) throw WireError("application back: " + handled.error().message);
     if (!*handled) require(context_.finish(), "activity finish");
@@ -415,9 +415,9 @@ class Runtime final {
   ndk::SpAIBinder controller_;
   ndk::SpAIBinder activity_token_;
   SdkBackendState backend_state_;
-  javaless::content::Context<> context_;
-  std::unique_ptr<javaless::app::Activity<>> activity_;
-  javaless::app::ActivitySession<> activity_session_;
+  jl::content::Context<> context_;
+  std::unique_ptr<jl::app::Activity<>> activity_;
+  jl::app::ActivitySession<> activity_session_;
   WindowSession window_;
   const std::thread::id application_thread_ = std::this_thread::get_id();
   std::mutex mutex_;
@@ -431,17 +431,17 @@ class Runtime final {
   bool redraw_requested_ = false;
 };
 
-Android17Backend::Status Android17Backend::redraw(javaless::ref<State> state) noexcept {
+Android17Backend::Status Android17Backend::redraw(jl::ref<State> state) noexcept {
   return state->runtime->redraw();
 }
 
-Android17Backend::Status Android17Backend::finish(javaless::ref<State> state) noexcept {
+Android17Backend::Status Android17Backend::finish(jl::ref<State> state) noexcept {
   return state->runtime->finish();
 }
 
 }  // namespace execapp
 
-int javaless::app::run(int argc, char** argv, std::unique_ptr<Activity<>> activity) noexcept {
+int jl::app::run(int argc, char** argv, std::unique_ptr<Activity<>> activity) noexcept {
   using namespace execapp;
   if (!activity) {
     EXECAPP_ERROR("event=launch_arguments_failed reason=null_activity");

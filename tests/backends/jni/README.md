@@ -9,7 +9,7 @@ select this JNI implementation or retain a JVM after execve.
 `backend/jni/config.hpp` declares the artifact's single composition alias:
 
 ```cpp
-namespace javaless {
+namespace jl {
 using Backend = backend::jni::Provider;
 }
 ```

@@ -2,7 +2,7 @@
 
 #include <javaless/app/activity.hpp>
 
-namespace javaless::app {
+namespace jl::app {
 
 template<class T>
 struct ActivityStates {
@@ -231,4 +231,4 @@ Result<bool, Error<T>> ActivitySession<T>::back() noexcept {
     return activity_->on_back();
 }
 
-} // namespace javaless::app
+} // namespace jl::app

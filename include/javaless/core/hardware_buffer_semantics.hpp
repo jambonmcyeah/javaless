@@ -7,7 +7,7 @@
 #include <initializer_list>
 #include <utility>
 
-namespace javaless::semantic {
+namespace jl::semantic {
 
 template<class Domain> class HardwareBufferFormat;
 template<class Domain> class HardwareBufferUsageFlag;
@@ -26,7 +26,7 @@ constexpr HardwareBufferUsage<ToDomain> map_hardware_buffer_usage(HardwareBuffer
 template<class Domain>
 class [[clang::trivial_abi]] HardwareBufferFormat final {
 public:
-    [[nodiscard]] static consteval HardwareBufferFormat rgba8_unorm() noexcept {
+    [[nodiscard]] static constexpr HardwareBufferFormat rgba8_unorm() noexcept {
         return HardwareBufferFormat{Representation::rgba8_unorm};
     }
     friend constexpr bool operator==(HardwareBufferFormat, HardwareBufferFormat) noexcept = default;
@@ -43,13 +43,13 @@ private:
 template<class Domain>
 class [[clang::trivial_abi]] HardwareBufferUsageFlag final {
 public:
-    [[nodiscard]] static consteval HardwareBufferUsageFlag cpu_read() noexcept {
+    [[nodiscard]] static constexpr HardwareBufferUsageFlag cpu_read() noexcept {
         return HardwareBufferUsageFlag{Representation::cpu_read};
     }
-    [[nodiscard]] static consteval HardwareBufferUsageFlag cpu_write() noexcept {
+    [[nodiscard]] static constexpr HardwareBufferUsageFlag cpu_write() noexcept {
         return HardwareBufferUsageFlag{Representation::cpu_write};
     }
-    [[nodiscard]] static consteval HardwareBufferUsageFlag gpu_sampled() noexcept {
+    [[nodiscard]] static constexpr HardwareBufferUsageFlag gpu_sampled() noexcept {
         return HardwareBufferUsageFlag{Representation::gpu_sampled};
     }
     friend constexpr bool operator==(HardwareBufferUsageFlag, HardwareBufferUsageFlag) noexcept = default;
@@ -165,4 +165,4 @@ template<class ToDomain, class FromDomain>
             map_hardware_buffer_usage<ToDomain>(description.usage), description.stride_pixels};
 }
 
-} // namespace javaless::semantic
+} // namespace jl::semantic

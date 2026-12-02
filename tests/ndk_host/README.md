@@ -1,6 +1,6 @@
 # Host NDK Parcel adapter backed by AOSP
 
-This test adapter lets the shared `javaless::ndk` Parcel wrapper call the NDK C
+This test adapter lets the shared `jl::ndk` Parcel wrapper call the NDK C
 API on a host while using the repository's genuine, pinned `android::Parcel`
 implementation for storage and serialization. It is separate from the older
 `tests/ndk_stub` fixtures. It must be linked only into the dedicated host tests.

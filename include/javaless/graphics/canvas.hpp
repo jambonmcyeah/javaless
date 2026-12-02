@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <span>
 
-namespace javaless::graphics {
+namespace jl::graphics {
 
 template<class T = Backend>
 using Extent = semantic::Extent<semantic::FrontendDomain<T>>;
@@ -37,8 +37,8 @@ public:
     [[nodiscard]] static Result<Canvas, Error<T>> from_rgba8888(
         std::span<std::byte> storage, Extent<T> extent, std::size_t stride_bytes) noexcept;
 
-    [[nodiscard]] JAVALESS_FORCE_INLINE Extent<T> extent() const noexcept { return extent_; }
-    [[nodiscard]] JAVALESS_FORCE_INLINE std::size_t stride_bytes() const noexcept { return stride_bytes_; }
+    [[nodiscard]] [[clang::always_inline]] inline Extent<T> extent() const noexcept { return extent_; }
+    [[nodiscard]] [[clang::always_inline]] inline std::size_t stride_bytes() const noexcept { return stride_bytes_; }
 
     // Returns the visible pixels, excluding row padding. Out-of-range rows are
     // empty. A returned span has the same borrowed lifetime as this canvas.
@@ -112,4 +112,4 @@ void Canvas<T>::fill_rect(Rect<T> rectangle, Color<T> color) noexcept {
     }
 }
 
-} // namespace javaless::graphics
+} // namespace jl::graphics

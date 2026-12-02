@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <variant>
 
-namespace javaless::view {
+namespace jl::view {
 
 template<class T>
 struct InputActions {
@@ -57,4 +57,4 @@ template<class T = Backend>
 using InputEvent = std::variant<KeyEvent<T>, MotionEvent<T>, FocusEvent<T>, TouchModeEvent<T>,
                                 CaptureEvent<T>, DragEvent<T>>;
 
-} // namespace javaless::view
+} // namespace jl::view

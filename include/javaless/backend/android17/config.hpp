@@ -2,6 +2,6 @@
 
 #include "javaless/backend/android17/backend.hpp"
 
-namespace javaless {
+namespace jl {
 using Backend = execapp::Android17Backend;
 }

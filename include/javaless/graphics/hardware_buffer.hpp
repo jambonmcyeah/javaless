@@ -8,7 +8,7 @@
 #include <span>
 #include <utility>
 
-namespace javaless::graphics {
+namespace jl::graphics {
 
 template<backend::HardwareBufferProvider T = Backend>
 class SyncFence;
@@ -36,11 +36,11 @@ public:
     [[nodiscard]] [[clang::always_inline]] inline bool has_fence() const noexcept { return backend_.has_fence(); }
 
 private:
-    template<class> friend class javaless::ref;
+    template<class> friend class jl::ref;
     template<backend::HardwareBufferProvider> friend class RgbaMapping;
     template<backend::HardwareBufferProvider> friend class HardwareBuffer;
     explicit SyncFence(BackendFence fence) noexcept : backend_(std::move(fence)) {}
-    SyncFence(javaless::detail::BorrowedReferenceTag tag, const SyncFence& owner) noexcept
+    SyncFence(jl::detail::BorrowedReferenceTag tag, const SyncFence& owner) noexcept
         : backend_(tag, owner.backend_) {
         static_assert(sizeof(SyncFence) == sizeof(BackendFence));
     }
@@ -123,11 +123,11 @@ public:
     }
 
 private:
-    template<class> friend class javaless::ref;
+    template<class> friend class jl::ref;
     explicit HardwareBuffer(BackendBuffer buffer) noexcept : backend_(std::move(buffer)) {
         static_assert(sizeof(HardwareBuffer) == sizeof(BackendBuffer));
     }
-    HardwareBuffer(javaless::detail::BorrowedReferenceTag tag, const HardwareBuffer& owner) noexcept
+    HardwareBuffer(jl::detail::BorrowedReferenceTag tag, const HardwareBuffer& owner) noexcept
         : backend_(tag, owner.backend_) {
         static_assert(sizeof(HardwareBuffer) == sizeof(BackendBuffer));
     }
@@ -135,13 +135,13 @@ private:
     BackendBuffer backend_;
 };
 
-} // namespace javaless::graphics
+} // namespace jl::graphics
 
-namespace javaless {
+namespace jl {
 
 template<backend::HardwareBufferProvider T>
 inline constexpr bool enable_resource_ref<graphics::SyncFence<T>> = true;
 template<backend::HardwareBufferProvider T>
 inline constexpr bool enable_resource_ref<graphics::HardwareBuffer<T>> = true;
 
-} // namespace javaless
+} // namespace jl

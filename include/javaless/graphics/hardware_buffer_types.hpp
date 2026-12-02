@@ -3,7 +3,7 @@
 #include <javaless/backend/selected.hpp>
 #include <javaless/core/hardware_buffer_semantics.hpp>
 
-namespace javaless::graphics {
+namespace jl::graphics {
 
 template<class T = Backend>
 using HardwareBufferFormat = semantic::HardwareBufferFormat<semantic::FrontendDomain<T>>;
@@ -14,4 +14,4 @@ using HardwareBufferUsage = semantic::HardwareBufferUsage<semantic::FrontendDoma
 template<class T = Backend>
 using HardwareBufferDescription = semantic::HardwareBufferDescription<semantic::FrontendDomain<T>>;
 
-} // namespace javaless::graphics
+} // namespace jl::graphics

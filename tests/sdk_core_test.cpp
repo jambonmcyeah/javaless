@@ -19,10 +19,10 @@
 
 namespace semantic_test { struct SwappedErrorDomain {}; }
 
-namespace javaless::semantic {
+namespace jl::semantic {
 template<>
 struct ErrorCodes<semantic_test::SwappedErrorDomain> {
-    class JAVALESS_TRIVIAL_ABI Code final {
+    class [[clang::trivial_abi]] Code final {
     public:
         [[nodiscard]] static consteval Code invalid_argument() noexcept { return Code(Value::invalid_argument); }
         [[nodiscard]] static consteval Code invalid_state() noexcept { return Code(Value::invalid_state); }
@@ -44,7 +44,7 @@ struct ErrorCodes<semantic_test::SwappedErrorDomain> {
 
 namespace {
 
-using namespace javaless;
+using namespace jl;
 
 int checks = 0;
 int failures = 0;
@@ -61,16 +61,16 @@ using TestContext = content::Context<>;
 
 struct MissingFinish : testing::fake::Backend {
     using WrongSignature = void() noexcept;
-    inline static WrongSignature* finish = nullptr;
+    [[maybe_unused]] inline static WrongSignature* finish = nullptr;
 };
 struct WrongResult : testing::fake::Backend {
     using WrongSignature = bool(ref<State>) noexcept;
-    inline static WrongSignature* redraw = nullptr;
+    [[maybe_unused]] inline static WrongSignature* redraw = nullptr;
 };
 struct ThrowingOperation : testing::fake::Backend {
     // A type-only negative fixture; no project throwing function is implemented.
     using ThrowingSignature = Status(ref<State>);
-    inline static ThrowingSignature* redraw = nullptr;
+    [[maybe_unused]] inline static ThrowingSignature* redraw = nullptr;
 };
 struct FrontendDomainBackend : testing::fake::Backend {
     using Domain = semantic::FrontendDomain<testing::fake::Backend>;

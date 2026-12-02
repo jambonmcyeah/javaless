@@ -2,6 +2,6 @@
 
 #include <javaless/backend/jni/context.hpp>
 
-namespace javaless {
+namespace jl {
 using Backend = backend::jni::Provider;
 }

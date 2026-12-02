@@ -13,17 +13,17 @@
 #include <string>
 #include <string_view>
 
-namespace javaless::ndk {
+namespace jl::backend::ndk {
 
-class JAVALESS_TRIVIAL_ABI ParcelErrorCode final {
+class [[clang::trivial_abi]] ParcelErrorCode final {
 public:
-    [[nodiscard]] static consteval ParcelErrorCode null_parcel() noexcept { return ParcelErrorCode(Value::null_parcel); }
-    [[nodiscard]] static consteval ParcelErrorCode invalid_argument() noexcept { return ParcelErrorCode(Value::invalid_argument); }
-    [[nodiscard]] static consteval ParcelErrorCode out_of_bounds() noexcept { return ParcelErrorCode(Value::out_of_bounds); }
-    [[nodiscard]] static consteval ParcelErrorCode data_changed() noexcept { return ParcelErrorCode(Value::data_changed); }
-    [[nodiscard]] static consteval ParcelErrorCode invalid_data() noexcept { return ParcelErrorCode(Value::invalid_data); }
-    [[nodiscard]] static consteval ParcelErrorCode allocation_limit() noexcept { return ParcelErrorCode(Value::allocation_limit); }
-    [[nodiscard]] static consteval ParcelErrorCode native_failure() noexcept { return ParcelErrorCode(Value::native_failure); }
+    [[nodiscard]] static constexpr ParcelErrorCode null_parcel() noexcept { return ParcelErrorCode(Value::null_parcel); }
+    [[nodiscard]] static constexpr ParcelErrorCode invalid_argument() noexcept { return ParcelErrorCode(Value::invalid_argument); }
+    [[nodiscard]] static constexpr ParcelErrorCode out_of_bounds() noexcept { return ParcelErrorCode(Value::out_of_bounds); }
+    [[nodiscard]] static constexpr ParcelErrorCode data_changed() noexcept { return ParcelErrorCode(Value::data_changed); }
+    [[nodiscard]] static constexpr ParcelErrorCode invalid_data() noexcept { return ParcelErrorCode(Value::invalid_data); }
+    [[nodiscard]] static constexpr ParcelErrorCode allocation_limit() noexcept { return ParcelErrorCode(Value::allocation_limit); }
+    [[nodiscard]] static constexpr ParcelErrorCode native_failure() noexcept { return ParcelErrorCode(Value::native_failure); }
     friend constexpr bool operator==(ParcelErrorCode, ParcelErrorCode) noexcept = default;
 
 private:
@@ -41,7 +41,7 @@ struct ParcelError {
     std::int32_t position;
     const char* detail; // Static diagnostic text; no owned allocation.
 
-    [[nodiscard]] JAVALESS_FORCE_INLINE std::string_view message() const noexcept { return detail ? detail : ""; }
+    [[nodiscard]] [[clang::always_inline]] inline std::string_view message() const noexcept { return detail ? detail : ""; }
 };
 
 template<class T>
@@ -51,7 +51,7 @@ inline constexpr std::size_t default_max_parcel_string_bytes = 1024 * 1024;
 
 // Owns exactly one public NDK AParcel. Unexpected dependency/allocation
 // exceptions terminate at the noexcept boundary; reported failures stay typed.
-class JAVALESS_TRIVIAL_ABI Parcel final {
+class [[clang::trivial_abi]] Parcel final {
 public:
     Parcel() noexcept = default;
     ~Parcel() noexcept;
@@ -64,28 +64,28 @@ public:
     // Object-free, in-memory Parcel bytes only. Rejects unaligned lengths:
     // AParcel_unmarshal would otherwise silently append alignment padding.
     [[nodiscard]] static ParcelResult<Parcel> from_bytes(std::span<const std::uint8_t> bytes) noexcept;
-    [[nodiscard]] JAVALESS_FORCE_INLINE AParcel* native_handle() const noexcept { return parcel_; }
+    [[nodiscard]] [[clang::always_inline]] inline AParcel* native_handle() const noexcept { return parcel_; }
     [[nodiscard]] AParcel* release() noexcept;
 
 private:
-    template<class> friend class ::javaless::ref;
-    Parcel(detail::BorrowedReferenceTag, const Parcel& owner) noexcept : parcel_(owner.parcel_) {}
+    template<class> friend class ::jl::ref;
+    Parcel(::jl::detail::BorrowedReferenceTag, const Parcel& owner) noexcept : parcel_(owner.parcel_) {}
     explicit Parcel(AParcel* parcel) noexcept : parcel_(parcel) {}
     AParcel* parcel_ = nullptr;
 };
 
 static_assert(sizeof(Parcel) == sizeof(AParcel*));
 
-} // namespace javaless::ndk
+} // namespace jl::backend::ndk
 
-namespace javaless {
+namespace jl {
 template<>
-inline constexpr bool enable_resource_ref<ndk::Parcel> = true;
-static_assert(ResourceReferenceOwner<ndk::Parcel>);
-static_assert(sizeof(ref<ndk::Parcel>) == sizeof(AParcel*));
-} // namespace javaless
+inline constexpr bool enable_resource_ref<backend::ndk::Parcel> = true;
+static_assert(ResourceReferenceOwner<backend::ndk::Parcel>);
+static_assert(sizeof(ref<backend::ndk::Parcel>) == sizeof(AParcel*));
+} // namespace jl
 
-namespace javaless::ndk {
+namespace jl::backend::ndk {
 
 // Borrows the parcel and its mutable cursor. Lifetime and exclusive cursor/data
 // access belong to the caller. The initial read limit never grows; changing the
@@ -94,9 +94,9 @@ class ParcelReader final {
 public:
     explicit ParcelReader(const AParcel* parcel) noexcept;
     explicit ParcelReader(ref<const Parcel> parcel) noexcept : ParcelReader(parcel->native_handle()) {}
-    [[nodiscard]] JAVALESS_FORCE_INLINE const AParcel* native_handle() const noexcept { return parcel_; }
+    [[nodiscard]] [[clang::always_inline]] inline const AParcel* native_handle() const noexcept { return parcel_; }
     [[nodiscard]] std::int32_t position() const noexcept;
-    [[nodiscard]] JAVALESS_FORCE_INLINE std::int32_t size() const noexcept { return limit_; }
+    [[nodiscard]] [[clang::always_inline]] inline std::int32_t size() const noexcept { return limit_; }
 
     [[nodiscard]] ParcelResult<void> set_position(std::int32_t position) noexcept;
     [[nodiscard]] ParcelResult<void> skip_bytes(std::int64_t bytes) noexcept;
@@ -127,7 +127,7 @@ class ParcelWriter final {
 public:
     explicit ParcelWriter(AParcel* parcel) noexcept : parcel_(parcel) {}
     explicit ParcelWriter(ref<Parcel> parcel) noexcept : ParcelWriter(parcel->native_handle()) {}
-    [[nodiscard]] JAVALESS_FORCE_INLINE AParcel* native_handle() const noexcept { return parcel_; }
+    [[nodiscard]] [[clang::always_inline]] inline AParcel* native_handle() const noexcept { return parcel_; }
     [[nodiscard]] std::int32_t position() const noexcept;
     [[nodiscard]] std::int32_t size() const noexcept;
     [[nodiscard]] ParcelResult<void> set_position(std::int32_t position) noexcept;
@@ -149,4 +149,4 @@ private:
     AParcel* parcel_;
 };
 
-} // namespace javaless::ndk
+} // namespace jl::backend::ndk

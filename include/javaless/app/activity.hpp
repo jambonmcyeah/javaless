@@ -6,7 +6,7 @@
 
 #include <memory>
 
-namespace javaless::app {
+namespace jl::app {
 
 // Application callbacks are virtual application policy, not backend dispatch.
 // All callbacks run serially on the application's thread. Canvas/input borrows
@@ -32,4 +32,4 @@ public:
 // The executable supplies exactly one entry implementation for Backend.
 [[nodiscard]] int run(int argc, char** argv, std::unique_ptr<Activity<>> activity) noexcept;
 
-} // namespace javaless::app
+} // namespace jl::app

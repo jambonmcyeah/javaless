@@ -2,6 +2,6 @@
 
 #include "backend.hpp"
 
-namespace javaless {
+namespace jl {
 using Backend = testing::fake::Backend;
 }

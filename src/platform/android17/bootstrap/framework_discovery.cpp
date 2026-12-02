@@ -4,7 +4,7 @@
 #include "bootstrap/dex_catalog.h"
 #include "bootstrap/parcel_compiler.h"
 #include "bootstrap/parcel_native_compiler.h"
-#include <javaless/ndk/parcel.hpp>
+#include <javaless/backend/ndk/parcel.hpp>
 #include "common/native_parcel_reader.h"
 
 #include <android/binder_parcel.h>
@@ -89,9 +89,9 @@ std::expected<std::uint32_t, std::string> ValidateOracle(
     bool application_info, const SerializedSample& sample) noexcept {
     if (sample.writer_end < 0 || static_cast<std::size_t>(sample.writer_end) != sample.bytes.size())
         return std::unexpected("public writer returned an incomplete sample");
-    auto parcel = javaless::ndk::Parcel::from_bytes(sample.bytes);
+    auto parcel = jl::backend::ndk::Parcel::from_bytes(sample.bytes);
     if (!parcel) return std::unexpected(std::string(parcel.error().message()));
-    javaless::ndk::ParcelReader reader(*parcel);
+    jl::backend::ndk::ParcelReader reader(*parcel);
     const std::int32_t prefix = application_info ? 4 : 0;
     // A new Parcel cannot refer back to a previously squashed object. Keep
     // this prefix outside both compiled constructor bodies.

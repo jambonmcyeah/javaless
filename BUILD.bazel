@@ -41,7 +41,7 @@ cc_library(
     name = "sdk",
     srcs = glob(["src/sdk/**/*.cpp"], allow_empty = True),
     hdrs = glob(["include/javaless/**/*.hpp"], exclude = [
-        "include/javaless/ndk/**", "include/javaless/core/**",
+        "include/javaless/backend/ndk/**", "include/javaless/core/**",
         "include/javaless/backend/**", "include/javaless/integration/**",
     ]) + ["include/javaless/core/error.hpp", "include/javaless/backend/selected.hpp"],
     strip_include_prefix = "include",
@@ -86,7 +86,7 @@ cc_library(
 cc_library(
     name = "ndk",
     srcs = ["src/platform/ndk/hardware_buffer.cpp"],
-    hdrs = ["include/javaless/ndk/hardware_buffer.hpp"],
+    hdrs = ["include/javaless/backend/ndk/hardware_buffer.hpp"],
     strip_include_prefix = "include",
     copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
     deps = [":core", ":backend_contracts", ":ndk_parcel"],
@@ -97,7 +97,7 @@ cc_library(
 cc_library(
     name = "ndk_parcel",
     srcs = ["src/platform/ndk/parcel.cpp"],
-    hdrs = ["include/javaless/ndk/parcel.hpp"],
+    hdrs = ["include/javaless/backend/ndk/parcel.hpp"],
     strip_include_prefix = "include",
     copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
     deps = [":core"],
@@ -116,7 +116,7 @@ cc_test(
         "tests/ndk_host/android/binder_parcel.h",
         "tests/ndk_host/android/binder_status.h",
         "src/platform/ndk/parcel.cpp",
-        "include/javaless/ndk/parcel.hpp",
+        "include/javaless/backend/ndk/parcel.hpp",
     ],
     includes = ["include", "tests/ndk_host"],
     # AOSP public headers contain Clang CFI/LTO attributes that GCC ignores.

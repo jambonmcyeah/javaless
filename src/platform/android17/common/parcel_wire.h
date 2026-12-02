@@ -1,6 +1,6 @@
 #pragma once
 
-#include "javaless/ndk/parcel.hpp"
+#include "javaless/backend/ndk/parcel.hpp"
 
 #include <cstdint>
 #include <expected>
@@ -28,7 +28,7 @@ struct Rect {
   int32_t bottom = 0;
 };
 
-using Reader = javaless::ndk::ParcelReader;
+using Reader = jl::backend::ndk::ParcelReader;
 
 // A failure retains only static text and scalar context. Field labels and the
 // eventual diagnostic string belong to the backend execution context, never

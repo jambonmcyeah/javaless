@@ -4,7 +4,7 @@
 #include "runtime/parcel_reader.h"
 #include "runtime/platform_binder.h"
 
-#include <javaless/ndk/parcel.hpp>
+#include <javaless/backend/ndk/parcel.hpp>
 
 #include <string>
 
@@ -121,7 +121,7 @@ Android17Backend::Result<bool> finishActivity(
   if (status != STATUS_OK) return failed("finishActivity: prepareTransaction failed", status);
   status = AParcel_writeStrongBinder(input.get(), token.get());
   if (status != STATUS_OK) return failed("finishActivity: writing the activity token failed", status);
-  javaless::ndk::ParcelWriter writer(input.get());
+  jl::backend::ndk::ParcelWriter writer(input.get());
   // Null result Intent presence, followed by the finish-task policy.
   for (const auto value : {result_code, int32_t{0}, finish_task}) {
     if (const auto written = writer.write_i32(value); !written)
@@ -143,7 +143,7 @@ Android17Backend::Result<bool> finishActivity(
     return std::unexpected(Android17Backend::Error{
         code, remote.getDescription(), remote.getExceptionCode()});
   }
-  javaless::ndk::ParcelReader reply(output.get());
+  jl::backend::ndk::ParcelReader reply(output.get());
   auto accepted = reply.read_bool();
   if (!accepted) return failed("finishActivity: invalid reply", accepted.error().native_status);
   return *accepted;

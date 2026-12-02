@@ -1,6 +1,5 @@
 #pragma once
 
-#include <javaless/core/abi.hpp>
 #include <javaless/core/build.hpp>
 
 #include <compare>
@@ -9,14 +8,14 @@
 #include <type_traits>
 #include <utility>
 
-namespace javaless {
+namespace jl {
 
 // Specialize for an unqualified resource-owner type before instantiating ref.
 // The owner must friend template<class> class ref and provide a private
 // noexcept constructor (detail::BorrowedReferenceTag, const Owner&) that copies
 // only the native resource identity: no retain, allocation, or ownership move.
 // This is an audited opt-in for a standard-layout, move-only, at-most-one-word
-// native identity wrapper, annotated JAVALESS_TRIVIAL_ABI. Larger/composite
+// native identity wrapper, annotated [[clang::trivial_abi]]. Larger/composite
 // owners retain ordinary T& storage. The trait cannot prove constructor intent.
 template<class T>
 inline constexpr bool enable_resource_ref = false;
@@ -34,15 +33,7 @@ inline constexpr bool is_ref<ref<T>> = true;
 
 template<class T>
 inline constexpr bool resource_ref_abi =
-#if defined(__clang__)
-#if __has_builtin(__is_trivially_relocatable)
     __is_trivially_relocatable(T);
-#else
-    true;
-#endif
-#else
-    true;
-#endif
 } // namespace detail
 
 // The declared borrowing contract plus mechanically checkable representation
@@ -75,7 +66,7 @@ concept ResourceReferenceOwner =
 // call, index, equality and three-way comparisons also forward directly.
 // Unexpected exceptions from an underlying operation terminate at noexcept.
 template<class T>
-class JAVALESS_TRIVIAL_ABI ref {
+class [[clang::trivial_abi]] ref {
     static_assert(!std::is_reference_v<T> && !std::is_void_v<T>);
 
 public:
@@ -114,20 +105,20 @@ public:
         return *this;
     }
 
-    [[nodiscard]] JAVALESS_FORCE_INLINE constexpr T& get() const noexcept { return object_; }
-    [[nodiscard]] JAVALESS_FORCE_INLINE constexpr T& operator*() const noexcept { return object_; }
-    [[nodiscard]] JAVALESS_FORCE_INLINE constexpr T* operator->() const noexcept { return std::addressof(object_); }
-    [[nodiscard]] JAVALESS_FORCE_INLINE constexpr operator T&() const noexcept { return object_; }
+    [[nodiscard]] [[clang::always_inline]] inline constexpr T& get() const noexcept { return object_; }
+    [[nodiscard]] [[clang::always_inline]] inline constexpr T& operator*() const noexcept { return object_; }
+    [[nodiscard]] [[clang::always_inline]] inline constexpr T* operator->() const noexcept { return std::addressof(object_); }
+    [[nodiscard]] [[clang::always_inline]] inline constexpr operator T&() const noexcept { return object_; }
 
     template<class... Args>
         requires requires(T& target, Args&&... args) { target(std::forward<Args>(args)...); }
-    JAVALESS_FORCE_INLINE constexpr decltype(auto) operator()(Args&&... args) const noexcept {
+    [[clang::always_inline]] inline constexpr decltype(auto) operator()(Args&&... args) const noexcept {
         return object_(std::forward<Args>(args)...);
     }
 
     template<class... Index>
         requires requires(T& target, Index&&... index) { target[std::forward<Index>(index)...]; }
-    JAVALESS_FORCE_INLINE constexpr decltype(auto) operator[](Index&&... index) const noexcept {
+    [[clang::always_inline]] inline constexpr decltype(auto) operator[](Index&&... index) const noexcept {
         return object_[std::forward<Index>(index)...];
     }
 
@@ -146,7 +137,7 @@ private:
 // the separate actual owner must keep the native resource alive throughout.
 template<class T>
     requires enable_resource_ref<std::remove_cv_t<T>>
-class JAVALESS_TRIVIAL_ABI ref<T> {
+class [[clang::trivial_abi]] ref<T> {
     static_assert(std::is_class_v<T> && !std::is_volatile_v<T>);
     using Owner = std::remove_const_t<T>;
     static_assert(ResourceReferenceOwner<T>,
@@ -176,22 +167,22 @@ public:
     ref& operator=(ref&&) noexcept = delete;
     ~ref() noexcept {}
 
-    [[nodiscard]] JAVALESS_FORCE_INLINE const Owner& get() const noexcept { return member_; }
-    [[nodiscard]] JAVALESS_FORCE_INLINE const Owner& operator*() const noexcept { return member_; }
-    [[nodiscard]] JAVALESS_FORCE_INLINE const Owner* operator->() const noexcept { return std::addressof(member_); }
-    [[nodiscard]] JAVALESS_FORCE_INLINE operator const Owner&() const & noexcept { return member_; }
+    [[nodiscard]] [[clang::always_inline]] inline const Owner& get() const noexcept { return member_; }
+    [[nodiscard]] [[clang::always_inline]] inline const Owner& operator*() const noexcept { return member_; }
+    [[nodiscard]] [[clang::always_inline]] inline const Owner* operator->() const noexcept { return std::addressof(member_); }
+    [[nodiscard]] [[clang::always_inline]] inline operator const Owner&() const & noexcept { return member_; }
     // An implicit reference into a temporary facade would dangle immediately.
     operator const Owner&() const && noexcept = delete;
 
     template<class... Args>
         requires requires(const Owner& target, Args&&... args) { target(std::forward<Args>(args)...); }
-    JAVALESS_FORCE_INLINE decltype(auto) operator()(Args&&... args) const noexcept {
+    [[clang::always_inline]] inline decltype(auto) operator()(Args&&... args) const noexcept {
         return member_(std::forward<Args>(args)...);
     }
 
     template<class... Index>
         requires requires(const Owner& target, Index&&... index) { target[std::forward<Index>(index)...]; }
-    JAVALESS_FORCE_INLINE decltype(auto) operator[](Index&&... index) const noexcept {
+    [[clang::always_inline]] inline decltype(auto) operator[](Index&&... index) const noexcept {
         return member_[std::forward<Index>(index)...];
     }
 
@@ -210,7 +201,7 @@ template<class T, class U>
     requires requires(const ref<T>& left, const ref<U>& right) {
         { left.get() == right.get() } -> std::convertible_to<bool>;
     }
-[[nodiscard]] JAVALESS_FORCE_INLINE constexpr bool operator==(const ref<T>& left, const ref<U>& right) noexcept {
+[[nodiscard]] [[clang::always_inline]] inline constexpr bool operator==(const ref<T>& left, const ref<U>& right) noexcept {
     return left.get() == right.get();
 }
 
@@ -219,21 +210,21 @@ template<class T, class U>
               requires(const ref<T>& left, const U& right) {
                   { left.get() == right } -> std::convertible_to<bool>;
               })
-[[nodiscard]] JAVALESS_FORCE_INLINE constexpr bool operator==(const ref<T>& left, const U& right) noexcept {
+[[nodiscard]] [[clang::always_inline]] inline constexpr bool operator==(const ref<T>& left, const U& right) noexcept {
     return left.get() == right;
 }
 
 template<class T, class U>
     requires requires(const ref<T>& left, const ref<U>& right) { left.get() <=> right.get(); }
-[[nodiscard]] JAVALESS_FORCE_INLINE constexpr auto operator<=>(const ref<T>& left, const ref<U>& right) noexcept {
+[[nodiscard]] [[clang::always_inline]] inline constexpr auto operator<=>(const ref<T>& left, const ref<U>& right) noexcept {
     return left.get() <=> right.get();
 }
 
 template<class T, class U>
     requires (!detail::is_ref<std::remove_cvref_t<U>> &&
               requires(const ref<T>& left, const U& right) { left.get() <=> right; })
-[[nodiscard]] JAVALESS_FORCE_INLINE constexpr auto operator<=>(const ref<T>& left, const U& right) noexcept {
+[[nodiscard]] [[clang::always_inline]] inline constexpr auto operator<=>(const ref<T>& left, const U& right) noexcept {
     return left.get() <=> right;
 }
 
-} // namespace javaless
+} // namespace jl

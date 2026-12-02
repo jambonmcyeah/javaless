@@ -4,7 +4,7 @@
 #include <javaless/core/result.hpp>
 #include <javaless/core/semantic.hpp>
 
-namespace javaless {
+namespace jl {
 
 template<class T = Backend>
 using ErrorCode = semantic::ErrorCode<semantic::FrontendDomain<T>>;
@@ -15,4 +15,4 @@ using Error = semantic::Error<semantic::FrontendDomain<T>>;
 template<class T = Backend>
 using Status = Result<void, Error<T>>;
 
-} // namespace javaless
+} // namespace jl

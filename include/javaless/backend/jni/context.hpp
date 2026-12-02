@@ -11,7 +11,7 @@
 #include <thread>
 #include <variant>
 
-namespace javaless::backend::jni {
+namespace jl::backend::jni {
 
 struct Domain {};
 using Types = backend::ContextTypes<Domain>;
@@ -84,11 +84,11 @@ struct Provider : Types {
     using State = jni::State;
     inline static constexpr auto kind = backend::Kind::jni;
 
-    [[nodiscard]] static JAVALESS_FORCE_INLINE Extent extent(ref<const State> state) noexcept { return state->extent_; }
-    [[nodiscard]] static JAVALESS_FORCE_INLINE std::string_view package_name(ref<const State> state) noexcept {
+    [[nodiscard]] [[clang::always_inline]] static inline Extent extent(ref<const State> state) noexcept { return state->extent_; }
+    [[nodiscard]] [[clang::always_inline]] static inline std::string_view package_name(ref<const State> state) noexcept {
         return state->package_;
     }
-    [[nodiscard]] static JAVALESS_FORCE_INLINE Capabilities capabilities(ref<const State>) noexcept {
+    [[nodiscard]] [[clang::always_inline]] static inline Capabilities capabilities(ref<const State>) noexcept {
         // Context/window calls alone implement no renderer or lifecycle loop.
         return {};
     }
@@ -98,4 +98,4 @@ struct Provider : Types {
 
 static_assert(backend::ContextBackend<Provider>);
 
-} // namespace javaless::backend::jni
+} // namespace jl::backend::jni

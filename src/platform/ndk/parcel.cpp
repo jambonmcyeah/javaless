@@ -1,9 +1,9 @@
-#include <javaless/ndk/parcel.hpp>
+#include <javaless/backend/ndk/parcel.hpp>
 
 #include <limits>
 #include <utility>
 
-namespace javaless::ndk {
+namespace jl::backend::ndk {
 namespace {
 
 constexpr auto max_position = std::numeric_limits<std::int32_t>::max();
@@ -369,4 +369,4 @@ ParcelResult<void> ParcelWriter::write_string(std::optional<std::string_view> va
     return {};
 }
 
-} // namespace javaless::ndk
+} // namespace jl::backend::ndk

@@ -15,7 +15,7 @@
 
 namespace {
 
-namespace reference = javaless::backend::jni;
+namespace reference = jl::backend::jni;
 int checks = 0;
 int failures = 0;
 
@@ -34,11 +34,11 @@ void require(bool condition, const char* description) noexcept {
     }
 }
 
-void clean(javaless::ref<JNIEnv> environment) noexcept {
+void clean(jl::ref<JNIEnv> environment) noexcept {
     require(!environment->ExceptionCheck(), "unexpected pending Java exception in harness");
 }
 
-[[nodiscard]] jfieldID field(javaless::ref<JNIEnv> environment, jobject object,
+[[nodiscard]] jfieldID field(jl::ref<JNIEnv> environment, jobject object,
         const char* name, const char* signature) noexcept {
     jclass type = environment->GetObjectClass(object);
     clean(environment);
@@ -50,23 +50,23 @@ void clean(javaless::ref<JNIEnv> environment) noexcept {
     return id;
 }
 
-[[nodiscard]] jint integer(javaless::ref<JNIEnv> environment, jobject object, const char* name) noexcept {
+[[nodiscard]] jint integer(jl::ref<JNIEnv> environment, jobject object, const char* name) noexcept {
     const jint value = environment->GetIntField(object, field(environment, object, name, "I"));
     clean(environment);
     return value;
 }
 
-void set_integer(javaless::ref<JNIEnv> environment, jobject object, const char* name, jint value) noexcept {
+void set_integer(jl::ref<JNIEnv> environment, jobject object, const char* name, jint value) noexcept {
     environment->SetIntField(object, field(environment, object, name, "I"), value);
     clean(environment);
 }
 
-void set_boolean(javaless::ref<JNIEnv> environment, jobject object, const char* name, bool value) noexcept {
+void set_boolean(jl::ref<JNIEnv> environment, jobject object, const char* name, bool value) noexcept {
     environment->SetBooleanField(object, field(environment, object, name, "Z"), value ? JNI_TRUE : JNI_FALSE);
     clean(environment);
 }
 
-[[nodiscard]] jobject object_field(javaless::ref<JNIEnv> environment, jobject object,
+[[nodiscard]] jobject object_field(jl::ref<JNIEnv> environment, jobject object,
         const char* name, const char* signature) noexcept {
     jobject value = environment->GetObjectField(object, field(environment, object, name, signature));
     clean(environment);
@@ -74,7 +74,7 @@ void set_boolean(javaless::ref<JNIEnv> environment, jobject object, const char* 
     return value;
 }
 
-void set_object(javaless::ref<JNIEnv> environment, jobject object, const char* name,
+void set_object(jl::ref<JNIEnv> environment, jobject object, const char* name,
         const char* signature, jobject value) noexcept {
     environment->SetObjectField(object, field(environment, object, name, signature), value);
     clean(environment);
@@ -91,28 +91,28 @@ template<class T>
     return error && error->operation == operation;
 }
 
-class FrontendProbe final : public javaless::app::Activity<> {
+class FrontendProbe final : public jl::app::Activity<> {
 public:
-    [[nodiscard]] javaless::Status<> on_create(javaless::ref<javaless::content::Context<>> context) noexcept override {
+    [[nodiscard]] jl::Status<> on_create(jl::ref<jl::content::Context<>> context) noexcept override {
         received_context.emplace(context);
         package = context->package_name();
         size = context->window()->extent();
         return context->window()->redraw();
     }
-    std::optional<javaless::ref<javaless::content::Context<>>> received_context;
+    std::optional<jl::ref<jl::content::Context<>>> received_context;
     std::string_view package;
-    javaless::graphics::Extent<> size{};
+    jl::graphics::Extent<> size{};
 };
 
-void exercise(javaless::ref<JNIEnv> environment) noexcept {
+void exercise(jl::ref<JNIEnv> environment) noexcept {
     using reference::State;
-    using Extent = javaless::graphics::Extent<>;
+    using Extent = jl::graphics::Extent<>;
     using BackendExtent = reference::Types::Extent;
     static_assert(noexcept(State::create(nullptr, nullptr)));
-    static_assert(noexcept(reference::Provider::finish(std::declval<javaless::ref<State>>())));
+    static_assert(noexcept(reference::Provider::finish(std::declval<jl::ref<State>>())));
     static_assert(!std::same_as<Extent, BackendExtent>);
     static_assert(!std::is_polymorphic_v<State>);
-    static_assert(!std::is_polymorphic_v<javaless::content::Context<>>);
+    static_assert(!std::is_polymorphic_v<jl::content::Context<>>);
     static_assert(noexcept(std::declval<State&>().refresh_window()));
     static_assert(std::is_nothrow_destructible_v<State>);
     static_assert(!std::is_move_constructible_v<State>);
@@ -155,8 +155,8 @@ void exercise(javaless::ref<JNIEnv> environment) noexcept {
         auto result = State::create(&environment.get(), activity);
         require(result.has_value(), "valid JNI backend");
         auto backend = std::move(*result);
-        auto context = javaless::integration::ContextAccess::create(*backend);
-        javaless::ref<javaless::content::Context<>> frontend = context;
+        auto context = jl::integration::ContextAccess::create(*backend);
+        jl::ref<jl::content::Context<>> frontend = context;
         auto frontend_window = frontend->window();
         check(frontend->package_name() == "org.javaless.jnifixture", "package comes from Activity.getPackageName");
         check(frontend_window->extent() == Extent{640, 480}, "initial extent comes from Java View getters");
@@ -170,11 +170,11 @@ void exercise(javaless::ref<JNIEnv> environment) noexcept {
               "shared Window redraw really invokes View.invalidate");
         check(frontend->finish().has_value() && integer(environment, activity, "finishCalls") == 1,
               "shared Context finish really invokes Activity.finish");
-        const bool capabilities_empty = frontend->capabilities() == javaless::os::Capabilities<>{};
+        const bool capabilities_empty = frontend->capabilities() == jl::os::Capabilities<>{};
         check(capabilities_empty, "partial facade does not advertise renderer, lifecycle, input or services");
 
         FrontendProbe probe;
-        javaless::app::ActivitySession<> session(probe, frontend);
+        jl::app::ActivitySession<> session(probe, frontend);
         check(session.create().has_value() && probe.received_context && std::addressof(**probe.received_context) == std::addressof(*frontend) &&
                   probe.package == frontend->package_name() && probe.size == Extent{640, 480},
               "statically selected ActivitySession can deliver the JNI Context to a frontend");
@@ -220,7 +220,7 @@ void exercise(javaless::ref<JNIEnv> environment) noexcept {
         set_boolean(environment, view, "throwInvalidate", true);
         check(java_failure(backend->request_redraw(), "View.invalidate"), "detailed redraw preserves its Java error alternative");
         const auto redraw = frontend_window->redraw();
-        check(!redraw && redraw.error().code == javaless::ErrorCode<>::platform_error() &&
+        check(!redraw && redraw.error().code == jl::ErrorCode<>::platform_error() &&
                   redraw.error().message.find("View.invalidate") != std::string::npos,
               "shared Window maps a Java failure into its existing Status contract");
         check(!environment->ExceptionCheck(), "failed redraw does not leave a pending Java exception");
@@ -229,7 +229,7 @@ void exercise(javaless::ref<JNIEnv> environment) noexcept {
         set_boolean(environment, activity, "throwFinish", true);
         check(java_failure(backend->request_finish(), "Activity.finish"), "detailed finish preserves its Java error alternative");
         const auto finish = frontend->finish();
-        check(!finish && finish.error().code == javaless::ErrorCode<>::platform_error(),
+        check(!finish && finish.error().code == jl::ErrorCode<>::platform_error(),
               "shared Context reports failed Java finish");
         set_boolean(environment, activity, "throwFinish", false);
 

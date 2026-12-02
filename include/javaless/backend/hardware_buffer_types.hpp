@@ -9,7 +9,7 @@
 #include <span>
 #include <type_traits>
 
-namespace javaless::backend {
+namespace jl::backend {
 
 template<class Fence>
 concept SyncFenceBackend = ResourceReferenceOwner<Fence> &&
@@ -66,4 +66,4 @@ concept HardwareBufferProvider = requires {
     requires std::same_as<typename Provider::HardwareBuffer::Fence, typename Provider::SyncFence>;
 };
 
-} // namespace javaless::backend
+} // namespace jl::backend

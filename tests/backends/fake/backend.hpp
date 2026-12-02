@@ -5,7 +5,7 @@
 #include <optional>
 #include <utility>
 
-namespace javaless::testing::fake {
+namespace jl::testing::fake {
 
 struct Domain {};
 using Types = backend::ContextTypes<Domain>;
@@ -53,4 +53,4 @@ struct Backend : Types {
 
 static_assert(backend::ContextBackend<Backend>);
 
-} // namespace javaless::testing::fake
+} // namespace jl::testing::fake

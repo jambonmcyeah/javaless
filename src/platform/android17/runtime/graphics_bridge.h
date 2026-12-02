@@ -27,7 +27,7 @@ struct RgbaFrame {
 // The caller consumes the outer AIDL typed-object presence marker first.
 class GraphicsBridge {
 public:
-    using DrawFrame = std::function<Android17Backend::Status(javaless::ref<RgbaFrame>)>;
+    using DrawFrame = std::function<Android17Backend::Status(jl::ref<RgbaFrame>)>;
 
     GraphicsBridge();
     ~GraphicsBridge();

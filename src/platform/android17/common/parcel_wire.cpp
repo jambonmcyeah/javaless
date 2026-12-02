@@ -5,7 +5,7 @@
 namespace execapp::parcel_wire {
 namespace {
 
-Error TransportError(const javaless::ndk::ParcelError& error) noexcept {
+Error TransportError(const jl::backend::ndk::ParcelError& error) noexcept {
   return Error{.message = error.message(), .native_status = error.native_status};
 }
 

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <javaless/ndk/parcel.hpp>
+#include <javaless/backend/ndk/parcel.hpp>
 
 #include <cstdint>
 #include <utility>
@@ -25,8 +25,8 @@ public:
     ParcelFixture(ParcelFixture&&) = delete;
     ParcelFixture& operator=(ParcelFixture&&) = delete;
 
-    [[nodiscard]] javaless::ndk::ParcelReader reader() const noexcept {
-        return javaless::ndk::ParcelReader(&parcel_);
+    [[nodiscard]] jl::backend::ndk::ParcelReader reader() const noexcept {
+        return jl::backend::ndk::ParcelReader(&parcel_);
     }
     [[nodiscard]] const AParcel* native_handle() const noexcept { return &parcel_; }
 

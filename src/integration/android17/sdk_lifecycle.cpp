@@ -7,9 +7,9 @@
 namespace execapp {
 namespace {
 
-using javaless::ref;
-using ActivitySession = javaless::app::ActivitySession<>;
-using ActivityState = javaless::app::ActivityState<>;
+using jl::ref;
+using ActivitySession = jl::app::ActivitySession<>;
+using ActivityState = jl::app::ActivityState<>;
 
 // Explicit mapping keeps the version backend independent of the public enum's
 // representation. These positions follow AOSP's ON_CREATE..ON_DESTROY order.
@@ -37,13 +37,13 @@ std::optional<std::size_t> position(LifecycleTarget target) noexcept {
     return std::nullopt;
 }
 
-using Callback = javaless::Status<> (ActivitySession::*)() noexcept;
+using Callback = jl::Status<> (ActivitySession::*)() noexcept;
 constexpr std::array<Callback, 6> callbacks{
     nullptr, &ActivitySession::start, &ActivitySession::resume,
     &ActivitySession::pause, &ActivitySession::stop, &ActivitySession::destroy,
 };
 
-javaless::Status<> advance(ref<ActivitySession> session, std::size_t first, std::size_t last) noexcept {
+jl::Status<> advance(ref<ActivitySession> session, std::size_t first, std::size_t last) noexcept {
     for (auto next = first; next <= last; ++next) {
         if (auto result = (session.get().*callbacks[next])(); !result) {
             return result;
@@ -54,15 +54,15 @@ javaless::Status<> advance(ref<ActivitySession> session, std::size_t first, std:
 
 } // namespace
 
-javaless::Status<> apply_lifecycle_request(ref<ActivitySession> session, LifecycleTarget target) noexcept {
+jl::Status<> apply_lifecycle_request(ref<ActivitySession> session, LifecycleTarget target) noexcept {
     const auto start = position(session->state());
     const auto finish = position(target);
     if (!finish) {
-        return std::unexpected(javaless::Error<>{javaless::ErrorCode<>::invalid_argument(),
+        return std::unexpected(jl::Error<>{jl::ErrorCode<>::invalid_argument(),
                                               "Invalid Android lifecycle target"});
     }
     if (!start) {
-        return std::unexpected(javaless::Error<>{javaless::ErrorCode<>::invalid_state(),
+        return std::unexpected(jl::Error<>{jl::ErrorCode<>::invalid_state(),
                                               "Android lifecycle request preceded activity creation"});
     }
     if (*start == *finish) {
@@ -71,7 +71,7 @@ javaless::Status<> apply_lifecycle_request(ref<ActivitySession> session, Lifecyc
         return (session.get().*callbacks[*finish])();
     }
     if (*start == 5) {
-        return std::unexpected(javaless::Error<>{javaless::ErrorCode<>::invalid_state(),
+        return std::unexpected(jl::Error<>{jl::ErrorCode<>::invalid_state(),
                                               "A destroyed activity needs a new session"});
     }
     if (*start < *finish) {

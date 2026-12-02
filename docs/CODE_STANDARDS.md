@@ -42,12 +42,12 @@ a small inline semantic mapping. Preserve useful native diagnostic values as
 payloads and move owned diagnostics rather than allocating a second copy.
 
 Use closed classes for API codes. Named factories such as
-`ErrorCode<>::invalid_argument()` are **`static consteval` and `noexcept`**.
+`ErrorCode<>::invalid_argument()` are **`static constexpr` and `noexcept`**.
 Construction and the stored representation stay private; expose equality but no
-public integer construction or conversion. Apply `JAVALESS_TRIVIAL_ABI` to these
+public integer construction or conversion. Apply `[[clang::trivial_abi]]` to these
 small code value classes in both domains. Their internal discriminant is an
-implementation detail, with no fixed numeric identity. Factory creation is an
-immediate operation; ordinary code values can still be copied, compared, mapped,
+implementation detail, with no fixed numeric identity. Factories may run at compile time or at runtime, including when a JNI backend
+obtains a value only at runtime. Code values can be copied, compared, mapped,
 and returned in runtime `std::expected` results. Mappings remain `constexpr`
 where they must also accept runtime values.
 
@@ -62,7 +62,7 @@ storage, and `std::string_view` for borrowed text. Use strong types or explicit
 units when two numeric values could be confused. Document the lifetime of every
 borrowed view, handle, callback argument, and returned reference.
 
-Use `std::expected<T, E>` (`javaless::Result<T, E>`) for expected operational
+Use `std::expected<T, E>` (`jl::Result<T, E>`) for expected operational
 failures. Give an API a domain-specific error type. If it has several distinct
 possible error types, use `std::variant<ErrorA, ErrorB, ...>` as `E`; callers can
 handle the alternatives explicitly with `std::visit`. Error alternatives should
@@ -153,7 +153,7 @@ identity instead store a non-owning facade in a union and suppress its destructo
 Creating, copying, and destroying that borrow must not allocate, retain, release,
 or add a pointer-to-owner indirection. This applies equally when a frontend owner
 contains a backend owner by value. Annotate all required owner and borrow levels
-with `JAVALESS_TRIVIAL_ABI` and inspect generated code for supported Clang ABIs;
+with `[[clang::trivial_abi]]` and inspect generated code for supported Clang ABIs;
 pointer-sized storage by itself does not establish a native-pointer call ABI.
 
 Resource borrows expose const owner access so ownership cannot be released or

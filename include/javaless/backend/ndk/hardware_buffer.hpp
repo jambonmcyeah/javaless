@@ -12,22 +12,22 @@
 #include <span>
 #include <utility>
 
-namespace javaless::graphics {
+namespace jl::graphics {
 template<backend::HardwareBufferProvider> class HardwareBuffer;
 template<backend::HardwareBufferProvider> class SyncFence;
-} // namespace javaless::graphics
+} // namespace jl::graphics
 
-namespace javaless::ndk {
+namespace jl::backend::ndk {
 class HardwareBuffer;
 class SyncFence;
-} // namespace javaless::ndk
+} // namespace jl::backend::ndk
 
-namespace javaless {
-template<> inline constexpr bool enable_resource_ref<ndk::HardwareBuffer> = true;
-template<> inline constexpr bool enable_resource_ref<ndk::SyncFence> = true;
-} // namespace javaless
+namespace jl {
+template<> inline constexpr bool enable_resource_ref<backend::ndk::HardwareBuffer> = true;
+template<> inline constexpr bool enable_resource_ref<backend::ndk::SyncFence> = true;
+} // namespace jl
 
-namespace javaless::ndk {
+namespace jl::backend::ndk {
 
 struct NdkDomain {};
 using ErrorCode = semantic::ErrorCode<NdkDomain>;
@@ -56,10 +56,10 @@ public:
     [[nodiscard]] int release() noexcept;
 
 private:
-    template<class> friend class javaless::ref;
+    template<class> friend class jl::ref;
     template<backend::HardwareBufferProvider> friend class graphics::SyncFence;
     explicit SyncFence(int descriptor) noexcept : descriptor_(descriptor) {}
-    SyncFence(javaless::detail::BorrowedReferenceTag, const SyncFence& owner) noexcept
+    SyncFence(jl::detail::BorrowedReferenceTag, const SyncFence& owner) noexcept
         : descriptor_(owner.descriptor_) {}
     int descriptor_ = -1;
 };
@@ -98,10 +98,10 @@ public:
         std::optional<ref<const SyncFence>> acquire_fence = std::nullopt) const noexcept;
 
 private:
-    template <class> friend class javaless::ref;
+    template <class> friend class jl::ref;
     template<backend::HardwareBufferProvider> friend class graphics::HardwareBuffer;
     explicit HardwareBuffer(AHardwareBuffer* owned_buffer) noexcept;
-    HardwareBuffer(javaless::detail::BorrowedReferenceTag,
+    HardwareBuffer(jl::detail::BorrowedReferenceTag,
                    const HardwareBuffer& owner) noexcept : buffer_(owner.buffer_) {}
     AHardwareBuffer* buffer_ = nullptr;
 };
@@ -195,4 +195,4 @@ static_assert(sizeof(HardwareBuffer) == sizeof(AHardwareBuffer*));
 static_assert(sizeof(SyncFence) == sizeof(int));
 static_assert(backend::HardwareBufferBackend<HardwareBuffer>);
 
-} // namespace javaless::ndk
+} // namespace jl::backend::ndk
