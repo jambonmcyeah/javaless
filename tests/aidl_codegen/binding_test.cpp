@@ -20,11 +20,11 @@
 #include <vector>
 
 namespace {
-namespace detail = backend::android17::os::detail;
-namespace exercise = backend::android17::os::generated::nexercise;
-namespace arrays = backend::android17::os::generated::narrays;
-namespace older = backend::android17::os::generated::nservice16;
-namespace newer = backend::android17::os::generated::nservice17;
+namespace detail = backend::common::os::detail;
+namespace exercise = fixture::generated::nexercise;
+namespace arrays = fixture::generated::narrays;
+namespace older = fixture::generated::nservice16;
+namespace newer = fixture::generated::nservice17;
 
 int checks = 0;
 int failures = 0;

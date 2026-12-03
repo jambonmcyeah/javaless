@@ -1,4 +1,4 @@
-#include "backend/android17/os/bootstrap/native/codec_schema.hpp"
+#include "backend/common/os/bootstrap/codec_schema.hpp"
 
 #include <llvm/IR/DataLayout.h>
 #include <llvm/IR/DerivedTypes.h>
@@ -11,7 +11,7 @@
 #include <unordered_set>
 #include <utility>
 
-namespace backend::android17::os::detail {
+namespace backend::common::os::detail {
 namespace {
 
 constexpr std::size_t max_schema_types = 8192;
@@ -455,4 +455,4 @@ std::expected<CodecLlvmBindings, CodecLayoutError> build_codec_llvm_bindings(
     return Builder{schema, context, layout}.build();
 }
 
-} // namespace backend::android17::os::detail
+} // namespace backend::common::os::detail

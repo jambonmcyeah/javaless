@@ -17,6 +17,7 @@ def android17_rect_codec_bindings():
     )
     aidl_bindings(
         name = "android17_rect_bindings",
+        generator = "//:android17_codec_generator",
         srcs = ["src/backend/android17/os/protocol/android/graphics/Rect.aidl"],
         include_roots = ["src/backend/android17/os/protocol"],
         platform = "android17",
@@ -47,10 +48,10 @@ def android17_rect_codec_bindings():
     cc_library(
         name = "android17_rect_abi",
         hdrs = [":android17_rect_c", ":android17_rect_cpp"],
-        deps = [":android17_codec_abi"],
+        deps = [":codec_abi"],
     )
     cc_library(
         name = "android17_rect_llvm",
         hdrs = [":android17_rect_llvm_header"],
-        deps = [":android17_rect_abi", ":android17_codec_schema"],
+        deps = [":android17_rect_abi", ":codec_schema"],
     )

@@ -32,18 +32,18 @@ def _aidl_bindings_impl(ctx):
     args.add("--")
     args.add_all(ctx.files.srcs)
     inputs = ctx.files.srcs + ctx.files.imports + ctx.files.semantic_schemas + ctx.files.semantic_imports + ctx.files.semantic_evidence
-    command = ctx.executable._generator
+    command = ctx.executable.generator
     arguments = [args]
     tools = []
     if ctx.file.semantic_projection:
         inputs.append(ctx.file.semantic_projection)
         manifest_args = ctx.actions.args()
-        manifest_args.add("--generator", ctx.executable._generator.path)
+        manifest_args.add("--generator", ctx.executable.generator.path)
         manifest_args.add("--semantic-projection", ctx.file.semantic_projection.path)
         manifest_args.add("--")
         arguments = [manifest_args, args]
         command = ctx.executable._projection_generator
-        tools.append(ctx.attr._generator[DefaultInfo].files_to_run)
+        tools.append(ctx.attr.generator[DefaultInfo].files_to_run)
     ctx.actions.run(
         executable = command,
         arguments = arguments,
@@ -76,7 +76,9 @@ aidl_bindings = rule(
         "semantic_revision": attr.string(),
         "semantic_evidence": attr.label_list(allow_files = True),
         "sized_semantic_records": attr.string_list(),
-        "_generator": attr.label(default = "//tools/aidl_codegen:generate", executable = True, cfg = "exec"),
+        # Version selection is an explicit dependency. The rule never defaults
+        # arbitrary source inputs to an Android 17 generator.
+        "generator": attr.label(mandatory = True, executable = True, cfg = "exec"),
         "_projection_generator": attr.label(default = "//tools/aidl_codegen:generate_projection", executable = True, cfg = "exec"),
     },
 )

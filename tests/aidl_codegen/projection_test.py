@@ -115,9 +115,15 @@ class ProjectionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unique"):
             self.verify()
 
-    def test_unknown_dex_method_contract_fails(self):
+    def test_entry_contract_is_preserved_for_selected_target(self):
         self.manifest["methods"]["reader"]["name"] = "unsupportedReader"
-        with self.assertRaisesRegex(ValueError, "unsupported DEX"):
+        arguments = self.verify()
+        self.assertIn("--semantic-reader", arguments)
+        self.assertIn("android.graphics.Rect:unsupportedReader:(Landroid/os/Parcel;)V", arguments)
+
+    def test_malformed_entry_identity_fails(self):
+        self.manifest["methods"]["reader"]["name"] = "invalid:name"
+        with self.assertRaisesRegex(ValueError, "entry name"):
             self.verify()
 
     def test_mismatched_build_identity_fails(self):

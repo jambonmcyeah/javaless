@@ -1,9 +1,26 @@
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("//tools/aidl_codegen:defs.bzl", "aidl_bindings")
 load("@rules_python//python:defs.bzl", "py_test")
 
 package(default_visibility = ["//visibility:public"])
+
+cc_library(
+    name = "fixture_target",
+    testonly = True,
+    hdrs = ["target.hpp"],
+    deps = ["//tools/aidl_codegen:emitter"],
+)
+
+cc_binary(
+    name = "generate_fixture",
+    testonly = True,
+    srcs = ["generator.cpp"],
+    copts = ["-std=c++2c"],
+    linkstatic = True,
+    deps = [":fixture_target", "//tools/aidl_codegen:driver"],
+)
 
 cc_test(
     name = "normalize_test",
@@ -25,11 +42,13 @@ cc_test(
     copts = ["-std=c++2c"],
     linkstatic = True,
     target_compatible_with = ["@platforms//os:linux"],
-    deps = ["//tools/aidl_codegen:emitter"],
+    deps = [":fixture_target", "//:android17_codec_target", "//tools/aidl_codegen:emitter"],
 )
 
 aidl_bindings(
     name = "exercise_bindings",
+    testonly = True,
+    generator = ":generate_fixture",
     srcs = ["//tests/aidl:fixtures/positive/jl/fixture/IExercise.aidl"],
     imports = ["//tests/aidl:inputs"],
     include_roots = ["tests/aidl/fixtures/positive"],
@@ -40,6 +59,8 @@ aidl_bindings(
 
 aidl_bindings(
     name = "arrays_bindings",
+    testonly = True,
+    generator = ":generate_fixture",
     srcs = ["//tests/aidl:fixtures/codegen/codec/fixture/IArrays.aidl"],
     imports = ["//tests/aidl:inputs"],
     include_roots = ["tests/aidl/fixtures/codegen"],
@@ -50,6 +71,8 @@ aidl_bindings(
 
 aidl_bindings(
     name = "service16_bindings",
+    testonly = True,
+    generator = ":generate_fixture",
     srcs = ["//tests/aidl:android16/android/os/IServiceManager.aidl"],
     imports = ["//tests/aidl:inputs"],
     include_roots = ["tests/aidl/android16"],
@@ -60,6 +83,8 @@ aidl_bindings(
 
 aidl_bindings(
     name = "service17_bindings",
+    testonly = True,
+    generator = ":generate_fixture",
     srcs = ["//tests/aidl:android17/android/os/IServiceManager.aidl"],
     imports = ["//tests/aidl:inputs"],
     include_roots = ["tests/aidl/android17"],
@@ -68,27 +93,29 @@ aidl_bindings(
     unit = "service17",
 )
 
-filegroup(name = "exercise_c", srcs = [":exercise_bindings"], output_group = "c")
-filegroup(name = "exercise_cpp", srcs = [":exercise_bindings"], output_group = "cpp")
-filegroup(name = "exercise_llvm", srcs = [":exercise_bindings"], output_group = "llvm")
-filegroup(name = "arrays_c", srcs = [":arrays_bindings"], output_group = "c")
-filegroup(name = "arrays_cpp", srcs = [":arrays_bindings"], output_group = "cpp")
-filegroup(name = "arrays_llvm", srcs = [":arrays_bindings"], output_group = "llvm")
-filegroup(name = "service16_c", srcs = [":service16_bindings"], output_group = "c")
-filegroup(name = "service16_llvm", srcs = [":service16_bindings"], output_group = "llvm")
-filegroup(name = "service17_c", srcs = [":service17_bindings"], output_group = "c")
-filegroup(name = "service17_llvm", srcs = [":service17_bindings"], output_group = "llvm")
+filegroup(testonly = True, name = "exercise_c", srcs = [":exercise_bindings"], output_group = "c")
+filegroup(testonly = True, name = "exercise_cpp", srcs = [":exercise_bindings"], output_group = "cpp")
+filegroup(testonly = True, name = "exercise_llvm", srcs = [":exercise_bindings"], output_group = "llvm")
+filegroup(testonly = True, name = "arrays_c", srcs = [":arrays_bindings"], output_group = "c")
+filegroup(testonly = True, name = "arrays_cpp", srcs = [":arrays_bindings"], output_group = "cpp")
+filegroup(testonly = True, name = "arrays_llvm", srcs = [":arrays_bindings"], output_group = "llvm")
+filegroup(testonly = True, name = "service16_c", srcs = [":service16_bindings"], output_group = "c")
+filegroup(testonly = True, name = "service16_llvm", srcs = [":service16_bindings"], output_group = "llvm")
+filegroup(testonly = True, name = "service17_c", srcs = [":service17_bindings"], output_group = "c")
+filegroup(testonly = True, name = "service17_llvm", srcs = [":service17_bindings"], output_group = "llvm")
 
 cc_library(
     name = "generated_c_abi",
     hdrs = [":exercise_c", ":exercise_cpp", ":arrays_c", ":arrays_cpp", ":service16_c", ":service17_c"],
-    deps = ["//:android17_codec_abi"],
+    testonly = True,
+    deps = ["//:codec_abi", "//:backend_contracts"],
 )
 
 cc_library(
     name = "generated_llvm_bindings",
     hdrs = [":exercise_llvm", ":arrays_llvm", ":service16_llvm", ":service17_llvm"],
-    deps = [":generated_c_abi", "//:android17_codec_schema"],
+    testonly = True,
+    deps = [":generated_c_abi", "//:codec_schema"],
 )
 
 cc_test(
@@ -96,6 +123,18 @@ cc_test(
     srcs = ["generated_c_test.c"],
     copts = ["-std=c17"],
     deps = [":generated_c_abi"],
+)
+
+cc_test(
+    name = "generated_calls_test",
+    srcs = [
+        "generated_calls_test.cpp",
+        "//:codec_abi_implementation",
+        "//:portable_codec_test_backend",
+    ],
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
+    local_defines = ['JAVALESS_BACKEND_CONFIG=\\"tests/backends/codec/config.hpp\\"'],
+    deps = [":generated_c_abi", "//:codec_abi"],
 )
 
 cc_test(
@@ -118,7 +157,7 @@ py_test(
     name = "projection_cli_test",
     srcs = ["projection_cli_test.py"],
     main = "projection_cli_test.py",
-    args = ["--generator", "$(location //tools/aidl_codegen:generate)"],
-    data = ["//:android17_rect_source_inputs", "//tools/aidl_codegen:generate"],
+    args = ["--generator", "$(location //:android17_codec_generator)"],
+    data = ["//:android17_rect_source_inputs", "//:android17_codec_generator"],
     deps = ["//tools/aidl_codegen:projection_validation"],
 )

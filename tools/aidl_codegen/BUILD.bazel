@@ -1,5 +1,4 @@
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
-load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_python//python:defs.bzl", "py_binary", "py_library")
 
 package(default_visibility = ["//visibility:public"])
@@ -24,9 +23,10 @@ cc_library(
     deps = [":model", "@execapp_system_llvm//:llvm"],
 )
 
-cc_binary(
-    name = "generate",
-    srcs = ["main.cpp"],
+cc_library(
+    name = "driver",
+    srcs = ["driver.cpp"],
+    hdrs = ["driver.hpp"],
     copts = ["-std=c++2c"],
     linkstatic = True,
     target_compatible_with = ["@platforms//os:linux"],

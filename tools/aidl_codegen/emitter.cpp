@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <bit>
 #include <cstdint>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <optional>
@@ -18,6 +19,43 @@ namespace tools::aidl::codegen {
 namespace {
 
 constexpr std::uint32_t no_type = UINT32_MAX;
+
+bool namespace_name(std::string_view name) noexcept {
+    // Deliberately admit a conservative ASCII subset. Besides keywords, reject
+    // contextual language names and implementation/standard-library reserves;
+    // a target must not make successful emission produce an invalid namespace.
+    constexpr std::string_view reserved[]{
+        "alignas", "alignof", "and", "and_eq", "asm", "auto", "bitand", "bitor", "bool", "break",
+        "case", "catch", "char", "char8_t", "char16_t", "char32_t", "class", "co_await", "co_return",
+        "co_yield", "compl", "concept", "const", "consteval", "constexpr", "constinit", "const_cast",
+        "continue", "contract_assert", "decltype", "default", "delete", "do", "double", "dynamic_cast",
+        "else", "enum", "explicit", "export", "extern", "false", "final", "float", "for", "friend",
+        "goto", "if", "import", "inline", "int", "long", "module", "mutable", "namespace", "new",
+        "noexcept", "not", "not_eq", "nullptr", "operator", "or", "or_eq", "override", "private",
+        "protected", "public", "register", "reinterpret_cast", "requires", "return", "short", "signed",
+        "sizeof", "static", "static_assert", "static_cast", "struct", "switch", "template", "this",
+        "thread_local", "throw", "true", "try", "typedef", "typeid", "typename", "union", "unsigned",
+        "using", "virtual", "void", "volatile", "wchar_t", "while", "xor", "xor_eq",
+    };
+    if (name.empty()) return false;
+    while (!name.empty()) {
+        const auto end = name.find("::");
+        const auto part = name.substr(0, end);
+        if (part.empty() || !((part.front() >= 'a' && part.front() <= 'z') ||
+            (part.front() >= 'A' && part.front() <= 'Z')) ||
+            !std::ranges::all_of(part, [](unsigned char value) noexcept {
+                return (value >= 'a' && value <= 'z') || (value >= 'A' && value <= 'Z') ||
+                    (value >= '0' && value <= '9') || value == '_';
+            }) || part.find("__") != std::string_view::npos ||
+            std::ranges::find(reserved, part) != std::end(reserved) ||
+            (part.starts_with("std") && std::ranges::all_of(part.substr(3), [](char value) noexcept {
+                return value >= '0' && value <= '9';
+            }))) return false;
+        if (end == std::string_view::npos) return true;
+        name.remove_prefix(end + 2);
+    }
+    return false;
+}
 
 std::string identifier(std::string_view text) noexcept {
     constexpr std::string_view digits = "0123456789abcdef";
@@ -109,6 +147,8 @@ struct PlannedType {
     std::vector<PlannedField> fields{};
     std::vector<Enumerator> enumerators{};
     std::string sequence_encoding = "none";
+    SemanticRecordProjection::Entry reader{};
+    SemanticRecordProjection::Entry writer{};
 };
 
 struct PlannedOperation {
@@ -127,10 +167,15 @@ struct PlannedOperation {
 
 class Planner final {
 public:
-    Planner(const Model& model, const EmitOptions& options) noexcept
-        : model_(model), options_(options), prefix_("javaless_codec_v1_" + identifier(options.unit) + "_") {}
+    Planner(const Model& model, const EmitOptions& options, TargetIdentity target) noexcept
+        : model_(model), options_(options), target_(target),
+          prefix_("codec_v1_" + identifier(options.unit) + "_") {}
 
     [[nodiscard]] std::expected<GeneratedFiles, EmitError> run() noexcept {
+        if (target_.name.empty() || !namespace_name(target_.cpp_namespace) || target_.codec_abi_version != 1) {
+            return std::unexpected(EmitError{EmitErrorCode::invalid_model(), {}, {},
+                "Generation target needs an identity, a C++ namespace and supported codec ABI version"});
+        }
         if (options_.unit.empty() || options_.c_header.empty() ||
             !std::ranges::all_of(options_.c_header, [](unsigned char c) noexcept {
                 return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
@@ -193,6 +238,8 @@ public:
                 .framing = projection != projections_.end() ?
                     (projection->second->sized_parcelable ? "sized_parcelable" : "none") :
                     kind == "record" ? "sized_parcelable" : kind == "union_type" ? "union_tag" : "none",
+                .reader = projection != projections_.end() ? projection->second->reader : SemanticRecordProjection::Entry{},
+                .writer = projection != projections_.end() ? projection->second->writer : SemanticRecordProjection::Entry{},
             });
         }
         for (std::uint32_t index = 0; index < model_.declarations.size(); ++index) {
@@ -313,7 +360,7 @@ private:
             case BuiltinKind::long_integer: type.kind = "long_integer"; type.c_type = "int64_t"; break;
             case BuiltinKind::floating: type.kind = "floating"; type.c_type = "float"; break;
             case BuiltinKind::double_precision: type.kind = "double_precision"; type.c_type = "double"; break;
-            case BuiltinKind::string: type.kind = "string"; type.c_type = "javaless_codec_string"; break;
+            case BuiltinKind::string: type.kind = "string"; type.c_type = "codec_string"; break;
             case BuiltinKind::binder: type.kind = "binder"; break;
             case BuiltinKind::file_descriptor: type.kind = "file_descriptor"; type.c_type = "int32_t"; break;
             case BuiltinKind::parcel_file_descriptor: type.kind = "parcel_file_descriptor"; type.c_type = "int32_t"; break;
@@ -508,7 +555,9 @@ private:
 
     std::string fingerprint() const noexcept {
         std::ostringstream identity;
-        identity << "javaless-codec-abi-v1\n" << quoted(options_.unit) << '\n'
+        identity << "codec-abi-v1\n" << quoted(target_.name) << '\n'
+                 << quoted(target_.cpp_namespace) << ':' << target_.codec_abi_version << '\n'
+                 << quoted(options_.unit) << '\n'
                  << quoted(model_.sources.platform) << '\n' << quoted(model_.sources.revision)
                  << '\n' << quoted(model_.sources.frontend_revision) << '\n';
         auto inputs = model_.sources.inputs;
@@ -517,7 +566,9 @@ private:
         for (const auto& [name, projection] : projections_) {
             identity << "projection:" << quoted(name) << ':' << quoted(projection->java_class_descriptor)
                      << ':' << quoted(projection->sources.platform) << ':' << quoted(projection->sources.revision)
-                     << ':' << projection->sized_parcelable << '\n';
+                     << ':' << projection->sized_parcelable << '\n'
+                     << quoted(projection->reader.name) << ':' << quoted(projection->reader.descriptor) << '\n'
+                     << quoted(projection->writer.name) << ':' << quoted(projection->writer.descriptor) << '\n';
             auto projection_inputs = projection->sources.inputs;
             std::ranges::sort(projection_inputs, {}, &SourceInput::path);
             for (const auto& input : projection_inputs) identity << quoted(input.path) << ':' << quoted(input.content_id) << '\n';
@@ -583,13 +634,13 @@ private:
     std::string c_header(std::string_view identity) const noexcept {
         std::ostringstream out;
         out << "/* Generated from one resolved AIDL model. Do not edit. */\n#pragma once\n\n"
-            << "#include <backend/android17/os/codec_abi.h>\n\n"
+            << "#include <sdk/os/codec_abi.h>\n\n"
             << "#define " << prefix_ << "schema_id " << quoted(identity) << "\n"
             << "#define " << prefix_ << "abi_version UINT32_C(1)\n\n";
         for (const auto& type : types_) {
             if (compound(type)) out << "typedef struct " << type.c_type << ' ' << type.c_type << ";\n";
             else if (type.kind == "opaque") out << "typedef struct " << type.c_type << "_opaque* " << type.c_type << ";\n";
-            else if (type.kind == "binder") out << "typedef AIBinder* " << type.c_type << ";\n";
+            else if (type.kind == "binder") out << "typedef codec_binder* " << type.c_type << ";\n";
         }
         out << '\n';
         for (const auto index : order_) {
@@ -620,24 +671,25 @@ private:
                 out << "};\n";
             }
         }
-        out << "\n#ifdef __cplusplus\n#define JAVALESS_GENERATED_NOEXCEPT noexcept\nextern \"C\" {\n"
-            << "#else\n#define JAVALESS_GENERATED_NOEXCEPT\n#endif\n\n";
+        out << "\n#ifdef __cplusplus\n#define CODEC_GENERATED_NOEXCEPT noexcept\nextern \"C\" {\n"
+            << "#else\n#define CODEC_GENERATED_NOEXCEPT\n#endif\n\n";
         for (const auto& operation : operations_) {
-            out << "javaless_codec_status " << operation.symbol << "(javaless_codec_call*, "
+            out << "codec_status " << operation.symbol << "(codec_call*, "
                 << (operation.role.starts_with("write") ? "const " : "") << types_[operation.type].c_type
-                << "*) JAVALESS_GENERATED_NOEXCEPT;\n";
+                << "*) CODEC_GENERATED_NOEXCEPT;\n";
         }
-        out << "\n#ifdef __cplusplus\n}\n#endif\n#undef JAVALESS_GENERATED_NOEXCEPT\n";
+        out << "\n#ifdef __cplusplus\n}\n#endif\n#undef CODEC_GENERATED_NOEXCEPT\n";
         return out.str();
     }
 
     std::string cpp_header() const noexcept {
         std::ostringstream out;
-        out << "// Generated typed calls. Decoded views borrow the supplied CodecCall;\n"
+        out << "// Generated typed calls. Decoded views borrow the supplied call;\n"
             << "// they expire on explicit reset, failure, or context release. Wrappers\n"
             << "// never reset implicitly, so earlier decoded values can be serialized.\n#pragma once\n\n"
-            << "#include " << quoted(options_.c_header) << "\n#include <backend/android17/os/codec.hpp>\n"
-            << "#include <array>\n#include <expected>\n#include <string_view>\n#include <utility>\n\nnamespace backend::android17::os::generated::" << identifier(options_.unit) << " {\n\n"
+            << "#include " << quoted(options_.c_header) << "\n#include <backend/contracts/os/codec.hpp>\n"
+            << "#include <array>\n#include <expected>\n#include <string_view>\n#include <utility>\n\nnamespace "
+            << target_.cpp_namespace << "::" << identifier(options_.unit) << " {\n\n"
             << "inline constexpr std::string_view schema_id{" << prefix_ << "schema_id};\n"
             << "inline constexpr std::array<std::string_view, " << operations_.size() << "> operation_symbols{{\n";
         for (const auto& operation : operations_) out << "    " << quoted(operation.symbol) << ",\n";
@@ -648,19 +700,20 @@ private:
             const auto name = identifier(operation.declaration) + "_" +
                 (operation.method.empty() ? "" : identifier(operation.method) + "_") + operation.role;
             const auto semantic = operation.declaration + (operation.method.empty() ? "" : "." + operation.method) + ":" + operation.role;
-            out << "[[nodiscard, clang::always_inline]] inline std::expected<" << (write ? "void" : type.c_type)
-                << ", CodecError> " << name << "(decltype(&" << operation.symbol << ") entry, CodecCall call";
+            out << "template<backend::contracts::os::Codec::Invocation<decltype(&" << operation.symbol
+                << "), " << (write ? "const " : "") << type.c_type << "> Call>\n"
+                << "[[nodiscard, clang::always_inline]] inline auto " << name
+                << "(decltype(&" << operation.symbol << ") entry, Call call";
             if (write) out << ", const " << type.c_type << "& value";
-            out << ") noexcept {\n";
+            out << ") noexcept -> std::expected<" << (write ? "void" : type.c_type)
+                << ", typename decltype(call.result(std::string_view{}))::error_type> {\n";
             if (!write) out << "    " << type.c_type << " value{};\n";
-            out << "    const auto status = entry ? entry(call.native_handle(), &value) :\n"
-                << "        javaless_codec_v1_fail(call.native_handle(), JAVALESS_CODEC_INVALID_ABI, 0);\n"
-                << "    auto result = detail::check_call_status(call.native_handle(), status, " << quoted(semantic) << ");\n";
+            out << "    auto result = call.invoke(entry, value, " << quoted(semantic) << ");\n";
             if (write) out << "    return result;\n";
             else out << "    if (!result) return std::unexpected(std::move(result.error()));\n    return value;\n";
             out << "}\n\n";
         }
-        out << "} // namespace backend::android17::os::generated::" << identifier(options_.unit) << '\n';
+        out << "} // namespace " << target_.cpp_namespace << "::" << identifier(options_.unit) << '\n';
         return out.str();
     }
 
@@ -668,54 +721,57 @@ private:
         std::ostringstream out;
         out << "// Generated semantic bindings and target C layout evidence. Do not edit.\n#pragma once\n\n"
             << "#include " << quoted(options_.c_header) << "\n"
-            << "#include \"backend/android17/os/bootstrap/native/codec_schema.hpp\"\n"
+            << "#include \"backend/common/os/bootstrap/codec_schema.hpp\"\n"
             << "#include <array>\n#include <cstddef>\n\n"
-            << "namespace backend::android17::os::generated::" << identifier(options_.unit) << " {\n\n";
+            << "namespace " << target_.cpp_namespace << "::" << identifier(options_.unit) << " {\n\n";
         for (std::uint32_t index = 0; index < types_.size(); ++index) {
             const auto& type = types_[index];
             if (type.fields.empty()) continue;
-            out << "inline constexpr std::array<detail::CodecFieldBinding, " << type.fields.size() << "> fields_" << index << "{{\n";
+            out << "inline constexpr std::array<::backend::common::os::detail::CodecFieldBinding, " << type.fields.size() << "> fields_" << index << "{{\n";
             for (std::uint32_t member = 0; member < type.fields.size(); ++member) {
                 const auto& field = type.fields[member];
                 out << "    {" << quoted(field.name) << ", " << quoted(field.java_descriptor) << ", " << field.type
                     << ", " << (type.kind == "union_type" ? 1 : member) << ", " << field.ordinal << ", offsetof("
                     << type.c_type << ", " << (type.kind == "union_type" ? "value." : "") << c_member(field)
-                    << "), detail::CodecFieldRole::" << field.role << ", " << field.source_type
-                    << "U, detail::CodecDefaultKind::" << field.default_kind << ", UINT64_C(" << field.default_bits
+                    << "), ::backend::common::os::detail::CodecFieldRole::" << field.role << ", " << field.source_type
+                    << "U, ::backend::common::os::detail::CodecDefaultKind::" << field.default_kind << ", UINT64_C(" << field.default_bits
                     << "), std::string_view{" << quoted(field.default_text) << ", " << field.default_text.size() << "}},\n";
             }
             out << "}};\n";
         }
-        out << "\ninline constexpr std::array<detail::CodecTypeBinding, " << types_.size() << "> types{{\n";
+        out << "\ninline constexpr std::array<::backend::common::os::detail::CodecTypeBinding, " << types_.size() << "> types{{\n";
         for (std::uint32_t index = 0; index < types_.size(); ++index) {
             const auto& type = types_[index];
             out << "    {" << quoted(type.name) << ", " << quoted(type.java_descriptor)
-                << ", detail::CodecTypeKind::" << type.kind << ", " << type.element << "U, " << type.count << "U, "
-                << (type.nullable ? "true" : "false") << ", detail::CodecRecordFraming::" << type.framing << ", "
+                << ", ::backend::common::os::detail::CodecTypeKind::" << type.kind << ", " << type.element << "U, " << type.count << "U, "
+                << (type.nullable ? "true" : "false") << ", ::backend::common::os::detail::CodecRecordFraming::" << type.framing << ", "
                 << (type.fields.empty() ? "{}" : "fields_" + std::to_string(index)) << ", ";
             if (type.kind == "void_type") out << "0, 1";
             else out << "sizeof(" << type.c_type << "), alignof(" << type.c_type << ')';
-            out << ", detail::CodecSequenceEncoding::" << type.sequence_encoding << "},\n";
+            out << ", ::backend::common::os::detail::CodecSequenceEncoding::" << type.sequence_encoding
+                << ", {" << quoted(type.reader.name) << ", " << quoted(type.reader.descriptor) << "}, {"
+                << quoted(type.writer.name) << ", " << quoted(type.writer.descriptor) << "}},\n";
         }
-        out << "}};\n\ninline constexpr std::array<detail::CodecOperationBinding, " << operations_.size() << "> operations{{\n";
+        out << "}};\n\ninline constexpr std::array<::backend::common::os::detail::CodecOperationBinding, " << operations_.size() << "> operations{{\n";
         for (const auto& operation : operations_) {
             out << "    {" << quoted(operation.symbol) << ", " << quoted(operation.declaration) << ", " << quoted(operation.method)
-                << ", " << quoted(operation.java_descriptor) << ", detail::CodecOperationRole::" << operation.role
+                << ", " << quoted(operation.java_descriptor) << ", ::backend::common::os::detail::CodecOperationRole::" << operation.role
                 << ", " << operation.type << "U, " << operation.source_id << "U, " << (operation.oneway ? "true" : "false")
                 << ", " << (operation.status_header ? "true" : "false") << ", " << (operation.return_value_flag ? "true" : "false")
                 << ", " << quoted(operation.binder_descriptor) << "},\n";
         }
-        out << "}};\n\ninline constexpr detail::CodecSchemaBinding schema{detail::codec_abi_version, " << quoted(identity) << ", "
+        out << "}};\n\ninline constexpr ::backend::common::os::detail::CodecSchemaBinding schema{::backend::common::os::detail::codec_abi_version, " << quoted(identity) << ", "
             << quoted(model_.sources.platform) << ", " << quoted(model_.sources.revision) << ", types, operations};\n\n"
-            << "[[nodiscard]] inline std::expected<detail::CodecLlvmBindings, detail::CodecLayoutError>\n"
+            << "[[nodiscard]] inline std::expected<::backend::common::os::detail::CodecLlvmBindings, ::backend::common::os::detail::CodecLayoutError>\n"
             << "build_bindings(llvm::LLVMContext& context, const llvm::DataLayout& layout) noexcept {\n"
-            << "    return detail::build_codec_llvm_bindings(schema, context, layout);\n}\n\n"
-            << "} // namespace backend::android17::os::generated::" << identifier(options_.unit) << '\n';
+            << "    return ::backend::common::os::detail::build_codec_llvm_bindings(schema, context, layout);\n}\n\n"
+            << "} // namespace " << target_.cpp_namespace << "::" << identifier(options_.unit) << '\n';
         return out.str();
     }
 
     const Model& model_;
     const EmitOptions& options_;
+    TargetIdentity target_;
     std::string prefix_;
     std::vector<PlannedType> types_;
     std::vector<PlannedOperation> operations_;
@@ -728,8 +784,9 @@ private:
 
 } // namespace
 
-std::expected<GeneratedFiles, EmitError> emit(const Model& model, const EmitOptions& options) noexcept {
-    return Planner{model, options}.run();
+std::expected<GeneratedFiles, EmitError> detail::emit(
+    const Model& model, const EmitOptions& options, TargetIdentity target) noexcept {
+    return Planner{model, options, target}.run();
 }
 
 } // namespace tools::aidl::codegen
