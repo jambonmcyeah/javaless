@@ -375,7 +375,7 @@ private:
     AAudioStreamBuilder* builder_ = nullptr;
 };
 
-static_assert(media::Audio<Audio>);
+static_assert(media::Audio::Component<Audio>);
 static_assert(sizeof(Audio::StreamBuilder) == sizeof(AAudioStreamBuilder*));
 static_assert(sizeof(Audio::Stream) == sizeof(AAudioStream*));
 
