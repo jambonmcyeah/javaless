@@ -31,6 +31,14 @@ class [[clang::trivial_abi]] Parcel final {
 
 public:
     constexpr Parcel() noexcept = default;
+
+    // Borrows the selected backend's existing view without acquiring ownership.
+    // Its owner must outlive every copy of this view, and the caller serializes
+    // access to the shared Parcel cursor. Ordinary view destruction is inert.
+    [[nodiscard, clang::always_inline]] static Parcel borrow(Implementation view) noexcept {
+        return Parcel{view};
+    }
+
     [[nodiscard]] static std::expected<core::owned<Parcel>, ParcelError<T>> obtain() noexcept {
         auto owner = Implementation::create();
         if (!owner) return std::unexpected(std::move(owner.error()));

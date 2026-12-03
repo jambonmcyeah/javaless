@@ -18,9 +18,12 @@
 
 // Host-test-only subset of the pinned NDK status declarations. See ../README.md.
 #include <errno.h>
+#include <stdbool.h>
 #include <stdint.h>
 
 typedef int32_t binder_status_t;
+typedef int32_t binder_exception_t;
+typedef struct AStatus AStatus;
 
 enum {
     STATUS_OK = 0,
@@ -43,3 +46,22 @@ enum {
     STATUS_FDS_NOT_ALLOWED = STATUS_UNKNOWN_ERROR + 7,
     STATUS_UNEXPECTED_NULL = STATUS_UNKNOWN_ERROR + 8,
 };
+
+#ifdef __cplusplus
+#define JAVALESS_NDK_HOST_STATUS_NOEXCEPT noexcept
+extern "C" {
+#else
+#define JAVALESS_NDK_HOST_STATUS_NOEXCEPT
+#endif
+AStatus* AStatus_newOk(void) JAVALESS_NDK_HOST_STATUS_NOEXCEPT;
+AStatus* AStatus_fromExceptionCode(binder_exception_t) JAVALESS_NDK_HOST_STATUS_NOEXCEPT;
+AStatus* AStatus_fromServiceSpecificError(int32_t) JAVALESS_NDK_HOST_STATUS_NOEXCEPT;
+bool AStatus_isOk(const AStatus*) JAVALESS_NDK_HOST_STATUS_NOEXCEPT;
+binder_exception_t AStatus_getExceptionCode(const AStatus*) JAVALESS_NDK_HOST_STATUS_NOEXCEPT;
+int32_t AStatus_getServiceSpecificError(const AStatus*) JAVALESS_NDK_HOST_STATUS_NOEXCEPT;
+binder_status_t AStatus_getStatus(const AStatus*) JAVALESS_NDK_HOST_STATUS_NOEXCEPT;
+void AStatus_delete(AStatus*) JAVALESS_NDK_HOST_STATUS_NOEXCEPT;
+#ifdef __cplusplus
+}
+#endif
+#undef JAVALESS_NDK_HOST_STATUS_NOEXCEPT
