@@ -306,20 +306,24 @@ void TestBackpressure() noexcept {
     Check(sent_packets > 0 && sent_packets < 65536 && (errno == EAGAIN || errno == EWOULDBLOCK),
           "fill socket return queue without blocking");
     pair.send(Key(4321));
+    pair.send(Key(4322));
     int callbacks = 0;
     std::string error;
     const int64_t before = Now();
     Check(pair.channel.drain([&](const auto&) noexcept { ++callbacks; return true; }, &error),
           "ACK backpressure is not a transport failure");
     Check(callbacks == 1 && pair.channel.wantsWrite(), "retain unsent ACK and request POLLOUT");
+    Check(pair.channel.drain_events([&](const auto&) noexcept { ++callbacks; return false; }).has_value() && callbacks == 1,
+          "unwritable ACK stops consumption of later queued events");
     int received_packets = 0;
     while (recv(pair.server, filler.data(), filler.size(), MSG_DONTWAIT) > 0) ++received_packets;
     Check(received_packets == sent_packets, "remove only test filler packets");
     Check(pair.channel.drain([&](const auto&) noexcept { ++callbacks; return false; }, &error),
           "retry queued ACK when socket becomes writable");
     const int64_t after = Now();
-    Check(callbacks == 1 && !pair.channel.wantsWrite(), "ACK retry never repeats application callback");
+    Check(callbacks == 2 && !pair.channel.wantsWrite(), "ACK retry then next event invokes each callback once");
     CheckAck(pair, 4321, true, before, after);
+    CheckAck(pair, 4322, false, before, after);
 }
 
 void TestLifetimeAndErrors() noexcept {
@@ -342,6 +346,281 @@ void TestLifetimeAndErrors() noexcept {
 
 }
 
+void set_axes(std::vector<std::uint8_t>& packet, std::uint32_t pointer,
+              std::initializer_list<std::pair<unsigned, float>> axes) noexcept {
+    const auto offset = 168 + pointer * 144;
+    std::uint64_t mask = 0;
+    std::size_t index = 0;
+    for (const auto& [axis, value] : axes) {
+        mask |= std::uint64_t{1} << (63 - axis);
+        PutFloat(packet, offset + 16 + 4 * index++, value);
+    }
+    Put64(packet, offset + 8, mask);
+}
+
+void set_transform(std::vector<std::uint8_t>& packet, std::size_t offset,
+                   std::array<float, 6> values) noexcept {
+    for (std::size_t index = 0; index < values.size(); ++index) {
+        PutFloat(packet, offset + 4 * index, values[index]);
+    }
+}
+
+void test_complete_metadata() noexcept {
+    auto key = Key(3);
+    Put32(key, 24, 42);
+    Put32(key, 28, 0x101);
+    Put32(key, 32, 7);
+    Put32(key, 80, 106);
+    Put32(key, 84, 0x1042);
+    Put64(key, 96, 1234567890000ULL);
+    const auto decoded_key = execapp::decode_input_packet(key);
+    Check(decoded_key.has_value(), "decode complete key metadata");
+    if (decoded_key) {
+        Check(decoded_key->device_id == 42 && decoded_key->source == 0x101 && decoded_key->display_id == 7,
+              "key device/source/display offsets match pinned source");
+        Check(decoded_key->scan_code == 106 && decoded_key->meta_state == 0x1042 &&
+              decoded_key->down_time_ns == 1234567890000LL, "key scan/modifier/down-time offsets match pinned source");
+    }
+    auto packet = Motion(4, 2);
+    Put32(packet, 24, 68);
+    Put32(packet, 28, 0x4002); // stylus
+    Put32(packet, 32, 8);
+    Put32(packet, 68, 0x106);
+    Put32(packet, 72, 0x20);
+    Put32(packet, 76, 0x1a0); // orientation + directional + canceled
+    Put32(packet, 80, 0x202);
+    Put32(packet, 84, 0x21);
+    packet[88] = 5;
+    Put32(packet, 92, 9);
+    Put64(packet, 96, 4000000);
+    PutFloat(packet, 128, 0.5F);
+    PutFloat(packet, 132, 0.25F);
+    PutFloat(packet, 136, 3);
+    PutFloat(packet, 140, 4);
+    Put32(packet, 168, 31);
+    Put32(packet, 172, 4);
+    packet[304] = 1;
+    Put32(packet, 312, 7);
+    Put32(packet, 316, 2);
+    set_axes(packet, 0, {{0, 25}, {1, 30}, {2, 0.75F}, {8, 0.25F}, {9, -2},
+                         {10, 1.5F}, {24, 0.125F}, {25, 0.5F}, {27, 2}, {28, -1}, {63, 91}});
+    set_axes(packet, 1, {{1, 3}, {2, 0.25F}, {52, 1.2F}});
+    const auto decoded = execapp::decode_input_packet(packet);
+    Check(decoded.has_value(), "decode complete multi-pointer metadata");
+    if (!decoded) return;
+    Check(decoded->action_index == 1 && decoded->pointers[decoded->action_index].id == 7,
+          "POINTER_UP index resolves changing stable pointer ID");
+    Check(decoded->device_id == 68 && decoded->source == 0x4002 && decoded->display_id == 8,
+          "motion device/source/display preserved");
+    Check(decoded->action_button == 0x20 && decoded->flags == 0x1a0 && decoded->meta_state == 0x202 &&
+          decoded->button_state == 0x21 && decoded->classification == 5 && decoded->edge_flags == 9,
+          "motion buttons/cancel/modifiers/classification/edge flags preserved");
+    Check(decoded->down_time_ns == 4000000 && decoded->x_precision == 0.5F && decoded->y_precision == 0.25F,
+          "motion down-time and precision offsets preserved");
+    Check(decoded->cursor_position && decoded->cursor_position->x == 29 && decoded->cursor_position->y == 56,
+          "cursor gets its own window transform, not pointer zero coordinates");
+    const auto& first = decoded->pointers[0];
+    Check(first.id == 31 && first.tool_type == jl::view::ToolType::eraser() && first.resampled,
+          "ID 31, eraser and resampled flag survive decoding");
+    Check(first.device_axes.contains(63) && first.device_axes.value(63) == 91 &&
+          first.device_axes.value(2) == 0.75F && first.device_axes.value(24) == 0.125F &&
+          first.device_axes.value(25) == 0.5F, "packed axes retain high axis, pressure, distance and tilt");
+    Check(first.axis_value(9) == -2 && first.axis_value(10) == 1.5F, "horizontal/vertical scroll is not coordinate transformed");
+    Check(first.axis_value(27) == 1 && first.axis_value(28) == 3, "relative axes rotate/scale without translation");
+    Check(first.raw_axis_value(0) == 25 && first.raw_axis_value(1) == 30,
+          "compat raw uses independent raw transform");
+    const auto& second = decoded->pointers[1];
+    Check(second.tool_type == jl::view::ToolType::stylus() && second.coordinates.x == 20 && second.coordinates.y == 34,
+          "every pointer transformed including Y-only packed data");
+    Check(second.device_axes.value(2) == 0.25F && second.device_axes.value(52) == 1.2F,
+          "second pointer pressure and pinch-scale axes survive");
+    packet.assign(packet.size(), 0);
+    Check(first.device_axes.value(63) == 91, "decoded snapshot owns its storage after packet buffer changes");
+}
+
+void test_axes_and_tools() noexcept {
+    auto packet = Motion(11, 16);
+    Put32(packet, 28, 0x01000010); // joystick: no window transform
+    for (std::uint32_t pointer = 0; pointer < 16; ++pointer) {
+        const auto offset = 168 + pointer * 144;
+        Put32(packet, offset, 31 - pointer);
+        std::uint64_t bits = 0;
+        for (unsigned index = 0; index < 30; ++index) {
+            const unsigned axis = index * 2 + 5; // axis 63 included; sparse packed order
+            bits |= std::uint64_t{1} << (63 - axis);
+            PutFloat(packet, offset + 16 + index * 4, static_cast<float>(100 * pointer + axis));
+        }
+        Put64(packet, offset + 8, bits);
+    }
+    const auto decoded = execapp::decode_input_packet(packet);
+    Check(decoded && decoded->pointer_count == 16, "maximum 16-pointer /30-axis packet accepted");
+    if (decoded) {
+        for (unsigned pointer = 0; pointer < 16; ++pointer) {
+            Check(decoded->pointers[pointer].id == static_cast<int>(31 - pointer), "all maximum-packet pointer IDs preserved");
+            for (unsigned index = 0; index < 30; ++index) {
+                const unsigned axis = index * 2 + 5;
+                Check(decoded->pointers[pointer].device_axes.contains(axis) &&
+                      decoded->pointers[pointer].axis_value(axis) == static_cast<float>(100 * pointer + axis),
+                      "all maximum-packet sparse axis values preserved");
+            }
+        }
+    }
+    using jl::view::ToolType;
+    const std::array tools{ToolType::unknown(), ToolType::finger(), ToolType::stylus(),
+                          ToolType::mouse(), ToolType::eraser(), ToolType::palm()};
+    for (std::size_t code = 0; code < tools.size(); ++code) {
+        auto one = Motion();
+        Put32(one, 172, static_cast<std::uint32_t>(code));
+        const auto event = execapp::decode_input_packet(one);
+        Check(event && event->pointers[0].tool_type == tools[code], "all supported tool identities decoded");
+    }
+    auto unknown = Motion();
+    Put32(unknown, 172, 99);
+    const auto event = execapp::decode_input_packet(unknown);
+    Check(event && event->pointers[0].tool_type == ToolType::unknown() && event->pointers[0].native_tool_type == 99,
+          "unknown vendor tool code remains available without inventing a known tool");
+}
+
+void test_coordinate_sources() noexcept {
+    for (const std::uint32_t source : {0x01000010U, 0x00100008U, 0x00020004U}) {
+        auto packet = Motion();
+        Put32(packet, 28, source);
+        set_axes(packet, 0, {{0, 0.125F}, {1, -0.25F}, {8, 0.75F}, {27, 2}, {28, -3}});
+        const auto decoded = execapp::decode_input_packet(packet);
+        Check(decoded && decoded->x == 0.125F && decoded->y == -0.25F &&
+              decoded->pointers[0].axis_value(8) == 0.75F && decoded->pointers[0].axis_value(27) == 2 &&
+              decoded->pointers[0].axis_value(28) == -3,
+              "joystick/touchpad/relative mouse bypass window and orientation transforms");
+    }
+    auto packet = Motion();
+    Put32(packet, 28, 0x10004); // trackball: rotate/scale, but no absolute offset
+    const auto trackball = execapp::decode_input_packet(packet);
+    Check(trackball && trackball->x == 140 && trackball->y == 335,
+          "trackball transform excludes window translation");
+    packet = Motion();
+    set_transform(packet, 104, {1, 0, 0, 1, 0, 0});
+    set_axes(packet, 0, {{0, 0.99997F}, {1, -0.99997F}, {8, 0.5F}});
+    auto event = execapp::decode_input_packet(packet);
+    Check(event && event->x == 1 && event->y == -1, "absolute coordinates round at Android's 1/1024 precision");
+    Check(event && event->pointers[0].axis_value(8) == 0, "unsupported orientation reports zero despite stored raw axis");
+    Put32(packet, 76, 0x180);
+    set_transform(packet, 104, {0, -1, 1, 0, 11, 13});
+    set_axes(packet, 0, {{0, 25}, {1, 30}, {8, 0.0F}, {27, 2}, {28, 3}});
+    event = execapp::decode_input_packet(packet);
+    Check(event && event->x == -19 && event->y == 38, "rotated window coordinates preserve translation");
+    Check(event && std::abs(event->pointers[0].axis_value(8) - 1.57079632679F) < 0.00001F,
+          "directional pen orientation rotates clockwise from vertical");
+    Check(event && event->pointers[0].axis_value(27) == -3 && event->pointers[0].axis_value(28) == 2,
+          "relative movement rotates without absolute translation");
+    set_transform(packet, 104, {-1, 0, 0, -1, 0, 0});
+    Put32(packet, 76, 0x80);
+    event = execapp::decode_input_packet(packet);
+    Check(event && std::abs(event->pointers[0].axis_value(8)) < 0.00001F,
+          "nondirectional orientation folds back to the half-pi range");
+    Put32(packet, 76, 0x180);
+    event = execapp::decode_input_packet(packet);
+    Check(event && std::abs(std::abs(event->pointers[0].axis_value(8)) - 3.14159265359F) < 0.00001F,
+          "directional orientation retains the full pi range");
+    packet = Motion();
+    Check(!execapp::decode_input_packet(packet)->cursor_position, "NaN cursor sentinel maps to absent position");
+}
+
+void test_all_bounds() noexcept {
+    for (const auto& full : {Key(), Motion()}) {
+        for (std::size_t size = 0; size < full.size(); ++size) {
+            const auto result = execapp::decode_input_packet(std::span(full).first(size));
+            Check(!result && result.error().code == execapp::InputErrorCode::malformed_packet(),
+                  "every truncated packet prefix rejected before an out-of-bounds read");
+        }
+    }
+    auto packet = Motion(1, 2);
+    packet[448] = 2;
+    RejectPacket(packet, "reject invalid resampled byte in nonprimary pointer");
+    packet = Motion();
+    Put32(packet, 168, 0xffffffffU);
+    RejectPacket(packet, "reject negative pointer ID before shift");
+    packet = Motion();
+    Put32(packet, 12, 0xffffffffU);
+    RejectPacket(packet, "reject overflowing pointer count before size multiplication");
+    packet = Motion(1, 2);
+    Put64(packet, 320, 0xfffffffe00000000ULL); // 31 packed axes
+    RejectPacket(packet, "reject excess axes on nonprimary pointer");
+}
+
+void test_pointer_reordering_and_control_ack() noexcept {
+    Pair pair;
+    auto first = Motion(201, 2);
+    Put32(first, 68, 0x105);
+    Put32(first, 168, 9);
+    Put32(first, 312, 2);
+    auto reordered = Motion(202, 2);
+    Put32(reordered, 68, 0x106);
+    Put32(reordered, 168, 2);
+    Put32(reordered, 312, 9);
+    auto cancel = reordered;
+    Put32(cancel, 4, 203);
+    Put32(cancel, 68, 3);
+    pair.send(first);
+    pair.send(reordered);
+    pair.send(cancel);
+    pair.send(State(3, 204, false));
+    pair.send(State(4, 205, false));
+    std::vector<execapp::InputEvent> events;
+    const auto before = Now();
+    const auto result = pair.channel.drain_events([&](const auto& event) noexcept {
+        events.push_back(event);
+        return event.kind == execapp::InputEventKind::Motion;
+    });
+    Check(result.has_value() && events.size() == 5, "reordered pointers/cancel/focus loss/capture loss all delivered");
+    if (events.size() == 5) {
+        Check(events[0].pointers[1].id == 2 && events[1].pointers[1].id == 9,
+              "action index follows packet ordering without confusing stable pointer IDs");
+        Check(events[2].action == 3 && events[2].pointers[0].id == 2 && events[2].pointers[1].id == 9,
+              "cancel retains all active pointers, without synthetic releases");
+        Check(!events[3].enabled && !events[4].enabled, "focus/capture loss remains explicit control events");
+    }
+    for (std::uint32_t seq = 201; seq <= 205; ++seq) CheckAck(pair, seq, seq < 204, before, Now());
+    std::array<std::uint8_t, 24> extra{};
+    Check(!pair.acknowledgement(&extra), "exactly one FINISHED for each accepted packet");
+}
+
+void test_error_results_and_empty_callback() noexcept {
+    Pair callback_error;
+    callback_error.send(Key(69));
+    const auto callback_before = Now();
+    const auto failed_callback = callback_error.channel.drain_events(
+        [](const auto&) noexcept -> execapp::InputResult<bool> {
+            return std::unexpected(execapp::InputError{
+                execapp::InputErrorCode::callback_failure(), 17, "recoverable callback failure"});
+        });
+    Check(!failed_callback && failed_callback.error().code == execapp::InputErrorCode::callback_failure() &&
+          failed_callback.error().native_status == 17, "recoverable callback error returns without throwing");
+    CheckAck(callback_error, 69, false, callback_before, Now());
+    execapp::InputChannel empty;
+    auto result = empty.drain_events({});
+    Check(!result && result.error().code == execapp::InputErrorCode::invalid_channel(),
+          "typed unopened-channel failure");
+    result = empty.adopt_socket(-1, "negative");
+    Check(!result && result.error().code == execapp::InputErrorCode::invalid_channel(), "typed invalid FD failure");
+    Pair pair;
+    pair.send(Key(71));
+    const auto before = Now();
+    Check(pair.channel.drain_events({}).has_value(), "empty callback accepts transport and leaves event unhandled");
+    CheckAck(pair, 71, false, before, Now());
+    close(std::exchange(pair.server, -1));
+    result = pair.channel.drain_events({});
+    Check(!result && result.error().code == execapp::InputErrorCode::peer_closed(), "typed peer-closed receive failure");
+    Pair ack_failure;
+    ack_failure.send(Key(72));
+    result = ack_failure.channel.drain_events([&](const auto&) noexcept {
+        close(std::exchange(ack_failure.server, -1));
+        return true;
+    });
+    Check(!result && result.error().code == execapp::InputErrorCode::socket_failure() &&
+          result.error().native_status == EPIPE && ack_failure.channel.wantsWrite(),
+          "failed FINISHED preserves native errno and unsent ACK without SIGPIPE");
+}
+
 }  // namespace
 
 int main() noexcept {
@@ -350,6 +629,12 @@ int main() noexcept {
     TestMalformedPackets();
     TestBackpressure();
     TestLifetimeAndErrors();
+    test_complete_metadata();
+    test_axes_and_tools();
+    test_coordinate_sources();
+    test_all_bounds();
+    test_pointer_reordering_and_control_ack();
+    test_error_results_and_empty_callback();
     std::printf("input_channel_test: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

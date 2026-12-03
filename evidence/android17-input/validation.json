@@ -1,0 +1,62 @@
+{
+  "purpose": "Focused Android 17 input slice; no APK or device validation",
+  "compiler": "Android (16134705, +pgo, +bolt, +lto, +mlgo, based on r574158c) clang version 21.0.0 (https://android.googlesource.com/toolchain/llvm-project 9f872551d3c681d06fd303b36f16ed5c274735eb)",
+  "language_flags": [
+    "-std=c++2c",
+    "-O1",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-pedantic"
+  ],
+  "host_results": {
+    "input_channel_test": {
+      "checks": 1158,
+      "failures": 0
+    },
+    "sdk_input_test": {
+      "checks": 74,
+      "failures": 0
+    },
+    "input_channel_parcel_test": {
+      "checks": 52,
+      "failures": 0
+    }
+  },
+  "additional_checks": {
+    "undefined_behavior_instrumentation": "input_channel_test:1158 checks,0 failures; -fsanitize=undefined -fsanitize-trap=all",
+    "android_ndk_syntax": [
+      "aarch64-linux-android37",
+      "x86_64-linux-android37"
+    ],
+    "source_lock_hashes": "all 9 pinned source files match length and SHA256"
+  },
+  "reproduce": {
+    "input_channel_test": "$CXX $FLAGS -Iinclude -Isrc/platform/android17 src/platform/android17/runtime/input_channel.cpp tests/input_channel_test.cpp -o \"$OUT/input_channel_test\"",
+    "sdk_input_test": "$CXX $FLAGS -Iinclude -Isrc/platform/android17 src/platform/android17/runtime/sdk_input.cpp tests/sdk_input_test.cpp -o \"$OUT/sdk_input_test\"",
+    "input_channel_parcel_test": "$CXX $FLAGS -D__ANDROID__ -Itests/input_channel_ndk -Itests/ndk_stub -Iinclude -Isrc/platform/android17 src/platform/android17/runtime/input_channel.cpp src/platform/ndk/parcel.cpp tests/input_channel_parcel_test.cpp -o \"$OUT/input_channel_parcel_test\"",
+    "ndk_syntax": "$CXX --target=$ABI-linux-android37 -std=c++2c -Wall -Wextra -Werror -pedantic -Iinclude -Isrc/platform/android17 -fsyntax-only src/platform/android17/runtime/input_channel.cpp src/platform/android17/runtime/sdk_input.cpp"
+  },
+  "review": "Independent read-only review of Parcel ownership/rollback, ACK retry and SDK metadata copy found no blocker; no independent wire-offset audit claimed.",
+  "limits": [
+    "No live Android device or OEM wire compatibility proof",
+    "No APK/Bazel/full SDK suite run for this slice",
+    "Parcel fixture scripts a fake NDK descriptor slot; it checks real dup/close and Binder reference bookkeeping, not PFD serialization",
+    "No text input, device enumeration, capture request or SDL integration"
+  ],
+  "source_sha256": {
+    "include/javaless/view/input_event.hpp": "ea60fee9a205c864fa03bbd81a2913687dfb04b3ff24e8c36c98859e682d39c3",
+    "src/platform/android17/runtime/input_channel.h": "404a25aaf33f3dadb066cabf35afc5846c0e5eb43e03e38051943737a39bdcb1",
+    "src/platform/android17/runtime/input_channel.cpp": "df4d2e0a1e7d1f8a1ee0cb8b8f7a2e86e67fb4f373f9d63000023fd744e3f646",
+    "src/platform/android17/runtime/sdk_input.h": "56cdbd99c2d5c99d5eab12bc06b839b7041147714f2c4007f02efd275adfb956",
+    "src/platform/android17/runtime/sdk_input.cpp": "2d48102b9625aecf897d866d167364696cea76728843e10d377b1c13767f135d",
+    "tests/input_channel_test.cpp": "bc01647323b5109b50073277da31d07accd225f7808b785512b8b54ef2a6139d",
+    "tests/sdk_input_test.cpp": "2c8e39f9172658e5f081c2552c09ec5e1778a589e3d6d5bce2426b6b99849282",
+    "tests/input_channel_parcel_test.cpp": "3e637c9cca9c0611564345c2e65108102683635389c9025e9bfa69cb0ef71bc4",
+    "tests/input_channel_ndk/android/binder_ibinder.h": "796c0f5d38a1763be03ce2481e91f518e824bda5adecb733e2aefc8c97c0e897",
+    "src/platform/ndk/parcel.cpp": "1ff4c4fed8f9998e8fe203547ca03e45f38a062c44cb1a7d4f13c59d88f51383",
+    "include/javaless/backend/ndk/parcel.hpp": "2a12c2f15de50a51b7aaf6af90e88800a2d971b606e577dd72cd432dfa6838f6",
+    "tests/ndk_stub/android/binder_parcel.h": "c75788cd0df88d2d92f1a8b50e98d8a2670c7f78f2955a0c32832a12ba320283",
+    "src/platform/android17/protocol/input-sources/sources.lock.json": "e96b68c4eda4c7346f2642bb2a07916c8213cacbb4fe8f41d557b1953b213190"
+  }
+}

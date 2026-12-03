@@ -59,11 +59,12 @@ public:
     [[nodiscard]] static constexpr InputErrorCode peer_closed() noexcept { return InputErrorCode(Value::peer_closed); }
     [[nodiscard]] static constexpr InputErrorCode clock_failure() noexcept { return InputErrorCode(Value::clock_failure); }
     [[nodiscard]] static constexpr InputErrorCode parcel_failure() noexcept { return InputErrorCode(Value::parcel_failure); }
+    [[nodiscard]] static constexpr InputErrorCode callback_failure() noexcept { return InputErrorCode(Value::callback_failure); }
     friend constexpr bool operator==(InputErrorCode, InputErrorCode) noexcept = default;
 private:
     enum class Value : std::uint8_t {
         malformed_packet, unsupported_message, invalid_channel, socket_failure,
-        peer_closed, clock_failure, parcel_failure,
+        peer_closed, clock_failure, parcel_failure, callback_failure,
     };
     explicit constexpr InputErrorCode(Value value) noexcept : value_(value) {}
     Value value_;
@@ -87,9 +88,12 @@ using InputResult = std::expected<T, InputError>;
 
 class InputChannel {
 public:
-    // The callback must not throw, or destroy/reset/replace its channel.
-    // Unexpected exceptions terminate at the nonthrowing dispatch boundary.
-    using Callback = std::function<bool(const InputEvent&)>;
+    // A recoverable callback failure still acknowledges this packet as
+    // unhandled, then returns that error. Boolean-returning legacy callbacks
+    // convert directly to a successful expected result. Callbacks must not
+    // throw, or destroy/reset/replace their channel; unexpected exceptions
+    // terminate at the nonthrowing dispatch boundary.
+    using Callback = std::function<InputResult<bool>(const InputEvent&)>;
 
     InputChannel() noexcept = default;
     ~InputChannel() noexcept;

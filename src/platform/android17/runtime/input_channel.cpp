@@ -470,13 +470,14 @@ InputResult<void> InputChannel::drain_events(const Callback& callback) noexcept 
         auto event = decode_input_packet({packet.data(), static_cast<std::size_t>(received)});
         if (!event) return std::unexpected(event.error());
         event->consume_time_ns = *consume_time;
-        const bool handled = callback ? callback(*event) : false;
+        const InputResult<bool> handled = callback ? callback(*event) : InputResult<bool>(false);
         pending_ack_.emplace();
         store32(pending_ack_->data(), static_cast<std::uint32_t>(WireType::finished));
         store32(pending_ack_->data() + 4, event->seq);
-        (*pending_ack_)[8] = handled ? 1 : 0;
+        (*pending_ack_)[8] = handled && *handled ? 1 : 0;
         store64(pending_ack_->data() + 16, static_cast<std::uint64_t>(event->consume_time_ns));
         if (auto result = flush_acknowledgement(); !result) return result;
+        if (!handled) return std::unexpected(handled.error());
         if (pending_ack_) return {};
     }
     return {};
