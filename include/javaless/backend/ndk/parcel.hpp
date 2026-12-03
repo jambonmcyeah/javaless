@@ -14,6 +14,7 @@
 #include <string_view>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 namespace jl::backend::ndk {
 
@@ -26,6 +27,7 @@ template<class T>
 using ParcelResult = std::expected<T, ParcelError>;
 
 inline constexpr std::size_t default_max_parcel_string_bytes = 1024 * 1024;
+inline constexpr std::size_t default_max_parcel_array_elements = 4096;
 
 // A non-owning view of one public NDK AParcel. Factories return an explicit
 // owner; copying the view preserves identity without retaining or deleting it.
@@ -84,11 +86,31 @@ public:
     // cannot become successful null results through NDK's allocator callback.
     [[nodiscard]] ParcelResult<std::optional<std::string>> read_string(
         std::size_t max_bytes = default_max_parcel_string_bytes) noexcept;
+    [[nodiscard]] ParcelResult<std::optional<std::vector<std::int32_t>>> read_i32_array(
+        std::size_t max_elements = default_max_parcel_array_elements) noexcept;
+    [[nodiscard]] ParcelResult<std::optional<std::vector<std::int64_t>>> read_i64_array(
+        std::size_t max_elements = default_max_parcel_array_elements) noexcept;
+    [[nodiscard]] ParcelResult<std::optional<std::vector<float>>> read_float_array(
+        std::size_t max_elements = default_max_parcel_array_elements) noexcept;
+    [[nodiscard]] ParcelResult<std::optional<std::vector<double>>> read_double_array(
+        std::size_t max_elements = default_max_parcel_array_elements) noexcept;
+    [[nodiscard]] ParcelResult<std::optional<std::vector<std::int8_t>>> read_byte_array(
+        std::size_t max_elements = default_max_parcel_array_elements) noexcept;
+    // Preserves null arrays, empty arrays, null elements, and empty strings.
+    // Both UTF-8 limits exclude NUL; the aggregate limit bounds all elements.
+    [[nodiscard]] ParcelResult<std::optional<std::vector<std::optional<std::string>>>> read_string_array(
+        std::size_t max_elements = default_max_parcel_array_elements,
+        std::size_t max_string_bytes = default_max_parcel_string_bytes,
+        std::size_t max_total_bytes = default_max_parcel_string_bytes) noexcept;
 
 private:
     [[nodiscard]] ParcelResult<std::int32_t> require_bytes(std::int64_t bytes) const noexcept;
     template<class T, auto Read>
     [[nodiscard]] ParcelResult<T> read_value(std::int32_t bytes) noexcept;
+    [[nodiscard]] ParcelResult<std::int32_t> array_length(
+        std::size_t max_elements, std::int32_t minimum_element_bytes) noexcept;
+    template<class T, auto Read>
+    [[nodiscard]] ParcelResult<std::optional<std::vector<T>>> read_array(std::size_t max_elements) noexcept;
 
     const AParcel* parcel_;
     std::int32_t limit_;
@@ -116,11 +138,29 @@ public:
     // required by NDK; UTF-8/UTF-16 wire conversion remains with the platform.
     [[nodiscard]] ParcelResult<void> write_string(std::optional<std::string_view> value,
         std::size_t max_bytes = default_max_parcel_string_bytes) noexcept;
+    [[nodiscard]] ParcelResult<void> write_i32_array(std::optional<std::span<const std::int32_t>> value,
+        std::size_t max_elements = default_max_parcel_array_elements) noexcept;
+    [[nodiscard]] ParcelResult<void> write_i64_array(std::optional<std::span<const std::int64_t>> value,
+        std::size_t max_elements = default_max_parcel_array_elements) noexcept;
+    [[nodiscard]] ParcelResult<void> write_float_array(std::optional<std::span<const float>> value,
+        std::size_t max_elements = default_max_parcel_array_elements) noexcept;
+    [[nodiscard]] ParcelResult<void> write_double_array(std::optional<std::span<const double>> value,
+        std::size_t max_elements = default_max_parcel_array_elements) noexcept;
+    [[nodiscard]] ParcelResult<void> write_byte_array(std::optional<std::span<const std::int8_t>> value,
+        std::size_t max_elements = default_max_parcel_array_elements) noexcept;
+    [[nodiscard]] ParcelResult<void> write_string_array(
+        std::optional<std::span<const std::optional<std::string_view>>> value,
+        std::size_t max_elements = default_max_parcel_array_elements,
+        std::size_t max_string_bytes = default_max_parcel_string_bytes,
+        std::size_t max_total_bytes = default_max_parcel_string_bytes) noexcept;
 
 private:
     [[nodiscard]] ParcelResult<std::int32_t> require_space(std::int64_t bytes) const noexcept;
     template<class T, auto Write>
     [[nodiscard]] ParcelResult<void> write_value(T value, std::int32_t bytes) noexcept;
+    template<class T, auto Write>
+    [[nodiscard]] ParcelResult<void> write_array(std::optional<std::span<const T>> value,
+        std::size_t max_elements) noexcept;
 
     AParcel* parcel_;
 };
@@ -128,5 +168,7 @@ private:
 static_assert(backend::Parcel<Parcel>);
 static_assert(backend::ParcelReader<ParcelReader, Parcel>);
 static_assert(backend::ParcelWriter<ParcelWriter, Parcel>);
+static_assert(backend::ParcelArrayReader<ParcelReader, Parcel>);
+static_assert(backend::ParcelArrayWriter<ParcelWriter, Parcel>);
 
 } // namespace jl::backend::ndk
