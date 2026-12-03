@@ -70,6 +70,8 @@ static_assert(!ExposesNative<Parcel> && !ExposesBackend<Parcel>);
 static_assert(sizeof(Parcel) == sizeof(Native));
 static_assert(sizeof(jl::ref<Parcel>) == sizeof(void*));
 static_assert(jl::ResourceReferenceOwner<Parcel>);
+static_assert(!jl::ResourceType<Parcel>);
+static_assert(jl::ResourceType<Native>);
 static_assert(!std::is_copy_constructible_v<Parcel>);
 static_assert(std::is_nothrow_move_constructible_v<Parcel>);
 static_assert(std::is_nothrow_move_assignable_v<Parcel>);

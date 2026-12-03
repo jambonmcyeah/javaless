@@ -25,17 +25,12 @@ class [[clang::trivial_abi]] Parcel final {
     template<class V> using Result = std::expected<V, ParcelError<T>>;
 
 public:
-    inline static constexpr bool enable_resource_ref = ResourceReferenceOwner<Owner>;
-
     Parcel() noexcept = default;
     ~Parcel() noexcept = default;
     Parcel(const Parcel&) noexcept = delete;
     Parcel& operator=(const Parcel&) noexcept = delete;
     Parcel(Parcel&&) noexcept = default;
     Parcel& operator=(Parcel&&) noexcept = default;
-    explicit Parcel(borrowed<Parcel> source) noexcept requires ResourceReferenceOwner<Owner>
-        : owner_(source(&Parcel::owner_)) {}
-
     [[nodiscard]] static Result<Parcel> obtain() noexcept {
         auto owner = Owner::create();
         if (!owner) return std::unexpected(semantic::map_parcel_error<Domain>(owner.error()));

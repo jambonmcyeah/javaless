@@ -17,7 +17,7 @@ template<class Owner>
 concept Parcel = std::is_nothrow_default_constructible_v<Owner> &&
     std::is_nothrow_move_constructible_v<Owner> && std::is_nothrow_move_assignable_v<Owner> &&
     std::is_nothrow_destructible_v<Owner> && !std::is_copy_constructible_v<Owner> &&
-    (!enable_resource_ref<Owner> || ResourceReferenceOwner<Owner>) &&
+    (!ResourceType<Owner> || ResourceReferenceOwner<Owner>) &&
     requires(std::span<const std::uint8_t> bytes) {
         typename Owner::Domain;
         requires (!semantic::is_frontend_domain<typename Owner::Domain>);

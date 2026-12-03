@@ -12,6 +12,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <type_traits>
 
 namespace jl::backend::ndk {
 
@@ -33,12 +34,11 @@ public:
     using Domain = ParcelDomain;
     using Reader = ParcelReader;
     using Writer = ParcelWriter;
-    inline static constexpr bool enable_resource_ref = true;
-    explicit Parcel(borrowed<Parcel> source) noexcept : parcel_(source(&Parcel::parcel_)) {}
+    using is_resource_type = std::true_type;
     Parcel() noexcept = default;
     ~Parcel() noexcept;
-    Parcel(const Parcel&) = delete;
-    Parcel& operator=(const Parcel&) = delete;
+    Parcel(const Parcel&) noexcept = delete;
+    Parcel& operator=(const Parcel&) noexcept = delete;
     Parcel(Parcel&& other) noexcept;
     Parcel& operator=(Parcel&& other) noexcept;
 

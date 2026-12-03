@@ -82,6 +82,12 @@ native parcel or retain ownership. The owner must outlive all operations through
 the borrow. A const ownership view may change the underlying parcel's data and
 cursor; callers must serialize access.
 
+The NDK owner marks its native pointer with `using is_resource_type =
+std::true_type`. The frontend needs no borrowing constructor or marker:
+`ref` infers its representation through the private backend member. A resource
+backend uses a non-owning facade; an ordinary backend uses an actual reference.
+Both resource wrappers default-construct empty without acquiring a parcel.
+
 ## Cursor and error semantics
 
 Each frontend operation obtains a fresh backend reader or writer view. A
