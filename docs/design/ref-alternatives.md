@@ -281,6 +281,13 @@ Therefore a binding count is not a complete physical-layout or ownership test.
 The pack example includes a conservative `OneDirectField` guard that excludes
 complete tuple protocols before extracting a directly bound member type.
 
+For the exact one-field case, that builtin guard also permits ordinary C++23
+`auto& [field] = object` extraction. The builtin example compiles this path for
+an array member and a public nonaggregate owner, and safely rejects private,
+multiple-field and tuple-protocol types. Thus this particular Clang-only
+single-field helper does not require a language upgrade. C++26 packs and pack
+indexing are useful when handling arbitrary binding counts generically.
+
 The builtin's behavior is documented in the
 [Clang 21 language extensions](https://releases.llvm.org/21.1.0/tools/clang/docs/LanguageExtensions.html#builtin-structured-binding-size-c).
 
