@@ -3,12 +3,17 @@
 #include "backend/android17/os/bootstrap/native/ndk_link_stub.hpp"
 #include "backend/android17/os/parcel/codec_symbols.hpp"
 
+// LLVM 17's Expected storage uses std::aligned_union, which libc++ deprecates
+// in C++23. Keep this compatibility exemption inside the upstream headers.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
 #include <lld/Common/Driver.h>
 #include <llvm/BinaryFormat/ELF.h>
 #include <llvm/Object/ELF.h>
 #include <llvm/Support/Error.h>
 #include <llvm/Support/SHA256.h>
 #include <llvm/Support/raw_ostream.h>
+#pragma clang diagnostic pop
 
 #include <algorithm>
 #include <array>

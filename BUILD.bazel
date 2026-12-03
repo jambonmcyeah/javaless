@@ -662,6 +662,17 @@ cc_library(
 
 android17_rect_codec_bindings()
 
+cc_binary(
+    name = "codec_rect_fixture",
+    testonly = True,
+    srcs = ["tests/build_rect_codec_fixture.cpp"],
+    copts = _CODEC_LLVM_COPTS,
+    deps = [":android17_codec_compiler", ":android17_rect_llvm"],
+    linkopts = ["-Wl,--gc-sections"],
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
 cc_test(
     name = "codec_native_compiler_test",
     srcs = ["tests/codec_native_compiler_test.cpp"],
@@ -974,5 +985,7 @@ local_host_test(
     dex_dependency = ":dex_host",
     binder_dependency = ":binder_host",
     llvm_dependency = ":llvm_host",
+    rect_fixture = ":codec_rect_fixture",
+    rect_header = ":android17_rect_c",
     timeout = "long",
 )

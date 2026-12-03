@@ -27,7 +27,8 @@ identity="$(
       "$("$CXX" -print-file-name=libstdc++.so)" "$EXECAPP_LLVM_CONFIG"
     sha256sum "$EXECAPP_LLD_PREFIX/lib/liblldELF.a" \
       "$EXECAPP_LLD_PREFIX/lib/liblldCommon.a" \
-      "$EXECAPP_LLD_PREFIX/include/lld/Common/Driver.h"
+      "$EXECAPP_LLD_PREFIX/include/lld/Common/Driver.h" \
+      "$EXECAPP_LLD_PREFIX/bin/ld.lld"
   } | sha256sum | cut -c 1-20
 )"
 printf 'EXECAPP_HOST_TOOLCHAIN_ID=%s\n' "$identity" >> "$GITHUB_ENV"

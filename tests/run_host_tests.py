@@ -50,6 +50,7 @@ def main() -> int:
     sys.path.insert(0, str(ROOT / "tools"))
     from aosp_dex_dependency import host_inputs
     from native_host_inputs import merge_host_inputs
+    from test_framework_corpus import extract_dex, load_manifest, verify_archive
     dex_manifest = Path(os.environ.get("EXECAPP_DEX_MANIFEST", str(ROOT / "bazel-bin/dex_host-build.json")))
     if not dex_manifest.is_file():
         raise RuntimeError("Build the native AOSP DEX dependency with bazel build //:dex_host, "
@@ -196,9 +197,36 @@ def main() -> int:
         run(*common, "src/backend/android17/view/runtime/input_channel.cpp", "tests/input_channel_test.cpp", "-o", input_test)
         run(input_test)
         parcel_test = output / "client_transaction_test"
+        rect_fixture = Path(os.environ.get("EXECAPP_RECT_CODEC_FIXTURE", str(ROOT / "bazel-bin/codec_rect_fixture")))
+        rect_header = Path(os.environ.get("EXECAPP_RECT_CODEC_HEADER", str(ROOT / "bazel-bin/android17_rect_bindings.h")))
+        if not rect_fixture.is_file() or not rect_header.is_file():
+            raise RuntimeError("ClientTransaction tests require the generated Rect fixture tool and C header; "
+                               "use bazel test //:host_tests")
         run(*native_flags, "src/backend/android17/app/runtime/client_transaction.cpp",
-            *native_sources, "tests/client_transaction_test.cpp", *native_link_flags, "-o", parcel_test)
-        run(parcel_test)
+            *native_sources, "tests/client_transaction_test.cpp", "tests/client_rect_codec_fixture.cpp",
+            "src/backend/android17/os/parcel/codec_module.cpp", "src/backend/android17/os/parcel/codec_elf.cpp",
+            "-I", rect_header.parent, *native_link_flags,
+            "-Wl,--export-dynamic-symbol=javaless_codec_v1_*", "-o", parcel_test)
+        rect_reports = []
+        seen_archives = set()
+        for label, archive, expected in load_manifest(ROOT / "tests/frameworks/manifest.json"):
+            if archive in seen_archives:
+                continue
+            seen_archives.add(archive)
+            report = {"label": label, "scope": "DEX-generated Rect in the ClientTransaction protocol fixture"}
+            with tempfile.TemporaryDirectory(prefix="rect-dex-", dir=output) as scratch:
+                inputs = extract_dex(archive, Path(scratch), report)
+                verify_archive(report, expected)
+                artifact = Path(scratch) / "rect-codec.bin"
+                run(rect_fixture, artifact, *inputs)
+                run(parcel_test, artifact)
+                report["passed"] = True
+                rect_reports.append(report)
+        if not rect_reports:
+            raise RuntimeError("No verified framework archives were available for generated Rect tests")
+        evidence = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR", str(output)))
+        evidence.mkdir(parents=True, exist_ok=True)
+        (evidence / "rect-codec-protocol.json").write_text(json.dumps({"fixtures": rect_reports}, indent=2) + "\n")
         # The LLVM compiler is used only before exec. Host-only arithmetic,
         # loop/budget, failure and wire-helper comparisons are optional locally;
         # Bazel supplies the recorded system LLVM/LLD installation (not a source build).

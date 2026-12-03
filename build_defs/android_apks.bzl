@@ -19,6 +19,13 @@ def _local_host_test_impl(ctx):
         exports.append('export %s="${TEST_SRCDIR}/${TEST_WORKSPACE}/%s%s"' % (variable, dependency.runfiles_root, suffix))
         if kind == "llvm":
             exports.append('export EXECAPP_SYSTEM_LLVM_PREFIX="${TEST_SRCDIR}/${TEST_WORKSPACE}/%s"' % dependency.runfiles_root)
+    exports.append('export EXECAPP_RECT_CODEC_FIXTURE="${TEST_SRCDIR}/${TEST_WORKSPACE}/%s"' % ctx.executable.rect_fixture.short_path)
+    exports.append('export EXECAPP_RECT_CODEC_HEADER="${TEST_SRCDIR}/${TEST_WORKSPACE}/%s"' % ctx.file.rect_header.short_path)
+    runfiles = ctx.runfiles(files = ctx.files.srcs + [ctx.file.runner, ctx.file.rect_header, ctx.executable.rect_fixture] + dependencies)
+    # Native tools carry their runtime libraries in runfiles (including the
+    # installed host LLVM DSO). A path to their executable alone is insufficient.
+    runfiles = runfiles.merge(ctx.attr.rect_fixture[DefaultInfo].default_runfiles)
+    runfiles = runfiles.merge(ctx.attr.rect_fixture[DefaultInfo].data_runfiles)
     ctx.actions.write(
         script,
         """#!/usr/bin/env bash
@@ -31,7 +38,7 @@ exec python3 "%s"
     )
     return [DefaultInfo(
         executable = script,
-        runfiles = ctx.runfiles(files = ctx.files.srcs + [ctx.file.runner] + dependencies),
+        runfiles = runfiles,
     )]
 
 local_host_test = rule(
@@ -42,6 +49,8 @@ local_host_test = rule(
         "dex_dependency": attr.label(mandatory = True, providers = [NativeDependencyInfo], cfg = "exec"),
         "binder_dependency": attr.label(mandatory = True, providers = [NativeDependencyInfo], cfg = "exec"),
         "llvm_dependency": attr.label(mandatory = True, providers = [NativeDependencyInfo], cfg = "exec"),
+        "rect_fixture": attr.label(mandatory = True, executable = True, cfg = "exec"),
+        "rect_header": attr.label(mandatory = True, allow_single_file = True),
     },
     test = True,
 )
