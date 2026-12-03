@@ -220,6 +220,7 @@ constexpr std::uint8_t malformed_object_value = 0;
 constexpr std::size_t link_reuse_iterations = 4;
 constexpr std::size_t child_descriptor_limit = 64;
 constexpr std::size_t pipe_descriptor_count = 2;
+constexpr rlim_t child_output_byte_limit = 16 * 1024;
 constexpr unsigned child_timeout_seconds = 15;
 constexpr std::size_t single_process_thread = 1;
 constexpr auto resource_settle_timeout = std::chrono::milliseconds(250);
@@ -278,7 +279,7 @@ struct ProcessResources {
     return program;
 }
 
-enum class DescriptorChildStatus : int {
+enum class LinkFailureChildStatus : int {
     complete,
     setup_failure,
     missing_resource_error,
@@ -286,27 +287,13 @@ enum class DescriptorChildStatus : int {
     reuse_failure,
 };
 
-[[nodiscard]] DescriptorChildStatus descriptor_exhaustion_child(
+[[nodiscard]] LinkFailureChildStatus descriptor_exhaustion_child(
     const std::vector<std::uint8_t>& object) noexcept {
-    // This child runs only after the parent has observed a single live thread.
-    // Default signals make a premature read-end close or a stuck join visible
-    // to waitpid; neither can kill or hang the rest of the suite.
-    struct sigaction action {};
-    action.sa_handler = SIG_DFL;
-    sigset_t unblocked;
-    if (::sigemptyset(&action.sa_mask) != 0 || ::sigemptyset(&unblocked) != 0 ||
-        ::sigaddset(&unblocked, SIGPIPE) != 0 || ::sigaddset(&unblocked, SIGALRM) != 0 ||
-        ::sigaction(SIGPIPE, &action, nullptr) != 0 ||
-        ::sigaction(SIGALRM, &action, nullptr) != 0 ||
-        ::sigprocmask(SIG_UNBLOCK, &unblocked, nullptr) != 0)
-        return DescriptorChildStatus::setup_failure;
-    ::alarm(child_timeout_seconds);
-
     rlimit original{};
-    if (::getrlimit(RLIMIT_NOFILE, &original) != 0) return DescriptorChildStatus::setup_failure;
+    if (::getrlimit(RLIMIT_NOFILE, &original) != 0) return LinkFailureChildStatus::setup_failure;
     rlimit limited = original;
     limited.rlim_cur = std::min(original.rlim_cur, static_cast<rlim_t>(child_descriptor_limit));
-    if (::setrlimit(RLIMIT_NOFILE, &limited) != 0) return DescriptorChildStatus::setup_failure;
+    if (::setrlimit(RLIMIT_NOFILE, &limited) != 0) return LinkFailureChildStatus::setup_failure;
     std::array<int, child_descriptor_limit> fillers{};
     std::size_t occupied = 0;
     bool exhausted = false;
@@ -318,12 +305,12 @@ enum class DescriptorChildStatus : int {
             break;
         }
     }
-    if (!exhausted || occupied < pipe_descriptor_count) return DescriptorChildStatus::setup_failure;
+    if (!exhausted || occupied < pipe_descriptor_count) return LinkFailureChildStatus::setup_failure;
     for (std::size_t index = 0; index < pipe_descriptor_count; ++index)
-        if (::close(fillers[--occupied]) != 0) return DescriptorChildStatus::setup_failure;
+        if (::close(fillers[--occupied]) != 0) return LinkFailureChildStatus::setup_failure;
 
     const auto before = process_resources();
-    if (!before) return DescriptorChildStatus::setup_failure;
+    if (!before) return LinkFailureChildStatus::setup_failure;
     // Exactly one pipe can open. Its large input cannot drain before the next
     // input is opened, so early resource failure must cancel and join a producer
     // that may be waiting for space, without requiring a consumer to appear.
@@ -331,39 +318,84 @@ enum class DescriptorChildStatus : int {
     const auto after = settled_resources(*before);
     bool closed = true;
     while (occupied != 0) closed &= ::close(fillers[--occupied]) == 0;
-    if (::setrlimit(RLIMIT_NOFILE, &original) != 0) return DescriptorChildStatus::setup_failure;
-    if (failed || failed.error().empty()) return DescriptorChildStatus::missing_resource_error;
-    if (!closed || !after || *before != *after) return DescriptorChildStatus::cleanup_failure;
+    if (::setrlimit(RLIMIT_NOFILE, &original) != 0) return LinkFailureChildStatus::setup_failure;
+    if (failed || failed.error().empty()) return LinkFailureChildStatus::missing_resource_error;
+    if (!closed || !after || *before != *after) return LinkFailureChildStatus::cleanup_failure;
 
     const auto recovered = native::link_native_parcel_elf(object, native::CurrentNativeParcelArchitecture());
     if (!recovered || recovered->bytes.size() <= elf_payload_bytes)
-        return DescriptorChildStatus::reuse_failure;
-    ::alarm(0);
-    return DescriptorChildStatus::complete;
+        return LinkFailureChildStatus::reuse_failure;
+    return LinkFailureChildStatus::complete;
 }
 
-void descriptor_exhaustion(const std::vector<std::uint8_t>& object) noexcept {
+[[nodiscard]] LinkFailureChildStatus output_write_failure_child(
+    const std::vector<std::uint8_t>& object) noexcept {
+    // A small file-size limit makes splice fail with EFBIG after partial
+    // progress. Ignore SIGXFSZ only in this child so the error must be handled
+    // by the drain worker while LLD still has more than a pipeful to write.
+    struct sigaction action {};
+    action.sa_handler = SIG_IGN;
+    if (::sigemptyset(&action.sa_mask) != 0 || ::sigaction(SIGXFSZ, &action, nullptr) != 0)
+        return LinkFailureChildStatus::setup_failure;
+    rlimit original{};
+    if (::getrlimit(RLIMIT_FSIZE, &original) != 0) return LinkFailureChildStatus::setup_failure;
+    rlimit limited = original;
+    limited.rlim_cur = std::min(original.rlim_cur, child_output_byte_limit);
+    if (::setrlimit(RLIMIT_FSIZE, &limited) != 0) return LinkFailureChildStatus::setup_failure;
+    const auto before = process_resources();
+    if (!before) return LinkFailureChildStatus::setup_failure;
+    const auto failed = native::link_native_parcel_elf(object, native::CurrentNativeParcelArchitecture());
+    const auto after = settled_resources(*before);
+    if (::setrlimit(RLIMIT_FSIZE, &original) != 0) return LinkFailureChildStatus::setup_failure;
+    if (failed || failed.error().find("splicing linked ELF to memfd:") == std::string::npos ||
+        failed.error().find("errno=" + std::to_string(EFBIG)) == std::string::npos)
+        return LinkFailureChildStatus::missing_resource_error;
+    if (!after || *before != *after) return LinkFailureChildStatus::cleanup_failure;
+    const auto recovered = native::link_native_parcel_elf(object, native::CurrentNativeParcelArchitecture());
+    if (!recovered || recovered->bytes.size() <= elf_payload_bytes)
+        return LinkFailureChildStatus::reuse_failure;
+    return LinkFailureChildStatus::complete;
+}
+
+void isolated_link_failure(const std::vector<std::uint8_t>& object, const std::string& name,
+    LinkFailureChildStatus (*run_child)(const std::vector<std::uint8_t>&) noexcept) noexcept {
     const auto resources = process_resources();
-    Check(resources.has_value(), "can inspect resources before isolated descriptor exhaustion");
+    Check(resources.has_value(), "can inspect resources before isolated " + name);
     if (!resources) return;
     if (resources->threads != single_process_thread) {
-        std::cerr << "SKIP isolated descriptor exhaustion: the process has " << resources->threads
+        std::cerr << "SKIP isolated " << name << ": the process has " << resources->threads
                   << " threads; forking a live LLVM worker pool is unsafe\n";
         return;
     }
     const pid_t child = ::fork();
-    Check(child >= 0, "can isolate linker descriptor exhaustion");
+    Check(child >= 0, "can isolate linker " + name);
     if (child < 0) return;
-    if (child == 0) ::_exit(static_cast<int>(descriptor_exhaustion_child(object)));
+    if (child == 0) {
+        // Default signals expose a premature read-end close or a stuck join,
+        // without killing or hanging the rest of the suite.
+        struct sigaction action {};
+        action.sa_handler = SIG_DFL;
+        sigset_t unblocked;
+        if (::sigemptyset(&action.sa_mask) != 0 || ::sigemptyset(&unblocked) != 0 ||
+            ::sigaddset(&unblocked, SIGPIPE) != 0 || ::sigaddset(&unblocked, SIGALRM) != 0 ||
+            ::sigaction(SIGPIPE, &action, nullptr) != 0 ||
+            ::sigaction(SIGALRM, &action, nullptr) != 0 ||
+            ::sigprocmask(SIG_UNBLOCK, &unblocked, nullptr) != 0)
+            ::_exit(static_cast<int>(LinkFailureChildStatus::setup_failure));
+        ::alarm(child_timeout_seconds);
+        ::_exit(static_cast<int>(run_child(object)));
+    }
     int status = 0;
     pid_t waited;
     do { waited = ::waitpid(child, &status, 0); } while (waited < 0 && errno == EINTR);
-    Check(waited == child, "isolated descriptor exhaustion child was reaped");
+    Check(waited == child, "isolated " + name + " child was reaped");
     if (waited != child) return;
-    Check(WIFEXITED(status) && WEXITSTATUS(status) == static_cast<int>(DescriptorChildStatus::complete),
-          "early resource failure cancels producers without a hang/SIGPIPE and permits reuse; child status=" +
+    Check(WIFEXITED(status) && WEXITSTATUS(status) == static_cast<int>(LinkFailureChildStatus::complete),
+          name + " returns without a hang/SIGPIPE, leaks no resources, and permits reuse; child status=" +
               std::to_string(status));
 }
+
+enum class ElfFixture { large, unresolved, oversized };
 
 void elf_link_boundary() noexcept {
     // Independent object emission checks that arbitrary unresolved symbols are
@@ -384,7 +416,9 @@ void elf_link_boundary() noexcept {
     Check(machine != nullptr, "fixture target machine created");
     if (!machine) return;
     std::vector<std::uint8_t> control_object;
-    for (bool external_call : {false, true}) {
+    const auto initial_resources = process_resources();
+    Check(initial_resources.has_value(), "can inspect resources before linker boundary failures");
+    for (const auto fixture : {ElfFixture::large, ElfFixture::unresolved, ElfFixture::oversized}) {
         llvm::LLVMContext context;
         llvm::Module module("relocation-regression", context);
         module.setTargetTriple(triple);
@@ -397,13 +431,15 @@ void elf_link_boundary() noexcept {
         function->setSection(".text.execapp_parcel_entry");
         function->addFnAttr(llvm::Attribute::NoUnwind);
         builder.SetInsertPoint(llvm::BasicBlock::Create(context, "entry", function));
-        if (external_call) {
+        if (fixture == ElfFixture::unresolved) {
             auto* external_signature = llvm::FunctionType::get(builder.getInt32Ty(), false);
             auto* external = llvm::Function::Create(external_signature, llvm::GlobalValue::ExternalLinkage,
                                                     "must_not_survive_exec", module);
             builder.CreateRet(builder.CreateCall(external));
         } else {
-            const std::vector<std::uint8_t> payload(elf_payload_bytes, elf_payload_value);
+            const auto payload_bytes = fixture == ElfFixture::oversized
+                ? native::kMaxNativeCodeBytes + elf_payload_bytes : elf_payload_bytes;
+            const std::vector<std::uint8_t> payload(payload_bytes, elf_payload_value);
             auto* initializer = llvm::ConstantDataArray::get(context, payload);
             // LLVM's module owns this global. Hidden visibility keeps the test
             // data out of the dynamic export set, and initialized bytes avoid BSS.
@@ -418,7 +454,7 @@ void elf_link_boundary() noexcept {
                 return builder.CreateZExt(value, builder.getInt32Ty());
             };
             auto* first = load_byte(0);
-            auto* last = load_byte(elf_payload_bytes - 1);
+            auto* last = load_byte(payload_bytes - 1);
             auto* sum = builder.CreateAdd(first, last);
             builder.CreateRet(builder.CreateSub(sum, builder.getInt32(elf_payload_value + elf_payload_value)));
         }
@@ -438,10 +474,16 @@ void elf_link_boundary() noexcept {
         auto program = control_program();
         const std::vector<uint8_t> bytes(object.begin(), object.end());
         const bool accepted = native::LinkNativeParcelObject(bytes, &program, &error);
-        if (external_call) {
+        if (fixture == ElfFixture::unresolved) {
             Check(!accepted && error.find("must_not_survive_exec") != std::string::npos,
                   "unknown external symbol rejected: " + error);
             Check(program.code.empty(), "failed native link publishes no partial ELF");
+        } else if (fixture == ElfFixture::oversized) {
+            Check(bytes.size() > native::kMaxNativeCodeBytes,
+                  "oversized fixture requires more output than the ELF image limit");
+            Check(!accepted && error.find("linked ELF stream exceeded its image limit") != std::string::npos,
+                  "oversized output is fully drained and reports the image limit: " + error);
+            Check(program.code.empty(), "oversized output publishes no partial ELF");
         } else {
             control_object = bytes;
             Check(control_object.size() > elf_payload_bytes, "real LLVM object retains the large initialized payload");
@@ -462,6 +504,9 @@ void elf_link_boundary() noexcept {
             }
         }
     }
+    const auto final_resources = initial_resources ? settled_resources(*initial_resources) : process_resources();
+    Check(initial_resources && final_resources && *initial_resources == *final_resources,
+          "unresolved and oversized output failures leave no descriptors or worker threads");
     pp::Program recovery{"After.failed.link", 1, {Ins(pp::Op::Halt)}};
     native::NativeParcelProgram recovered;
     Check(native::CompileNativeParcel(recovery, &recovered, &error),
@@ -496,7 +541,8 @@ void elf_link_boundary() noexcept {
             Check(after->threads == before->threads, "successful and failed native links leave no worker threads");
         }
     }
-    descriptor_exhaustion(padded_object);
+    isolated_link_failure(padded_object, "descriptor exhaustion", descriptor_exhaustion_child);
+    isolated_link_failure(padded_object, "output splice failure", output_write_failure_child);
 }
 }  // namespace
 
