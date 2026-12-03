@@ -25,6 +25,7 @@ cc_library(
     name = "core",
     hdrs = [
         "include/javaless/core/build.hpp",
+        "include/javaless/core/detail/field_inspection.hpp",
         "include/javaless/core/ref.hpp",
     ],
     strip_include_prefix = "include",
@@ -46,6 +47,7 @@ cc_library(
     hdrs = glob(["include/javaless/**/*.hpp"], exclude = [
         "include/javaless/ndk/**",
         "include/javaless/core/build.hpp",
+        "include/javaless/core/detail/**",
         "include/javaless/core/ref.hpp",
     ]),
     strip_include_prefix = "include",

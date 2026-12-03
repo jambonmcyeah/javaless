@@ -11,13 +11,13 @@
 
 namespace reference_test {
 
-class NativeFrontend;
-
 class [[clang::trivial_abi]] NativeOwner final {
 public:
+    using is_resource_type = std::true_type;
+    NativeOwner() noexcept = default;
     explicit NativeOwner(int* native) noexcept : native_(native) {}
-    NativeOwner(const NativeOwner&) = delete;
-    NativeOwner& operator=(const NativeOwner&) = delete;
+    NativeOwner(const NativeOwner&) noexcept = delete;
+    NativeOwner& operator=(const NativeOwner&) noexcept = delete;
     NativeOwner(NativeOwner&& other) noexcept : native_(other.release()) { ++moves; }
     NativeOwner& operator=(NativeOwner&& other) noexcept {
         if (this != &other) {
@@ -38,20 +38,17 @@ public:
     inline static int moves = 0;
 
 private:
-    template<class> friend class jl::ref;
-    friend class NativeFrontend;
-    NativeOwner(jl::detail::BorrowedReferenceTag, const NativeOwner& owner) noexcept
-        : native_(owner.native_) {}
-    int* native_;
+    int* native_ = nullptr;
 };
 
-// The frontend owns its selected backend by value. Both are real objects, and
-// borrowing constructs both layers through narrowly permitted constructors.
+// The frontend owns its selected backend by value. Structural borrowing finds
+// that private member without any frontend marker, friend or borrowing constructor.
 class [[clang::trivial_abi]] NativeFrontend final {
 public:
+    NativeFrontend() noexcept = default;
     explicit NativeFrontend(int* native) noexcept : backend_(native) {}
-    NativeFrontend(const NativeFrontend&) = delete;
-    NativeFrontend& operator=(const NativeFrontend&) = delete;
+    NativeFrontend(const NativeFrontend&) noexcept = delete;
+    NativeFrontend& operator=(const NativeFrontend&) noexcept = delete;
     NativeFrontend(NativeFrontend&&) noexcept = default;
     NativeFrontend& operator=(NativeFrontend&&) noexcept = default;
     ~NativeFrontend() noexcept = default;
@@ -62,9 +59,6 @@ public:
     void set_value(int value) const noexcept { backend_.set_value(value); }
 
 private:
-    template<class> friend class jl::ref;
-    NativeFrontend(jl::detail::BorrowedReferenceTag tag,
-                   const NativeFrontend& owner) noexcept : backend_(tag, owner.backend_) {}
     NativeOwner backend_;
 };
 
@@ -84,47 +78,12 @@ struct Callback {
     int operator()(int value) noexcept { total += value; return total; }
 };
 
-// Preferred opt-in: no friendship with ref or any frontend, and no trait
-// specialization outside the owner's own declaration.
-class [[clang::trivial_abi]] TokenOwner final {
-public:
-    static constexpr bool enable_resource_ref = true;
-
-    explicit TokenOwner(int* native) noexcept : native_(native) {}
-    explicit TokenOwner(jl::borrowed<TokenOwner> source) noexcept
-        : native_(source(&TokenOwner::native_)) {}
-    TokenOwner(const TokenOwner&) noexcept = delete;
-    TokenOwner& operator=(const TokenOwner&) noexcept = delete;
-    TokenOwner(TokenOwner&& other) noexcept : native_(other.release()) { ++moves; }
-    TokenOwner& operator=(TokenOwner&& other) noexcept {
-        if (this != &other) {
-            if (native_) ++releases;
-            native_ = other.release();
-            ++moves;
-        }
-        return *this;
-    }
-    ~TokenOwner() noexcept { if (native_) ++releases; }
-
-    [[nodiscard]] int* native_handle() const noexcept { return native_; }
-    [[nodiscard]] int* release() noexcept { return std::exchange(native_, nullptr); }
-    [[nodiscard]] int value() const noexcept { return *native_; }
-    void set_value(int value) const noexcept { *native_ = value; }
-
-    inline static int moves = 0;
-    inline static int releases = 0;
-
-private:
-    int* native_;
-};
-
 class [[clang::trivial_abi]] IntegerOwner final {
 public:
-    static constexpr bool enable_resource_ref = true;
+    using is_resource_type = std::true_type;
+    IntegerOwner() noexcept = default;
 
     explicit IntegerOwner(int native) noexcept : native_(native) {}
-    explicit IntegerOwner(jl::borrowed<IntegerOwner> source) noexcept
-        : native_(source(&IntegerOwner::native_)) {}
     IntegerOwner(const IntegerOwner&) noexcept = delete;
     IntegerOwner& operator=(const IntegerOwner&) noexcept = delete;
     IntegerOwner(IntegerOwner&& other) noexcept : native_(std::exchange(other.native_, -1)) { ++moves; }
@@ -137,7 +96,7 @@ public:
     inline static int releases = 0;
 
 private:
-    int native_;
+    int native_ = -1;
 };
 
 // Same size/ABI eligibility as a scalar native owner, but no semantic opt-in.
@@ -162,8 +121,6 @@ private:
 
 class CompositeData final {
 public:
-    static constexpr bool enable_resource_ref = false;
-
     explicit CompositeData(int value) noexcept : value_(std::make_unique<int>(value)) {}
     CompositeData(const CompositeData&) noexcept = delete;
     CompositeData& operator=(const CompositeData&) noexcept = delete;
@@ -183,21 +140,17 @@ private:
     std::array<int, 4> extra_{};
 };
 
-// One implementation supports both categories of backend. Ineligible
-// backends disable the facade constructor and retain actual reference storage.
+// The same frontend supports resource and ordinary backends. It declares no
+// borrowing policy; structure chooses the facade or the genuine reference.
 template<class Backend>
 class [[clang::trivial_abi]] Frontend final {
 public:
-    static constexpr bool enable_resource_ref = jl::ResourceReferenceOwner<Backend>;
+    Frontend() noexcept = default;
 
     template<class... Args>
         requires std::constructible_from<Backend, Args...>
     explicit Frontend(std::in_place_t, Args&&... args) noexcept
         : backend_(std::forward<Args>(args)...) {}
-
-    explicit Frontend(jl::borrowed<Frontend> source) noexcept
-        requires jl::ResourceReferenceOwner<Backend>
-        : backend_(source(&Frontend::backend_)) {}
 
     Frontend(const Frontend&) noexcept = delete;
     Frontend& operator=(const Frontend&) noexcept = delete;
@@ -218,23 +171,12 @@ private:
     Backend backend_;
 };
 
-struct TokenFields {
-    int* pointer;
-    int identity;
-    volatile int volatile_value;
-    TokenOwner resource;
-    SmallData ordinary;
-    std::unique_ptr<int> owning_data;
-    int array[2];
-};
-
-// Its representation is eligible, but the new opt-in promises a usable token
-// constructor as well. The concept must diagnose that missing contract early.
-struct [[clang::trivial_abi]] MissingTokenConstructor {
-    static constexpr bool enable_resource_ref = true;
-    MissingTokenConstructor(const MissingTokenConstructor&) noexcept = delete;
-    MissingTokenConstructor(MissingTokenConstructor&&) noexcept = default;
-    ~MissingTokenConstructor() noexcept = default;
+// Explicitly marked owners must also have an empty default-construction path.
+struct [[clang::trivial_abi]] MissingDefaultConstructor {
+    using is_resource_type = std::true_type;
+    MissingDefaultConstructor(const MissingDefaultConstructor&) noexcept = delete;
+    MissingDefaultConstructor(MissingDefaultConstructor&&) noexcept = default;
+    ~MissingDefaultConstructor() noexcept = default;
     int* native;
 };
 
@@ -242,24 +184,15 @@ class Incomplete;
 
 } // namespace reference_test
 
-namespace jl {
-template<>
-inline constexpr bool enable_resource_ref<reference_test::NativeOwner> = true;
-template<>
-inline constexpr bool enable_resource_ref<reference_test::NativeFrontend> = true;
-} // namespace jl
-
 namespace {
 
 using jl::ref;
 using reference_test::NativeOwner;
 using reference_test::NativeFrontend;
-using reference_test::TokenOwner;
 using reference_test::IntegerOwner;
 using reference_test::SmallData;
 using reference_test::CompositeData;
 using reference_test::Frontend;
-using reference_test::TokenFields;
 
 template<class T>
 concept ReleasesThroughBorrow = requires(T& value) { value->release(); };
@@ -267,36 +200,32 @@ concept ReleasesThroughBorrow = requires(T& value) { value->release(); };
 template<class T>
 concept CanAssignInteger = requires(T& value) { value = 1; };
 
-template<class Owner, class Member>
-concept TokenCanSelect = requires(jl::borrowed<Owner> token, Member Owner::* member) {
-    token(member);
-};
-
-static_assert(jl::enable_resource_ref<TokenOwner>);
-static_assert(jl::enable_resource_ref<reference_test::MissingTokenConstructor>);
-static_assert(!jl::ResourceReferenceOwner<reference_test::MissingTokenConstructor>);
+static_assert(jl::ResourceType<NativeOwner>);
+static_assert(jl::ResourceType<reference_test::MissingDefaultConstructor>);
+static_assert(!jl::ResourceReferenceOwner<reference_test::MissingDefaultConstructor>);
 static_assert(sizeof(ref<reference_test::Incomplete>) == sizeof(void*));
-static_assert(jl::ResourceReferenceOwner<TokenOwner>);
-static_assert(jl::ResourceReferenceOwner<Frontend<TokenOwner>>);
-static_assert(jl::ResourceReferenceOwner<Frontend<Frontend<TokenOwner>>>);
+static_assert(jl::ResourceReferenceOwner<NativeOwner>);
+static_assert(jl::ResourceReferenceOwner<Frontend<NativeOwner>>);
+static_assert(jl::ResourceReferenceOwner<Frontend<Frontend<NativeOwner>>>);
 static_assert(jl::ResourceReferenceOwner<Frontend<IntegerOwner>>);
 static_assert(sizeof(ref<Frontend<IntegerOwner>>) == sizeof(int));
-static_assert(!jl::enable_resource_ref<SmallData>);
+static_assert(!jl::ResourceType<SmallData>);
 static_assert(!jl::ResourceReferenceOwner<SmallData>);
-static_assert(!jl::enable_resource_ref<Frontend<SmallData>>);
+static_assert(!jl::ResourceType<Frontend<NativeOwner>>);
+static_assert(!jl::ResourceType<Frontend<SmallData>>);
 static_assert(!jl::ResourceReferenceOwner<Frontend<SmallData>>);
-static_assert(!jl::enable_resource_ref<CompositeData>);
-static_assert(!jl::enable_resource_ref<Frontend<CompositeData>>);
+static_assert(!jl::ResourceType<CompositeData>);
+static_assert(!jl::ResourceType<Frontend<CompositeData>>);
 static_assert(!jl::ResourceReferenceOwner<Frontend<CompositeData>>);
-static_assert(__is_trivially_relocatable(Frontend<TokenOwner>));
+static_assert(__is_trivially_relocatable(Frontend<NativeOwner>));
 static_assert(__is_trivially_relocatable(Frontend<SmallData>));
 static_assert(!__is_trivially_relocatable(Frontend<CompositeData>));
 static_assert(sizeof(SmallData) <= sizeof(void*));
-static_assert(sizeof(ref<Frontend<TokenOwner>>) == sizeof(int*));
+static_assert(sizeof(ref<Frontend<NativeOwner>>) == sizeof(int*));
 static_assert(sizeof(ref<Frontend<SmallData>>) == sizeof(void*));
 static_assert(sizeof(ref<Frontend<CompositeData>>) == sizeof(void*));
-static_assert(std::is_same_v<decltype(std::declval<ref<Frontend<TokenOwner>>>().get()),
-                             const Frontend<TokenOwner>&>);
+static_assert(std::is_same_v<decltype(std::declval<ref<Frontend<NativeOwner>>>().get()),
+                             const Frontend<NativeOwner>&>);
 static_assert(std::is_same_v<decltype(std::declval<ref<Frontend<SmallData>>>().get()),
                              Frontend<SmallData>&>);
 static_assert(std::is_same_v<decltype(std::declval<ref<const Frontend<CompositeData>>>().get()),
@@ -306,37 +235,17 @@ static_assert(!std::is_constructible_v<ref<Frontend<CompositeData>>, Frontend<Co
 static_assert(!std::is_constructible_v<ref<const Frontend<CompositeData>>, Frontend<CompositeData>&&>);
 static_assert(std::is_convertible_v<ref<Frontend<CompositeData>>, ref<const Frontend<CompositeData>>>);
 static_assert(!std::is_convertible_v<ref<const Frontend<CompositeData>>, ref<Frontend<CompositeData>>>);
-static_assert(!std::is_constructible_v<Frontend<SmallData>, jl::borrowed<Frontend<SmallData>>>);
-static_assert(!std::is_constructible_v<Frontend<CompositeData>, jl::borrowed<Frontend<CompositeData>>>);
-static_assert(std::is_nothrow_constructible_v<Frontend<TokenOwner>, jl::borrowed<Frontend<TokenOwner>>>);
-static_assert(!std::is_default_constructible_v<jl::borrowed<TokenOwner>>);
-static_assert(!std::is_aggregate_v<jl::borrowed<TokenOwner>>);
-static_assert(!std::is_trivially_copyable_v<jl::borrowed<TokenOwner>>);
-static_assert(!std::is_constructible_v<jl::borrowed<TokenOwner>, TokenOwner&>);
-static_assert(!std::is_constructible_v<jl::borrowed<TokenOwner>, const TokenOwner&>);
-static_assert(!std::is_constructible_v<jl::borrowed<TokenOwner>, TokenOwner*>);
-static_assert(!std::is_constructible_v<TokenOwner, decltype(std::move(*std::declval<ref<TokenOwner>>()))>);
-static_assert(!std::is_constructible_v<Frontend<TokenOwner>,
-                                     decltype(std::move(*std::declval<ref<Frontend<TokenOwner>>>()))>);
-static_assert(!std::is_convertible_v<ref<Frontend<TokenOwner>>, const Frontend<TokenOwner>&>);
-static_assert(!ReleasesThroughBorrow<ref<TokenOwner>>);
-static_assert(!ReleasesThroughBorrow<ref<Frontend<TokenOwner>>>);
-static_assert(!std::is_copy_assignable_v<ref<Frontend<TokenOwner>>>);
-static_assert(!std::is_move_assignable_v<ref<Frontend<TokenOwner>>>);
-static_assert(std::is_nothrow_copy_constructible_v<ref<Frontend<TokenOwner>>>);
-static_assert(std::is_nothrow_move_constructible_v<ref<Frontend<TokenOwner>>>);
-static_assert(std::is_nothrow_destructible_v<ref<Frontend<TokenOwner>>>);
-static_assert(TokenCanSelect<TokenFields, int*>);
-static_assert(TokenCanSelect<TokenFields, int>);
-static_assert(TokenCanSelect<TokenFields, TokenOwner>);
-static_assert(!TokenCanSelect<TokenFields, volatile int>);
-static_assert(!TokenCanSelect<TokenFields, SmallData>);
-static_assert(!TokenCanSelect<TokenFields, std::unique_ptr<int>>);
-static_assert(!TokenCanSelect<TokenFields, int[2]>);
-static_assert(std::is_same_v<decltype(std::declval<jl::borrowed<TokenFields>>()(&TokenFields::pointer)), int*>);
-static_assert(std::is_same_v<decltype(std::declval<jl::borrowed<TokenFields>>()(&TokenFields::identity)), int>);
-static_assert(std::is_same_v<decltype(std::declval<jl::borrowed<TokenFields>>()(&TokenFields::resource)),
-                             jl::borrowed<TokenOwner>>);
+static_assert(!std::is_constructible_v<NativeOwner, decltype(std::move(*std::declval<ref<NativeOwner>>()))>);
+static_assert(!std::is_constructible_v<Frontend<NativeOwner>,
+                                     decltype(std::move(*std::declval<ref<Frontend<NativeOwner>>>()))>);
+static_assert(!std::is_convertible_v<ref<Frontend<NativeOwner>>, const Frontend<NativeOwner>&>);
+static_assert(!ReleasesThroughBorrow<ref<NativeOwner>>);
+static_assert(!ReleasesThroughBorrow<ref<Frontend<NativeOwner>>>);
+static_assert(!std::is_copy_assignable_v<ref<Frontend<NativeOwner>>>);
+static_assert(!std::is_move_assignable_v<ref<Frontend<NativeOwner>>>);
+static_assert(std::is_nothrow_copy_constructible_v<ref<Frontend<NativeOwner>>>);
+static_assert(std::is_nothrow_move_constructible_v<ref<Frontend<NativeOwner>>>);
+static_assert(std::is_nothrow_destructible_v<ref<Frontend<NativeOwner>>>);
 
 static_assert(sizeof(ref<int>) == sizeof(int*));
 static_assert(sizeof(ref<std::string>) == sizeof(std::string*));
@@ -492,7 +401,7 @@ void test_owned_data_and_forwarded_operations() noexcept {
     grid_ref[1, 0] = 29;
     ref<const reference_test::Grid> const_grid = grid_ref;
     check(grid.values[2] == 29 && const_grid[1, 0] == 29,
-          "C++23 multidimensional indexing preserves const and mutable references");
+          "C++ multidimensional indexing preserves const and mutable references");
     reference_test::Callback callback;
     ref callback_ref = callback;
     check(callback_ref(3) == 3 && callback_ref(4) == 7 && callback.total == 7,
@@ -562,47 +471,47 @@ void test_nested_frontend_backend_facade() noexcept {
           "only the real frontend owner destroys its actual backend resource");
 }
 
-void test_token_frontend_backend_facades() noexcept {
-    TokenOwner::moves = 0;
-    TokenOwner::releases = 0;
+void test_structural_frontend_backend_facades() noexcept {
+    NativeOwner::moves = 0;
+    NativeOwner::releases = 0;
     int native = 17;
     {
-        Frontend<TokenOwner> owner(std::in_place, &native);
+        Frontend<NativeOwner> owner(std::in_place, &native);
         {
             ref borrowed = owner;
             ref copied = borrowed;
             ref moved = std::move(copied);
-            ref<const Frontend<TokenOwner>> immutable = borrowed;
+            ref<const Frontend<NativeOwner>> immutable = borrowed;
             const auto& const_owner = owner;
             ref from_const = const_owner;
             check(std::addressof(borrowed.get()) != &owner &&
                       std::addressof(copied.get()) != std::addressof(borrowed.get()),
-                  "tokens construct distinct genuine frontend/backend facades");
+                  "structural initialization creates distinct genuine frontend/backend facades");
             moved->set_value(53);
             check(owner.value() == 53 && copied->value() == 53 &&
                       immutable->value() == 53 && from_const->value() == 53,
                   "generic resource frontend copies, moves and const views share the live identity");
-            check(TokenOwner::moves == 0 && TokenOwner::releases == 0,
-                  "nested tokens never move, retain or release the owner's resource");
+            check(NativeOwner::moves == 0 && NativeOwner::releases == 0,
+                  "structural initialization never moves or releases the owner's resource");
         }
-        check(TokenOwner::releases == 0 && owner.value() == 53,
-              "destroying token-built frontend references suppresses nested cleanup");
+        check(NativeOwner::releases == 0 && owner.value() == 53,
+              "destroying structurally initialized frontend references suppresses nested cleanup");
     }
-    check(TokenOwner::releases == 1 && TokenOwner::moves == 0,
-          "only the actual token-enabled frontend destroys its owning backend");
+    check(NativeOwner::releases == 1 && NativeOwner::moves == 0,
+          "only the actual frontend destroys its owning backend");
 
-    TokenOwner::releases = 0;
+    NativeOwner::releases = 0;
     {
-        Frontend<Frontend<TokenOwner>> owner(std::in_place, std::in_place, &native);
+        Frontend<Frontend<NativeOwner>> owner(std::in_place, std::in_place, &native);
         {
             ref borrowed = owner;
             borrowed->set_value(67);
-            check(owner.value() == 67 && TokenOwner::moves == 0 && TokenOwner::releases == 0,
-                  "construction tokens compose through multiple owning wrapper layers");
+            check(owner.value() == 67 && NativeOwner::moves == 0 && NativeOwner::releases == 0,
+                  "scalar identity assignment composes through multiple owning wrapper layers");
         }
-        check(TokenOwner::releases == 0, "recursive facades suppress every nested destructor");
+        check(NativeOwner::releases == 0, "recursive facades suppress every nested destructor");
     }
-    check(TokenOwner::releases == 1, "recursive wrappers still have exactly one real resource owner");
+    check(NativeOwner::releases == 1, "recursive wrappers still have exactly one real resource owner");
 }
 
 void test_integer_identity_frontend() noexcept {
@@ -617,7 +526,7 @@ void test_integer_identity_frontend() noexcept {
             ref<const Frontend<IntegerOwner>> immutable = borrowed;
             check(borrowed->value() == 37 && copied->value() == 37 &&
                       moved->value() == 37 && immutable->value() == 37,
-                  "integer native identities compose through generic frontend tokens");
+                  "integer native identities compose through generic frontend structure");
         }
         check(IntegerOwner::moves == 0 && IntegerOwner::releases == 0 && owner.value() == 37,
               "integer facade construction and destruction leave the real identity intact");
@@ -665,7 +574,7 @@ int main() noexcept {
     test_owned_data_and_forwarded_operations();
     test_resource_facades();
     test_nested_frontend_backend_facade();
-    test_token_frontend_backend_facades();
+    test_structural_frontend_backend_facades();
     test_integer_identity_frontend();
     test_ordinary_frontend_backend<SmallData>();
     test_ordinary_frontend_backend<CompositeData>();

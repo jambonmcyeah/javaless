@@ -1,6 +1,7 @@
 #pragma once
 
 #include <javaless/core/build.hpp>
+#include <javaless/core/detail/field_inspection.hpp>
 
 #include <compare>
 #include <concepts>
@@ -10,98 +11,88 @@
 
 namespace jl {
 
-// Prefer a public static constexpr bool enable_resource_ref on the owner.
-// Existing explicit specializations remain supported during migration.
-// Opt-in is an audit promise: the token constructor copies only a native
-// resource identity, without allocation, retain, release, or ownership moves.
+// A native identity owner opts in with `using is_resource_type = std::true_type`.
+// Its sole member must be a pointer/integer identity. All eligible owners and
+// transparent wrappers must default-construct empty without allocation, retain,
+// acquisition, or other side effects, and use ordinary unary-address semantics.
+// These are semantic requirements; layout/noexcept checks cannot prove them.
+// Frontends need no marker: a single eligible owning member is inferred below.
 template<class T>
-inline constexpr bool enable_resource_ref = []() noexcept {
-    if constexpr (requires { T::enable_resource_ref; }) {
-        return static_cast<bool>(T::enable_resource_ref);
-    } else {
-        return false;
-    }
-}();
+concept ResourceType = requires { typename std::remove_cv_t<T>::is_resource_type; } &&
+    std::same_as<typename std::remove_cv_t<T>::is_resource_type, std::true_type>;
 
 template<class T>
 class ref;
 
-template<class T>
-class borrowed;
-
 namespace detail {
-// Compatibility for owners predating borrowed<T>. New owners need no friends.
-struct BorrowedReferenceTag {};
-
 template<class T>
 inline constexpr bool is_ref = false;
 template<class T>
 inline constexpr bool is_ref<ref<T>> = true;
 
 template<class T>
-inline constexpr bool resource_ref_abi =
-    __is_trivially_relocatable(T);
+consteval bool resource_reference_owner() noexcept;
+
+struct NativeIdentityMember {
+    template<class Member>
+    constexpr bool operator()(std::type_identity<Member>) const noexcept {
+        return (std::is_pointer_v<Member> || std::is_integral_v<Member>) &&
+            !std::is_volatile_v<Member> &&
+            std::is_nothrow_assignable_v<Member&, const Member&>;
+    }
+};
+
+struct NestedResourceMember {
+    template<class Member>
+    constexpr bool operator()(std::type_identity<Member>) const noexcept {
+        return !std::is_const_v<Member> && !std::is_volatile_v<Member> &&
+            resource_reference_owner<Member>();
+    }
+};
+
+template<class T>
+consteval bool resource_reference_owner() noexcept {
+    using Owner = std::remove_cv_t<T>;
+    if constexpr (std::is_volatile_v<T> || !std::is_class_v<Owner> ||
+                  !requires { sizeof(Owner); }) {
+        return false;
+    } else if constexpr (!std::is_standard_layout_v<Owner> ||
+                         sizeof(Owner) > sizeof(void*) ||
+                         alignof(Owner) > alignof(void*) ||
+                         std::is_copy_constructible_v<Owner> ||
+                         !std::is_nothrow_default_constructible_v<Owner> ||
+                         !std::is_nothrow_move_constructible_v<Owner> ||
+                         !std::is_nothrow_destructible_v<Owner> ||
+                         !__is_trivially_relocatable(Owner)) {
+        return false;
+    } else if constexpr (ResourceType<Owner>) {
+        return inspection::single_field_satisfies<Owner, NativeIdentityMember>();
+    } else {
+        return inspection::single_field_satisfies<Owner, NestedResourceMember>();
+    }
+}
+
+template<class T>
+[[clang::always_inline]] void copy_resource_identity(T& target, const T& source) noexcept {
+    static_assert(resource_reference_owner<T>());
+    inspection::visit_single_field(target, [&source](auto& destination) noexcept {
+        inspection::visit_single_field(source, [&destination](const auto& origin) noexcept {
+            if constexpr (ResourceType<T>) {
+                destination = origin;
+            } else {
+                copy_resource_identity(destination, origin);
+            }
+        });
+    });
+}
 } // namespace detail
 
-// The declared borrowing contract plus mechanically checkable representation
-// requirements, including the public noexcept token constructor for new owners.
-// Legacy external opt-ins retain their private constructor check inside ref,
-// where their existing friendship permits it.
-// A generic frontend opts in only when its backend meets this contract; all
-// other backend choices retain the ordinary, genuine-reference storage path.
-// The representation checks cannot prove the semantic opt-in promise.
+// Mechanically verified structure plus the semantic contract above. A facade
+// is created as a genuine empty owner, then populated by scalar assignment
+// through its owning member chain. No owner is copied, moved, retained or cast
+// from raw bytes. Ordinary or unsupported backend shapes keep actual T& storage.
 template<class T>
-concept ResourceReferenceOwner =
-    enable_resource_ref<std::remove_cv_t<T>> && !std::is_volatile_v<T> &&
-    std::is_class_v<std::remove_cv_t<T>> &&
-    std::is_standard_layout_v<std::remove_cv_t<T>> &&
-    sizeof(std::remove_cv_t<T>) <= sizeof(void*) &&
-    alignof(std::remove_cv_t<T>) <= alignof(void*) &&
-    !std::is_copy_constructible_v<std::remove_cv_t<T>> &&
-    std::is_nothrow_move_constructible_v<std::remove_cv_t<T>> &&
-    std::is_nothrow_destructible_v<std::remove_cv_t<T>> &&
-    detail::resource_ref_abi<std::remove_cv_t<T>> &&
-    (!requires { std::remove_cv_t<T>::enable_resource_ref; } ||
-     std::is_nothrow_constructible_v<std::remove_cv_t<T>, borrowed<std::remove_cv_t<T>>>);
-
-// Construction capability issued only by ref, or for an eligible nested member
-// by another token. An owner exposes Owner(borrowed<Owner>) noexcept and reads
-// its private identity as source(&Owner::identity_). A nested owner receives
-// borrowed<Member>, never a naked owning Member, so its own constructor applies
-// the same protocol. No frontend/backend friendship or public borrow factory
-// is needed. Tokens must not escape their constructor or be stored by an owner.
-template<class T>
-class [[clang::trivial_abi]] borrowed final {
-    static_assert(std::is_class_v<T> && std::is_same_v<T, std::remove_cv_t<T>>);
-
-public:
-    // Deliberately nontrivial: a public bit_cast must not mint a token.
-    [[clang::always_inline]] constexpr borrowed(const borrowed& other) noexcept
-        : owner_(other.owner_) {}
-
-    borrowed& operator=(const borrowed&) noexcept = delete;
-
-    template<class Member>
-        requires ((std::is_pointer_v<Member> || std::is_integral_v<Member>) &&
-                  !std::is_volatile_v<Member> && sizeof(Member) <= sizeof(void*))
-    [[nodiscard]] [[clang::always_inline]] constexpr auto operator()(Member T::* member) const noexcept {
-        return owner_.*member;
-    }
-
-    template<class Member>
-        requires ResourceReferenceOwner<Member>
-    [[nodiscard]] [[clang::always_inline]] constexpr auto operator()(Member T::* member) const noexcept {
-        return borrowed<std::remove_cv_t<Member>>(owner_.*member);
-    }
-
-private:
-    template<class> friend class ref;
-    template<class> friend class borrowed;
-
-    [[clang::always_inline]] explicit constexpr borrowed(const T& owner) noexcept : owner_(owner) {}
-
-    const T& owner_;
-};
+concept ResourceReferenceOwner = detail::resource_reference_owner<T>();
 
 // Non-null borrowed object reference. Ordinary objects store a real T&: copies
 // preserve the binding, and assignment writes through instead of rebinding.
@@ -116,6 +107,8 @@ private:
 template<class T>
 class [[clang::trivial_abi]] ref {
     static_assert(!std::is_reference_v<T> && !std::is_void_v<T>);
+    static_assert(!ResourceType<T> || ResourceReferenceOwner<T>,
+                  "A marked resource owner must satisfy the resource reference contract");
 
 public:
     template<class U>
@@ -127,7 +120,7 @@ public:
     constexpr ref(ref&&) noexcept = default;
 
     template<class U>
-        requires (!enable_resource_ref<std::remove_cv_t<U>> &&
+        requires (!ResourceReferenceOwner<U> &&
                   std::is_convertible_v<U*, T*>)
     constexpr ref(const ref<U>& other) noexcept : object_(other.get()) {}
 
@@ -174,7 +167,7 @@ private:
     T& object_;
 };
 
-// Opted-in native owners instead store a real, token-constructed T facade
+// Eligible native owners instead store a real, default-constructed T facade
 // inside a union. This removes the pointer-to-owner indirection while leaving
 // the resource owned elsewhere. The facade's destructor is never invoked.
 // Copies/moves create another borrow; assignment is deleted, so no borrowed
@@ -183,8 +176,7 @@ private:
 // A const native operation may still mutate the resource under its own API.
 // References/pointers to this facade last only as long as this ref value;
 // the separate actual owner must keep the native resource alive throughout.
-template<class T>
-    requires enable_resource_ref<std::remove_cv_t<T>>
+template<ResourceReferenceOwner T>
 class [[clang::trivial_abi]] ref<T> {
     static_assert(std::is_class_v<T> && !std::is_volatile_v<T>);
     using Owner = std::remove_const_t<T>;
@@ -194,16 +186,22 @@ class [[clang::trivial_abi]] ref<T> {
 public:
     template<class U>
         requires std::is_convertible_v<U*, T*>
-    ref(U& owner) noexcept : ref(borrowed<Owner>(owner)) {}
+    [[clang::always_inline]] ref(U& owner) noexcept : member_{} {
+        detail::copy_resource_identity<Owner>(member_, owner);
+    }
     ref(T&&) noexcept = delete;
 
-    ref(const ref& other) noexcept : ref(borrowed<Owner>(other.member_)) {}
+    [[clang::always_inline]] ref(const ref& other) noexcept : member_{} {
+        detail::copy_resource_identity(member_, other.member_);
+    }
     ref(ref&& other) noexcept : ref(static_cast<const ref&>(other)) {}
 
     template<class U>
         requires (std::is_same_v<std::remove_const_t<U>, Owner> &&
                   std::is_convertible_v<U*, T*>)
-    ref(const ref<U>& other) noexcept : ref(borrowed<Owner>(other.get())) {}
+    [[clang::always_inline]] ref(const ref<U>& other) noexcept : member_{} {
+        detail::copy_resource_identity(member_, other.get());
+    }
 
     ref& operator=(const ref&) noexcept = delete;
     ref& operator=(ref&&) noexcept = delete;
@@ -229,20 +227,6 @@ public:
     }
 
 private:
-    explicit ref(borrowed<Owner> source) noexcept
-        requires std::is_constructible_v<Owner, borrowed<Owner>>
-        : member_(source) {
-        static_assert(std::is_nothrow_constructible_v<Owner, borrowed<Owner>>,
-                      "A resource borrowing constructor must be noexcept");
-    }
-
-    explicit ref(borrowed<Owner> source) noexcept
-        requires (!std::is_constructible_v<Owner, borrowed<Owner>>)
-        : member_(detail::BorrowedReferenceTag{}, source.owner_) {
-        static_assert(noexcept(Owner(detail::BorrowedReferenceTag{}, source.owner_)),
-                      "A legacy resource borrowing constructor must be noexcept");
-    }
-
     union {
         Owner member_;
     };
