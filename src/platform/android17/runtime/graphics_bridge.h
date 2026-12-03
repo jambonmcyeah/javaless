@@ -29,7 +29,7 @@ public:
     bool writeClientSurface(AParcel* parcel, std::string* error) const;
     void reset();
 
-    bool draw(int32_t width, int32_t height, const DrawFrame& draw_frame, std::string* error);
+    bool draw(int32_t width, int32_t height, const DrawFrame& draw_frame, std::string* error) noexcept;
     bool available() const;
     int32_t surfaceWidth() const;
     int32_t surfaceHeight() const;
