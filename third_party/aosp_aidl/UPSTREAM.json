@@ -1,0 +1,409 @@
+{
+  "schema": 1,
+  "name": "Selected AOSP AIDL frontend",
+  "version": "android-17.0.0_r1",
+  "license": "Apache-2.0; upstream NOTICE retained",
+  "projects": {
+    "aidl": {
+      "repository": "https://android.googlesource.com/platform/system/tools/aidl",
+      "revision": "9a94664f74536bf28010207fd1804b04c6435e2c",
+      "tag": "android-17.0.0_r1"
+    }
+  },
+  "files": [
+    {
+      "path": "upstream/NOTICE",
+      "bytes": 10695,
+      "sha256": "38751245389e1e23f73e6f5384b5cbe7fa972cc4410c5adc9c04b082a0b9561a",
+      "upstream": {
+        "project": "aidl",
+        "path": "NOTICE",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/NOTICE?format=TEXT",
+        "sha256": "38751245389e1e23f73e6f5384b5cbe7fa972cc4410c5adc9c04b082a0b9561a"
+      }
+    },
+    {
+      "path": "upstream/aidl.cpp",
+      "bytes": 22816,
+      "sha256": "618344033e9b471964dc34ab82736c2ce0fa3fc1cbb49d292505c7b9215d12f2",
+      "upstream": {
+        "project": "aidl",
+        "path": "aidl.cpp",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/aidl.cpp?format=TEXT",
+        "sha256": "55dfca5a8e033333a624e5584fc377a99e289685ebbc4bf45fed50a07c8c2199"
+      },
+      "patch": "patches/frontend-only.patch"
+    },
+    {
+      "path": "upstream/aidl.h",
+      "bytes": 1706,
+      "sha256": "102ca438883c3114f585878e0afa030dcf54ab21de6b62086e5865a813b6a9c8",
+      "upstream": {
+        "project": "aidl",
+        "path": "aidl.h",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/aidl.h?format=TEXT",
+        "sha256": "ecfae3738deaae0d3098a4914c2aa2fafaaf902767dfb6109eaec792d63fa148"
+      },
+      "patch": "patches/frontend-only.patch"
+    },
+    {
+      "path": "upstream/aidl_const_expressions.cpp",
+      "bytes": 40795,
+      "sha256": "d259532ab63dfc6395f729a85d359cb69d7fcfcfc7dbcfba82607d44ea882d75",
+      "upstream": {
+        "project": "aidl",
+        "path": "aidl_const_expressions.cpp",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/aidl_const_expressions.cpp?format=TEXT",
+        "sha256": "d259532ab63dfc6395f729a85d359cb69d7fcfcfc7dbcfba82607d44ea882d75"
+      }
+    },
+    {
+      "path": "upstream/aidl_language.cpp",
+      "bytes": 69008,
+      "sha256": "bd721f2c06a9b5e7cb4574e91c8e2f0dc00642e34a393a334fef3d4b83b2bb77",
+      "upstream": {
+        "project": "aidl",
+        "path": "aidl_language.cpp",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/aidl_language.cpp?format=TEXT",
+        "sha256": "bd721f2c06a9b5e7cb4574e91c8e2f0dc00642e34a393a334fef3d4b83b2bb77"
+      }
+    },
+    {
+      "path": "upstream/aidl_language.h",
+      "bytes": 53808,
+      "sha256": "8c18fc9a07084e0283209bffec28bdd9e9615c93ff27421ff9a545cacfb3eccf",
+      "upstream": {
+        "project": "aidl",
+        "path": "aidl_language.h",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/aidl_language.h?format=TEXT",
+        "sha256": "8c18fc9a07084e0283209bffec28bdd9e9615c93ff27421ff9a545cacfb3eccf"
+      }
+    },
+    {
+      "path": "upstream/aidl_language_l.ll",
+      "bytes": 6785,
+      "sha256": "52f6d56f13d91b8e93b5c35d22b664f8b0cef2be8e8d794dd54e3e477c224e32",
+      "upstream": {
+        "project": "aidl",
+        "path": "aidl_language_l.ll",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/aidl_language_l.ll?format=TEXT",
+        "sha256": "52f6d56f13d91b8e93b5c35d22b664f8b0cef2be8e8d794dd54e3e477c224e32"
+      }
+    },
+    {
+      "path": "upstream/aidl_language_y.yy",
+      "bytes": 24902,
+      "sha256": "97884c65efbfa41372312ffd8a7c69b2f43d860bb44a638c189594d464f93c62",
+      "upstream": {
+        "project": "aidl",
+        "path": "aidl_language_y.yy",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/aidl_language_y.yy?format=TEXT",
+        "sha256": "97884c65efbfa41372312ffd8a7c69b2f43d860bb44a638c189594d464f93c62"
+      }
+    },
+    {
+      "path": "upstream/aidl_typenames.cpp",
+      "bytes": 15673,
+      "sha256": "3fcc7d93bacab2302fdcf41167d49211a75d22f71dbf384a3011e36fda2b5dbf",
+      "upstream": {
+        "project": "aidl",
+        "path": "aidl_typenames.cpp",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/aidl_typenames.cpp?format=TEXT",
+        "sha256": "3fcc7d93bacab2302fdcf41167d49211a75d22f71dbf384a3011e36fda2b5dbf"
+      }
+    },
+    {
+      "path": "upstream/aidl_typenames.h",
+      "bytes": 3874,
+      "sha256": "06bc5095642cc447b52fc868d01c0077e1ae447414db8d23f274fa5f13a6ea92",
+      "upstream": {
+        "project": "aidl",
+        "path": "aidl_typenames.h",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/aidl_typenames.h?format=TEXT",
+        "sha256": "06bc5095642cc447b52fc868d01c0077e1ae447414db8d23f274fa5f13a6ea92"
+      }
+    },
+    {
+      "path": "upstream/check_valid.cpp",
+      "bytes": 6165,
+      "sha256": "72f5cd24761285c1084d606e9972ba6047bb9fe02dba9f5f608b7823c3f88d78",
+      "upstream": {
+        "project": "aidl",
+        "path": "check_valid.cpp",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/check_valid.cpp?format=TEXT",
+        "sha256": "72f5cd24761285c1084d606e9972ba6047bb9fe02dba9f5f608b7823c3f88d78"
+      }
+    },
+    {
+      "path": "upstream/check_valid.h",
+      "bytes": 814,
+      "sha256": "6a6a2715ba1807957f5520cfa9f8b0b5ca5dcbbf0f017e14e9a85705f0b5cf25",
+      "upstream": {
+        "project": "aidl",
+        "path": "check_valid.h",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/check_valid.h?format=TEXT",
+        "sha256": "6a6a2715ba1807957f5520cfa9f8b0b5ca5dcbbf0f017e14e9a85705f0b5cf25"
+      }
+    },
+    {
+      "path": "upstream/code_writer.cpp",
+      "bytes": 4488,
+      "sha256": "2edd06b83db2a9429b595fd43e53ded9ffdb605756fee45cb0ca0e31cc54fee9",
+      "upstream": {
+        "project": "aidl",
+        "path": "code_writer.cpp",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/code_writer.cpp?format=TEXT",
+        "sha256": "2edd06b83db2a9429b595fd43e53ded9ffdb605756fee45cb0ca0e31cc54fee9"
+      }
+    },
+    {
+      "path": "upstream/code_writer.h",
+      "bytes": 2377,
+      "sha256": "d85e5863a1b6375b7483875030dd329335b02785eaff6a222fdfbf95fe55240e",
+      "upstream": {
+        "project": "aidl",
+        "path": "code_writer.h",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/code_writer.h?format=TEXT",
+        "sha256": "d85e5863a1b6375b7483875030dd329335b02785eaff6a222fdfbf95fe55240e"
+      }
+    },
+    {
+      "path": "upstream/comments.cpp",
+      "bytes": 7095,
+      "sha256": "b207e91c3e31a84f5b02a9fab5934c97bdf79e15aed5b05705480b131b0fe901",
+      "upstream": {
+        "project": "aidl",
+        "path": "comments.cpp",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/comments.cpp?format=TEXT",
+        "sha256": "b207e91c3e31a84f5b02a9fab5934c97bdf79e15aed5b05705480b131b0fe901"
+      }
+    },
+    {
+      "path": "upstream/comments.h",
+      "bytes": 1559,
+      "sha256": "19c9cf877cbafe8bcbf8e2f48f03f7fea1c198cfab9f64faaeb122b78f670e95",
+      "upstream": {
+        "project": "aidl",
+        "path": "comments.h",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/comments.h?format=TEXT",
+        "sha256": "19c9cf877cbafe8bcbf8e2f48f03f7fea1c198cfab9f64faaeb122b78f670e95"
+      }
+    },
+    {
+      "path": "upstream/diagnostics.cpp",
+      "bytes": 17401,
+      "sha256": "12e1c40a2e22bc6495320c23a6ab19f275235473947b0e1cce4e2ce866477d71",
+      "upstream": {
+        "project": "aidl",
+        "path": "diagnostics.cpp",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/diagnostics.cpp?format=TEXT",
+        "sha256": "12e1c40a2e22bc6495320c23a6ab19f275235473947b0e1cce4e2ce866477d71"
+      }
+    },
+    {
+      "path": "upstream/diagnostics.h",
+      "bytes": 1644,
+      "sha256": "68c78f46fa990023c605b6ac0bbb48f560096fc5260375df39b69cf5285e1768",
+      "upstream": {
+        "project": "aidl",
+        "path": "diagnostics.h",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/diagnostics.h?format=TEXT",
+        "sha256": "68c78f46fa990023c605b6ac0bbb48f560096fc5260375df39b69cf5285e1768"
+      }
+    },
+    {
+      "path": "upstream/diagnostics.inc",
+      "bytes": 717,
+      "sha256": "9ee6d5631ae26ecd74e44c5bd49da4df334fc8f89cc7609d318d51d59bb85a79",
+      "upstream": {
+        "project": "aidl",
+        "path": "diagnostics.inc",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/diagnostics.inc?format=TEXT",
+        "sha256": "9ee6d5631ae26ecd74e44c5bd49da4df334fc8f89cc7609d318d51d59bb85a79"
+      }
+    },
+    {
+      "path": "upstream/import_resolver.cpp",
+      "bytes": 2757,
+      "sha256": "16e93bcfac0514beab00de5f33de9008a6488ae1a6eca7f8f65f285b17c675ff",
+      "upstream": {
+        "project": "aidl",
+        "path": "import_resolver.cpp",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/import_resolver.cpp?format=TEXT",
+        "sha256": "16e93bcfac0514beab00de5f33de9008a6488ae1a6eca7f8f65f285b17c675ff"
+      }
+    },
+    {
+      "path": "upstream/import_resolver.h",
+      "bytes": 1646,
+      "sha256": "47637fd02b47be5e4bf49dce1b53028d62908b49dc68971313318c2477425713",
+      "upstream": {
+        "project": "aidl",
+        "path": "import_resolver.h",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/import_resolver.h?format=TEXT",
+        "sha256": "47637fd02b47be5e4bf49dce1b53028d62908b49dc68971313318c2477425713"
+      }
+    },
+    {
+      "path": "upstream/include/aidl/transaction_ids.h",
+      "bytes": 1937,
+      "sha256": "3d1d0481e76e69d041693ab80dff6c9bdb7a64fc8e1587421024e93d15de40e8",
+      "upstream": {
+        "project": "aidl",
+        "path": "include/aidl/transaction_ids.h",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/include/aidl/transaction_ids.h?format=TEXT",
+        "sha256": "3d1d0481e76e69d041693ab80dff6c9bdb7a64fc8e1587421024e93d15de40e8"
+      }
+    },
+    {
+      "path": "upstream/io_delegate.cpp",
+      "bytes": 8628,
+      "sha256": "ea56697480fa1a7d786357019a21bbebac2aad1c7fa299c1e1a41169d2dbf0dd",
+      "upstream": {
+        "project": "aidl",
+        "path": "io_delegate.cpp",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/io_delegate.cpp?format=TEXT",
+        "sha256": "ea56697480fa1a7d786357019a21bbebac2aad1c7fa299c1e1a41169d2dbf0dd"
+      }
+    },
+    {
+      "path": "upstream/io_delegate.h",
+      "bytes": 2275,
+      "sha256": "6da33647b17f8fce7d9c5d7d460d6ca4c791cda1922cc6d55831918f4067646c",
+      "upstream": {
+        "project": "aidl",
+        "path": "io_delegate.h",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/io_delegate.h?format=TEXT",
+        "sha256": "6da33647b17f8fce7d9c5d7d460d6ca4c791cda1922cc6d55831918f4067646c"
+      }
+    },
+    {
+      "path": "upstream/location.cpp",
+      "bytes": 1448,
+      "sha256": "5fdfbad1e83b728ad4aa79951f7b7c3871f72f526dc21e5cb589131ce2670591",
+      "upstream": {
+        "project": "aidl",
+        "path": "location.cpp",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/location.cpp?format=TEXT",
+        "sha256": "5fdfbad1e83b728ad4aa79951f7b7c3871f72f526dc21e5cb589131ce2670591"
+      }
+    },
+    {
+      "path": "upstream/location.h",
+      "bytes": 2329,
+      "sha256": "0e3d6587eefe2c8680c3f9b3f92743f0a0b9f9c79132b8e2ff52ca0b46bc187d",
+      "upstream": {
+        "project": "aidl",
+        "path": "location.h",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/location.h?format=TEXT",
+        "sha256": "0e3d6587eefe2c8680c3f9b3f92743f0a0b9f9c79132b8e2ff52ca0b46bc187d"
+      }
+    },
+    {
+      "path": "upstream/logging.cpp",
+      "bytes": 1780,
+      "sha256": "b56ab88b699f46d562c5682a7ff4fd97f546f0d443385a2c7dc6e70aca76fba6",
+      "upstream": {
+        "project": "aidl",
+        "path": "logging.cpp",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/logging.cpp?format=TEXT",
+        "sha256": "b56ab88b699f46d562c5682a7ff4fd97f546f0d443385a2c7dc6e70aca76fba6"
+      }
+    },
+    {
+      "path": "upstream/logging.h",
+      "bytes": 2671,
+      "sha256": "b45e16eee31d6299a316f7fbd0a9ee8530f44776e7a7b5a615205d7d37de7e7e",
+      "upstream": {
+        "project": "aidl",
+        "path": "logging.h",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/logging.h?format=TEXT",
+        "sha256": "b45e16eee31d6299a316f7fbd0a9ee8530f44776e7a7b5a615205d7d37de7e7e"
+      }
+    },
+    {
+      "path": "upstream/options.cpp",
+      "bytes": 27854,
+      "sha256": "5d1ddca91246b139093e33ffcd4af40ecf37b5239f8f08b5f0bd0bbbfdc75fac",
+      "upstream": {
+        "project": "aidl",
+        "path": "options.cpp",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/options.cpp?format=TEXT",
+        "sha256": "5d1ddca91246b139093e33ffcd4af40ecf37b5239f8f08b5f0bd0bbbfdc75fac"
+      }
+    },
+    {
+      "path": "upstream/options.h",
+      "bytes": 9015,
+      "sha256": "298f3919ef4909854e6d9699476b736e5ac2575aaf0c5557a6f8df2e83b287bc",
+      "upstream": {
+        "project": "aidl",
+        "path": "options.h",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/options.h?format=TEXT",
+        "sha256": "298f3919ef4909854e6d9699476b736e5ac2575aaf0c5557a6f8df2e83b287bc"
+      }
+    },
+    {
+      "path": "upstream/os.h",
+      "bytes": 725,
+      "sha256": "53231d5cf94fb186d9f93e9c5866ad9cf348e598ee951bc56f2eba0a6b2e0eda",
+      "upstream": {
+        "project": "aidl",
+        "path": "os.h",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/os.h?format=TEXT",
+        "sha256": "53231d5cf94fb186d9f93e9c5866ad9cf348e598ee951bc56f2eba0a6b2e0eda"
+      }
+    },
+    {
+      "path": "upstream/parser.cpp",
+      "bytes": 11968,
+      "sha256": "beb15669b90a4531eb07b33838e72cbe05c8832e107f0e41e47d90e36a83b77c",
+      "upstream": {
+        "project": "aidl",
+        "path": "parser.cpp",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/parser.cpp?format=TEXT",
+        "sha256": "beb15669b90a4531eb07b33838e72cbe05c8832e107f0e41e47d90e36a83b77c"
+      }
+    },
+    {
+      "path": "upstream/parser.h",
+      "bytes": 3684,
+      "sha256": "9521d352b04ac52f21116e8dcc726cbfd54470822076280a84ec4dd5ace741ea",
+      "upstream": {
+        "project": "aidl",
+        "path": "parser.h",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/parser.h?format=TEXT",
+        "sha256": "9521d352b04ac52f21116e8dcc726cbfd54470822076280a84ec4dd5ace741ea"
+      }
+    },
+    {
+      "path": "upstream/permission.cpp",
+      "bytes": 1353,
+      "sha256": "f054b610fa3c60175546a3b59acc8adf3a1021799877d518a52e12c337d97867",
+      "upstream": {
+        "project": "aidl",
+        "path": "permission.cpp",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/permission.cpp?format=TEXT",
+        "sha256": "f054b610fa3c60175546a3b59acc8adf3a1021799877d518a52e12c337d97867"
+      }
+    },
+    {
+      "path": "upstream/permission.h",
+      "bytes": 1750,
+      "sha256": "e74ee61cf770be1e5425788b64b67eaf6fbaa777f211859d5e3aff33b2128800",
+      "upstream": {
+        "project": "aidl",
+        "path": "permission.h",
+        "url": "https://android.googlesource.com/platform/system/tools/aidl/+/9a94664f74536bf28010207fd1804b04c6435e2c/permission.h?format=TEXT",
+        "sha256": "e74ee61cf770be1e5425788b64b67eaf6fbaa777f211859d5e3aff33b2128800"
+      }
+    }
+  ],
+  "adaptations": [
+    {
+      "path": "patches/frontend-only.patch",
+      "sha256": "7476d475c8810b6ae4813f44283599a9746cf3500ed303a0375358ce52fab52d",
+      "description": "Keep the original load_and_validate_aidl implementation and its helpers; remove output-generation and CLI entrypoints, declarations, and dependencies. No parsing, resolution, or validation rules are stubbed or rewritten."
+    }
+  ]
+}

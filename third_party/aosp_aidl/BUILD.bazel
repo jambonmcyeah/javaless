@@ -1,0 +1,85 @@
+load("@bison//:bison.bzl", "bison")
+load("@flex//:flex.bzl", "flex")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_python//python:defs.bzl", "py_test")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files(["UPSTREAM.json", "README.md", "NOTICE"])
+
+bison(
+    name = "parser",
+    srcs = ["upstream/aidl_language_y.yy"],
+    outs = [
+        "generated/aidl_language_y.cpp",
+        "generated/aidl_language_y.h",
+        "generated/location.hh",
+        "generated/position.hh",
+    ],
+    args = [
+        "--defines=$(execpath //third_party/aosp_aidl:generated/aidl_language_y.h)",
+        "--output=$(execpath //third_party/aosp_aidl:generated/aidl_language_y.cpp)",
+        "$(execpath upstream/aidl_language_y.yy)",
+    ],
+)
+
+flex(
+    name = "lexer",
+    srcs = ["upstream/aidl_language_l.ll"],
+    outs = ["generated/aidl_language_l.cpp"],
+    args = [
+        "--outfile=$(execpath //third_party/aosp_aidl:generated/aidl_language_l.cpp)",
+        "$(execpath upstream/aidl_language_l.ll)",
+    ],
+)
+
+cc_library(
+    name = "frontend",
+    srcs = [
+        "generated/aidl_language_l.cpp",
+        "generated/aidl_language_y.cpp",
+        "upstream/aidl.cpp",
+        "upstream/aidl_const_expressions.cpp",
+        "upstream/aidl_language.cpp",
+        "upstream/aidl_typenames.cpp",
+        "upstream/check_valid.cpp",
+        "upstream/code_writer.cpp",
+        "upstream/comments.cpp",
+        "upstream/diagnostics.cpp",
+        "upstream/import_resolver.cpp",
+        "upstream/io_delegate.cpp",
+        "upstream/location.cpp",
+        "upstream/logging.cpp",
+        "upstream/options.cpp",
+        "upstream/parser.cpp",
+        "upstream/permission.cpp",
+    ],
+    hdrs = glob(["upstream/**/*.h", "upstream/*.inc"]) + [
+        "generated/aidl_language_y.h",
+        "generated/location.hh",
+        "generated/position.hh",
+    ],
+    copts = ["-std=gnu++23", "-fvisibility=hidden"],
+    includes = ["upstream", "upstream/include", "generated"],
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = ["//third_party/android_support:android_base_result"],
+)
+
+filegroup(
+    name = "source_files",
+    srcs = glob(["upstream/**", "patches/**"]) + [
+        "BUILD.bazel",
+        "UPSTREAM.json",
+        "README.md",
+        "NOTICE",
+        "verify_sources.py",
+    ],
+)
+
+py_test(
+    name = "source_integrity_test",
+    srcs = ["verify_sources.py"],
+    main = "verify_sources.py",
+    data = [":source_files"],
+)

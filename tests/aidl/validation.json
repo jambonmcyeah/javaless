@@ -1,0 +1,247 @@
+{
+  "schema_version": 1,
+  "compiler": {
+    "sdk_build_tools": "37.0.0",
+    "reported_platform_sdk": 37,
+    "binary_sha256": "a4ad150a7cf6ea297c299cb779da7a58c537cfc07923d1e15ccbc554a30cd4ba"
+  },
+  "command_template": [
+    "${AIDL}",
+    "--lang=java",
+    "-Werror",
+    "-I${include_root}",
+    "-o",
+    "${scratch_output}",
+    "${input}"
+  ],
+  "working_directory": "repository root",
+  "generated_outputs": "Temporary Java outputs only; none checked in",
+  "checks": [
+    {
+      "input": "tests/aidl/android16/android/os/ConnectionInfo.aidl",
+      "include_root": "tests/aidl/android16",
+      "expected_success": true,
+      "exit_code": 0,
+      "diagnostic": ""
+    },
+    {
+      "input": "tests/aidl/android16/android/os/IClientCallback.aidl",
+      "include_root": "tests/aidl/android16",
+      "expected_success": true,
+      "exit_code": 0,
+      "diagnostic": ""
+    },
+    {
+      "input": "tests/aidl/android16/android/os/IServiceCallback.aidl",
+      "include_root": "tests/aidl/android16",
+      "expected_success": true,
+      "exit_code": 0,
+      "diagnostic": ""
+    },
+    {
+      "input": "tests/aidl/android16/android/os/IServiceManager.aidl",
+      "include_root": "tests/aidl/android16",
+      "expected_success": true,
+      "exit_code": 0,
+      "diagnostic": ""
+    },
+    {
+      "input": "tests/aidl/android16/android/os/Service.aidl",
+      "include_root": "tests/aidl/android16",
+      "expected_success": true,
+      "exit_code": 0,
+      "diagnostic": ""
+    },
+    {
+      "input": "tests/aidl/android16/android/os/ServiceDebugInfo.aidl",
+      "include_root": "tests/aidl/android16",
+      "expected_success": true,
+      "exit_code": 0,
+      "diagnostic": ""
+    },
+    {
+      "input": "tests/aidl/android16/android/os/ServiceWithMetadata.aidl",
+      "include_root": "tests/aidl/android16",
+      "expected_success": true,
+      "exit_code": 0,
+      "diagnostic": ""
+    },
+    {
+      "input": "tests/aidl/android17/android/os/ConnectionInfo.aidl",
+      "include_root": "tests/aidl/android17",
+      "expected_success": true,
+      "exit_code": 0,
+      "diagnostic": ""
+    },
+    {
+      "input": "tests/aidl/android17/android/os/IClientCallback.aidl",
+      "include_root": "tests/aidl/android17",
+      "expected_success": true,
+      "exit_code": 0,
+      "diagnostic": ""
+    },
+    {
+      "input": "tests/aidl/android17/android/os/IServiceCallback.aidl",
+      "include_root": "tests/aidl/android17",
+      "expected_success": true,
+      "exit_code": 0,
+      "diagnostic": ""
+    },
+    {
+      "input": "tests/aidl/android17/android/os/IServiceManager.aidl",
+      "include_root": "tests/aidl/android17",
+      "expected_success": true,
+      "exit_code": 0,
+      "diagnostic": ""
+    },
+    {
+      "input": "tests/aidl/android17/android/os/Service.aidl",
+      "include_root": "tests/aidl/android17",
+      "expected_success": true,
+      "exit_code": 0,
+      "diagnostic": ""
+    },
+    {
+      "input": "tests/aidl/android17/android/os/ServiceDebugInfo.aidl",
+      "include_root": "tests/aidl/android17",
+      "expected_success": true,
+      "exit_code": 0,
+      "diagnostic": ""
+    },
+    {
+      "input": "tests/aidl/android17/android/os/ServiceWithMetadata.aidl",
+      "include_root": "tests/aidl/android17",
+      "expected_success": true,
+      "exit_code": 0,
+      "diagnostic": ""
+    },
+    {
+      "input": "tests/aidl/fixtures/positive/jl/fixture/IExercise.aidl",
+      "include_root": "tests/aidl/fixtures/positive",
+      "expected_success": true,
+      "exit_code": 0,
+      "diagnostic": ""
+    },
+    {
+      "input": "tests/aidl/fixtures/positive/jl/fixture/Mode.aidl",
+      "include_root": "tests/aidl/fixtures/positive",
+      "expected_success": true,
+      "exit_code": 0,
+      "diagnostic": ""
+    },
+    {
+      "input": "tests/aidl/fixtures/positive/jl/fixture/Packet.aidl",
+      "include_root": "tests/aidl/fixtures/positive",
+      "expected_success": true,
+      "exit_code": 0,
+      "diagnostic": ""
+    },
+    {
+      "input": "tests/aidl/fixtures/positive/jl/fixture/PayloadChoice.aidl",
+      "include_root": "tests/aidl/fixtures/positive",
+      "expected_success": true,
+      "exit_code": 0,
+      "diagnostic": ""
+    },
+    {
+      "input": "tests/aidl/fixtures/opaque/jl/fixture/IOpaqueCarrier.aidl",
+      "include_root": "tests/aidl/fixtures/opaque",
+      "expected_success": true,
+      "exit_code": 0,
+      "diagnostic": ""
+    },
+    {
+      "input": "tests/aidl/fixtures/opaque/jl/fixture/OpaquePayload.aidl",
+      "include_root": "tests/aidl/fixtures/opaque",
+      "expected_success": true,
+      "exit_code": 0,
+      "diagnostic": ""
+    },
+    {
+      "input": "tests/aidl/fixtures/negative/jl/fixture/invalid/IBadType.aidl",
+      "include_root": "tests/aidl/fixtures/negative",
+      "expected_success": false,
+      "exit_code": 1,
+      "diagnostic": "ERROR: tests/aidl/fixtures/negative/jl/fixture/invalid/IBadType.aidl: Couldn't find import for class UnknownValue. Searched here:\n - tests/aidl/fixtures/negative/\nERROR: tests/aidl/fixtures/negative/jl/fixture/invalid/IBadType.aidl:5.1-17: Failed to resolve 'UnknownValue'\n"
+    },
+    {
+      "input": "tests/aidl/fixtures/negative/jl/fixture/invalid/IDuplicateIds.aidl",
+      "include_root": "tests/aidl/fixtures/negative",
+      "expected_success": false,
+      "exit_code": 1,
+      "diagnostic": "ERROR: tests/aidl/fixtures/negative/jl/fixture/invalid/IDuplicateIds.aidl:6.9-16: Found duplicate method id (4) for method second\n"
+    },
+    {
+      "input": "tests/aidl/fixtures/negative/jl/fixture/invalid/INullablePrimitive.aidl",
+      "include_root": "tests/aidl/fixtures/negative",
+      "expected_success": false,
+      "exit_code": 1,
+      "diagnostic": "ERROR: tests/aidl/fixtures/negative/jl/fixture/invalid/INullablePrimitive.aidl:5.26-30: Primitive type cannot get nullable annotation\n"
+    },
+    {
+      "input": "tests/aidl/fixtures/negative/jl/fixture/invalid/IUnresolvedImport.aidl",
+      "include_root": "tests/aidl/fixtures/negative",
+      "expected_success": false,
+      "exit_code": 1,
+      "diagnostic": "ERROR: tests/aidl/fixtures/negative/jl/fixture/invalid/IUnresolvedImport.aidl: Couldn't find import for class jl.fixture.missing.Absent. Searched here:\n - tests/aidl/fixtures/negative/\n"
+    }
+  ],
+  "observed_generation": {
+    "android16": {
+      "method_ids": {
+        "getService": 0,
+        "getService2": 1,
+        "checkService": 2,
+        "checkService2": 3,
+        "addService": 4,
+        "listServices": 5,
+        "registerForNotifications": 6,
+        "unregisterForNotifications": 7,
+        "isDeclared": 8,
+        "getDeclaredInstances": 9,
+        "updatableViaApex": 10,
+        "getUpdatableNames": 11,
+        "getConnectionInfo": 12,
+        "registerClientCallback": 13,
+        "tryUnregisterService": 14,
+        "getServiceDebugInfo": 15
+      },
+      "has_nested_CallerContext": false,
+      "java_sha256": "9b6a307c99e01745bba941146272e7704bc7c443bb48e46c93d6b83b84c41d05"
+    },
+    "android17": {
+      "method_ids": {
+        "getService": 0,
+        "getService2": 1,
+        "checkService": 2,
+        "checkService2": 3,
+        "addService": 4,
+        "listServices": 5,
+        "registerForNotifications": 6,
+        "unregisterForNotifications": 7,
+        "isDeclared": 8,
+        "getDeclaredInstances": 9,
+        "updatableViaApex": 10,
+        "getUpdatableNames": 11,
+        "getConnectionInfo": 12,
+        "registerClientCallback": 13,
+        "tryUnregisterService": 14,
+        "getServiceDebugInfo": 15,
+        "checkServiceAccess": 16
+      },
+      "has_nested_CallerContext": true,
+      "java_sha256": "812e2450a4c2f7742e0c2aad042225d1ceebdaf2d90e28cdfe2cdf28dc117c88"
+    }
+  },
+  "result": {
+    "accepted_positive_inputs": 20,
+    "rejected_negative_inputs": 4,
+    "unexpected_results": 0
+  },
+  "evidence_limits": [
+    "SDK AIDL parser/validator/Java-generation checks only",
+    "No generated C++ or LLVM layout validation yet",
+    "No Binder IPC or device execution",
+    "Source versions do not establish OEM wire compatibility"
+  ]
+}
