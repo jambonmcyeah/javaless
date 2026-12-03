@@ -32,6 +32,20 @@ private:
 };
 using AlternateError = core::semantic::Error<RuntimeCode>;
 
+// The stored code is authoritative. A payload need not repeat its type in a
+// public alias, and a misleading alias cannot make an invalid field conform.
+struct UnaliasedError {
+    RuntimeCode code;
+    std::string message;
+    int native_code = 0;
+};
+struct MismatchedError {
+    using Code = RuntimeCode;
+    int code = 0;
+    std::string message;
+    int native_code = 0;
+};
+
 // Deliberately incompatible external-value fixtures. No throwing body exists.
 enum class RawCode { failure };
 struct DefaultCode { friend bool operator==(DefaultCode, DefaultCode) noexcept = default; };
@@ -223,6 +237,8 @@ static_assert(backend::contracts::ClosedCode<core::semantic::ErrorCode>);
 static_assert(backend::contracts::ErrorCode<core::semantic::ErrorCode>);
 static_assert(backend::contracts::ErrorCode<RuntimeCode>);
 static_assert(backend::contracts::Error<DefaultError> && backend::contracts::Error<AlternateError>);
+static_assert(backend::contracts::Error<UnaliasedError>);
+static_assert(!backend::contracts::Error<MismatchedError>);
 static_assert(!backend::contracts::ClosedCode<RawCode> && !backend::contracts::ClosedCode<int>);
 static_assert(!backend::contracts::ClosedCode<DefaultCode>);
 static_assert(!backend::contracts::ClosedCode<IntegerConstructibleCode>);
@@ -243,6 +259,7 @@ static_assert(backend::contracts::os::ParcelError<DefaultParcelError>);
 static_assert(!backend::contracts::os::ParcelError<DefaultError>);
 static_assert(backend::contracts::view::Window<WindowView<>> && backend::contracts::content::Context<ContextView<>>);
 static_assert(backend::contracts::content::Context<ContextView<AlternateError>>);
+static_assert(backend::contracts::content::Context<ContextView<UnaliasedError>>);
 static_assert(!backend::contracts::content::Context<MissingFinish>);
 static_assert(!backend::contracts::view::Window<WrongResult> && !backend::contracts::view::Window<ThrowingOperation>);
 static_assert(!backend::contracts::view::Window<WrongError> && !backend::contracts::view::Window<MutableOnlyOperation>);
@@ -285,6 +302,10 @@ static_assert(!backend::contracts::hardware::HardwareBufferProvider<backend::Def
 static_assert(std::same_as<core::Result<int>, std::expected<int, core::Error>>);
 static_assert(core::semantic::ErrorCode::invalid_argument() == core::semantic::ErrorCode::invalid_argument());
 static_assert(core::semantic::HardwareBufferFormat::rgba8_unorm() == core::semantic::HardwareBufferFormat::rgba8_unorm());
+static_assert([]() noexcept {
+    core::semantic::Extent extent;
+    return extent.width == 0 && extent.height == 0;
+}());
 
 int checks = 0;
 int failures = 0;
@@ -312,6 +333,9 @@ void runtime_factories(unsigned input) noexcept {
 }
 
 void actual_value_storage() noexcept {
+    core::semantic::Extent empty_extent;
+    check(empty_extent.width == 0 && empty_extent.height == 0,
+          "default-initialized extents describe an empty view");
     DefaultError error{core::semantic::ErrorCode::permission_denied(), std::string(128, 'x'), 19};
     const auto* storage = error.message.data();
     auto moved = std::move(error);

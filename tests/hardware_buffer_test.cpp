@@ -285,7 +285,7 @@ static_assert(!std::is_constructible_v<hardware_test::FrontCode<hardware_test::P
 static_assert(!std::is_convertible_v<hardware_test::FrontCode<hardware_test::Provider>, int>);
 static_assert(noexcept(hardware_test::FrontCode<hardware_test::Provider>::platform_error()));
 static_assert(std::is_same_v<decltype(hardware_test::FrontCode<hardware_test::Provider>::platform_error()),
-    typename backend::ndk::hardware::HardwareBuffer::Error::Code>);
+    decltype(backend::ndk::hardware::HardwareBuffer::Error::code)>);
 static_assert(std::is_trivially_copyable_v<hardware_test::Buffer>);
 static_assert(std::is_trivially_copyable_v<hardware_test::Mapping>);
 static_assert(std::is_trivially_copyable_v<hardware_test::Fence>);

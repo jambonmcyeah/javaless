@@ -10,7 +10,7 @@ namespace sdk::hardware {
 template<backend::contracts::hardware::HardwareBufferProvider T = backend::DefaultBackend>
 using HardwareBufferError = typename T::HardwareBuffer::Error;
 template<backend::contracts::hardware::HardwareBufferProvider T = backend::DefaultBackend>
-using HardwareBufferErrorCode = typename T::HardwareBuffer::Error::Code;
+using HardwareBufferErrorCode = decltype(T::HardwareBuffer::Error::code);
 template<backend::contracts::hardware::HardwareBufferProvider T = backend::DefaultBackend>
 using HardwareBufferDescription = typename T::HardwareBuffer::Description;
 template<backend::contracts::hardware::HardwareBufferProvider T = backend::DefaultBackend>

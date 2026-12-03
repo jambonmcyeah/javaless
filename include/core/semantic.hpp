@@ -30,8 +30,7 @@ private:
 // compatible code class and intentionally export the resulting payload type.
 template<class CodeValue = ErrorCode>
 struct Error {
-    using Code = CodeValue;
-    Code code;
+    CodeValue code;
     std::string message;
     int native_code = 0;
 };
@@ -43,8 +42,8 @@ template<class ErrorValue = Error<>>
 using Status = Result<void, ErrorValue>;
 
 struct Extent {
-    std::int32_t width;
-    std::int32_t height;
+    std::int32_t width = 0;
+    std::int32_t height = 0;
     [[clang::always_inline]] friend inline constexpr bool operator==(Extent, Extent) noexcept = default;
 };
 
