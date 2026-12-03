@@ -35,6 +35,9 @@ inline constexpr std::uint32_t gnu_hash_initial = 5381;
 inline constexpr std::uint32_t gnu_hash_multiplier = 33;
 inline constexpr std::size_t bloom_word_bits = sizeof(Elf64_Addr) * 8;
 inline constexpr std::size_t gnu_hash_bits = sizeof(std::uint32_t) * 8;
+// ELF st_other reserves its low two bits for symbol visibility. Bionic's
+// public ELF header supplies STV_* values but no ELF64_ST_VISIBILITY macro.
+inline constexpr std::uint8_t symbol_visibility_mask = 0x03;
 
 [[nodiscard]] bool contains(std::uint64_t begin, std::uint64_t length,
                             std::uint64_t position, std::uint64_t size) noexcept {
@@ -356,7 +359,7 @@ private:
             symbol_names_[index] = *name;
             const auto binding = ELF64_ST_BIND(symbol.st_info);
             const auto type = ELF64_ST_TYPE(symbol.st_info);
-            const auto visibility = ELF64_ST_VISIBILITY(symbol.st_other);
+            const auto visibility = symbol.st_other & symbol_visibility_mask;
             if (binding != STB_GLOBAL || (symbol.st_other & ~std::uint8_t{3}) ||
                 (visibility != STV_DEFAULT && visibility != STV_PROTECTED))
                 return invalid("dynamic symbol has unsupported binding or visibility");

@@ -30,7 +30,7 @@ optional ostream print queue random ranges ratio regex scoped_allocator
 semaphore set shared_mutex source_location span spanstream sstream stack
 stacktrace stdexcept stdfloat stop_token streambuf string string_view strstream
 syncstream system_error thread tuple type_traits typeindex typeinfo unordered_map
-unordered_set utility valarray variant vector version
+unordered_set utility valarray variant vector version stddef.h stdint.h
 """.split())
 INCLUDE = re.compile(r'^\s*#\s*include\s*([<"])([^>"]+)[>"]', re.MULTILINE)
 INCLUDE_DIRECTIVE = re.compile(r"^\s*#\s*include\b[^\n]*", re.MULTILINE)

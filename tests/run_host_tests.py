@@ -183,7 +183,9 @@ def main() -> int:
         run(decoder_test)
         bootstrap = output / "bootstrap_state_test"
         run(*native_flags, "src/backend/android17/os/handoff/bootstrap_state.cpp", "src/backend/android17/os/protocol/framework_protocol.cpp",
-            "src/backend/android17/os/parcel/native_parcel.cpp", "tests/bootstrap_state_test.cpp", *native_link_flags,
+            "src/backend/android17/os/parcel/native_parcel.cpp", "src/backend/android17/os/parcel/codec_module.cpp",
+            "src/backend/android17/os/parcel/codec_elf.cpp", "tests/bootstrap_state_test.cpp", *native_link_flags,
+            "-Wl,--export-dynamic-symbol=javaless_codec_v1_read_i32",
             "-o", bootstrap)
         run(bootstrap)
         framework = output / "framework_protocol_test"

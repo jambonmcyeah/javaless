@@ -279,6 +279,7 @@ private:
 
 Lowered Lowering::initialize(std::uint32_t type, llvm::Value* data,
                             const CodecFieldBinding* field) noexcept {
+    check(bridge("step", {call_}));
     const auto& spec = schema_.types[type];
     auto* native = bindings_.types[type];
     if (field && field->default_kind == CodecDefaultKind::unsupported)
@@ -298,27 +299,13 @@ Lowered Lowering::initialize(std::uint32_t type, llvm::Value* data,
         if (spec.kind != CodecTypeKind::string || field->default_text.size() > 65536)
             return unsupported(type, "String default is incompatible or exceeds the compiler limit");
         const auto length = field->default_text.size();
-        auto* memory = slot(pointer_);
-        check(bridge("allocate", {call_, wide(length + 1), wide(1), number(1), memory}));
-        auto* destination = builder_.CreateLoad(pointer_, memory);
         auto* bytes = llvm::ConstantDataArray::getString(context_, text(field->default_text), true);
         auto* source = new llvm::GlobalVariable(module_, bytes->getType(), true,
             llvm::GlobalValue::PrivateLinkage, bytes, "default_string");
-        auto* previous = builder_.GetInsertBlock();
-        auto* loop = llvm::BasicBlock::Create(context_, "default.copy", function_);
-        auto* done = llvm::BasicBlock::Create(context_, "default.done", function_);
-        builder_.CreateBr(loop);
-        builder_.SetInsertPoint(loop);
-        auto* index = builder_.CreatePHI(i64_, 2);
-        index->addIncoming(wide(0), previous);
-        auto* byte = builder_.CreateLoad(i8_, builder_.CreateInBoundsGEP(i8_, source, index));
-        builder_.CreateStore(byte, builder_.CreateInBoundsGEP(i8_, destination, index));
-        auto* next = builder_.CreateAdd(index, wide(1));
-        index->addIncoming(next, loop);
-        builder_.CreateCondBr(builder_.CreateICmpULT(next, wide(length + 1)), loop, done);
-        builder_.SetInsertPoint(done);
-        builder_.CreateStore(destination, data);
-        builder_.CreateStore(number(static_cast<std::int32_t>(length)), address(data, sizeof(void*)));
+        auto* input = slot(llvm::StructType::get(context_, {pointer_, i32_}));
+        builder_.CreateStore(source, input);
+        builder_.CreateStore(number(static_cast<std::int32_t>(length)), address(input, sizeof(void*)));
+        check(bridge("copy_string", {call_, input, data}));
         return {};
     }
     if (field && field->default_kind == CodecDefaultKind::null_value &&
@@ -344,6 +331,9 @@ Lowered Lowering::initialize(std::uint32_t type, llvm::Value* data,
         builder_.CreateStore(number(-1), address(data, sizeof(void*)));
         break;
     case CodecTypeKind::fixed_array: {
+        const auto& element = schema_.types[spec.element_type];
+        check(bridge("check_count", {call_, number(static_cast<std::int32_t>(spec.element_count)),
+            number(static_cast<std::int32_t>(element.size))}));
         auto* previous = builder_.GetInsertBlock();
         auto* loop = llvm::BasicBlock::Create(context_, "default.array", function_);
         auto* done = llvm::BasicBlock::Create(context_, "default.array.done", function_);
