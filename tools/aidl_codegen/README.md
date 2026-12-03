@@ -66,6 +66,19 @@ Using structured AIDL syntax to describe this projection does not imply sized
 Parcel framing: semantic projections default to unframed and opt in using
 `--sized-semantic-record` when supported by evidence.
 
+Production projections use `semantic_projection` on the Bazel rule. The
+`generate_projection` wrapper verifies the manifest's immutable upstream AIDL
+revision/blob/hash, semantic source hash, exact reference framework and DEX
+hashes, and expected Java field identities before invoking the C++ generator.
+It rejects unsupported DEX method shapes and mismatched build provenance.
+The existing actual AOSP parser checks the field declarations against those
+manifest expectations; the wrapper contains no parallel AIDL parser.
+
+The `android17_rect_codec_bindings()` macro in
+`build_defs/android17_codecs.bzl` supplies the pinned production Rect inputs.
+Its runtime `android17_rect_abi` target contains only generated C/C++ headers;
+the separate `android17_rect_llvm` target belongs to bootstrap.
+
 The projection establishes semantic fields, not device wire order. DEX analysis
 must still bind those fields and verify each selected read/write implementation
 independently. A descriptor mismatch, unresolved field type or missing evidence
