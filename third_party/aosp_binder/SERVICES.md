@@ -3,6 +3,9 @@
 `binder_services` is an Android-only addition to the kernel Binder library.
 The default `binder_kernel` target does not compile these service sources.
 This facade remains kernel-only when the independent RPC/TLS build flag is on.
+The project helper is declared in
+`<aosp_binder/android17/kernel_service_manager.hpp>` under
+`aosp_binder::android17`; upstream Binder declarations retain their namespaces.
 
 The retained sources are `IServiceManager.cpp`, `IServiceManagerFFI.cpp`, and
 `IShellCallback.cpp`, with their headers. The service-manager facade and FFI
@@ -61,7 +64,7 @@ provided as no-op or success-returning replacements:
 ## Exact AIDL and helper inputs
 
 The seven original wire definitions are in
-`src/platform/android17/protocol/binder_services/aidl/android/os/`:
+`src/backend/android17/os/protocol/binder_services/aidl/android/os/`:
 `IServiceManager`, `IClientCallback`, `IServiceCallback`, `Service`,
 `ServiceWithMetadata`, `ServiceDebugInfo`, and `ConnectionInfo`.
 Their independent `UPSTREAM.json` records exact pinned bytes. Generate them with

@@ -7,32 +7,39 @@ report them as decoded values.
 
 ## Provider and public API
 
-A provider selects the shared NDK Parcel implementation and the versioned codec:
+The named `backend::android17::Android17Backend` composition selects the stable
+NDK Parcel implementation, `core::BundleData`, and the versioned codec. An
+artifact can select it in its configuration header:
 
 ```cpp
-struct Android17BundleProvider {
-    using Parcel = jl::backend::ndk::Parcel;
-    using Bundle = jl::core::BundleData;
+#pragma once
+#include <backend/android17/android17.h>
 
-    template<jl::backend::ParcelValue Value>
-    using ParcelCodec = jl::backend::android17::ParcelCodec<Value>;
-};
-
-using PublicBundle = jl::os::Bundle<Android17BundleProvider>;
-
-auto read_bundle(jl::os::Parcel<Android17BundleProvider> parcel) noexcept {
-    return parcel.read<std::optional<PublicBundle>>();
+namespace backend {
+using DefaultBackend = android17::Android17Backend;
 }
 ```
 
-The provider belongs in the application's selected backend configuration. Its
-backend header is `src/platform/android17/parcel/bundle_codec.h`; the frontend
-continues to depend only on the provider contract. The test configuration in
-`tests/backends/android17_bundle/config.hpp` supplies a complete example.
-The public frontend headers are `javaless/parcel/parcel.hpp` and
-`javaless/parcel/bundle.hpp`; the portable snapshot is declared separately in
-`javaless/parcel/bundle_data.hpp`. The versioned decoder remains private to the
-Android 17 implementation.
+With that header selected by `JAVALESS_BACKEND_CONFIG`, consumers use only SDK
+headers:
+
+```cpp
+#include <sdk/os/bundle.hpp>
+#include <sdk/os/parcel.hpp>
+
+auto read_bundle(sdk::os::Parcel<> parcel) noexcept {
+    return parcel.read<std::optional<sdk::os::Bundle<>>>();
+}
+```
+
+A narrower provider may supply only `Parcel`, `Bundle`, and the constrained
+`ParcelCodec<Value>` association; it need not advertise Audio or HardwareBuffer.
+The existing test configuration in `tests/backends/android17_bundle/config.hpp`
+illustrates that subset. The concrete declaration is public at
+`backend/android17/os/bundle_codec.hpp`; decoding and wire assumptions remain in
+`src/backend/android17/os/bundle_codec.cpp`. The neutral snapshot lives in
+`core/bundle_data.hpp`. Frontend code depends only on the provider contract and
+selects a codec through that association.
 
 `std::nullopt` represents a null Bundle. A present `BundleData` owns its ordered
 entries, nullable UTF-8 keys and recursively decoded values. Copies remain valid
@@ -68,13 +75,13 @@ existing discovered-layout/compiler path is unchanged.
 The codec follows the repository's pinned `android-17.0.0_r1` snapshots from
 frameworks/base commit `94b4c163b7dfe5ce3607f7bb8456f9573f7de57d`:
 
-- [BaseBundle.java](../src/platform/android17/protocol/source/BaseBundle.java),
+- [BaseBundle.java](../src/backend/android17/os/protocol/source/BaseBundle.java),
   Git blob `4231b6dfca54cc3987f5c926ac73355d588ff019`:
   `writeToParcelInner` and `readFromParcelInner` define the frame.
-- [Parcel.java](../src/platform/android17/protocol/source/Parcel.java),
+- [Parcel.java](../src/backend/android17/os/protocol/source/Parcel.java),
   Git blob `ddb905096c15ee0d8c5b2615e71dfdec1741b3ee`:
   value tags, `writeArrayMapInternal`, string representation and boolean semantics.
-- [android17-lock.json](../src/platform/android17/protocol/android17-lock.json)
+- [android17-lock.json](../src/backend/android17/os/protocol/android17-lock.json)
   records the upstream source URLs and selected snapshot identities.
 
 A canonical null Bundle consists of length `-1`; an empty Bundle consists of

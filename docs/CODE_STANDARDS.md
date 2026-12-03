@@ -15,8 +15,11 @@ responsibilities and operations for `Activity`, `Context`, `Window`, services,
 resources, and the `app`, `content`, `view`, `graphics`, `media`, `hardware`, and
 `os` domains.
 The SDK provides C++ value types, ownership, and error handling rather than
-reproducing Java object hierarchies. Public names live in `jl` and its
-domain namespaces. Types use `PascalCase`; functions, variables, enumerators,
+reproducing Java object hierarchies. Public namespaces mirror their layers:
+`sdk::<subsystem>`, `backend::contracts::<subsystem>`, and
+`backend::<backend>::<subsystem>`, with `core` and `core::semantic` for neutral
+utilities. [DIRECTORY_LAYOUT.md](DIRECTORY_LAYOUT.md) defines the corresponding
+include and source paths. Types use `PascalCase`; functions, variables, enumerators,
 and fields use `snake_case`; private fields end in an underscore.
 
 Prefer small, typed contracts. Export semantic codes, flags, and formats as
@@ -67,8 +70,8 @@ integer as a successful count.
 Contracts check code factory call shape, not the `constexpr` spelling of a
 declaration or every semantic property of a private representation. Write
 constrained template parameters with their actual concept in the parameter list,
-such as `template<backend::media::Audio::Provider T = DefaultBackend>` or
-`template<backend::ClosedCode Value, std::size_t N>`. Do not hide an available
+such as `template<backend::contracts::media::Audio::Provider T = backend::DefaultBackend>` or
+`template<backend::contracts::ClosedCode Value, std::size_t N>`. Do not hide an available
 constraint behind a bare `class` parameter or introduce a fake catch-all
 concept. This applies to consuming class, function and alias templates. Keep
 `requires` for relationships or operation-specific conditions that do not fit
@@ -77,14 +80,14 @@ the parameter list.
 Concept definitions have a language-mandated exception, including concepts
 composed from other concepts. [C++ `temp.concept`](https://eel.is/c++draft/temp.concept#4)
 prohibits associated constraints on a concept definition. Therefore
-`template<Reference T, Stream S> concept StreamBuilder = ...` is ill-formed;
+`template<core::Reference T, Stream S> concept StreamBuilder = ...` is ill-formed;
 the pinned Clang 21 compiler rejects it in C++26 mode with
 `concept cannot have associated constraints`. Define prerequisite concepts in
 the constraint expression instead, for example:
 
 ```cpp
 template<class T, class S>
-concept StreamBuilder = Reference<T> && Stream<S> && requires(const T& builder) {
+concept StreamBuilder = core::Reference<T> && Stream<S> && requires(const T& builder) {
     builder.open();
 };
 ```
@@ -96,7 +99,7 @@ template deliberately validates `Reference<T>` when its operations are
 instantiated, so a resource factory can mention `owned<Self>` while `Self` is
 incomplete; preserve that support.
 
-Use `std::expected<T, E>` (`jl::Result<T, E>`) for expected operational
+Use `std::expected<T, E>` (`core::Result<T, E>`) for expected operational
 failures. Give an API a domain-specific error type. If it has several distinct
 possible error types, use `std::variant<ErrorA, ErrorB, ...>` as `E`; callers can
 handle the alternatives explicitly with `std::visit`. Error alternatives should
@@ -173,13 +176,13 @@ declare their nonthrowing behavior.
 
 SDK object types are non-owning reference views by default. Ordinary view copies
 copy identity and metadata without acquisition, retention, or cleanup. Views
-satisfy `jl::Reference`: they are trivially copyable and trivially destructible,
+satisfy `core::Reference`: they are trivially copyable and trivially destructible,
 support nonthrowing value operations, default-construct empty, and provide
 `void release() noexcept` that invalidates the released view and safely accepts
 an empty value. The empty state and resource semantics are reviewed obligations,
 not properties the concept can prove.
 
-Use `jl::owned<T>` to hold an ownership obligation and call the view's `release()`
+Use `core::owned<T>` to hold an ownership obligation and call the view's `release()`
 at destruction. Factories that acquire resources return
 `std::expected<owned<T>, Error>`. Explicit `owned<T>::adopt(view)` accepts an
 existing ownership obligation; `owner.detach()` transfers it without cleanup.
@@ -250,31 +253,41 @@ unexplained literals, broad namespace imports in headers, and inheritance that
 does not express a real interface. Limit preprocessor branches to build/platform
 boundaries and genuinely required C interoperability.
 
-Use four spaces for indentation and braces consistently. Public headers use
-`#pragma once`, include what they use, and compile independently. Source files
+Use four spaces for indentation and braces consistently. Project C++ headers
+use `.hpp`; named backend composition files use `.h`, such as
+`backend/ndk/ndk.h`. Upstream and generated headers retain their conventions.
+Public headers use `#pragma once`, include what they use, and compile independently. Source files
 include their matching public header first. Expose complete types only when the
 contract requires them. Keep platform headers and implementation details out of
 portable interfaces.
 
 ## Android and dependency boundaries
 
-`src/sdk/` and the portable public headers compile on a host without an Android
-SDK. Stable native wrappers share component directories under
-`include/javaless/backend/` with their neutral contracts: for example,
-`audio/audio.hpp` and `audio/contracts.hpp`. Native implementation sources live
-in `src/platform/ndk/`. Concrete headers use public native APIs and C++
-ownership/error handling; portable contracts in the same folder remain free of
-native dependencies. The boundary checker classifies concrete headers explicitly,
-not by exempting the whole component folder.
-Prefer those wrappers to reimplementing existing native APIs through Binder.
-An available API is useful only if its required objects can actually be obtained
-after exec; a JNI-derived pointer is not an acquisition strategy.
+`include/core/`, `include/backend/contracts/`, and the SDK with a portable
+selected provider compile on a host without an Android SDK. The frontend lives
+in `include/sdk/<subsystem>/` and `src/sdk/<subsystem>/`; its only implementation
+selection boundary is `backend/selected.hpp`.
 
-All version-specific adapters, private types, transaction numbers, protocol
-snapshots, parsing quirks, and device discovery belong in
-`src/platform/android17/`. A future platform version adds a separate backend
-without teaching the portable SDK about its wire format. NDK wrappers may gate
-public API availability, but they may not import private framework definitions.
+Stable native wrappers live in `include/backend/ndk/<subsystem>/` and
+`src/backend/ndk/<subsystem>/`. Their public contract headers live separately in
+`include/backend/contracts/<subsystem>/`. NDK wrappers use public native APIs
+and C++ ownership/error handling. Prefer them to reimplementing those APIs
+through Binder. An API is usable only if its required objects can actually be
+obtained after exec; a JNI-derived pointer is not an acquisition strategy.
+
+Android 17 adapters, private types, transaction numbers, protocol snapshots,
+parsing quirks, and discovery live under `src/backend/android17/<subsystem>/`.
+Private declarations use `backend::android17::<subsystem>::detail`; `bootstrap/`
+and `runtime/` role directories preserve the pre-exec/post-exec distinction.
+Public versioned component declarations live in `include/backend/android17/`.
+NDK wrappers may gate public API availability but cannot import these private
+framework definitions. Version-independent composition support belongs in
+`src/backend/common/<subsystem>/`; `common` is not a selectable backend.
+
+These are the current named-backend rules. Earlier shared component folders and
+the prohibition on a public `ndk/` directory are superseded. The dependency
+boundary still rejects concrete backend imports from portable contracts and
+SDK headers, except through the selected configuration.
 
 AOSP DEX/LLVM/LLD and any semantic discovery representation belong to the pre-exec
 compiler path. The runtime boundary is audited from the linked executable, not
