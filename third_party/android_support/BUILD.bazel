@@ -11,6 +11,7 @@ _RESULT_HEADERS = [
     "upstream/libbase/include/android-base/format.h",
     "upstream/libbase/include/android-base/parsedouble.h",
     "upstream/libbase/include/android-base/result.h",
+    "upstream/libbase/include/android-base/scopeguard.h",
 ]
 
 exports_files(["UPSTREAM.json", "README.md", "build_config.bzl", "NOTICE"])

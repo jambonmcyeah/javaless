@@ -188,6 +188,17 @@
       }
     },
     {
+      "path": "upstream/libbase/include/android-base/scopeguard.h",
+      "bytes": 1860,
+      "sha256": "ae0ad03f8de2f8b1d1a163c9d0d4ce23b1109ea9e7a9ab8d3dd0a9d3c2efb469",
+      "upstream": {
+        "project": "libbase",
+        "path": "include/android-base/scopeguard.h",
+        "url": "https://android.googlesource.com/platform/system/libbase/+/fef4173e19d97cd4b4fc09a06bccbf800d0d3937/include/android-base/scopeguard.h?format=TEXT",
+        "sha256": "ae0ad03f8de2f8b1d1a163c9d0d4ce23b1109ea9e7a9ab8d3dd0a9d3c2efb469"
+      }
+    },
+    {
       "path": "upstream/libbase/include/android-base/stringify.h",
       "sha256": "5b07132f8a38fc1b5ba60a2fe0861f51f02f55b0a5ba1a326d679ff3fa1f184a",
       "bytes": 926,
