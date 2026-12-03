@@ -177,6 +177,34 @@ jobs:
           2>&1 | tee "build/ci-$ABI/sdk-install.log"
     - name: Build AOSP DEX/Binder, LLVM, and both APK variants through Bazel
       run: bash .github/scripts/build-android.sh
+    - name: Restore the Android 17 emulator image
+      if: matrix.abi == 'x86_64'
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+      with:
+        path: |
+          ${{ runner.temp }}/android-sdk/emulator
+          ${{ runner.temp }}/android-sdk/system-images/android-37.0/default/x86_64
+        key: android-emulator-${{ runner.os }}-${{ runner.arch }}-api37.0-v1
+    - name: Prepare emulator runtime checks
+      if: matrix.abi == 'x86_64'
+      run: |
+        test -c /dev/kvm
+        sudo chmod a+rw /dev/kvm
+        python3 -m pip install -r requirements-test.txt
+    - name: Exercise the current x86_64 APK on Android 17
+      if: matrix.abi == 'x86_64'
+      timeout-minutes: 25
+      run: |
+        bash .github/scripts/run-emulator-smoke.sh \
+          build/ci-x86_64/android17-exec-debug.apk build/ci-x86_64/emulator
+    - name: Upload emulator runtime evidence
+      if: always() && matrix.abi == 'x86_64'
+      uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+      with:
+        name: android17-x86_64-emulator
+        path: build/ci-x86_64/emulator/
+        if-no-files-found: warn
+        retention-days: 14
     - name: Upload APKs, symbols, reports, and build logs
       if: always()
       uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
