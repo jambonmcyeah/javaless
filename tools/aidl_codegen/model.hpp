@@ -114,6 +114,8 @@ struct Method {
 
 struct Declaration {
     std::string canonical_name;
+    // Simple class name. Nesting is separate from the package, including
+    // declaration-only names such as WindowManager.LayoutParams.
     std::string name;
     std::string package;
     std::vector<std::string> enclosing_names;
