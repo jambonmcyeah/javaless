@@ -1,5 +1,6 @@
 #include "backend/android17/os/parcel/codec_module.hpp"
 
+#include "backend/android17/os/parcel/codec_elf.hpp"
 #include "backend/android17/os/parcel/codec_symbols.hpp"
 
 #include <algorithm>
@@ -142,10 +143,14 @@ private:
 } // namespace
 
 struct CodecModule::State {
+    struct Entry {
+        std::string name;
+        void* address;
+    };
     int descriptor = -1;
     void* library = nullptr;
     std::string schema;
-    std::vector<void*> entries;
+    std::vector<Entry> entries;
     ~State() noexcept {
         if (library) (void)::dlclose(library);
         if (descriptor >= 0) (void)::close(descriptor);
@@ -173,15 +178,7 @@ std::expected<void, CodecModuleError> validate_codec_artifact(const CodecArtifac
             std::find(artifact.operations.begin(), artifact.operations.begin() + i, name) != artifact.operations.begin() + i)
             return invalid("invalid, duplicate, or reserved operation symbol");
     }
-    if (artifact.image.size() < sizeof(Elf64_Ehdr) || artifact.image.size() > max_codec_image_bytes)
-        return invalid("empty, truncated, or oversized ELF image");
-    Elf64_Ehdr header{};
-    std::memcpy(&header, artifact.image.data(), sizeof(header));
-    if (std::memcmp(header.e_ident, ELFMAG, SELFMAG) || header.e_ident[EI_CLASS] != ELFCLASS64 ||
-        header.e_ident[EI_DATA] != ELFDATA2LSB || header.e_ident[EI_VERSION] != EV_CURRENT ||
-        header.e_type != ET_DYN || header.e_machine != artifact.elf_machine || header.e_version != EV_CURRENT)
-        return invalid("ELF identity differs from artifact metadata");
-    return {};
+    return validate_codec_elf(artifact);
 }
 
 std::expected<std::vector<std::uint8_t>, CodecModuleError> encode_codec_artifact(const CodecArtifact& artifact) noexcept {
@@ -260,7 +257,10 @@ void CodecFile::release() noexcept {
 }
 
 std::expected<core::owned<CodecModule>, CodecModuleError> CodecModule::load(
-    const CodecArtifact& artifact, int inherited_descriptor) noexcept {
+    const CodecArtifact& artifact, int inherited_descriptor, std::string_view expected_schema_id) noexcept {
+    if (expected_schema_id != artifact.schema_id)
+        return std::unexpected(CodecModuleError{CodecModuleErrorCode::invalid_abi(),
+            "codec schema", "artifact differs from the generated wrapper's static schema identity"});
     auto valid = validate_codec_artifact(artifact);
     if (!valid) return std::unexpected(valid.error());
     if (artifact.elf_machine != process_machine()) return invalid("module architecture differs from the current process");
@@ -303,15 +303,17 @@ std::expected<core::owned<CodecModule>, CodecModuleError> CodecModule::load(
         if (reason || !symbol)
             return std::unexpected(CodecModuleError{CodecModuleErrorCode::missing_symbol(),
                 operation, reason ? reason : "entrypoint is null"});
-        state->entries.push_back(symbol);
+        state->entries.push_back(State::Entry{operation, symbol});
     }
     state->library = library.detach();
     state->descriptor = file.detach();
     return core::owned<CodecModule>::adopt(CodecModule{state.release()});
 }
 
-void* CodecModule::entry(std::size_t index) const noexcept {
-    return state_ && index < state_->entries.size() ? state_->entries[index] : nullptr;
+void* CodecModule::entry(std::string_view exact_symbol) const noexcept {
+    if (!state_) return nullptr;
+    const auto entry = std::ranges::find(state_->entries, exact_symbol, &State::Entry::name);
+    return entry != state_->entries.end() ? entry->address : nullptr;
 }
 std::size_t CodecModule::size() const noexcept { return state_ ? state_->entries.size() : 0; }
 std::string_view CodecModule::schema_id() const noexcept { return state_ ? state_->schema : std::string_view{}; }
