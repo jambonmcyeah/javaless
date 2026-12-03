@@ -1,4 +1,5 @@
 #include <javaless/os/parcel.hpp>
+#include <javaless/os/bundle.hpp>
 
 #include "ndk_host/parcel_test_support.hpp"
 
@@ -42,6 +43,8 @@ struct Provider : PrimitiveProvider {
     template<class Value> using ParcelCodec = Codec<Value>;
 };
 using Parcel = jl::os::Parcel<Provider>;
+struct ExportProvider : Provider { using Bundle = Pair; };
+static_assert(std::same_as<jl::os::Bundle<ExportProvider>, Pair>);
 
 // An intentionally small test-only format, not an Android Parcelable. It
 // exercises the public provider hook over genuine AOSP-backed scalar I/O.
