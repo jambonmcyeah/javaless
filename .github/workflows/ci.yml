@@ -205,6 +205,10 @@ jobs:
     - name: Prepare emulator runtime checks
       if: matrix.abi == 'arm64-v8a'
       run: |
+        # The SDK launcher's version probe loads the GUI engine, whose ELF
+        # dependencies include PulseAudio even though the guest is headless.
+        sudo apt-get update
+        sudo apt-get install --yes --no-install-recommends libpulse0
         python3 -m pip install -r requirements-test.txt
     - name: Exercise the current ARM64 APK on an Android 17 ARM64 guest
       if: matrix.abi == 'arm64-v8a'

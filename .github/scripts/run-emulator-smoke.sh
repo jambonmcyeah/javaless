@@ -9,6 +9,7 @@ output=${2:-build/ci-arm64-v8a/emulator}
 image_package='system-images;android-37.0;default;arm64-v8a'
 image_directory="$ANDROID_SDK_ROOT/system-images/android-37.0/default/arm64-v8a"
 emulator="$ANDROID_SDK_ROOT/emulator/emulator"
+version_engine="$ANDROID_SDK_ROOT/emulator/qemu/linux-x86_64/qemu-system-x86_64"
 engine="$ANDROID_SDK_ROOT/emulator/qemu/linux-x86_64/qemu-system-aarch64-headless"
 readelf="$ANDROID_SDK_ROOT/ndk/$ANDROID_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
 adb="$ANDROID_SDK_ROOT/platform-tools/adb"
@@ -46,11 +47,28 @@ sdkmanager --sdk_root="$ANDROID_SDK_ROOT" --channel=0 --install \
     emulator platform-tools "$image_package" 2>&1 | tee "$output/sdk-install.log"
 test -x "$engine"
 test -x "$readelf"
-"$emulator" -version > "$output/emulator-version.txt" 2>&1
-printf 'host=Linux/x86_64\nguest=Android/arm64-v8a\nacceleration=TCG\nmachine=virt\n' > "$output/acceleration.txt"
-"$adb" version > "$output/adb-version.txt"
 cp "$ANDROID_SDK_ROOT/emulator/source.properties" "$output/emulator-package.properties"
 cp "$image_directory/source.properties" "$output/system-image.properties"
+# The version probe uses the SDK launcher's GUI engine; the actual guest uses
+# its headless AArch64 engine. Give both the packaged libraries before either
+# runs, without changing the loader environment of SDK tools or APK auditing.
+emulator_environment=(
+    "ANDROID_EMULATOR_LAUNCHER_DIR=$ANDROID_SDK_ROOT/emulator"
+    "ANDROID_I_WANT_MY_TCG=yes"
+    "LD_LIBRARY_PATH=$ANDROID_SDK_ROOT/emulator/lib64:$ANDROID_SDK_ROOT/emulator/lib64/qt/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+)
+for binary in "$emulator" "$version_engine" "$engine"; do
+    dependencies="$output/$(basename "$binary")-dependencies.txt"
+    if ! timeout 15 env "${emulator_environment[@]}" ldd "$binary" > "$dependencies" 2>&1 ||
+        grep -q 'not found' "$dependencies"; then
+        printf 'Emulator host dependencies are unavailable: %s\n' "$binary" >&2
+        cat "$dependencies" >&2
+        exit 1
+    fi
+done
+timeout 15 env "${emulator_environment[@]}" "$emulator" -version > "$output/emulator-version.txt" 2>&1
+printf 'host=Linux/x86_64\nguest=Android/arm64-v8a\nacceleration=TCG\nmachine=virt\n' > "$output/acceleration.txt"
+"$adb" version > "$output/adb-version.txt"
 python3 - "$apk" "$output/source.json" "$readelf" <<'PY'
 import hashlib
 import json
@@ -133,10 +151,7 @@ fi
 # cross-architecture guests. The engine's default x86-host ARM machine is the
 # obsolete ranchu model; use the same virt model that its ARM-host path selects.
 # These are the unmodified official emulator and system image, without NativeBridge.
-export ANDROID_EMULATOR_LAUNCHER_DIR="$ANDROID_SDK_ROOT/emulator"
-export ANDROID_I_WANT_MY_TCG=yes
-export LD_LIBRARY_PATH="$ANDROID_SDK_ROOT/emulator/lib64:$ANDROID_SDK_ROOT/emulator/lib64/qt/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-"$engine" -avd "$avd_name" -port 5554 -no-window -no-audio \
+env "${emulator_environment[@]}" "$engine" -avd "$avd_name" -port 5554 -no-window -no-audio \
     -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader \
     -accel off -memory 4096 -cores 4 -show-kernel -qemu -machine virt \
     < /dev/null > "$output/emulator.log" 2>&1 &
