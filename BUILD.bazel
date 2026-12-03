@@ -663,6 +663,19 @@ cc_library(
 android17_rect_codec_bindings()
 
 cc_test(
+    name = "codec_native_compiler_test",
+    srcs = ["tests/codec_native_compiler_test.cpp"],
+    copts = _CODEC_LLVM_COPTS,
+    deps = [
+        ":android17_codec_compiler", ":codec_bridge_host",
+        "//tests/aidl_codegen:generated_llvm_bindings",
+    ],
+    linkopts = ["-Wl,--gc-sections", "-Wl,--export-dynamic-symbol=javaless_codec_v1_*"],
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+cc_test(
     name = "codec_dex_binding_test",
     srcs = ["tests/codec_dex_binding_test.cpp"],
     copts = _CODEC_COPTS,

@@ -12,12 +12,15 @@ import unittest
 
 
 GENERATOR = None
-MANIFEST = Path("src/backend/android17/os/protocol/semantic/rect-projection.json")
+ROOT = Path(__file__).absolute().parents[2]
+MANIFEST = ROOT / "src/backend/android17/os/protocol/semantic/rect-projection.json"
 
 
 class ProjectionCliTests(unittest.TestCase):
     def generate(self, output, manifest=MANIFEST):
-        command = [sys.executable, "-m", "tools.aidl_codegen.generate_projection",
+        # A hermetic Python interpreter need not put the working directory on
+        # sys.path. Execute the declared runfile instead of assuming -m can.
+        command = [sys.executable, str(ROOT / "tools/aidl_codegen/generate_projection.py"),
             "--generator", str(GENERATOR), "--semantic-projection", str(manifest), "--",
             "--unit", "android17_rect", "--platform", "android17",
             "--revision", "94b4c163b7dfe5ce3607f7bb8456f9573f7de57d",
@@ -26,7 +29,7 @@ class ProjectionCliTests(unittest.TestCase):
             "--llvm-header", str(output / "rect_llvm.hpp"),
             "-I", "src/backend/android17/os/protocol", "--",
             "src/backend/android17/os/protocol/android/graphics/Rect.aidl"]
-        return subprocess.run(command, text=True, capture_output=True, check=False)
+        return subprocess.run(command, cwd=ROOT, text=True, capture_output=True, check=False)
 
     def test_real_projection_generates_all_outputs(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -59,5 +62,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("--generator", type=Path, required=True)
     options, remaining = parser.parse_known_args()
-    GENERATOR = options.generator.resolve()
+    GENERATOR = options.generator.absolute()
     unittest.main(argv=[sys.argv[0], *remaining])
