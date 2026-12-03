@@ -55,6 +55,22 @@ class SdkBoundaryTests(unittest.TestCase):
         self.write("src/platform/ndk/buffer.cpp", '#include "../android17/wire.hpp"\n')
         self.assertTrue(CHECKER.check(self.root))
 
+    def test_common_platform_composition_can_use_checked_ndk_wrappers(self):
+        self.write("include/javaless/backend/ndk/parcel.hpp", "#include <android/binder_parcel.h>\n")
+        self.write("src/platform/common/parcel/parcel_arrays.cpp",
+                   "#include <javaless/backend/ndk/parcel.hpp>\n")
+        self.assertEqual(CHECKER.check(self.root), [])
+
+    def test_common_platform_composition_cannot_use_native_or_version_operations(self):
+        self.write("include/javaless/backend/ndk/parcel.hpp", "#include <android/binder_parcel.h>\n")
+        self.write("src/platform/android17/wire.hpp", "// private\n")
+        for contents in ('#include "../../android17/wire.hpp"\n',
+                         '#include <android/binder_parcel.h>\n',
+                         '#include <javaless/backend/ndk/parcel.hpp>\nAParcel_readInt32(parcel, &value);\n'):
+            with self.subTest(contents=contents):
+                self.write("src/platform/common/parcel/parcel_arrays.cpp", contents)
+                self.assertTrue(CHECKER.check(self.root))
+
     def test_nonliteral_include_and_old_version_roots_are_rejected(self):
         self.write("include/javaless/app.hpp", "#include PRIVATE_BACKEND_HEADER\n")
         self.assertTrue(CHECKER.check(self.root))

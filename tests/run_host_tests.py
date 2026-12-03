@@ -57,7 +57,9 @@ def main() -> int:
         # not enable them by default, matching the CI failure-path coverage.
         language_flags = [compiler, "-std=c++2c", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-pedantic",
                           "-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=3"]
-        ndk_reader_sources = ["src/platform/ndk/parcel.cpp", "src/platform/ndk/parcel_arrays.cpp"]
+        parcel_sources = ["src/platform/ndk/parcel.cpp",
+                          "src/platform/ndk/parcel/parcel_arrays.cpp",
+                          "src/platform/common/parcel/parcel_arrays.cpp"]
         for test in ("ndk_parcel_test", "ndk_parcel_arrays_test", "parcel_frontend_test", "parcel_codec_test",
                      "android17_bundle_codec_test"):
             selected = "android17_bundle" if test == "android17_bundle_codec_test" else "parcel"
@@ -65,7 +67,7 @@ def main() -> int:
             executable = output / test
             run(*language_flags, "-I.", f'-DJAVALESS_BACKEND_CONFIG="tests/backends/{selected}/config.hpp"',
                 "-Iinclude", "-I" + BACKEND, "-Itests/ndk_host", *binder_includes, *binder_defines,
-                *ndk_reader_sources, *codec_sources, "tests/ndk_host/binder_parcel.cpp", f"tests/{test}.cpp",
+                *parcel_sources, *codec_sources, "tests/ndk_host/binder_parcel.cpp", f"tests/{test}.cpp",
                 *binder_links, "-o", executable)
             run(executable)
         # Portable and stable-NDK tests cannot include Android-version internals.

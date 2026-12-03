@@ -3,7 +3,7 @@
 
 This checks literal include dependencies and known private-ABI identifiers. It
 is an architecture guard, not a complete C++ parser or a substitute for review.
-NDK wrappers are an explicit optional layer and are checked separately.
+NDK wrappers and version-independent platform composition are checked separately.
 """
 
 from __future__ import annotations
@@ -37,6 +37,10 @@ PRIVATE_NAME = re.compile(
     r"ANativeWindow|AHardwareBuffer|__ANDROID_API__|SDK_INT)\b|"
     r"\b(?:execapp|art|LIEF|llvm)::|\bplatform::android\d+\b"
 )
+NDK_OPERATION = re.compile(
+    r"\b(?:AParcel|AIBinder|ANativeWindow|AHardwareBuffer|AAudio[A-Za-z0-9]*)_"
+    r"[A-Za-z0-9_]+\b"
+)
 
 
 def uncomment(text: str) -> str:
@@ -55,15 +59,17 @@ def check(root: Path) -> list[str]:
     core = root / "src/sdk"
     ndk_public = (public / "ndk", public / "backend" / "ndk")
     ndk_source = root / "src/platform/ndk"
+    common_source = root / "src/platform/common"
     errors: list[str] = []
     for old in ("src/bootstrap", "src/common", "src/runtime", "protocol"):
         if (root / old).exists():
             errors.append(f"{old}: Android-specific implementation belongs under src/platform/android17")
-    for directory in (public, core, ndk_source):
+    for directory in (public, core, ndk_source, common_source):
         for path in sorted(directory.rglob("*")) if directory.exists() else []:
             if path.suffix not in CPP_SUFFIXES or not path.is_file():
                 continue
             ndk_layer = any(within(path, directory) for directory in ndk_public) or within(path, ndk_source)
+            common_layer = within(path, common_source)
             contents = uncomment(path.read_text(encoding="utf-8"))
             relative = path.relative_to(root).as_posix()
 
@@ -91,14 +97,19 @@ def check(root: Path) -> list[str]:
                 allowed_roots = [public] + ([] if within(path, public) else [core])
                 if ndk_layer:
                     allowed_roots.append(ndk_source)
+                if ndk_layer or common_layer:
+                    allowed_roots.append(common_source)
                 valid = resolved is not None and any(within(resolved, p) for p in allowed_roots)
-                if not ndk_layer and resolved is not None and any(within(resolved, directory) for directory in ndk_public):
+                if not (ndk_layer or common_layer) and resolved is not None and any(within(resolved, directory) for directory in ndk_public):
                     valid = False
                 if not valid:
                     error(include.start(), f"include {name!r} crosses the portable/NDK/backend boundary")
             if not ndk_layer:
                 for match in PRIVATE_NAME.finditer(contents):
                     error(match.start(), f"private platform identifier {match.group()!r} belongs in a platform layer")
+            if common_layer:
+                for match in NDK_OPERATION.finditer(contents):
+                    error(match.start(), f"native NDK operation {match.group()!r} belongs in the NDK implementation")
     return errors
 
 
@@ -111,7 +122,7 @@ def main() -> int:
         print(error, file=sys.stderr)
     if errors:
         return 1
-    print("SDK boundaries: portable API/core and optional NDK layer are separated from version backends")
+    print("SDK boundaries: portable SDK, shared platform composition and native wrappers are separated from version backends")
     return 0
 
 
