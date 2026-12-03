@@ -9,12 +9,14 @@ NDK wrappers and version-independent platform composition are checked separately
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 import re
 import sys
 
 
-ROOT = Path(__file__).resolve().parents[1]
+# Retain Bazel's declared runfiles tree instead of selecting the checkout.
+ROOT = Path(__file__).absolute().parents[1]
 CPP_SUFFIXES = {".h", ".hpp", ".cpp", ".cc", ".cxx"}
 STANDARD_HEADERS = set("""
 algorithm any array atomic barrier bit bitset cassert cctype cerrno cfenv cfloat
@@ -55,6 +57,10 @@ def within(path: Path, root: Path) -> bool:
 
 def check(root: Path) -> list[str]:
     root = root.resolve()
+    # Runfiles directories are real, but their leaf files point into the
+    # checkout. Only the checker's own runfiles tree has that backing root;
+    # an explicitly supplied fixture remains confined to its own source tree.
+    backing_root = Path(__file__).resolve().parents[1] if root == ROOT.resolve() else root
     public = root / "include"
     core = public / "core"
     contracts = public / "backend/contracts"
@@ -104,7 +110,7 @@ def check(root: Path) -> list[str]:
                 ):
                     continue
                 candidates = [public / name, root / "src" / name, path.parent / name]
-                resolved = next((p.resolve() for p in candidates if p.is_file()), None)
+                candidate = next((p for p in candidates if p.is_file()), None)
                 allowed_roots = [core]
                 if not within(path, core):
                     allowed_roots.append(contracts)
@@ -120,7 +126,14 @@ def check(root: Path) -> list[str]:
                     allowed_roots.append(common_source)
                 if version_layer:
                     allowed_roots += [android17, android17_source]
-                valid = resolved is not None and any(within(resolved, p) for p in allowed_roots)
+                # Check both the declared path and its physical target. This
+                # accepts ordinary runfiles links without letting a portable
+                # alias conceal a native/private header or an escaping path.
+                valid = candidate is not None and any(
+                    within(Path(os.path.abspath(candidate)), allowed) and
+                    within(candidate.resolve(), backing_root / allowed.relative_to(root))
+                    for allowed in allowed_roots
+                )
                 if not valid:
                     error(include.start(), f"include {name!r} crosses the core/contract/SDK/backend boundary")
             if not (ndk_layer or version_layer):

@@ -26,6 +26,63 @@ class SdkBoundaryTests(unittest.TestCase):
     def assert_rejected_at(self, path):
         self.assertTrue(any(error.startswith(path + ":") for error in CHECKER.check(self.root)))
 
+    def runfiles_checker(self):
+        self.write("tools/check_sdk_boundaries.py", Path(CHECKER.__file__).read_text())
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        runfiles = Path(temporary.name) / "_main"
+        for source in self.root.rglob("*"):
+            if source.is_file():
+                target = runfiles / source.relative_to(self.root)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.symlink_to(source)
+        specification = importlib.util.spec_from_file_location(
+            "runfiles_sdk_boundaries", runfiles / "tools/check_sdk_boundaries.py")
+        checker = importlib.util.module_from_spec(specification)
+        specification.loader.exec_module(checker)
+        return checker, runfiles
+
+    def test_runfiles_symlinks_preserve_declared_dependency_roles(self):
+        self.write("include/core/value.hpp", "#include <cstdint>\n")
+        self.write("include/backend/contracts/os/value.hpp", "#include <core/value.hpp>\n")
+        self.write("include/sdk/os/value.hpp", "#include <backend/contracts/os/value.hpp>\n")
+        self.write("src/sdk/os/value.cpp", "#include <sdk/os/value.hpp>\n")
+        self.write("include/backend/ndk/os/parcel.hpp", "#include <android/binder_parcel.h>\n")
+        self.write("src/backend/common/os/parcel.cpp", "#include <backend/ndk/os/parcel.hpp>\n")
+        self.write("src/backend/android17/os/wire.hpp", "// private\n")
+        self.write("include/backend/android17/os/bundle.hpp",
+                   '#include <backend/ndk/os/parcel.hpp>\n#include "backend/android17/os/wire.hpp"\n')
+        checker, runfiles = self.runfiles_checker()
+        self.assertEqual(checker.ROOT, runfiles)
+        self.assertEqual(checker.check(runfiles), [])
+
+    def test_runfiles_keep_native_private_and_symlink_escapes_rejected(self):
+        self.write("include/backend/ndk/os/parcel.hpp", "// native backend\n")
+        self.write("src/backend/android17/os/wire.hpp", "// private backend\n")
+        self.write("include/core/value.hpp", "// portable\n")
+        alias = self.root / "include/core/alias.hpp"
+        alias.symlink_to(self.root / "include/backend/ndk/os/parcel.hpp")
+        path = "include/sdk/os/value.hpp"
+        self.write(path, "#include <core/value.hpp>\n")
+        checker, runfiles = self.runfiles_checker()
+        self.assertEqual(checker.check(runfiles), [])
+        for contents in ('#include <backend/ndk/os/parcel.hpp>\n',
+                         '#include "../../backend/ndk/os/parcel.hpp"\n',
+                         '#include "../../../src/backend/android17/os/wire.hpp"\n',
+                         '#include <core/alias.hpp>\n', 'struct AParcel;\n'):
+            with self.subTest(contents=contents):
+                self.write(path, contents)
+                self.assertTrue(any(error.startswith(path + ":") for error in checker.check(runfiles)))
+
+    def test_runfiles_cannot_fall_back_to_undeclared_checkout_headers(self):
+        self.write("include/core/value.hpp", "// portable\n")
+        path = "include/sdk/os/value.hpp"
+        self.write(path, "#include <core/value.hpp>\n")
+        checker, runfiles = self.runfiles_checker()
+        (runfiles / "include/core/value.hpp").unlink()
+        self.assertTrue((self.root / "include/core/value.hpp").is_file())
+        self.assertTrue(any(error.startswith(path + ":") for error in checker.check(runfiles)))
+
     def test_portable_api_and_ndk_backend_build_separately(self):
         self.write("include/core/result.hpp", "#include <expected>\n")
         self.write("include/backend/contracts/os/parcel.hpp", "#include <core/result.hpp>\n")
