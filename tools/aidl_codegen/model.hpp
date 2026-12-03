@@ -46,7 +46,8 @@ struct TypeUse {
     bool nullable = false;
     bool heap_nullable = false;
     bool utf8_in_cpp = false;
-    // Java use-site descriptor: an enum uses its primitive backing type.
+    // Java use-site descriptor: an enum uses its primitive backing type, while
+    // primitive/enum generic arguments use their boxed Java class descriptor.
     std::string java_descriptor;
     std::vector<Annotation> annotations;
 };

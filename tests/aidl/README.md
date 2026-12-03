@@ -48,7 +48,7 @@ in both selected revisions.
 ## Synthetic cases
 
 Synthetic files identify themselves in their first comment and use the
-`jl.fixture` package. They are test declarations, not Android APIs or replacement
+`jl.fixture`, `jl.model` or `jl.imports` packages. They are test declarations, not Android APIs or replacement
 framework schemas.
 
 | Include root | Inputs and purpose | Expected result |
@@ -59,6 +59,9 @@ framework schemas.
 | `fixtures/negative` | `IUnresolvedImport` | Reject missing import |
 | `fixtures/negative` | `IDuplicateIds` | Reject duplicate explicit method IDs |
 | `fixtures/negative` | `INullablePrimitive` | Reject nullable primitive scalar |
+| `fixtures/normalization` | `IShapes`, `Shape`, `Outer.Token`, `Box`, `IOneWay` | Preserve nested Java names, fixed arrays/defaults, generic arguments, explicit IDs, directions and oneway semantics |
+| `fixtures/normalization` | `AnnotatedBox` | Parser accepts; normalization rejects unrepresented formal-parameter constraints |
+| `fixtures/import_validation` | `IImports` with unused `Broken` import | Reject unresolved type in imported source even though the root does not use it |
 
 All roots in the table are relative to this directory. The positive closure
 covers primitive fields, strings, nullable strings and primitive arrays,
@@ -100,3 +103,10 @@ The project frontend, C++ emitter and LLVM mapping must run their own tests
 against these same sources. These fixtures do not demonstrate Binder IPC,
 device behavior, OEM compatibility or the private Parcel layout of other
 framework classes such as `ApplicationInfo`, `Configuration` or `Bundle`.
+
+The later normalization/import-closure fixtures are project-authored additions
+and are not included in that historical SDK validation count. Run
+`bazel test //tests/aidl_frontend:frontend_test //tests/aidl_codegen:normalize_test`
+to exercise the real frontend and normalized model, including these additions.
+All fixture inputs are declared through `//tests/aidl:inputs`; no fixture claims
+to provide a replacement Android API or a device Parcel layout.
