@@ -555,7 +555,10 @@ cc_library(
 cc_binary(
     name = "libbootstrap.so",
     srcs = glob(["src/platform/android17/bootstrap/*.cpp"]) + [":embedded_binder_link_stub"],
-    copts = _BACKEND_COPTS,
+    # Match the pinned Android LLVM/LLD ABI: its polymorphic classes do not
+    # export RTTI. Keep this on the bootstrap consumer; SDK/runtime and host
+    # LLVM builds retain their own flags. Exception handling is unchanged.
+    copts = _BACKEND_COPTS + ["-fno-rtti"],
     deps = [":android17_compiler_ir", ":android17_owned_parcel", ":llvm_cc", ":dex_android"],
     linkopts = _NATIVE_LINKOPTS + ["-lbinder_ndk", "-landroid", "-llog", "-ldl"],
     linkshared = True,
