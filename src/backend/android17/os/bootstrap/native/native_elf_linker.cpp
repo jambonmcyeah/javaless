@@ -1,6 +1,7 @@
 #include "backend/android17/os/bootstrap/native/native_elf_linker.hpp"
 
 #include "backend/android17/os/bootstrap/native/ndk_link_stub.hpp"
+#include "backend/android17/os/parcel/codec_symbols.hpp"
 
 #include <lld/Common/Driver.h>
 #include <llvm/BinaryFormat/ELF.h>
@@ -38,6 +39,13 @@ namespace {
 constexpr std::string_view binder_soname = "libbinder_ndk.so";
 constexpr std::uint64_t load_alignment = 16 * 1024;
 constexpr std::size_t max_link_input = 8 * 1024 * 1024;
+
+struct ElfPolicy {
+    std::span<const std::string_view> imports;
+    std::span<const std::string_view> functions;
+    bool binder_dependency = false;
+    bool codec_identity = false;
+};
 
 // LLD flushes this stream before its explicit fatal _Exit path. Keep those
 // diagnostics visible without installing LLVM's process-wide signal handlers
@@ -304,9 +312,11 @@ std::expected<void, std::string> validate_stub(
 
 }  // namespace
 
-std::expected<void, std::string> validate_native_parcel_elf(
+namespace {
+
+std::expected<void, std::string> validate_elf(
     std::span<const std::uint8_t> image, std::string_view expected_name,
-    NativeParcelArchitecture architecture) {
+    NativeParcelArchitecture architecture, const ElfPolicy& policy) noexcept {
     using namespace llvm::ELF;
     if (image.empty() || image.size() > kMaxNativeCodeBytes)
         return failure("empty or oversized native ELF image");
@@ -385,15 +395,16 @@ std::expected<void, std::string> validate_native_parcel_elf(
         auto name = dynamic_string(*strings, value);
         if (!name) return std::unexpected(name.error());
         if (tag == DT_NEEDED) {
-            if (*name != binder_soname) return failure("native reader ELF has an unexpected dependency");
+            if (!policy.binder_dependency || *name != binder_soname)
+                return failure("native reader ELF has an unexpected dependency");
             ++needed;
         } else {
             if (*name != expected_name) return failure("native reader ELF SONAME mismatch");
             ++sonames;
         }
     }
-    if (needed != 1 || sonames != 1 || !bind_now)
-        return failure("native reader ELF lacks its unique NDK dependency, SONAME, or eager binding");
+    if (needed != (policy.binder_dependency ? 1u : 0u) || sonames != 1 || !bind_now)
+        return failure("native reader ELF dependency, SONAME, or eager-binding contract mismatch");
 
     const llvm::object::ELF64LE::Shdr* symbol_table = nullptr;
     for (const auto& section : *sections) {
@@ -410,32 +421,53 @@ std::expected<void, std::string> validate_native_parcel_elf(
         (*symbols)[0].st_size != 0 || (*symbols)[0].st_info != 0 ||
         (*symbols)[0].st_other != 0 || (*symbols)[0].st_shndx != SHN_UNDEF)
         return failure("native reader ELF lacks its null dynamic symbol");
-    std::size_t entries = 0;
+    std::vector<bool> entries(policy.functions.size(), false);
+    std::size_t identities = 0;
     for (const auto& symbol : symbols->drop_front()) {
         auto name = symbol.getName(*symbol_names);
         if (!name) return failure(llvm::toString(name.takeError()));
         if (symbol.st_shndx == SHN_UNDEF) {
-            if (*name != "AParcel_readInt32" && *name != "AParcel_readInt64")
+            if (std::ranges::find(policy.imports, std::string_view{name->data(), name->size()}) == policy.imports.end())
                 return failure("native reader ELF imports an unexpected symbol: " + name->str());
             continue;
         }
-        if (*name != kNativeParcelEntryName)
-            return failure("native reader ELF exports an unexpected symbol: " + name->str());
         const std::uint64_t address = symbol.st_value;
-        const bool executable = std::ranges::any_of(*headers, [&](const auto& header) {
+        const auto contains = [&](const auto& header) noexcept {
+            return address >= header.p_vaddr && address - header.p_vaddr < header.p_filesz &&
+                symbol.st_size <= header.p_filesz - (address - header.p_vaddr);
+        };
+        if (policy.codec_identity && std::string_view{name->data(), name->size()} == codec_identity_symbol) {
+            const bool readonly = std::ranges::any_of(*headers, [&](const auto& header) noexcept {
+                return header.p_type == PT_LOAD && (header.p_flags & PF_R) &&
+                    !(header.p_flags & (PF_W | PF_X)) && contains(header);
+            });
+            if (symbol.getType() != STT_OBJECT || symbol.st_size != codec_identity_size || !readonly)
+                return failure("native codec identity is not a bounded read-only object");
+            ++identities;
+            continue;
+        }
+        const auto found = std::ranges::find(policy.functions, std::string_view{name->data(), name->size()});
+        if (found == policy.functions.end())
+            return failure("native reader ELF exports an unexpected symbol: " + name->str());
+        const auto index = static_cast<std::size_t>(found - policy.functions.begin());
+        if (entries[index]) return failure("native reader ELF repeats an entrypoint");
+        const bool executable = std::ranges::any_of(*headers, [&](const auto& header) noexcept {
             return header.p_type == PT_LOAD && (header.p_flags & PF_X) &&
-                address >= header.p_vaddr && address - header.p_vaddr < header.p_filesz;
+                contains(header);
         });
         if (symbol.getType() != STT_FUNC || !executable)
             return failure("native reader ELF entrypoint is not an executable function");
-        ++entries;
+        entries[index] = true;
     }
-    if (entries != 1) return failure("native reader ELF lacks a unique entrypoint");
+    if (!std::ranges::all_of(entries, [](bool present) noexcept { return present; }) ||
+        identities != (policy.codec_identity ? 1u : 0u))
+        return failure("native reader ELF lacks its exact entrypoints or ABI identity");
     return {};
 }
 
-std::expected<NativeElfImage, std::string> link_native_parcel_elf(
-    std::span<const std::uint8_t> object, NativeParcelArchitecture architecture) {
+std::expected<NativeElfImage, std::string> link_elf(
+    std::span<const std::uint8_t> object, NativeParcelArchitecture architecture,
+    const ElfPolicy& policy) noexcept {
     if (architecture != NativeParcelArchitecture::AArch64 &&
         architecture != NativeParcelArchitecture::X86_64)
         return failure("unsupported native linker architecture");
@@ -448,28 +480,38 @@ std::expected<NativeElfImage, std::string> link_native_parcel_elf(
     if (page_size != 4096 && page_size != 16384)
         return failure("unsupported native reader kernel page size: " + std::to_string(page_size));
     const std::string common_page_size = "common-page-size=" + std::to_string(page_size);
-    const auto stub = embedded_binder_link_stub();
-    auto stub_valid = validate_stub(stub, architecture);
-    if (!stub_valid) return std::unexpected(stub_valid.error());
     auto source = input_file("javaless-parcel-object", object);
     if (!source) return std::unexpected(source.error());
-    auto library = input_file("javaless-ndk-link-stub", stub);
-    if (!library) return std::unexpected(library.error());
+    std::optional<LinkFile> library;
+    if (policy.binder_dependency) {
+        const auto stub = embedded_binder_link_stub();
+        auto stub_valid = validate_stub(stub, architecture);
+        if (!stub_valid) return std::unexpected(stub_valid.error());
+        auto input = input_file("javaless-ndk-link-stub", stub);
+        if (!input) return std::unexpected(input.error());
+        library = std::move(*input);
+    }
     auto output = create_link_file("javaless-linked-parcel");
     if (!output) return std::unexpected(output.error());
     auto pipe = LinkOutputPipe::create(output->get());
     if (!pipe) return std::unexpected(pipe.error());
     NativeElfImage result{module_name(object), {}};
     const std::string source_path = source->path();
-    const std::string library_path = library->path();
+    const std::string library_path = library ? library->path() : std::string{};
     const std::string output_path = (*pipe)->path();
-    const std::array arguments{
-        "ld.lld", "-shared", "--no-undefined", "--no-mmap-output-file",
+    std::vector<const char*> arguments{
+        "ld.lld", "-shared", "--no-mmap-output-file",
         "--threads=1", "--error-limit=8", "--hash-style=gnu", "--build-id=sha1",
         "--strip-all", "-z", "now", "-z", "relro", "-z", "noexecstack", "-z", "text",
         "-z", "max-page-size=16384", "-z", common_page_size.c_str(),
         "-soname", result.module_name.c_str(), "-o", output_path.c_str(),
-        source_path.c_str(), "--no-as-needed", library_path.c_str()};
+        source_path.c_str()};
+    if (library) {
+        arguments.insert(arguments.end(), {"--no-undefined", "--no-as-needed", library_path.c_str()});
+    }
+    // Typed codecs deliberately resolve the closed C-bridge import set from
+    // the replacement executable. Validate every unresolved dynamic symbol
+    // below; omitting --no-undefined does not permit arbitrary dependencies.
     // LLD's drivers use process-global context, so serialize calls. Keep LLVM
     // CrashRecovery disabled: enabling it replaces ART's signal handlers.
     // Ordinary diagnostics return; an internal fatal LLD error can terminate
@@ -497,9 +539,54 @@ std::expected<NativeElfImage, std::string> link_native_parcel_elf(
     auto bytes = read_output(output->get());
     if (!bytes) return std::unexpected(bytes.error());
     result.bytes = std::move(*bytes);
-    auto valid = validate_native_parcel_elf(result.bytes, result.module_name, architecture);
+    auto valid = validate_elf(result.bytes, result.module_name, architecture, policy);
     if (!valid) return std::unexpected(valid.error());
     return result;
+}
+
+constexpr std::array legacy_imports{std::string_view{"AParcel_readInt32"}, std::string_view{"AParcel_readInt64"}};
+constexpr std::array legacy_functions{std::string_view{kNativeParcelEntryName}};
+constexpr ElfPolicy legacy_policy{legacy_imports, legacy_functions, true, false};
+
+[[nodiscard]] bool valid_codec_operations(std::span<const std::string_view> names) noexcept {
+    if (names.empty() || names.size() > max_codec_operations) return false;
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        const auto name = names[i];
+        if (!name.starts_with("javaless_codec_v1_") || name.size() > 1024 || name == codec_identity_symbol ||
+            std::ranges::find(codec_bridge_symbols, name) != codec_bridge_symbols.end() ||
+            !std::ranges::all_of(name, [](char value) noexcept {
+                return (value >= 'a' && value <= 'z') || (value >= 'A' && value <= 'Z') ||
+                    (value >= '0' && value <= '9') || value == '_';
+            }) || std::ranges::find(names.first(i), name) != names.first(i).end()) return false;
+    }
+    return true;
+}
+
+} // namespace
+
+std::expected<NativeElfImage, std::string> link_native_parcel_elf(
+    std::span<const std::uint8_t> object, NativeParcelArchitecture architecture) noexcept {
+    return link_elf(object, architecture, legacy_policy);
+}
+
+std::expected<void, std::string> validate_native_parcel_elf(
+    std::span<const std::uint8_t> image, std::string_view name,
+    NativeParcelArchitecture architecture) noexcept {
+    return validate_elf(image, name, architecture, legacy_policy);
+}
+
+std::expected<NativeElfImage, std::string> link_native_codec_elf(
+    std::span<const std::uint8_t> object, NativeParcelArchitecture architecture,
+    std::span<const std::string_view> operations) noexcept {
+    if (!valid_codec_operations(operations)) return failure("invalid native codec operation symbols");
+    return link_elf(object, architecture, {codec_bridge_symbols, operations, false, true});
+}
+
+std::expected<void, std::string> validate_native_codec_elf(
+    std::span<const std::uint8_t> image, std::string_view name,
+    NativeParcelArchitecture architecture, std::span<const std::string_view> operations) noexcept {
+    if (!valid_codec_operations(operations)) return failure("invalid native codec operation symbols");
+    return validate_elf(image, name, architecture, {codec_bridge_symbols, operations, false, true});
 }
 
 }  // namespace backend::android17::os::detail

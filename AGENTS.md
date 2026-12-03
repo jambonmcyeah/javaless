@@ -181,6 +181,11 @@
   code generation, and platform boundaries. State which checks ran and which
   device behaviors remain untested. Never claim host inspection proves Android
   runtime compatibility.
+- At runnable compiler and SDK checkpoints, install and exercise the current
+  APK on an Android 17 emulator. Check the exec handoff, startup milestones,
+  Binder errors, crashes, and supported interaction; retain logs and screenshots
+  with the exact source revision, ABI, and APK checksum. A passing build does
+  not replace an emulator run. Continue implementation while review is pending.
 - Third-party sources and generated bindings retain upstream conventions. Host
   build scripts can use Python or shell; app/SDK implementations remain C++.
 
