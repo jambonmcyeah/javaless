@@ -81,7 +81,6 @@ def main() -> int:
         run(*language_flags, "-Iinclude", "-Itests/ndk_stub", "src/platform/ndk/hardware_buffer.cpp",
             "tests/hardware_buffer_test.cpp", "-o", buffer_test)
         run(buffer_test)
-        ndk_reader_sources = ["src/platform/ndk/parcel.cpp"]
         common = language_flags + ["-Iinclude", "-I" + BACKEND, "-I" + BACKEND + "/protocol", "-Itests/ndk_stub"]
         progress_test = output / "discovery_progress_test"
         run(*common, "tests/discovery_progress_test.cpp", "-o", progress_test)
