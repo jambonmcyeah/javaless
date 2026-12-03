@@ -172,7 +172,7 @@ jobs:
           "build-tools;$ANDROID_BUILD_TOOLS" \
           "ndk;$ANDROID_NDK" \
           2>&1 | tee "build/ci-$ABI/sdk-install.log"
-    - name: Build AOSP DEX/Binder, LLVM, and both APK variants through Bazel
+    - name: Build AOSP DEX, LLVM, and both APK variants through Bazel
       run: bash .github/scripts/build-android.sh
     - name: Upload APKs, symbols, reports, and build logs
       if: always()
