@@ -19,14 +19,14 @@
 namespace jl::media {
 
 // Audio owns the public vocabulary, configuration and convenience policy.
-// The selected backend supplies only native-shaped operations and constants.
+// The selected backend supplies only native-shaped operations and typed native codes.
 template<backend::media::AudioProvider T = DefaultBackend>
 class Audio final {
     using Native = typename T::Audio;
 
 public:
     // Public values have one defining scope and no numeric ABI. The frontend
-    // maps their meanings through the selected backend's named native constants.
+    // maps their meanings through the selected backend's named native code factories.
     class [[clang::trivial_abi]] ErrorCode final {
     public:
         [[nodiscard, clang::always_inline]] static constexpr ErrorCode invalid_argument() noexcept {
@@ -360,7 +360,7 @@ public:
         [[nodiscard]] std::expected<std::int32_t, Error> read(std::span<std::byte> buffer,
                 std::int32_t frames, std::chrono::nanoseconds timeout) const noexcept {
             auto valid_buffer = validate_transfer(backend_, buffer.data(), buffer.size(), frames,
-                                                 timeout, Native::direction_capture, "read stream");
+                                                 timeout, Native::Direction::capture(), "read stream");
             if (!valid_buffer) return std::unexpected(valid_buffer.error());
             if (frames == 0) return 0;
             return transfer_result(backend_.read(buffer.data(), frames, timeout.count()), frames, "read stream");
@@ -368,7 +368,7 @@ public:
         [[nodiscard]] std::expected<std::int32_t, Error> write(std::span<const std::byte> buffer,
                 std::int32_t frames, std::chrono::nanoseconds timeout) const noexcept {
             auto valid_buffer = validate_transfer(backend_, buffer.data(), buffer.size(), frames,
-                                                 timeout, Native::direction_playback, "write stream");
+                                                 timeout, Native::Direction::playback(), "write stream");
             if (!valid_buffer) return std::unexpected(valid_buffer.error());
             if (frames == 0) return 0;
             return transfer_result(backend_.write(buffer.data(), frames, timeout.count()), frames, "write stream");
@@ -385,9 +385,9 @@ public:
                 std::chrono::nanoseconds timeout) const noexcept {
             if (!valid()) return std::unexpected(failure(ErrorCode::invalid_state(), "wait for state change"));
             if (timeout.count() < 0) return std::unexpected(failure(ErrorCode::invalid_argument(), "wait for state change"));
-            auto next = Native::state_unknown;
+            auto next = Native::State::unknown();
             const auto status = backend_.wait_for_state_change(encode(input, states()), next, timeout.count());
-            if (status != Native::ok) return std::unexpected(native_failure(status, "wait for state change"));
+            if (status != Native::Status::ok()) return std::unexpected(native_failure(status, "wait for state change"));
             const auto result = decode(next, states());
             if (!result) return std::unexpected(failure(ErrorCode::not_supported(), "wait for state change"));
             return *result;
@@ -396,7 +396,7 @@ public:
             if (!valid()) return std::unexpected(failure(ErrorCode::invalid_state(), "query timestamp"));
             Timestamp result{};
             const auto status = backend_.get_timestamp(encode(clock, clocks()), result.frame_position, result.time_nanoseconds);
-            if (status != Native::ok) return std::unexpected(native_failure(status, "query timestamp"));
+            if (status != Native::Status::ok()) return std::unexpected(native_failure(status, "query timestamp"));
             return result;
         }
         [[nodiscard]] std::expected<Properties, Error> properties() const noexcept {
@@ -419,8 +419,8 @@ public:
             if (!valid()) return std::unexpected(failure(ErrorCode::invalid_state(), "set buffer size"));
             if (frames <= 0) return std::unexpected(failure(ErrorCode::invalid_argument(), "set buffer size"));
             const auto result = backend_.set_buffer_size_frames(frames);
-            if (result < 0) return std::unexpected(native_failure(result, "set buffer size"));
-            return result;
+            if (!result) return std::unexpected(native_failure(result.error(), "set buffer size"));
+            return *result;
         }
 
     private:
@@ -450,7 +450,7 @@ public:
                 !positive_or_default(config.device_id) || !positive_or_default(config.buffer_capacity_frames))
                 return std::unexpected(failure(ErrorCode::invalid_argument(), "configure builder"));
             backend_.set_direction(encode(config.direction, directions()));
-            backend_.set_format(config.format ? encode(*config.format, formats()) : Native::format_unspecified);
+            backend_.set_format(config.format ? encode(*config.format, formats()) : Native::Format::unspecified());
             backend_.set_sharing_mode(encode(config.sharing_mode, sharing_modes()));
             backend_.set_performance_mode(encode(config.performance_mode, performance_modes()));
             backend_.set_usage(encode(config.usage, usages()));
@@ -487,128 +487,128 @@ private:
         return {code, native_code, operation};
     }
 
-    [[nodiscard]] static Error native_failure(std::int32_t status, std::string_view operation) noexcept {
+    [[nodiscard]] static Error native_failure(typename Native::Status status, std::string_view operation) noexcept {
         auto code = ErrorCode::platform_error();
-        if (status == Native::error_disconnected) code = ErrorCode::disconnected();
-        else if (status == Native::error_illegal_argument || status == Native::error_null ||
-                 status == Native::error_out_of_range) code = ErrorCode::invalid_argument();
-        else if (status == Native::error_invalid_state || status == Native::error_invalid_handle)
+        if (status == Native::Status::disconnected()) code = ErrorCode::disconnected();
+        else if (status == Native::Status::illegal_argument() || status == Native::Status::null_value() ||
+                 status == Native::Status::out_of_range()) code = ErrorCode::invalid_argument();
+        else if (status == Native::Status::invalid_state() || status == Native::Status::invalid_handle())
             code = ErrorCode::invalid_state();
-        else if (status == Native::error_unimplemented || status == Native::error_invalid_format ||
-                 status == Native::error_invalid_rate) code = ErrorCode::not_supported();
-        else if (status == Native::error_timeout) code = ErrorCode::timed_out();
-        else if (status == Native::error_unavailable || status == Native::error_no_free_handles ||
-                 status == Native::error_no_memory || status == Native::error_would_block ||
-                 status == Native::error_no_service) code = ErrorCode::unavailable();
-        return failure(code, operation, status);
+        else if (status == Native::Status::unimplemented() || status == Native::Status::invalid_format() ||
+                 status == Native::Status::invalid_rate()) code = ErrorCode::not_supported();
+        else if (status == Native::Status::timeout()) code = ErrorCode::timed_out();
+        else if (status == Native::Status::unavailable() || status == Native::Status::no_free_handles() ||
+                 status == Native::Status::no_memory() || status == Native::Status::would_block() ||
+                 status == Native::Status::no_service()) code = ErrorCode::unavailable();
+        return failure(code, operation, status.native_code());
     }
 
-    [[nodiscard]] static std::expected<void, Error> checked_status(std::int32_t status,
+    [[nodiscard]] static std::expected<void, Error> checked_status(typename Native::Status status,
                                                                  std::string_view operation) noexcept {
-        if (status != Native::ok) return std::unexpected(native_failure(status, operation));
+        if (status != Native::Status::ok()) return std::unexpected(native_failure(status, operation));
         return {};
     }
 
-    template<backend::ClosedCode Value, std::size_t N>
-    [[nodiscard, clang::always_inline]] static constexpr std::int32_t encode(Value value,
-            const std::array<std::pair<Value, std::int32_t>, N>& values) noexcept {
+    template<backend::ClosedCode Value, backend::ClosedCode NativeValue, std::size_t N>
+    [[nodiscard, clang::always_inline]] static constexpr NativeValue encode(Value value,
+            const std::array<std::pair<Value, NativeValue>, N>& values) noexcept {
         for (const auto& [candidate, native] : values) if (candidate == value) return native;
         // Every constructible closed value is listed; omission is a defect.
         std::terminate();
     }
 
-    template<backend::ClosedCode Value, std::size_t N>
-    [[nodiscard, clang::always_inline]] static constexpr std::optional<Value> decode(std::int32_t native,
-            const std::array<std::pair<Value, std::int32_t>, N>& values) noexcept {
+    template<backend::ClosedCode Value, backend::ClosedCode NativeValue, std::size_t N>
+    [[nodiscard, clang::always_inline]] static constexpr std::optional<Value> decode(NativeValue native,
+            const std::array<std::pair<Value, NativeValue>, N>& values) noexcept {
         for (const auto& [candidate, number] : values) if (number == native) return candidate;
         return std::nullopt;
     }
 
-    // Read native values on use: runtime-initialized providers are valid too.
+    // Call native factories on use: runtime-only providers are valid too.
     // These helpers remain constexpr so fixed NDK values can be folded without
     // introducing static initialization order or lazy-initialization guards.
-    [[nodiscard, clang::always_inline]] static constexpr std::array<std::pair<Direction, std::int32_t>, 2> directions() noexcept {
+    [[nodiscard, clang::always_inline]] static constexpr std::array<std::pair<Direction, typename Native::Direction>, 2> directions() noexcept {
         return {{
-            {Direction::playback(), Native::direction_playback},
-            {Direction::capture(), Native::direction_capture},
+            {Direction::playback(), Native::Direction::playback()},
+            {Direction::capture(), Native::Direction::capture()},
         }};
     }
 
-    [[nodiscard, clang::always_inline]] static constexpr std::array<std::pair<Format, std::int32_t>, 4> formats() noexcept {
+    [[nodiscard, clang::always_inline]] static constexpr std::array<std::pair<Format, typename Native::Format>, 4> formats() noexcept {
         return {{
-            {Format::signed_i16(), Native::format_i16},
-            {Format::float32(), Native::format_float},
-            {Format::packed_i24(), Native::format_i24},
-            {Format::signed_i32(), Native::format_i32},
+            {Format::signed_i16(), Native::Format::signed_i16()},
+            {Format::float32(), Native::Format::float32()},
+            {Format::packed_i24(), Native::Format::packed_i24()},
+            {Format::signed_i32(), Native::Format::signed_i32()},
         }};
     }
 
-    [[nodiscard, clang::always_inline]] static constexpr std::array<std::pair<SharingMode, std::int32_t>, 2> sharing_modes() noexcept {
+    [[nodiscard, clang::always_inline]] static constexpr std::array<std::pair<SharingMode, typename Native::SharingMode>, 2> sharing_modes() noexcept {
         return {{
-            {SharingMode::shared(), Native::sharing_shared},
-            {SharingMode::exclusive(), Native::sharing_exclusive},
+            {SharingMode::shared(), Native::SharingMode::shared()},
+            {SharingMode::exclusive(), Native::SharingMode::exclusive()},
         }};
     }
 
-    [[nodiscard, clang::always_inline]] static constexpr std::array<std::pair<PerformanceMode, std::int32_t>, 3> performance_modes() noexcept {
+    [[nodiscard, clang::always_inline]] static constexpr std::array<std::pair<PerformanceMode, typename Native::PerformanceMode>, 3> performance_modes() noexcept {
         return {{
-            {PerformanceMode::none(), Native::performance_none},
-            {PerformanceMode::power_saving(), Native::performance_power_saving},
-            {PerformanceMode::low_latency(), Native::performance_low_latency},
+            {PerformanceMode::none(), Native::PerformanceMode::none()},
+            {PerformanceMode::power_saving(), Native::PerformanceMode::power_saving()},
+            {PerformanceMode::low_latency(), Native::PerformanceMode::low_latency()},
         }};
     }
 
-    [[nodiscard, clang::always_inline]] static constexpr std::array<std::pair<Usage, std::int32_t>, 3> usages() noexcept {
+    [[nodiscard, clang::always_inline]] static constexpr std::array<std::pair<Usage, typename Native::Usage>, 3> usages() noexcept {
         return {{
-            {Usage::media(), Native::usage_media},
-            {Usage::game(), Native::usage_game},
-            {Usage::voice_communication(), Native::usage_voice_communication},
+            {Usage::media(), Native::Usage::media()},
+            {Usage::game(), Native::Usage::game()},
+            {Usage::voice_communication(), Native::Usage::voice_communication()},
         }};
     }
 
-    [[nodiscard, clang::always_inline]] static constexpr std::array<std::pair<ContentType, std::int32_t>, 4> content_types() noexcept {
+    [[nodiscard, clang::always_inline]] static constexpr std::array<std::pair<ContentType, typename Native::ContentType>, 4> content_types() noexcept {
         return {{
-            {ContentType::speech(), Native::content_speech},
-            {ContentType::music(), Native::content_music},
-            {ContentType::movie(), Native::content_movie},
-            {ContentType::sonification(), Native::content_sonification},
+            {ContentType::speech(), Native::ContentType::speech()},
+            {ContentType::music(), Native::ContentType::music()},
+            {ContentType::movie(), Native::ContentType::movie()},
+            {ContentType::sonification(), Native::ContentType::sonification()},
         }};
     }
 
-    [[nodiscard, clang::always_inline]] static constexpr std::array<std::pair<InputPreset, std::int32_t>, 6> input_presets() noexcept {
+    [[nodiscard, clang::always_inline]] static constexpr std::array<std::pair<InputPreset, typename Native::InputPreset>, 6> input_presets() noexcept {
         return {{
-            {InputPreset::generic(), Native::preset_generic},
-            {InputPreset::camcorder(), Native::preset_camcorder},
-            {InputPreset::voice_recognition(), Native::preset_voice_recognition},
-            {InputPreset::voice_communication(), Native::preset_voice_communication},
-            {InputPreset::unprocessed(), Native::preset_unprocessed},
-            {InputPreset::voice_performance(), Native::preset_voice_performance},
+            {InputPreset::generic(), Native::InputPreset::generic()},
+            {InputPreset::camcorder(), Native::InputPreset::camcorder()},
+            {InputPreset::voice_recognition(), Native::InputPreset::voice_recognition()},
+            {InputPreset::voice_communication(), Native::InputPreset::voice_communication()},
+            {InputPreset::unprocessed(), Native::InputPreset::unprocessed()},
+            {InputPreset::voice_performance(), Native::InputPreset::voice_performance()},
         }};
     }
 
-    [[nodiscard, clang::always_inline]] static constexpr std::array<std::pair<State, std::int32_t>, 14> states() noexcept {
+    [[nodiscard, clang::always_inline]] static constexpr std::array<std::pair<State, typename Native::State>, 14> states() noexcept {
         return {{
-            {State::uninitialized(), Native::state_uninitialized},
-            {State::unknown(), Native::state_unknown},
-            {State::open(), Native::state_open},
-            {State::starting(), Native::state_starting},
-            {State::started(), Native::state_started},
-            {State::pausing(), Native::state_pausing},
-            {State::paused(), Native::state_paused},
-            {State::flushing(), Native::state_flushing},
-            {State::flushed(), Native::state_flushed},
-            {State::stopping(), Native::state_stopping},
-            {State::stopped(), Native::state_stopped},
-            {State::closing(), Native::state_closing},
-            {State::closed(), Native::state_closed},
-            {State::disconnected(), Native::state_disconnected},
+            {State::uninitialized(), Native::State::uninitialized()},
+            {State::unknown(), Native::State::unknown()},
+            {State::open(), Native::State::open()},
+            {State::starting(), Native::State::starting()},
+            {State::started(), Native::State::started()},
+            {State::pausing(), Native::State::pausing()},
+            {State::paused(), Native::State::paused()},
+            {State::flushing(), Native::State::flushing()},
+            {State::flushed(), Native::State::flushed()},
+            {State::stopping(), Native::State::stopping()},
+            {State::stopped(), Native::State::stopped()},
+            {State::closing(), Native::State::closing()},
+            {State::closed(), Native::State::closed()},
+            {State::disconnected(), Native::State::disconnected()},
         }};
     }
 
-    [[nodiscard, clang::always_inline]] static constexpr std::array<std::pair<Clock, std::int32_t>, 2> clocks() noexcept {
+    [[nodiscard, clang::always_inline]] static constexpr std::array<std::pair<Clock, typename Native::Clock>, 2> clocks() noexcept {
         return {{
-            {Clock::monotonic(), Native::clock_monotonic},
-            {Clock::boottime(), Native::clock_boottime},
+            {Clock::monotonic(), Native::Clock::monotonic()},
+            {Clock::boottime(), Native::Clock::boottime()},
         }};
     }
 
@@ -618,7 +618,7 @@ private:
 
     [[nodiscard]] static std::expected<void, Error> validate_transfer(const typename Native::Stream& stream,
             const void* data, std::size_t size, std::int32_t frames, std::chrono::nanoseconds timeout,
-            std::int32_t direction, std::string_view operation) noexcept {
+            typename Native::Direction direction, std::string_view operation) noexcept {
         if (!stream.valid()) return std::unexpected(failure(ErrorCode::invalid_state(), operation));
         if (frames < 0 || timeout.count() < 0)
             return std::unexpected(failure(ErrorCode::invalid_argument(), operation));
@@ -630,10 +630,10 @@ private:
         const auto format = stream.format();
         std::size_t bytes_per_sample = 0;
         std::size_t alignment = 1;
-        if (format == Native::format_i16) { bytes_per_sample = 2; alignment = alignof(std::int16_t); }
-        else if (format == Native::format_float) { bytes_per_sample = 4; alignment = alignof(float); }
-        else if (format == Native::format_i24) bytes_per_sample = 3;
-        else if (format == Native::format_i32) { bytes_per_sample = 4; alignment = alignof(std::int32_t); }
+        if (format == Native::Format::signed_i16()) { bytes_per_sample = 2; alignment = alignof(std::int16_t); }
+        else if (format == Native::Format::float32()) { bytes_per_sample = 4; alignment = alignof(float); }
+        else if (format == Native::Format::packed_i24()) bytes_per_sample = 3;
+        else if (format == Native::Format::signed_i32()) { bytes_per_sample = 4; alignment = alignof(std::int32_t); }
         else return std::unexpected(failure(ErrorCode::not_supported(), operation));
         const auto channel_count = static_cast<std::size_t>(channels);
         if (channel_count > std::numeric_limits<std::size_t>::max() / bytes_per_sample)
@@ -645,11 +645,11 @@ private:
         return {};
     }
 
-    [[nodiscard]] static std::expected<std::int32_t, Error> transfer_result(std::int32_t status,
+    [[nodiscard]] static std::expected<std::int32_t, Error> transfer_result(std::expected<std::int32_t, typename Native::Status> result,
             std::int32_t requested, std::string_view operation) noexcept {
-        if (status < 0) return std::unexpected(native_failure(status, operation));
-        if (status > requested) return std::unexpected(failure(ErrorCode::platform_error(), operation, status));
-        return status;
+        if (!result) return std::unexpected(native_failure(result.error(), operation));
+        if (*result > requested) return std::unexpected(failure(ErrorCode::platform_error(), operation, *result));
+        return *result;
     }
 };
 

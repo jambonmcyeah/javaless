@@ -2,7 +2,8 @@
 // Public control/I/O methods add checked frontend policy to raw native calls.
 #include <javaless/media/audio.hpp>
 
-using NativeBuilder = jl::backend::ndk::Audio::StreamBuilder;
+using NativeAudio = jl::backend::ndk::Audio;
+using NativeBuilder = NativeAudio::StreamBuilder;
 using NativeStream = jl::backend::ndk::Audio::Stream;
 using Audio = jl::media::Audio<>;
 using FrontBuilder = Audio::StreamBuilder;
@@ -20,3 +21,21 @@ static_assert(sizeof(jl::owned<FrontStream>) == sizeof(void*));
 [[gnu::noinline]] FrontStream frontend_stream_identity(FrontStream value) noexcept { return value; }
 [[gnu::noinline]] bool native_stream_valid(NativeStream value) noexcept { return value.valid(); }
 [[gnu::noinline]] bool frontend_stream_valid(FrontStream value) noexcept { return value.valid(); }
+
+// Closed native codes contain exactly the underlying 32-bit C value.
+static_assert(sizeof(NativeAudio::Direction) == sizeof(std::int32_t));
+static_assert(sizeof(NativeAudio::Format) == sizeof(std::int32_t));
+static_assert(sizeof(NativeAudio::SharingMode) == sizeof(std::int32_t));
+static_assert(sizeof(NativeAudio::PerformanceMode) == sizeof(std::int32_t));
+static_assert(sizeof(NativeAudio::Usage) == sizeof(std::int32_t));
+static_assert(sizeof(NativeAudio::ContentType) == sizeof(std::int32_t));
+static_assert(sizeof(NativeAudio::InputPreset) == sizeof(std::int32_t));
+static_assert(sizeof(NativeAudio::State) == sizeof(std::int32_t));
+static_assert(sizeof(NativeAudio::Clock) == sizeof(std::int32_t));
+static_assert(sizeof(NativeAudio::Status) == sizeof(std::int32_t));
+
+[[gnu::noinline]] std::int32_t raw_code_identity(std::int32_t value) noexcept { return value; }
+[[gnu::noinline]] NativeAudio::Format typed_format_identity(NativeAudio::Format value) noexcept { return value; }
+[[gnu::noinline]] NativeAudio::Status typed_status_identity(NativeAudio::Status value) noexcept { return value; }
+[[gnu::noinline]] std::int32_t raw_format_factory() noexcept { return AAUDIO_FORMAT_PCM_I16; }
+[[gnu::noinline]] NativeAudio::Format typed_format_factory() noexcept { return NativeAudio::Format::signed_i16(); }
