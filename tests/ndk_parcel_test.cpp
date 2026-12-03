@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <exception>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -192,6 +193,42 @@ void test_ownership_and_borrowing() noexcept {
         check(live_parcels() == before + 1, "destroying borrowed views does not delete their owner");
     }
     check(live_parcels() == before, "borrowed-view lifetime stays subordinate to the owner");
+}
+
+void test_native_borrow() noexcept {
+    static_assert(noexcept(Parcel::borrow(nullptr)));
+    static_assert(std::same_as<decltype(Parcel::borrow(nullptr)), Parcel>);
+    constexpr auto word_bytes = static_cast<std::int32_t>(sizeof(std::int32_t));
+    const auto before = live_parcels();
+    {
+        const std::unique_ptr<AParcel, decltype(&AParcel_delete)> owner{AParcel_create(), AParcel_delete};
+        require(owner != nullptr, "create an externally owned native Parcel");
+        {
+            const auto parcel = Parcel::borrow(owner.get());
+            const auto copy = parcel;
+            check(parcel.native_handle() == owner.get() && copy.native_handle() == owner.get(),
+                  "explicit native borrows preserve the caller's exact Parcel identity");
+            check(live_parcels() == before + 1, "native borrowing acquires no additional Parcel");
+            require_status(AParcel_writeInt32(owner.get(), -41));
+            check(parcel.position() == word_bytes, "borrow observes the native writer's cursor");
+            require_ok(copy.write_i32(87));
+            check(AParcel_getDataPosition(owner.get()) == word_bytes * 2 &&
+                  AParcel_getDataSize(owner.get()) == word_bytes * 2,
+                  "borrowed writes mutate the original native storage and cursor");
+            require_status(AParcel_setDataPosition(owner.get(), 0));
+            check(require_value(parcel.read_i32()) == -41, "borrowed read starts at the native cursor");
+            std::int32_t tail = 0;
+            require_status(AParcel_readInt32(owner.get(), &tail));
+            check(tail == 87 && copy.position() == word_bytes * 2,
+                  "native reads observe borrowed writes and share their cursor");
+        }
+        check(live_parcels() == before + 1 && AParcel_getDataPosition(owner.get()) == word_bytes * 2,
+              "destroying borrowed native views leaves the external owner alive");
+    }
+    check(live_parcels() == before, "the external owner performs the only native deletion");
+    const auto empty = Parcel::borrow(nullptr);
+    check(empty.native_handle() == nullptr, "null native borrowing creates an empty view");
+    expect_error(empty.read_i32(), ParcelErrorCode::null_parcel());
 }
 
 void test_null_and_import() noexcept {
@@ -542,6 +579,7 @@ void test_bounded_subframes() noexcept {
 
 int main() noexcept {
     test_ownership_and_borrowing();
+    test_native_borrow();
     test_null_and_import();
     test_scalar_reads_and_writes();
     test_cursor_and_truncation();

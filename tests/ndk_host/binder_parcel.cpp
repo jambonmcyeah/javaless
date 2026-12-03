@@ -18,15 +18,22 @@
 // This distinct host AParcel owns a genuine vendored android::Parcel.
 // It is never interposed over Android's libbinder_ndk or an incoming Binder Parcel.
 #include <android/binder_parcel.h>
+#include <android/binder_ibinder.h>
 
 #include "parcel_test_support.hpp"
 
 #include <binder/Parcel.h>
+#include <binder/Binder.h>
+#include <binder/ParcelFileDescriptor.h>
+#include <binder/Status.h>
 #include <utils/Unicode.h>
 
 #include <atomic>
 #include <cstring>
 #include <limits>
+#include <memory>
+#include <optional>
+#include <utility>
 
 using ::android::status_t;
 using ::android::Parcel;
@@ -34,6 +41,7 @@ using ::android::Parcel;
 namespace {
 
 std::atomic_size_t live_count{0};
+std::atomic_size_t live_binder_count{0};
 
 binder_status_t prune_status(status_t status) noexcept {
     switch (status) {
@@ -96,11 +104,96 @@ struct AParcel {
     android::Parcel parcel;
 };
 
+struct AIBinder {
+    explicit AIBinder(android::sp<android::IBinder> value) noexcept : binder(std::move(value)) {
+        live_binder_count.fetch_add(1, std::memory_order_relaxed);
+    }
+    ~AIBinder() noexcept { live_binder_count.fetch_sub(1, std::memory_order_relaxed); }
+    std::atomic_size_t references{1};
+    android::sp<android::IBinder> binder;
+};
+
+struct AStatus {
+    explicit AStatus(android::binder::Status value) noexcept : status(std::move(value)) {}
+    android::binder::Status status;
+};
+
 namespace testing::ndk_host {
 
 std::size_t live_parcels() noexcept { return live_count.load(std::memory_order_relaxed); }
+std::size_t live_binders() noexcept { return live_binder_count.load(std::memory_order_relaxed); }
+AIBinder* create_binder() noexcept {
+    return std::make_unique<AIBinder>(android::sp<android::BBinder>::make()).release();
+}
 
 } // namespace testing::ndk_host
+
+void AIBinder_incStrong(AIBinder* binder) noexcept {
+    if (binder) binder->references.fetch_add(1, std::memory_order_relaxed);
+}
+
+void AIBinder_decStrong(AIBinder* binder) noexcept {
+    if (binder && binder->references.fetch_sub(1, std::memory_order_acq_rel) == 1) {
+        const std::unique_ptr<AIBinder> owner(binder);
+    }
+}
+
+binder_status_t AParcel_writeStrongBinder(AParcel* parcel, AIBinder* binder) noexcept {
+    return prune_status(parcel->get()->writeStrongBinder(binder ? binder->binder : nullptr));
+}
+
+binder_status_t AParcel_readStrongBinder(const AParcel* parcel, AIBinder** binder) noexcept {
+    android::sp<android::IBinder> value;
+    const auto status = parcel->get()->readNullableStrongBinder(&value);
+    if (status != android::OK) return prune_status(status);
+    *binder = value ? std::make_unique<AIBinder>(std::move(value)).release() : nullptr;
+    return STATUS_OK;
+}
+
+binder_status_t AParcel_writeParcelFileDescriptor(AParcel* parcel, int descriptor) noexcept {
+    if (descriptor < -1) return STATUS_UNKNOWN_ERROR;
+    const auto status = parcel->get()->writeInt32(descriptor >= 0 ? 1 : 0);
+    if (status != android::OK || descriptor < 0) return prune_status(status);
+    return prune_status(parcel->get()->writeDupParcelFileDescriptor(descriptor));
+}
+
+binder_status_t AParcel_readParcelFileDescriptor(const AParcel* parcel, int* descriptor) noexcept {
+    std::optional<android::os::ParcelFileDescriptor> value;
+    const auto status = parcel->get()->readParcelable(&value);
+    if (status != android::OK) return prune_status(status);
+    *descriptor = value ? value->release().release() : -1;
+    return STATUS_OK;
+}
+
+binder_status_t AParcel_writeStatusHeader(AParcel* parcel, const AStatus* status) noexcept {
+    return prune_status(status->status.writeToParcel(parcel->get()));
+}
+
+binder_status_t AParcel_readStatusHeader(const AParcel* parcel, AStatus** output) noexcept {
+    android::binder::Status status;
+    const auto code = status.readFromParcel(*parcel->get());
+    if (code != android::OK) return prune_status(code);
+    *output = std::make_unique<AStatus>(std::move(status)).release();
+    return STATUS_OK;
+}
+
+AStatus* AStatus_newOk() noexcept {
+    return std::make_unique<AStatus>(android::binder::Status::ok()).release();
+}
+
+AStatus* AStatus_fromExceptionCode(binder_exception_t code) noexcept {
+    return std::make_unique<AStatus>(android::binder::Status::fromExceptionCode(code)).release();
+}
+
+AStatus* AStatus_fromServiceSpecificError(std::int32_t code) noexcept {
+    return std::make_unique<AStatus>(android::binder::Status::fromServiceSpecificError(code)).release();
+}
+
+bool AStatus_isOk(const AStatus* status) noexcept { return status->status.isOk(); }
+binder_exception_t AStatus_getExceptionCode(const AStatus* status) noexcept { return status->status.exceptionCode(); }
+std::int32_t AStatus_getServiceSpecificError(const AStatus* status) noexcept { return status->status.serviceSpecificErrorCode(); }
+binder_status_t AStatus_getStatus(const AStatus* status) noexcept { return status->status.transactionError(); }
+void AStatus_delete(AStatus* status) noexcept { const std::unique_ptr<AStatus> owner(status); }
 
 void AParcel_delete(AParcel* parcel) noexcept {
     delete parcel;

@@ -89,6 +89,12 @@ def main() -> int:
                 *parcel_sources, *codec_sources, "tests/ndk_host/binder_parcel.cpp", f"tests/{test}.cpp",
                 *binder_links, "-o", executable)
             run(executable)
+        codec_bridge = output / "codec_bridge_test"
+        run(*language_flags, "-Iinclude", "-Itests/ndk_host", *binder_includes, *binder_defines,
+            *parcel_sources, "src/backend/android17/os/runtime/codec.cpp",
+            "tests/ndk_host/binder_parcel.cpp", "tests/codec_bridge_test.cpp",
+            *binder_links, "-o", codec_bridge)
+        run(codec_bridge)
         run_audio_test(language_flags, output)
         composition = output / "backend_composition_test"
         run(*language_flags, "-Iinclude", "-I.", "-Itests/aaudio_stub", "-Itests/ndk_host", "-Itests/ndk_stub",
