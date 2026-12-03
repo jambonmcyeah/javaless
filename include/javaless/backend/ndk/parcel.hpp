@@ -19,9 +19,8 @@ namespace jl::backend::ndk {
 
 class ParcelReader;
 class ParcelWriter;
-struct ParcelDomain {};
-using ParcelErrorCode = semantic::ParcelErrorCode<ParcelDomain>;
-using ParcelError = semantic::ParcelError<ParcelDomain>;
+using ParcelErrorCode = semantic::ParcelErrorCode;
+using ParcelError = semantic::ParcelError<>;
 
 template<class T>
 using ParcelResult = std::expected<T, ParcelError>;
@@ -32,7 +31,7 @@ inline constexpr std::size_t default_max_parcel_string_bytes = 1024 * 1024;
 // owner; copying the view preserves identity without retaining or deleting it.
 class [[clang::trivial_abi]] Parcel final {
 public:
-    using Domain = ParcelDomain;
+    using Error = ParcelError;
     using Reader = ParcelReader;
     using Writer = ParcelWriter;
     constexpr Parcel() noexcept = default;
@@ -61,7 +60,7 @@ static_assert(!std::is_copy_constructible_v<owned<Parcel>>);
 // parcel's size invalidates this view. Construct a new view after any writes.
 class ParcelReader final {
 public:
-    using Domain = ParcelDomain;
+    using Error = ParcelError;
     explicit ParcelReader(const AParcel* parcel) noexcept;
     explicit ParcelReader(Parcel parcel) noexcept : ParcelReader(parcel.native_handle()) {}
     [[nodiscard]] [[clang::always_inline]] inline const AParcel* native_handle() const noexcept { return parcel_; }
@@ -95,7 +94,7 @@ private:
 // never overwrite Binder or file-descriptor objects through this interface.
 class ParcelWriter final {
 public:
-    using Domain = ParcelDomain;
+    using Error = ParcelError;
     explicit ParcelWriter(AParcel* parcel) noexcept : parcel_(parcel) {}
     explicit ParcelWriter(Parcel parcel) noexcept : ParcelWriter(parcel.native_handle()) {}
     [[nodiscard]] [[clang::always_inline]] inline AParcel* native_handle() const noexcept { return parcel_; }
