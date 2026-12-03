@@ -8,25 +8,38 @@
 namespace jl::media {
 
 template<backend::media::AudioProvider T = DefaultBackend>
-using AudioConfiguration = typename T::Audio::Configuration;
-template<backend::media::AudioProvider T = DefaultBackend>
-using AudioError = typename T::Audio::Error;
-template<backend::media::AudioProvider T = DefaultBackend>
-using AudioState = typename T::Audio::Stream::State;
-template<backend::media::AudioProvider T = DefaultBackend>
-using AudioClock = typename T::Audio::Stream::Clock;
-template<backend::media::AudioProvider T = DefaultBackend>
-using AudioProperties = typename T::Audio::Stream::Properties;
-template<backend::media::AudioProvider T = DefaultBackend>
-using AudioTimestamp = typename T::Audio::Stream::Timestamp;
+class AudioStreamBuilder;
 
 template<backend::media::AudioProvider T = DefaultBackend>
-class AudioStreamBuilder;
+class AudioStream;
+
+// Codes, configuration, properties and errors belong to the audio module. The
+// stream and builder remain ordinary views with explicit owned lifetimes.
+template<backend::media::AudioProvider T = DefaultBackend>
+class Audio final {
+    using Implementation = typename T::Audio;
+public:
+    using StreamBuilder = AudioStreamBuilder<T>;
+    using Stream = AudioStream<T>;
+    using Error = typename Implementation::Error;
+    using Configuration = typename Implementation::Configuration;
+    using Properties = typename Implementation::Properties;
+    using Direction = typename Implementation::Direction;
+    using Format = typename Implementation::Format;
+    using SharingMode = typename Implementation::SharingMode;
+    using PerformanceMode = typename Implementation::PerformanceMode;
+    using Usage = typename Implementation::Usage;
+    using ContentType = typename Implementation::ContentType;
+    using InputPreset = typename Implementation::InputPreset;
+    using State = typename Implementation::State;
+    using Clock = typename Implementation::Clock;
+    using Timestamp = typename Implementation::Timestamp;
+};
 
 // Non-owning views. Copying never acquires a stream or extends its lifetime.
 // Factories transfer one cleanup obligation into owned<View>. Call close on a
 // detached owner; successful close invalidates every borrowed copy.
-template<backend::media::AudioProvider T = DefaultBackend>
+template<backend::media::AudioProvider T>
 class [[clang::trivial_abi]] AudioStream final {
     using Implementation = typename T::Audio::Stream;
 
@@ -78,7 +91,7 @@ private:
 
 template<backend::media::AudioProvider T>
 class [[clang::trivial_abi]] AudioStreamBuilder final {
-    using Implementation = typename T::Audio;
+    using Implementation = typename T::Audio::StreamBuilder;
 
 public:
     using Error = typename Implementation::Error;

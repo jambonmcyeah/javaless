@@ -3,8 +3,9 @@
 
 using NativeBuilder = jl::backend::ndk::AudioStreamBuilder;
 using NativeStream = jl::backend::ndk::AudioStream;
-using FrontBuilder = jl::media::AudioStreamBuilder<>;
-using FrontStream = jl::media::AudioStream<>;
+using Audio = jl::media::Audio<>;
+using FrontBuilder = Audio::StreamBuilder;
+using FrontStream = Audio::Stream;
 
 static_assert(sizeof(NativeBuilder) == sizeof(void*));
 static_assert(sizeof(NativeStream) == sizeof(void*));
