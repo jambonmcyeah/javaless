@@ -21,13 +21,13 @@ real `aidl --lang=ndk` backend.
 
 The `*Null` methods are a deliberately narrower wire subset. Their `*Absent`
 integers represent the original Java Parcelable or CharSequence presence
-markers, and **must always be zero**. Use `null_calls.h` instead of passing
+markers, and **must always be zero**. Use `null_calls.hpp` instead of passing
 these slots directly. The SDK 37 Java AIDL backend was also checked: a null
 CharSequence argument writes a single zero marker before omitting its payload.
 
 ## Client transaction decoder
 
-`src/platform/android17/runtime/client_transaction.cpp` parses the ordered Android 17
+`src/backend/android17/app/runtime/client_transaction.cpp` parses the ordered Android 17
 `ClientTransaction` Parcelable list. It owns Binder references returned in
 events and checks bounds, class names, presence markers, inheritance flags,
 and full argument consumption. It does not scan the bytes for a later item or
@@ -54,7 +54,7 @@ return, allowing independent logging or inspection.
 
 ## Lifecycle execution
 
-`runtime/sdk_lifecycle.cpp` adapts framework state requests to the portable
+`src/backend/android17/app/runtime/sdk_lifecycle.cpp` adapts framework state requests to the portable
 `ActivitySession`. Its paths follow `TransactionExecutor` and
 `TransactionExecutorHelper` from the same `frameworks_base_commit` recorded in
 `android17-lock.json`. The additional complete sources and their hashes are
