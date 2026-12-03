@@ -9,6 +9,7 @@
 # https://packages.ubuntu.com/noble/liblld-17-dev
 set -euo pipefail
 : "${GITHUB_ENV:?GitHub Actions environment file is required}"
+: "${GITHUB_PATH:?GitHub Actions path file is required}"
 : "${RUNNER_TEMP:?GitHub Actions temporary directory is required}"
 
 # The workflow deliberately pins this distribution, including its standard
@@ -22,7 +23,7 @@ fi
 sudo apt-get update
 sudo apt-get install --yes --no-install-recommends \
   ca-certificates curl gnupg g++-14 \
-  llvm-17-dev llvm-17 liblld-17-dev zlib1g-dev libzstd-dev
+  llvm-17-dev llvm-17 lld-17 liblld-17-dev zlib1g-dev libzstd-dev
 
 toolchain_temp="$(mktemp -d "$RUNNER_TEMP/javaless-host-toolchain.XXXXXX")"
 trap 'rm -rf "$toolchain_temp"' EXIT
@@ -98,6 +99,11 @@ case "$version" in
 esac
 "$llvm_config" --version
 "$("$llvm_config" --bindir)/llvm-tblgen" --version
+# The native ELF loader fixtures deliberately use LLD's output. Its development
+# archives do not install the ld.lld command, and clang-21 does not find the
+# versioned LLVM 17 bin directory through its own installation prefix.
+"$("$llvm_config" --bindir)/ld.lld" --version
+printf '%s\n' "$("$llvm_config" --bindir)" >> "$GITHUB_PATH"
 printf 'CC=%s\nCXX=%s\n' "$host_cc" "$host_cxx" >> "$GITHUB_ENV"
 printf 'EXECAPP_LLVM_CONFIG=%s\n' "$llvm_config" >> "$GITHUB_ENV"
 printf 'EXECAPP_LLD_PREFIX=%s\n' "$("$llvm_config" --prefix)" >> "$GITHUB_ENV"

@@ -3,7 +3,13 @@ name: CI
 'on':
   push: {}
   pull_request: {}
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      build_x86_64:
+        description: Also build x86_64 APKs (uses additional LLVM cache space)
+        type: boolean
+        required: false
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -29,8 +35,6 @@ jobs:
       uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
       with:
         python-version: '3.12'
-        cache: pip
-        cache-dependency-path: requirements-test.txt
     - name: Set up JDK 21
       uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
       with:
@@ -43,21 +47,13 @@ jobs:
     - name: Identify host build tools
       id: host-tools
       run: bash .github/scripts/identify-host-tools.sh
-    - name: Set up Bazel and persistent caches
+    - name: Set up Bazel and cache build outputs
       id: bazel
       uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab
       with:
-        bazelisk-cache: true
+        bazelisk-cache: false
         disk-cache: ${{ github.workflow }}-${{ steps.host-tools.outputs.toolchain_id }}-host
-        repository-cache: |
-          - .bazelversion
-          - MODULE.bazel
-          - MODULE.bazel.lock
-          - third_party/aosp_dex/UPSTREAM.json
-          - third_party/aosp_binder/UPSTREAM.json
-          - third_party/android_support/UPSTREAM.json
-          - third_party/llvm.lock.json
-          - build/ci-cache-key.txt
+        repository-cache: false
         external-cache: false
         cache-version: javaless-v3
         output-base: ${{ runner.temp }}/javaless-bazel-output
@@ -103,9 +99,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        abi:
-        - arm64-v8a
-        - x86_64
+        # Routine runs keep the Android compile cache focused on ARM64.
+        abi: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.build_x86_64 && '["arm64-v8a","x86_64"]' || '["arm64-v8a"]') }}
     env:
       ANDROID_PLATFORM: android-37.0
       ANDROID_BUILD_TOOLS: 37.0.0
@@ -130,22 +125,14 @@ jobs:
     - name: Identify host build tools
       id: host-tools
       run: bash .github/scripts/identify-host-tools.sh
-    - name: Set up Bazel and persistent caches
+    - name: Set up Bazel and cache build outputs
       id: bazel
       uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab
       with:
-        bazelisk-cache: true
+        bazelisk-cache: false
         disk-cache: ${{ github.workflow }}-${{ steps.host-tools.outputs.toolchain_id }}-android-${{ matrix.abi }}-ndk-${{
           env.ANDROID_NDK }}
-        repository-cache: |
-          - .bazelversion
-          - MODULE.bazel
-          - MODULE.bazel.lock
-          - third_party/aosp_dex/UPSTREAM.json
-          - third_party/aosp_binder/UPSTREAM.json
-          - third_party/android_support/UPSTREAM.json
-          - third_party/llvm.lock.json
-          - build/ci-cache-key.txt
+        repository-cache: false
         external-cache: false
         cache-version: javaless-v3
         output-base: ${{ runner.temp }}/javaless-bazel-output
@@ -155,12 +142,6 @@ jobs:
         mkdir -p "$sdk_directory" "build/ci-$ABI"
         printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' \
           "$sdk_directory" "$sdk_directory" >> "$GITHUB_ENV"
-    - name: Restore Android toolchain cache
-      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
-      with:
-        path: ${{ runner.temp }}/android-sdk
-        key: android-${{ runner.os }}-${{ runner.arch }}-cmdline-15859902-${{ env.ANDROID_PLATFORM }}-build-tools-${{ env.ANDROID_BUILD_TOOLS
-          }}-ndk-${{ env.ANDROID_NDK }}-v1
     - name: Download Android SDK tools with setup-android
       uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
       with:
