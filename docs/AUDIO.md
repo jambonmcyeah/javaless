@@ -82,12 +82,30 @@ by host tests or compilation.
 
 ## Validation and build integration
 
-The initial implementation has strict C++26 syntax checks against the pinned
-NDK 30/API 37 headers. The focused host shim and tests are a separate controlled
-C ABI fixture: they establish wrapper forwarding, bounds and ownership behavior,
-not Android audio-service behavior. Shared Bazel/CI integration is handled with
-the surrounding SDK change; this checkpoint does not yet expose a production
-Bazel target.
+Validation completed with the pinned Clang 21:
+
+- 329 focused host assertions pass, covering ownership, native failures, checked
+  close/retry, fatal cleanup rejection, partial transfers, buffer bounds and
+  alignment, requested versus actual configuration, states, and timestamps.
+- Production code and the composed frontend pass strict C++26 syntax checks for
+  both `aarch64-linux-android37` and `x86_64-linux-android37`. A separate
+  `aaudio_native_constants_test.cpp` checks the host fixture's constants against
+  those genuine NDK headers.
+- Ten paired assembly comparisons cover native/frontend builder and stream
+  identity, validity, start and write forwarding on both ABIs. Each pair has
+  identical instructions, with no extra reference count or cleanup operation.
+- The existing portable/NDK include-boundary checker passes.
+
+The focused host shim is a controlled C ABI fixture. It establishes wrapper
+forwarding, bounds and ownership behavior, not Android audio-service behavior.
+No full APK or device audio test was run for this slice. Shared Bazel/CI
+integration is handled with the surrounding SDK change; this checkpoint does
+not yet expose a production Bazel target. The audio-only provider in
+`tests/backends/audio/config.hpp` does not invent unrelated components.
+
+`examples/audio/open_pcm_output.cpp` demonstrates checked builder configuration
+and ownership transfer for stereo PCM output. It leaves stream startup, ongoing
+I/O and thread synchronization to the application.
 
 ## Primary references
 
