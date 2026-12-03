@@ -203,7 +203,7 @@ SDK/application links:
 | `//:sdk_audio` | Compile-selected frontend; depends only on the contracts. |
 | `//:ndk_audio` | Android NDK implementation, linking the system `libaaudio`. |
 | `//:aaudio_test` | Linux host C ABI fixture and the real wrapper implementation. |
-| `//:aaudio_native_compile_test` | Real NDK declarations/constants, frontend ABI probe, and example; both Android CI configurations build it. |
+| `//:aaudio_native_compile_test` | Real NDK declarations/constants, frontend ABI probe, and example; each enabled Android CI configuration builds it (ARM64 by default, x86_64 by manual opt-in). |
 
 Run the focused suite with `bazel test //:aaudio_test`. Without a Bazel dependency
 build, `CXX=clang++-21 python3 tests/run_host_tests.py --audio-only` compiles and

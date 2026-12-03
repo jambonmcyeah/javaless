@@ -3,7 +3,13 @@ name: CI
 'on':
   push: {}
   pull_request: {}
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      build_x86_64:
+        description: Also build x86_64 APKs (uses additional LLVM cache space)
+        type: boolean
+        required: false
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -107,9 +113,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        abi:
-        - arm64-v8a
-        - x86_64
+        # Routine runs keep the Android compile cache focused on ARM64.
+        abi: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.build_x86_64 && '["arm64-v8a","x86_64"]' || '["arm64-v8a"]') }}
     env:
       ANDROID_PLATFORM: android-37.0
       ANDROID_BUILD_TOOLS: 37.0.0

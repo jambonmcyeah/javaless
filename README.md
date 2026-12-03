@@ -75,9 +75,10 @@ diagnosis, and remaining compatibility limits.
 
 Builds and APK downloads are published through the repository's
 [GitHub Actions workflow](https://github.com/jambonmcyeah/javaless/actions/workflows/ci.yml).
-Choose a successful run's `android17-arm64-v8a` artifact for an ARM64 phone or
-`android17-x86_64` for a native x86_64 emulator. The heavy dependency and Android
-builds run in CI; see [.github/CI.md](.github/CI.md).
+Choose a successful run's `android17-arm64-v8a` artifact for an ARM64 phone.
+For a native x86_64 emulator, enable `build_x86_64` in a manual CI run to produce
+`android17-x86_64`. Routine runs build ARM64 only. The heavy dependency and
+Android builds run in CI; see [.github/CI.md](.github/CI.md).
 
 ### Version 0.2: capture the installed framework's transaction IDs
 
@@ -96,8 +97,8 @@ private argument layouts outside the two adaptive payloads remain subject to
 the scope limits documented below.
 
 Download APKs and build evidence from the successful GitHub Actions run for the
-exact source commit being tested. The `android17-arm64-v8a` and
-`android17-x86_64` artifacts contain the APKs, build report, generated AIDL and
+exact source commit being tested. The `android17-arm64-v8a` artifact and the
+optional `android17-x86_64` artifact contain the APKs, build report, generated AIDL and
 native-library archives. Generated AIDL sources and old build reports are not
 checked into a `prebuilt/` directory: the configured Android SDK generates them
 as declared Bazel action outputs from the versioned `.aidl` inputs.

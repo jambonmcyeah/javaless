@@ -325,7 +325,8 @@ bridge tests use the genuine host Parcel implementation. None of those host
 adapters is included in the APK.
 
 Run the full CI target set for a release candidate, including the native
-compiler, loader, corpus and aggregate host tests. Android CI builds both
-supported ABIs and audits the replacement binary. Emulator runtime checks are
+compiler, loader, corpus and aggregate host tests. Android CI builds ARM64 by
+default, adds x86_64 when requested manually, and audits the replacement binary.
+Emulator runtime checks are
 separate local runs, described in [EMULATOR_TESTING.md](EMULATOR_TESTING.md).
 Keep exact revision, APK checksum and runtime evidence with the reported result.

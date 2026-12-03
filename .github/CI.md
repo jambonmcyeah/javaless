@@ -5,16 +5,21 @@ The [CI workflow](workflows/ci.yml) runs on every push, pull request, and manual
 `bazel test //:host_tests` and, after selecting Android tools,
 `bazel build --config=android_arm64 //:apks` (or `android_x86_64`).
 
+Pushes, pull requests, and default manual runs build **ARM64 APKs only**.
+To also build x86_64 APKs, enable **Also build x86_64 APKs** when starting a
+manual run (`build_x86_64: true`). Keeping x86_64 opt-in reduces competition
+between the two LLVM compilation caches for the repository's cache capacity.
+
 ## Checks and artifacts
 
 | Job | What it does | Downloadable artifact |
 | --- | --- | --- |
 | Host tests | Compiles with Clang 21, builds selected AOSP AIDL/DEX/Binder/libutils and shared libbase, links system LLVM/LLD 17, runs Python/native/SDK/compiler tests, the controlled AAudio wrapper fixture, and the Nothing/Pixel framework corpus, tests optional RPC/TLS explicitly, then checks JNI snapshots against JDK 21. | `host-tests` |
 | Android APKs (arm64-v8a) | Builds target bootstrap dependencies, the standalone service facade, the real-NDK AAudio compile fixture, and both APK variants for ARM64. | `android17-arm64-v8a` |
-| Android APKs (x86_64) | Builds target bootstrap dependencies, the standalone service facade, the real-NDK AAudio compile fixture, and both variants for native x86_64. | `android17-x86_64` |
+| Android APKs (x86_64), manual opt-in | Builds target bootstrap dependencies, the standalone service facade, the real-NDK AAudio compile fixture, and both variants for native x86_64. | `android17-x86_64` |
 
-Host tests and both Android ABI builds start independently in parallel. Each successful Android
-artifact contains:
+Host tests and the enabled Android ABI builds start independently in parallel.
+Each successful Android artifact contains:
 
 - `android17-exec-debug.apk` and `android17-exec-release.apk`;
 - `build-report.json`, including manifest, DEX absence, APK signature,
@@ -34,7 +39,7 @@ The public layout uses `core/`, `backend/contracts/`, `backend/<name>/`, and
 `sdk/` include paths. `//:backend_composition_test` checks the actual NDK and
 Android 17 provider declarations and selected frontend types with explicit host
 native-header fixtures. `//:backend_composition_native_compile_test` compiles the
-same assertions with genuine NDK headers in both Android jobs. The checks cover
+same assertions with genuine NDK headers for each enabled Android ABI. The checks cover
 component availability and the read-only Bundle codec without invoking a native
 operation. Native target source lists preserve the bootstrap/runtime split even
 when files share an Android subsystem directory; `-fno-rtti` remains confined to
@@ -42,7 +47,7 @@ when files share an Android subsystem directory; `-fno-rtti` remains confined to
 
 The AAudio component is optional: `//:ndk_audio` links only the platform audio
 library, while `//:aaudio_test` uses an explicit Linux host C ABI fixture.
-Both Android jobs also build `//:aaudio_native_compile_test` against genuine NDK
+Each enabled Android job also builds `//:aaudio_native_compile_test` against genuine NDK
 headers. These tests establish wrapper and build compatibility, not device audio
 quality or latency; the fixtures are not APK payloads. For a dependency-light
 local run, use `CXX=clang++-21 python3 tests/run_host_tests.py --audio-only`.

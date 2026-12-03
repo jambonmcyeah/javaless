@@ -199,10 +199,11 @@ orientation hooks instead of rewriting the media stack.
    useful diagnostic. A framework fixture proves parsing coverage, not permission,
    SELinux, service, graphics-driver or full-device compatibility.
 
-CI should enforce C++26 and dependency boundaries, compile both supported ABIs,
-run host contract/transport tests, build the SDL backend and publish APKs and
-conformance artifacts tied to commits. Heavy builds belong in Bazel/CI with cache
-reuse; a successful APK build is not a substitute for device acceptance. Until
+CI should enforce C++26 and dependency boundaries, compile ARM64 by default
+with x86_64 available through manual opt-in, run host contract/transport tests,
+build the SDL backend and publish APKs and conformance artifacts tied to commits.
+Heavy builds belong in Bazel/CI with cache reuse; a successful APK build is not
+a substitute for device acceptance. Until
 the final gates pass, describe the project as an SDK under development with an
 explicit full SDL3 target.
 
