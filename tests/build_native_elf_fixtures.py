@@ -33,6 +33,12 @@ def build(root: Path, output: Path, compiler: str) -> None:
                         f"-Wl,-soname,{soname}", "-Wl,-z,defs", "-Wl,--no-as-needed",
                         "tests/native_parcel_fixture.cpp", str(fake), "-o", str(output / soname)],
                        cwd=root, check=True)
+    subprocess.run([*base, "-nostdlib", "-fuse-ld=lld", "-fvisibility=default",
+                    "-fno-exceptions", "-fno-rtti", "-fno-unwind-tables", "-fno-asynchronous-unwind-tables",
+                    "-Iinclude", "-Wl,--hash-style=gnu", "-Wl,-soname,libjavaless_parcel_fixture.so",
+                    f"-Wl,-z,common-page-size={os.sysconf('SC_PAGESIZE')}",
+                    "tests/codec_module_fixture.cpp", "-o", str(output / "libjavaless_parcel_fixture.so")],
+                   cwd=root, check=True)
 
 
 def main() -> None:
