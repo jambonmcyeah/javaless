@@ -74,8 +74,8 @@ def main() -> int:
             "tests/backend_contract_test.cpp", "-o", contract_test)
         run(contract_test)
         sdk_test = output / "sdk_core_test"
-        run(*language_flags, "-Iinclude", "src/sdk/graphics/canvas.cpp", "src/sdk/app/activity_session.cpp",
-            "tests/sdk_core_test.cpp", "-o", sdk_test)
+        context_flags = ["-I.", '-DJAVALESS_BACKEND_CONFIG="tests/backends/context/config.hpp"']
+        run(*language_flags, "-Iinclude", *context_flags, "tests/sdk_core_test.cpp", "-o", sdk_test)
         run(sdk_test)
         buffer_test = output / "hardware_buffer_test"
         run(*language_flags, "-Iinclude", "-I.", "-Itests/ndk_stub",
@@ -90,9 +90,13 @@ def main() -> int:
         run(*common, BACKEND + "/runtime/sdk_input.cpp", "tests/sdk_input_test.cpp", "-o", sdk_input_test)
         run(sdk_input_test)
         lifecycle_test = output / "sdk_lifecycle_test"
-        run(*common, "src/sdk/app/activity_session.cpp", BACKEND + "/runtime/sdk_lifecycle.cpp",
+        run(*common, *context_flags, BACKEND + "/runtime/sdk_lifecycle.cpp",
             "tests/sdk_lifecycle_test.cpp", "-o", lifecycle_test)
         run(lifecycle_test)
+        context_test = output / "android_context_test"
+        run(*language_flags, "-Iinclude", "-I" + BACKEND, "-Itests/context_stub", "-pthread",
+            BACKEND + "/sdk/context.cpp", "tests/android_context_test.cpp", "-o", context_test)
+        run(context_test)
         layout_sources = [BACKEND + "/common/" + name for name in
                           ("parcel_program.cpp", "parcel_wire.cpp", "framework_layouts.cpp")] + ndk_reader_sources
         fixture_directory = output / "native-elf-fixtures"

@@ -1,6 +1,7 @@
 #pragma once
 
-#include <javaless/graphics/canvas.hpp>
+#include <javaless/core/result.hpp>
+#include <javaless/graphics/rgba_frame.hpp>
 
 #include <cstdint>
 #include <functional>
@@ -16,7 +17,7 @@ namespace execapp {
 // The caller consumes the outer AIDL typed-object presence marker first.
 class GraphicsBridge {
 public:
-    using DrawFrame = std::function<jl::Status(jl::graphics::Canvas&)>;
+    using DrawFrame = std::function<jl::Status(jl::graphics::RgbaFrame<>)>;
 
     GraphicsBridge();
     ~GraphicsBridge();

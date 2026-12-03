@@ -342,10 +342,10 @@ bool GraphicsBridge::draw(int32_t width, int32_t height, const DrawFrame& draw_f
     auto mapped = buffer->lock_rgba8888(AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN);
     if (!mapped) return fail(error, mapped.error().message);
     auto mapping = std::move(*mapped);
-    auto canvas = jl::graphics::Canvas::from_rgba8888(
-        mapping->bytes(), {width, height}, mapping->stride_bytes());
-    if (!canvas) return fail(error, canvas.error().message);
-    if (const auto drawn = draw_frame(*canvas); !drawn) {
+    const jl::graphics::RgbaFrame<> frame{
+        mapping->bytes(), {width, height}, mapping->stride_bytes()};
+    if (!frame.valid()) return fail(error, "Invalid mapped RGBA frame");
+    if (const auto drawn = draw_frame(frame); !drawn) {
         return fail(error, drawn.error().message);
     }
     auto unlocked = mapping.detach().unlock();

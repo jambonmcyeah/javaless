@@ -1,73 +1,77 @@
 #include <javaless/app/activity.hpp>
 
-#include <algorithm>
+#include <array>
+#include <cstddef>
 #include <memory>
 #include <variant>
 
 namespace {
 
-class DemoActivity final : public jl::app::Activity {
+class DemoActivity final : public jl::app::Activity<> {
 public:
-    [[nodiscard]] jl::Status on_create(jl::content::Context& context) override {
-        context_ = &context;
+    [[nodiscard]] Status on_create(jl::content::Context<> context) noexcept override {
+        context_ = context;
         return {};
     }
 
-    [[nodiscard]] jl::Status on_draw(jl::graphics::Canvas& canvas) override {
-        using jl::graphics::Color;
-        canvas.clear(Color{20, 24, 35});
-        const auto extent = canvas.extent();
+    [[nodiscard]] Status on_draw(jl::graphics::RgbaFrame<> frame) noexcept override {
+        if (!frame.valid()) {
+            return std::unexpected(Error{Error::Code::invalid_argument(), "Invalid demo RGBA frame"});
+        }
+        // The demo paints its own pixels. The SDK supplies only the borrowed
+        // NDK-backed mapping; it does not implement a replacement Canvas API.
+        const auto extent = frame.extent;
         const auto left = extent.width / 6;
         const auto right = extent.width - left;
         const auto top = extent.height / 3;
         const auto bottom = static_cast<std::int32_t>(2LL * extent.height / 3);
-        canvas.fill_rect({left, top, right - left, bottom - top},
-                         toggled_ ? Color{151, 105, 242} : Color{38, 192, 176});
-        const auto cross_left = std::max(left, extent.width / 2 - 3);
-        const auto cross_right = std::min(right, extent.width / 2 + 4);
-        const auto cross_top = std::max(top, extent.height / 2 - 3);
-        const auto cross_bottom = std::min(bottom, extent.height / 2 + 4);
-        canvas.fill_rect({cross_left, top, cross_right - cross_left, bottom - top},
-                         Color{245, 245, 245});
-        canvas.fill_rect({left, cross_top, right - left, cross_bottom - cross_top},
-                         Color{245, 245, 245});
+        for (std::int32_t y = 0; y < extent.height; ++y) {
+            for (std::int32_t x = 0; x < extent.width; ++x) {
+                std::array<unsigned char, 4> color{20, 24, 35, 255};
+                if (x >= left && x < right && y >= top && y < bottom) {
+                    color = toggled_ ? std::array<unsigned char, 4>{151, 105, 242, 255}
+                                     : std::array<unsigned char, 4>{38, 192, 176, 255};
+                    if ((x >= extent.width / 2 - 3 && x < extent.width / 2 + 4) ||
+                        (y >= extent.height / 2 - 3 && y < extent.height / 2 + 4)) {
+                        color = {245, 245, 245, 255};
+                    }
+                }
+                const auto offset = static_cast<std::size_t>(y) * frame.stride_bytes +
+                                    static_cast<std::size_t>(x) * 4;
+                for (std::size_t channel = 0; channel < color.size(); ++channel)
+                    frame.pixels[offset + channel] = static_cast<std::byte>(color[channel]);
+            }
+        }
         return {};
     }
 
-    [[nodiscard]] jl::Result<bool> on_input(const jl::view::InputEvent& event) override {
+    [[nodiscard]] Result<bool> on_input(const jl::view::InputEvent& event) noexcept override {
         const auto* motion = std::get_if<jl::view::MotionEvent>(&event);
-        if (motion == nullptr) {
-            return false;
-        }
-        if (motion->action != jl::view::MotionAction::down) {
-            return true;
-        }
+        if (!motion) return false;
+        if (motion->action != jl::view::MotionAction::down) return true;
         toggled_ = !toggled_;
-        if (auto result = context_->window().redraw(); !result) {
+        if (auto result = context_.window().redraw(); !result)
             return std::unexpected(result.error());
-        }
         return true;
     }
 
-    [[nodiscard]] jl::Result<bool> on_back() override {
-        if (auto result = context_->finish(); !result) {
-            return std::unexpected(result.error());
-        }
+    [[nodiscard]] Result<bool> on_back() noexcept override {
+        if (auto result = context_.finish(); !result) return std::unexpected(result.error());
         return true;
     }
 
-    [[nodiscard]] jl::Status on_destroy() override {
-        context_ = nullptr;
+    [[nodiscard]] Status on_destroy() noexcept override {
+        context_.release();
         return {};
     }
 
 private:
-    jl::content::Context* context_ = nullptr; // Borrowed from the activity session.
+    jl::content::Context<> context_;
     bool toggled_ = false;
 };
 
 } // namespace
 
-int main(int argc, char** argv) {
-    return jl::app::run(argc, argv, std::make_unique<DemoActivity>());
+int main(int argc, char** argv) noexcept {
+    return jl::app::run<jl::DefaultBackend>(argc, argv, std::make_unique<DemoActivity>());
 }

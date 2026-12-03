@@ -12,6 +12,9 @@
 #include "protocol_ids.h"
 
 #include <javaless/app/activity_session.hpp>
+#include <javaless/core/result.hpp>
+#include <javaless/integration/context_access.hpp>
+#include "sdk/context.h"
 
 #include <android/api-level.h>
 #include <android/binder_ibinder.h>
@@ -49,61 +52,47 @@ void require(jl::Status status, std::string_view operation) {
   if (!status) throw WireError(std::string(operation) + ": " + status.error().message);
 }
 
-class Runtime final : public jl::content::Context, public jl::view::Window {
+using Application = jl::app::Activity<>;
+using Session = jl::app::ActivitySession<>;
+
+// The legacy transport still reports a string on fatal runtime failure. Keep
+// that compatibility boundary here, outside the public typed SDK contracts.
+std::string diagnostic(const Session::Error& error) noexcept {
+  return std::visit([](const auto& value) noexcept { return std::string(value.message); }, error);
+}
+
+jl::Status legacy_status(Session::Status result) noexcept {
+  if (result) return {};
+  return std::unexpected(jl::Error{jl::ErrorCode::platform_error, diagnostic(result.error())});
+}
+
+jl::Status legacy_status(Application::Status result) noexcept {
+  if (result) return {};
+  return std::unexpected(jl::Error{jl::ErrorCode::platform_error, std::move(result.error().message)});
+}
+
+class Runtime final {
  public:
-  Runtime(const LaunchOptions& options, std::unique_ptr<jl::app::Activity> activity)
+  Runtime(const LaunchOptions& options, std::unique_ptr<Application> activity) noexcept
       : options_(options), wake_fd_(eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)),
-        activity_(std::move(activity)), activity_session_(*activity_, *this),
-        window_([this](ClientEvent event) {
+        backend_context_(context_state_), activity_(std::move(activity)),
+        activity_session_(*activity_, jl::integration::ContextAccess::create<>(backend_context_)),
+        window_([this](ClientEvent event) noexcept {
           Message message{Message::Kind::Window, {}, {}};
           message.events.push_back(std::move(event)); post(std::move(message));
-        }, [this](jl::graphics::Canvas& canvas) {
-          redraw_requested_ = false;
-          return activity_session_.draw(canvas);
-        }) {}
-
-  jl::view::Window& window() override { return *this; }
-
-  jl::graphics::Extent extent() const noexcept override { return window_.extent(); }
-
-  jl::Status redraw() override {
-    if (std::this_thread::get_id() != application_thread_) {
-      return std::unexpected(jl::Error{jl::ErrorCode::invalid_state,
-                                            "Window.redraw must run on the application thread"});
-    }
-    if (!window_.exists() || activity_session_.state() == jl::app::ActivityState::destroyed) {
-      return std::unexpected(jl::Error{jl::ErrorCode::invalid_state,
-                                            "Window.redraw requires a live activity window"});
-    }
-    redraw_requested_ = true;
-    wake();
-    return {};
+        }, [this](jl::graphics::RgbaFrame<> frame) noexcept {
+          refresh_context();
+          context_state_.redraw_requested = false;
+          return legacy_status(activity_session_.draw(frame));
+        }) {
+    context_state_.wake_fd = wake_fd_;
+    context_state_.package_name = "dev.execapp";
+    context_state_.capabilities = {
+        jl::semantic::Capability::activity_lifecycle(),
+        jl::semantic::Capability::software_window(),
+        jl::semantic::Capability::primary_pointer(),
+        jl::semantic::Capability::keyboard()};
   }
-
-  jl::Status finish() override {
-    if (std::this_thread::get_id() != application_thread_ ||
-        !controller_.get() || !activity_token_.get()) {
-      return std::unexpected(jl::Error{jl::ErrorCode::invalid_state,
-          "Context.finish requires a launched activity on the application thread"});
-    }
-    try {
-      const bool accepted = framework::finishActivity(controller_, activity_token_, 0, 0);
-      EXECAPP_INFO("event=back_finish accepted=%d", accepted);
-      if (!accepted) {
-        return std::unexpected(jl::Error{jl::ErrorCode::invalid_state,
-                                              "The framework rejected finishActivity"});
-      }
-      return {};
-    } catch (const std::exception& error) {
-      return std::unexpected(jl::Error{jl::ErrorCode::platform_error, error.what()});
-    }
-  }
-
-  // The current APK integration, restart Intent, and LayoutParams all use this
-  // application ID. General package/component metadata needs a handoff field.
-  std::string_view package_name() const noexcept override { return "dev.execapp"; }
-
-  const jl::os::Capabilities& capabilities() const noexcept override { return capabilities_; }
 
   int run() {
     try {
@@ -115,6 +104,7 @@ class Runtime final : public jl::content::Context, public jl::view::Window {
       const auto transactions = options_.mode == LaunchMode::Wrapped
           ? PinnedFrameworkTransactions() : options_.state.framework_transactions;
       if (!InstallFrameworkProtocol(transactions, &error)) throw WireError(error);
+      context_state_.finish_transaction = FrameworkCode(FrameworkMethod::ActivityClientControllerFinishActivity);
       EXECAPP_INFO("event=framework_protocol source=%s count=%zu attach_application=%u finish_attach_application=%u bind_application=%u schedule_transaction=%u",
                    options_.mode == LaunchMode::Wrapped ? "pinned" : "bootstrap",
                    transactions.size(), FrameworkCode(FrameworkMethod::ActivityManagerAttachApplication),
@@ -171,7 +161,7 @@ class Runtime final : public jl::content::Context, public jl::view::Window {
         }
         // Application callbacks can request another frame. Defer it until the
         // callback has returned so ActivitySession never sees callback re-entry.
-        if (std::exchange(redraw_requested_, false) && !window_.draw(&error))
+        if (std::exchange(context_state_.redraw_requested, false) && !window_.draw(&error))
           throw WireError("application draw: " + error);
         const auto now = std::chrono::steady_clock::now();
         if (!bound_ && now >= attach_deadline) throw WireError("bindApplication callback timeout");
@@ -182,8 +172,10 @@ class Runtime final : public jl::content::Context, public jl::view::Window {
           heartbeat = now + std::chrono::seconds(5);
         }
       }
-      if (launched_) require(activity_session_.destroy(), "activity destroy");
+      if (launched_) require(legacy_status(activity_session_.destroy()), "activity destroy");
       window_.remove();
+      context_state_.window_alive = false;
+      context_state_.destroyed = true;
       EXECAPP_INFO("event=native_exit code=0");
       return 0;
     } catch (const std::exception& e) {
@@ -300,6 +292,7 @@ class Runtime final : public jl::content::Context, public jl::view::Window {
       if (event.class_name == "back-invoked") { dispatchBack(); continue; }
       if (event.kind == ClientEventKind::WindowResize || event.kind == ClientEventKind::WindowInsets) {
         if (!window_.resize(event, &error)) throw WireError("window update: " + error);
+        refresh_context();
         continue;
       }
       if (event.kind == ClientEventKind::Launch) {
@@ -317,10 +310,11 @@ class Runtime final : public jl::content::Context, public jl::view::Window {
         if (!associateRemote(controller_, "android.app.IActivityClientController", &error))
           throw WireError(error);
         if (!window_.create(platform_, event, &error)) throw WireError("create window: " + error);
+        refresh_context();
         launched_ = true;
-        require(activity_session_.create(), "activity create");
+        require(legacy_status(activity_session_.create()), "activity create");
         window_.setDrawingEnabled(true);
-        redraw_requested_ = true;
+        context_state_.redraw_requested = true;
         EXECAPP_INFO("event=native_launched display=%d ident=%d", event.display_id, event.ident);
         continue;
       }
@@ -328,36 +322,40 @@ class Runtime final : public jl::content::Context, public jl::view::Window {
         throw WireError("lifecycle callback for unknown activity");
       switch (event.kind) {
         case ClientEventKind::Start:
-          require(apply_lifecycle_request(activity_session_, LifecycleTarget::started), "activity start");
+          require(legacy_status(apply_lifecycle_request(activity_session_, LifecycleTarget::started)), "activity start");
           window_.setDrawingEnabled(true);
           if (!window_.relayout(true, &error)) throw WireError("start: " + error);
+          refresh_context();
           resumed_ = false;
           break;
         case ClientEventKind::Resume:
-          require(apply_lifecycle_request(activity_session_, LifecycleTarget::resumed), "activity resume");
+          require(legacy_status(apply_lifecycle_request(activity_session_, LifecycleTarget::resumed)), "activity resume");
           window_.setDrawingEnabled(true);
           if (!window_.relayout(true, &error)) throw WireError("resume: " + error);
+          refresh_context();
           framework::activityResumed(controller_, activity_token_);
           framework::activityIdle(controller_, activity_token_);
           resumed_ = true;
           EXECAPP_INFO("event=native_resumed pid=%d", getpid());
           break;
         case ClientEventKind::Pause:
-          require(apply_lifecycle_request(activity_session_, LifecycleTarget::paused), "activity pause");
+          require(legacy_status(apply_lifecycle_request(activity_session_, LifecycleTarget::paused)), "activity pause");
           window_.setDrawingEnabled(true);
           if (!event.dont_report) framework::activityPaused(controller_, activity_token_);
           resumed_ = false;
           break;
         case ClientEventKind::Stop:
-          require(apply_lifecycle_request(activity_session_, LifecycleTarget::stopped), "activity stop");
+          require(legacy_status(apply_lifecycle_request(activity_session_, LifecycleTarget::stopped)), "activity stop");
           window_.setDrawingEnabled(false);
           if (!window_.relayout(false, &error)) throw WireError("stop: " + error);
           framework::activityStopped(controller_, activity_token_);
           resumed_ = false;
           break;
         case ClientEventKind::Destroy:
-          require(apply_lifecycle_request(activity_session_, LifecycleTarget::destroyed), "activity destroy");
+          require(legacy_status(apply_lifecycle_request(activity_session_, LifecycleTarget::destroyed)), "activity destroy");
           window_.remove();
+          context_state_.window_alive = false;
+          context_state_.destroyed = true;
           if (event.finished) framework::activityDestroyed(controller_, activity_token_);
           launched_ = false; resumed_ = false;
           // This backend is one launch per native process. Finishing releases the
@@ -375,11 +373,11 @@ class Runtime final : public jl::content::Context, public jl::view::Window {
   bool input(const InputEvent& event) {
     // The framework may send focus/control notifications before resume. They
     // still receive transport ACKs, but inactive applications get no callbacks.
-    if (activity_session_.state() != jl::app::ActivityState::resumed) return false;
+    if (activity_session_.state() != jl::app::ActivityState::resumed()) return false;
     auto translated = to_sdk_input(event);
     if (!translated) return false;
     auto handled = activity_session_.input(*translated);
-    if (!handled) throw WireError("application input: " + handled.error().message);
+    if (!handled) throw WireError("application input: " + diagnostic(handled.error()));
     EXECAPP_INFO("event=application_input kind=%s action=%d handled=%d seq=%u",
                  inputEventName(event.kind), event.action, *handled, event.seq);
     if (*handled) return true;
@@ -391,29 +389,32 @@ class Runtime final : public jl::content::Context, public jl::view::Window {
   }
 
   bool dispatchBack() {
-    if (activity_session_.state() != jl::app::ActivityState::resumed) return false;
+    if (activity_session_.state() != jl::app::ActivityState::resumed()) return false;
     auto handled = activity_session_.back();
-    if (!handled) throw WireError("application back: " + handled.error().message);
-    if (!*handled) require(finish(), "activity finish");
+    if (!handled) throw WireError("application back: " + diagnostic(handled.error()));
+    if (!*handled) require(legacy_status(backend_context_.finish()), "activity finish");
     return true;
+  }
+
+  void refresh_context() noexcept {
+    context_state_.window_alive = window_.exists();
+    context_state_.extent = window_.extent();
+    context_state_.activity_controller = controller_.get();
+    context_state_.activity_token = activity_token_.get();
   }
 
   LaunchOptions options_;
   int wake_fd_;
+  jl::backend::android17::ContextState context_state_;
+  jl::backend::android17::Context backend_context_;
   PlatformBinder platform_;
   ndk::SpAIBinder app_thread_;
   ndk::SpAIBinder manager_;
   ndk::SpAIBinder controller_;
   ndk::SpAIBinder activity_token_;
-  std::unique_ptr<jl::app::Activity> activity_;
-  jl::app::ActivitySession activity_session_;
+  std::unique_ptr<Application> activity_;
+  Session activity_session_;
   WindowSession window_;
-  const std::thread::id application_thread_ = std::this_thread::get_id();
-  const jl::os::Capabilities capabilities_{
-      jl::os::Capability::activity_lifecycle,
-      jl::os::Capability::software_window,
-      jl::os::Capability::primary_pointer,
-      jl::os::Capability::keyboard};
   std::mutex mutex_;
   std::deque<Message> messages_;
   bool bound_ = false;
@@ -422,13 +423,13 @@ class Runtime final : public jl::content::Context, public jl::view::Window {
   bool restart_requested_ = false;
   std::chrono::steady_clock::time_point restart_deadline_{};
   bool exit_ = false;
-  bool redraw_requested_ = false;
 };
 
 }  // namespace
 }  // namespace execapp
 
-int jl::app::run(int argc, char** argv, std::unique_ptr<Activity> activity) {
+template<>
+int jl::app::run<jl::DefaultBackend>(int argc, char** argv, std::unique_ptr<Activity<jl::DefaultBackend>> activity) noexcept {
   using namespace execapp;
   if (!activity) {
     EXECAPP_ERROR("event=launch_arguments_failed reason=null_activity");
