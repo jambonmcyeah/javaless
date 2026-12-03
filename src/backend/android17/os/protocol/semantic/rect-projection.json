@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "canonical_name": "android.graphics.Rect",
+  "java_class_descriptor": "Landroid/graphics/Rect;",
+  "platform": "android17",
+  "projection": {
+    "path": "android/graphics/Rect.aidl",
+    "sha256": "c06933a9567495f129e8effa8e3176f7e980a098bece96ba8c7494bd86eda30f",
+    "revision": "sha256:c06933a9567495f129e8effa8e3176f7e980a098bece96ba8c7494bd86eda30f"
+  },
+  "framing": "device_dex",
+  "methods": {
+    "reader": {
+      "name": "readFromParcel",
+      "descriptor": "(Landroid/os/Parcel;)V"
+    },
+    "writer": {
+      "name": "writeToParcel",
+      "descriptor": "(Landroid/os/Parcel;I)V"
+    }
+  },
+  "fields": [
+    {
+      "name": "left",
+      "java_descriptor": "I"
+    },
+    {
+      "name": "top",
+      "java_descriptor": "I"
+    },
+    {
+      "name": "right",
+      "java_descriptor": "I"
+    },
+    {
+      "name": "bottom",
+      "java_descriptor": "I"
+    }
+  ],
+  "reference_inputs": [
+    {
+      "label": "nothing-metroid",
+      "framework_path": "tests/frameworks/nothing-metroid/framework.jar",
+      "framework_sha256": "f895a34ff052f4db5d1ca08616f3aba8465d3c5becf1383135e0978a78077379",
+      "dex_entry": "classes.dex",
+      "dex_sha256": "16dfac7ac6076f93c7e153dfcfcc2592d8efffee37e54455ef22d181c272bb86"
+    },
+    {
+      "label": "pixel-6",
+      "framework_path": "tests/frameworks/pixel-6/framework.jar",
+      "framework_sha256": "f21872d85155266f6db6ae6c4b29f9718768f3a2961b4635ad325e44a661e5ad",
+      "dex_entry": "classes.dex",
+      "dex_sha256": "96c1cdeeab0d6c489fc5e3df809ddea0c6c8d337b8e76c93b144a0d0e8c27970"
+    }
+  ],
+  "evidence_scope": "The verified reference DEX methods assign/read all four named integer fields. This projection does not establish device wire order, permit omitted vendor write defaults, or prove Binder IPC/runtime compatibility.",
+  "upstream_aidl": {
+    "path": "src/backend/android17/os/protocol/android/graphics/Rect.aidl",
+    "repository": "https://android.googlesource.com/platform/frameworks/base",
+    "tag": "refs/tags/android-17.0.0_r1",
+    "revision": "94b4c163b7dfe5ce3607f7bb8456f9573f7de57d",
+    "source_path": "graphics/java/android/graphics/Rect.aidl",
+    "url": "https://android.googlesource.com/platform/frameworks/base/+/94b4c163b7dfe5ce3607f7bb8456f9573f7de57d/graphics/java/android/graphics/Rect.aidl",
+    "sha256": "682fb735d2c7f07597cf510059cae274f999c26648faa469aedf4bd732b55f36",
+    "git_blob": "09edbfe18db06354d3f8e3d518dfbe4dc25f316e"
+  }
+}
