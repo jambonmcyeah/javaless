@@ -377,7 +377,7 @@ public:
         // the backend to refresh service-driven state without blocking.
         [[nodiscard]] std::expected<State, Error> state() const noexcept {
             if (!valid()) return std::unexpected(failure(ErrorCode::invalid_state(), "query state"));
-            const auto current = decode(backend_.state(), states);
+            const auto current = decode(backend_.state(), states());
             if (!current) return std::unexpected(failure(ErrorCode::not_supported(), "query state"));
             return *current;
         }
@@ -386,25 +386,25 @@ public:
             if (!valid()) return std::unexpected(failure(ErrorCode::invalid_state(), "wait for state change"));
             if (timeout.count() < 0) return std::unexpected(failure(ErrorCode::invalid_argument(), "wait for state change"));
             auto next = Native::state_unknown;
-            const auto status = backend_.wait_for_state_change(encode(input, states), next, timeout.count());
+            const auto status = backend_.wait_for_state_change(encode(input, states()), next, timeout.count());
             if (status != Native::ok) return std::unexpected(native_failure(status, "wait for state change"));
-            const auto result = decode(next, states);
+            const auto result = decode(next, states());
             if (!result) return std::unexpected(failure(ErrorCode::not_supported(), "wait for state change"));
             return *result;
         }
         [[nodiscard]] std::expected<Timestamp, Error> timestamp(Clock clock) const noexcept {
             if (!valid()) return std::unexpected(failure(ErrorCode::invalid_state(), "query timestamp"));
             Timestamp result{};
-            const auto status = backend_.get_timestamp(encode(clock, clocks), result.frame_position, result.time_nanoseconds);
+            const auto status = backend_.get_timestamp(encode(clock, clocks()), result.frame_position, result.time_nanoseconds);
             if (status != Native::ok) return std::unexpected(native_failure(status, "query timestamp"));
             return result;
         }
         [[nodiscard]] std::expected<Properties, Error> properties() const noexcept {
             if (!valid()) return std::unexpected(failure(ErrorCode::invalid_state(), "query properties"));
-            const auto direction = decode(backend_.direction(), directions);
-            const auto format = decode(backend_.format(), formats);
-            const auto sharing = decode(backend_.sharing_mode(), sharing_modes);
-            const auto performance = decode(backend_.performance_mode(), performance_modes);
+            const auto direction = decode(backend_.direction(), directions());
+            const auto format = decode(backend_.format(), formats());
+            const auto sharing = decode(backend_.sharing_mode(), sharing_modes());
+            const auto performance = decode(backend_.performance_mode(), performance_modes());
             if (!direction || !format || !sharing || !performance)
                 return std::unexpected(failure(ErrorCode::not_supported(), "query properties"));
             const auto rate = backend_.sample_rate();
@@ -449,13 +449,13 @@ public:
             if (!positive_or_default(config.sample_rate_hz) || !positive_or_default(config.channel_count) ||
                 !positive_or_default(config.device_id) || !positive_or_default(config.buffer_capacity_frames))
                 return std::unexpected(failure(ErrorCode::invalid_argument(), "configure builder"));
-            backend_.set_direction(encode(config.direction, directions));
-            backend_.set_format(config.format ? encode(*config.format, formats) : Native::format_unspecified);
-            backend_.set_sharing_mode(encode(config.sharing_mode, sharing_modes));
-            backend_.set_performance_mode(encode(config.performance_mode, performance_modes));
-            backend_.set_usage(encode(config.usage, usages));
-            backend_.set_content_type(encode(config.content_type, content_types));
-            backend_.set_input_preset(encode(config.input_preset, input_presets));
+            backend_.set_direction(encode(config.direction, directions()));
+            backend_.set_format(config.format ? encode(*config.format, formats()) : Native::format_unspecified);
+            backend_.set_sharing_mode(encode(config.sharing_mode, sharing_modes()));
+            backend_.set_performance_mode(encode(config.performance_mode, performance_modes()));
+            backend_.set_usage(encode(config.usage, usages()));
+            backend_.set_content_type(encode(config.content_type, content_types()));
+            backend_.set_input_preset(encode(config.input_preset, input_presets()));
             backend_.set_sample_rate(config.sample_rate_hz.value_or(Native::unspecified));
             backend_.set_channel_count(config.channel_count.value_or(Native::unspecified));
             backend_.set_device_id(config.device_id.value_or(Native::unspecified));
@@ -524,72 +524,93 @@ private:
         return std::nullopt;
     }
 
-    static constexpr std::array<std::pair<Direction, std::int32_t>, 2> directions{{
-        {Direction::playback(), Native::direction_playback},
-        {Direction::capture(), Native::direction_capture},
-    }};
+    // Read native values on use: runtime-initialized providers are valid too.
+    // These helpers remain constexpr so fixed NDK values can be folded without
+    // introducing static initialization order or lazy-initialization guards.
+    [[nodiscard, clang::always_inline]] static constexpr std::array<std::pair<Direction, std::int32_t>, 2> directions() noexcept {
+        return {{
+            {Direction::playback(), Native::direction_playback},
+            {Direction::capture(), Native::direction_capture},
+        }};
+    }
 
-    static constexpr std::array<std::pair<Format, std::int32_t>, 4> formats{{
-        {Format::signed_i16(), Native::format_i16},
-        {Format::float32(), Native::format_float},
-        {Format::packed_i24(), Native::format_i24},
-        {Format::signed_i32(), Native::format_i32},
-    }};
+    [[nodiscard, clang::always_inline]] static constexpr std::array<std::pair<Format, std::int32_t>, 4> formats() noexcept {
+        return {{
+            {Format::signed_i16(), Native::format_i16},
+            {Format::float32(), Native::format_float},
+            {Format::packed_i24(), Native::format_i24},
+            {Format::signed_i32(), Native::format_i32},
+        }};
+    }
 
-    static constexpr std::array<std::pair<SharingMode, std::int32_t>, 2> sharing_modes{{
-        {SharingMode::shared(), Native::sharing_shared},
-        {SharingMode::exclusive(), Native::sharing_exclusive},
-    }};
+    [[nodiscard, clang::always_inline]] static constexpr std::array<std::pair<SharingMode, std::int32_t>, 2> sharing_modes() noexcept {
+        return {{
+            {SharingMode::shared(), Native::sharing_shared},
+            {SharingMode::exclusive(), Native::sharing_exclusive},
+        }};
+    }
 
-    static constexpr std::array<std::pair<PerformanceMode, std::int32_t>, 3> performance_modes{{
-        {PerformanceMode::none(), Native::performance_none},
-        {PerformanceMode::power_saving(), Native::performance_power_saving},
-        {PerformanceMode::low_latency(), Native::performance_low_latency},
-    }};
+    [[nodiscard, clang::always_inline]] static constexpr std::array<std::pair<PerformanceMode, std::int32_t>, 3> performance_modes() noexcept {
+        return {{
+            {PerformanceMode::none(), Native::performance_none},
+            {PerformanceMode::power_saving(), Native::performance_power_saving},
+            {PerformanceMode::low_latency(), Native::performance_low_latency},
+        }};
+    }
 
-    static constexpr std::array<std::pair<Usage, std::int32_t>, 3> usages{{
-        {Usage::media(), Native::usage_media},
-        {Usage::game(), Native::usage_game},
-        {Usage::voice_communication(), Native::usage_voice_communication},
-    }};
+    [[nodiscard, clang::always_inline]] static constexpr std::array<std::pair<Usage, std::int32_t>, 3> usages() noexcept {
+        return {{
+            {Usage::media(), Native::usage_media},
+            {Usage::game(), Native::usage_game},
+            {Usage::voice_communication(), Native::usage_voice_communication},
+        }};
+    }
 
-    static constexpr std::array<std::pair<ContentType, std::int32_t>, 4> content_types{{
-        {ContentType::speech(), Native::content_speech},
-        {ContentType::music(), Native::content_music},
-        {ContentType::movie(), Native::content_movie},
-        {ContentType::sonification(), Native::content_sonification},
-    }};
+    [[nodiscard, clang::always_inline]] static constexpr std::array<std::pair<ContentType, std::int32_t>, 4> content_types() noexcept {
+        return {{
+            {ContentType::speech(), Native::content_speech},
+            {ContentType::music(), Native::content_music},
+            {ContentType::movie(), Native::content_movie},
+            {ContentType::sonification(), Native::content_sonification},
+        }};
+    }
 
-    static constexpr std::array<std::pair<InputPreset, std::int32_t>, 6> input_presets{{
-        {InputPreset::generic(), Native::preset_generic},
-        {InputPreset::camcorder(), Native::preset_camcorder},
-        {InputPreset::voice_recognition(), Native::preset_voice_recognition},
-        {InputPreset::voice_communication(), Native::preset_voice_communication},
-        {InputPreset::unprocessed(), Native::preset_unprocessed},
-        {InputPreset::voice_performance(), Native::preset_voice_performance},
-    }};
+    [[nodiscard, clang::always_inline]] static constexpr std::array<std::pair<InputPreset, std::int32_t>, 6> input_presets() noexcept {
+        return {{
+            {InputPreset::generic(), Native::preset_generic},
+            {InputPreset::camcorder(), Native::preset_camcorder},
+            {InputPreset::voice_recognition(), Native::preset_voice_recognition},
+            {InputPreset::voice_communication(), Native::preset_voice_communication},
+            {InputPreset::unprocessed(), Native::preset_unprocessed},
+            {InputPreset::voice_performance(), Native::preset_voice_performance},
+        }};
+    }
 
-    static constexpr std::array<std::pair<State, std::int32_t>, 14> states{{
-        {State::uninitialized(), Native::state_uninitialized},
-        {State::unknown(), Native::state_unknown},
-        {State::open(), Native::state_open},
-        {State::starting(), Native::state_starting},
-        {State::started(), Native::state_started},
-        {State::pausing(), Native::state_pausing},
-        {State::paused(), Native::state_paused},
-        {State::flushing(), Native::state_flushing},
-        {State::flushed(), Native::state_flushed},
-        {State::stopping(), Native::state_stopping},
-        {State::stopped(), Native::state_stopped},
-        {State::closing(), Native::state_closing},
-        {State::closed(), Native::state_closed},
-        {State::disconnected(), Native::state_disconnected},
-    }};
+    [[nodiscard, clang::always_inline]] static constexpr std::array<std::pair<State, std::int32_t>, 14> states() noexcept {
+        return {{
+            {State::uninitialized(), Native::state_uninitialized},
+            {State::unknown(), Native::state_unknown},
+            {State::open(), Native::state_open},
+            {State::starting(), Native::state_starting},
+            {State::started(), Native::state_started},
+            {State::pausing(), Native::state_pausing},
+            {State::paused(), Native::state_paused},
+            {State::flushing(), Native::state_flushing},
+            {State::flushed(), Native::state_flushed},
+            {State::stopping(), Native::state_stopping},
+            {State::stopped(), Native::state_stopped},
+            {State::closing(), Native::state_closing},
+            {State::closed(), Native::state_closed},
+            {State::disconnected(), Native::state_disconnected},
+        }};
+    }
 
-    static constexpr std::array<std::pair<Clock, std::int32_t>, 2> clocks{{
-        {Clock::monotonic(), Native::clock_monotonic},
-        {Clock::boottime(), Native::clock_boottime},
-    }};
+    [[nodiscard, clang::always_inline]] static constexpr std::array<std::pair<Clock, std::int32_t>, 2> clocks() noexcept {
+        return {{
+            {Clock::monotonic(), Native::clock_monotonic},
+            {Clock::boottime(), Native::clock_boottime},
+        }};
+    }
 
     [[nodiscard]] static bool positive_or_default(std::optional<std::int32_t> value) noexcept {
         return !value || *value > 0;
