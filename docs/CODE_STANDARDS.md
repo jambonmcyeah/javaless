@@ -55,8 +55,31 @@ constrained template parameters with their actual concept in the parameter list,
 such as `template<backend::media::AudioProvider T = DefaultBackend>` or
 `template<backend::ClosedCode Value, std::size_t N>`. Do not hide an available
 constraint behind a bare `class` parameter or introduce a fake catch-all
-concept. Foundational concept definitions and intentionally unconstrained
-negative test fixtures are legitimate exceptions.
+concept. This applies to consuming class, function and alias templates. Keep
+`requires` for relationships or operation-specific conditions that do not fit
+the parameter list.
+
+Concept definitions have a language-mandated exception, including concepts
+composed from other concepts. [C++ `temp.concept`](https://eel.is/c++draft/temp.concept#4)
+prohibits associated constraints on a concept definition. Therefore
+`template<Reference T, Stream S> concept StreamBuilder = ...` is ill-formed;
+the pinned Clang 21 compiler rejects it in C++26 mode with
+`concept cannot have associated constraints`. Define prerequisite concepts in
+the constraint expression instead, for example:
+
+```cpp
+template<class T, class S>
+concept StreamBuilder = Reference<T> && Stream<S> && requires(const T& builder) {
+    builder.open();
+};
+```
+
+These prerequisites still constrain every use of `StreamBuilder<T, S>`.
+Intentionally unconstrained negative test fixtures and genuinely generic
+value/result aliases also retain bare type parameters. The primary `owned<T>`
+template deliberately validates `Reference<T>` when its operations are
+instantiated, so a resource factory can mention `owned<Self>` while `Self` is
+incomplete; preserve that support.
 
 Use `std::expected<T, E>` (`jl::Result<T, E>`) for expected operational
 failures. Give an API a domain-specific error type. If it has several distinct
