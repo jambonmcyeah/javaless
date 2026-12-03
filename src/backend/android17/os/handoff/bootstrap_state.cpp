@@ -243,8 +243,10 @@ bool WriteHandoff(int fd, const BootstrapState& state, std::string* error) noexc
     return PwriteAll(fd, record.data(), record.size(), error);
 }
 
-bool ReadHandoff(int fd, BootstrapState* state, std::string* error,
-                 NativeParcelFileOwnership ownership) noexcept {
+namespace {
+
+bool ReadHandoffRecord(int fd, BootstrapState* state, std::string* error,
+                       NativeParcelFileOwnership ownership, bool live_launch) noexcept {
     if (state == nullptr) return Fail(error, "null handoff output");
     // Establish immutability before reading the size, so no concurrent writer
     // can change the file between fstat and its read-only mapping.
@@ -329,6 +331,18 @@ bool ReadHandoff(int fd, BootstrapState* state, std::string* error,
     if (!codec) return Fail(error, "generated Rect handoff: " + codec.error().message);
     parsed.rect_codec = std::move(*codec);
     if (!ValidateState(parsed, error)) return false;
+    // Live launch checks must run before ownership transfers. A wrong process
+    // identity or missing Binder keepalive must leave every inherited native
+    // file with its original owner, just like malformed artifact metadata.
+    if (live_launch) {
+        if (parsed.pid != getpid() || static_cast<uid_t>(parsed.uid) != getuid())
+            return Fail(error, "handoff PID/UID do not match this process; same-PID exec is required");
+        for (int keepalive : parsed.binder_keepalive_fds) {
+            if (keepalive == fd) return Fail(error, "handoff FD cannot also be a Binder keepalive FD");
+            if (fcntl(keepalive, F_GETFD) < 0)
+                return Fail(error, ErrnoMessage("inherited Binder keepalive FD is not open", errno));
+        }
+    }
     const std::array<uint32_t, 3> encoded_fds{Get32(record.data() + kNativeFileOffset),
                                             Get32(record.data() + kNativeFileOffset + 4),
                                             Get32(record.data() + kCodecFileOffset)};
@@ -348,6 +362,22 @@ bool ReadHandoff(int fd, BootstrapState* state, std::string* error,
     const int codec_fd = static_cast<int>(encoded_fds.back());
     auto checked_codec = validate_codec_descriptor(parsed.rect_codec, codec_fd);
     if (!checked_codec) return Fail(error, "generated Rect descriptor: " + checked_codec.error().message);
+    if (live_launch) {
+        std::array<int, encoded_fds.size()> original_flags{};
+        for (std::size_t index = 0; index < encoded_fds.size(); ++index) {
+            original_flags[index] = fcntl(static_cast<int>(encoded_fds[index]), F_GETFD);
+            if (original_flags[index] < 0)
+                return Fail(error, ErrnoMessage("reading inherited native descriptor flags", errno));
+        }
+        for (std::size_t index = 0; index < encoded_fds.size(); ++index) {
+            if (fcntl(static_cast<int>(encoded_fds[index]), F_SETFD, original_flags[index] | FD_CLOEXEC) < 0) {
+                const int saved_errno = errno;
+                for (std::size_t previous = 0; previous < index; ++previous)
+                    (void)fcntl(static_cast<int>(encoded_fds[previous]), F_SETFD, original_flags[previous]);
+                return Fail(error, ErrnoMessage("securing inherited native descriptor", saved_errno));
+            }
+        }
+    }
     auto codec_file = ownership == NativeParcelFileOwnership::adopt
         ? CodecFile::adopt(parsed.rect_codec, codec_fd) : CodecFile::duplicate(parsed.rect_codec, codec_fd);
     if (!codec_file) return Fail(error, "generated Rect ownership: " + codec_file.error().message);
@@ -356,6 +386,13 @@ bool ReadHandoff(int fd, BootstrapState* state, std::string* error,
         if (!AttachNativeParcelFile(programs[i], static_cast<int>(encoded_fds[i]), ownership, error)) return false;
     *state = std::move(parsed);
     return true;
+}
+
+} // namespace
+
+bool ReadHandoff(int fd, BootstrapState* state, std::string* error,
+                 NativeParcelFileOwnership ownership) noexcept {
+    return ReadHandoffRecord(fd, state, error, ownership, false);
 }
 
 int CreateHandoff(const BootstrapState& state, std::string* error) noexcept {
@@ -422,22 +459,7 @@ bool ParseLaunchArgs(int argc, char* const argv[], LaunchOptions* result,
         if (seals < 0 || (seals & required_seals) != required_seals) {
             return Fail(error, "handoff launch requires an immutable sealed memfd");
         }
-        if (!ReadHandoff(parsed.handoff_fd, &parsed.state, error, NativeParcelFileOwnership::adopt)) return false;
-        if (parsed.state.pid != getpid() ||
-            static_cast<uid_t>(parsed.state.uid) != getuid()) {
-            return Fail(error, "handoff PID/UID do not match this process; same-PID exec is required");
-        }
-        for (int keepalive : parsed.state.binder_keepalive_fds) {
-            if (keepalive == parsed.handoff_fd) {
-                return Fail(error, "handoff FD cannot also be a Binder keepalive FD");
-            }
-            if (fcntl(keepalive, F_GETFD) < 0) {
-                return Fail(error, ErrnoMessage("inherited Binder keepalive FD is not open", errno));
-            }
-        }
-        if (!SetNativeParcelFileInheritance(parsed.state.framework_layouts, false, error)) return false;
-        auto codec_inheritance = parsed.state.rect_codec_file->inherit(false);
-        if (!codec_inheritance) return Fail(error, "securing generated Rect descriptor: " + codec_inheritance.error().message);
+        if (!ReadHandoffRecord(parsed.handoff_fd, &parsed.state, error, NativeParcelFileOwnership::adopt, true)) return false;
         *result = std::move(parsed);
         return true;
     }
