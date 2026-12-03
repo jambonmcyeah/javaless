@@ -6,7 +6,7 @@
 
 #include <expected>
 
-namespace jl::android17 {
+namespace aosp_binder::android17 {
 
 // Obtain the generated Android 17 service-manager interface from the actual
 // kernel Binder context object. No host delegate or RPC-accessor fallback is
@@ -16,4 +16,4 @@ namespace jl::android17 {
 [[nodiscard]] std::expected<android::sp<android::os::IServiceManager>, android::status_t>
 connect_kernel_service_manager() noexcept;
 
-}  // namespace jl::android17
+}  // namespace aosp_binder::android17

@@ -17,14 +17,14 @@
 
 #include <android/os/IServiceManager.h>
 
-#include <javaless/android17/kernel_service_manager.h>
+#include <aosp_binder/android17/kernel_service_manager.hpp>
 #include <log/log.h>
 #include <binder/IServiceManagerFFI.h>
 
 namespace android::impl {
 sp<android::os::IServiceManager>
 getJavaServicemanagerImplPrivateDoNotUseExceptInTheOnePlaceItIsUsed() noexcept {
-    auto manager = jl::android17::connect_kernel_service_manager();
+    auto manager = aosp_binder::android17::connect_kernel_service_manager();
     if (!manager) {
         ALOGE("Cannot connect to kernel service manager: status=%d", manager.error());
         return nullptr;

@@ -43,7 +43,7 @@ genrule(
 cc_library(
     name = "dexfile",
     srcs = AOSP_DEX_SRCS,
-    hdrs = glob(["include/**/*.h", "upstream/**/*.h"]),
+    hdrs = glob(["include/**/*.h", "include/**/*.hpp", "upstream/**/*.h"]),
     copts = ["-std=gnu++23", "-fvisibility=hidden"],
     defines = AOSP_DEX_DEFINES,
     includes = AOSP_DEX_INCLUDE_DIRS,

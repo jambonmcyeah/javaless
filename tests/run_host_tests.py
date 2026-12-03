@@ -15,7 +15,6 @@ import tempfile
 
 
 ROOT = Path(__file__).absolute().parents[1]
-BACKEND = "src/platform/android17"
 
 
 def run(*args: str | Path) -> None:
@@ -28,7 +27,7 @@ def run_audio_test(language_flags: list[str], output: Path) -> None:
     audio_test = output / "aaudio_test"
     run(*language_flags, "-Iinclude", "-I.", "-Itests/aaudio_stub",
         '-DJAVALESS_BACKEND_CONFIG="tests/backends/audio/config.hpp"',
-        "src/platform/ndk/media/audio.cpp", "tests/aaudio_test.cpp", "-o", audio_test)
+        "src/backend/ndk/media/audio.cpp", "tests/aaudio_test.cpp", "-o", audio_test)
     run(audio_test)
 
 
@@ -77,21 +76,21 @@ def main() -> int:
         # not enable them by default, matching the CI failure-path coverage.
         language_flags = [compiler, "-std=c++2c", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-pedantic",
                           "-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=3"]
-        parcel_sources = ["src/platform/ndk/parcel.cpp",
-                          "src/platform/ndk/parcel/parcel_arrays.cpp",
-                          "src/platform/common/parcel/parcel_arrays.cpp"]
+        parcel_sources = ["src/backend/ndk/os/parcel.cpp",
+                          "src/backend/ndk/os/parcel_arrays.cpp",
+                          "src/backend/common/os/parcel_arrays.cpp"]
         for test in ("ndk_parcel_test", "ndk_parcel_arrays_test", "parcel_frontend_test", "parcel_codec_test",
                      "android17_bundle_codec_test"):
             selected = "android17_bundle" if test == "android17_bundle_codec_test" else "parcel"
-            codec_sources = [BACKEND + "/parcel/bundle_codec.cpp"] if selected == "android17_bundle" else []
+            codec_sources = ["src/backend/android17/os/bundle_codec.cpp"] if selected == "android17_bundle" else []
             executable = output / test
             run(*language_flags, "-I.", f'-DJAVALESS_BACKEND_CONFIG="tests/backends/{selected}/config.hpp"',
-                "-Iinclude", "-I" + BACKEND, "-Itests/ndk_host", *binder_includes, *binder_defines,
+                "-Iinclude", "-Isrc", "-Itests/ndk_host", *binder_includes, *binder_defines,
                 *parcel_sources, *codec_sources, "tests/ndk_host/binder_parcel.cpp", f"tests/{test}.cpp",
                 *binder_links, "-o", executable)
             run(executable)
         run_audio_test(language_flags, output)
-        ndk_reader_sources = ["src/platform/ndk/parcel.cpp"]
+        ndk_reader_sources = ["src/backend/ndk/os/parcel.cpp"]
         ndk_reader_test = output / "ndk_parcel_test"
         run(*language_flags, "-Iinclude", "-Itests/ndk_host", *binder_includes, *binder_defines,
             *ndk_reader_sources, "tests/ndk_host/binder_parcel.cpp", "tests/ndk_parcel_test.cpp",
@@ -103,6 +102,11 @@ def main() -> int:
             *ndk_reader_sources, "tests/ndk_host/binder_parcel.cpp", "tests/parcel_frontend_test.cpp",
             *binder_links, "-o", parcel_frontend_test)
         run(parcel_frontend_test)
+        composition = output / "backend_composition_test"
+        run(*language_flags, "-Iinclude", "-I.", "-Itests/aaudio_stub", "-Itests/ndk_host", "-Itests/ndk_stub",
+            '-DJAVALESS_BACKEND_CONFIG="tests/backends/composition/config.hpp"',
+            "tests/backend_composition_test.cpp", "-o", composition)
+        run(composition)
         # Portable and stable-NDK tests cannot include Android-version internals.
         owned_test = output / "owned_test"
         run(*language_flags, "-Iinclude", "tests/owned_test.cpp", "-o", owned_test)
@@ -119,28 +123,33 @@ def main() -> int:
         buffer_test = output / "hardware_buffer_test"
         run(*language_flags, "-Iinclude", "-I.", "-Itests/ndk_stub",
             '-DJAVALESS_BACKEND_CONFIG="tests/hardware_buffer_config.hpp"',
-            "src/platform/ndk/hardware_buffer.cpp", "tests/hardware_buffer_test.cpp", "-o", buffer_test)
+            "src/backend/ndk/hardware/hardware_buffer.cpp", "tests/hardware_buffer_test.cpp", "-o", buffer_test)
         run(buffer_test)
-        common = language_flags + ["-Iinclude", "-I" + BACKEND, "-I" + BACKEND + "/protocol"]
-        owned_reader_sources = [BACKEND + "/common/" + name for name in
-                                ("owned_parcel_reader.cpp", "parcel_memory_reader.cpp")]
+        common = language_flags + ["-Iinclude", "-Isrc"]
+        owned_reader_sources = [
+            "src/backend/android17/os/parcel/readers/owned_parcel_reader.cpp",
+            "src/backend/android17/os/parcel/readers/parcel_memory_reader.cpp",
+        ]
         owned_reader_test = output / "parcel_memory_reader_test"
         run(*common, *binder_includes, *binder_defines, *owned_reader_sources,
-            BACKEND + "/common/parcel_wire.cpp", "tests/parcel_memory_reader_test.cpp",
+            "src/backend/android17/os/parcel/parcel_wire.cpp", "tests/parcel_memory_reader_test.cpp",
             *binder_links, "-o", owned_reader_test)
         run(owned_reader_test)
         progress_test = output / "discovery_progress_test"
         run(*common, "tests/discovery_progress_test.cpp", "-o", progress_test)
         run(progress_test)
         sdk_input_test = output / "sdk_input_test"
-        run(*common, BACKEND + "/runtime/sdk_input.cpp", "tests/sdk_input_test.cpp", "-o", sdk_input_test)
+        run(*common, "src/backend/android17/view/runtime/sdk_input.cpp", "tests/sdk_input_test.cpp", "-o", sdk_input_test)
         run(sdk_input_test)
         lifecycle_test = output / "sdk_lifecycle_test"
-        run(*common, "src/sdk/app/activity_session.cpp", BACKEND + "/runtime/sdk_lifecycle.cpp",
+        run(*common, "src/sdk/app/activity_session.cpp", "src/backend/android17/app/runtime/sdk_lifecycle.cpp",
             "tests/sdk_lifecycle_test.cpp", "-o", lifecycle_test)
         run(lifecycle_test)
-        layout_sources = [BACKEND + "/common/" + name for name in
-                          ("parcel_program.cpp", "parcel_wire.cpp", "framework_layouts.cpp")]
+        layout_sources = [
+            "src/backend/android17/os/parcel/parcel_program.cpp",
+            "src/backend/android17/os/parcel/parcel_wire.cpp",
+            "src/backend/android17/os/parcel/framework_layouts.cpp",
+        ]
         fixture_directory = output / "native-elf-fixtures"
         run("python3", "tests/build_native_elf_fixtures.py", "--output", fixture_directory,
             "--compiler", compiler)
@@ -152,23 +161,26 @@ def main() -> int:
         native_link_flags = ["-Wl,--no-as-needed", fixture_directory / "libbinder_ndk.so",
                              "-Wl,--as-needed", "-Xlinker", "-rpath", "-Xlinker",
                              fixture_directory, "-ldl"]
-        native_reader_sources = [BACKEND + "/common/" + name for name in
-                                 ("native_parcel.cpp", "native_parcel_reader.cpp", "ndk_parcel_reader.cpp")]
-        native_sources = native_reader_sources + [BACKEND + "/common/parcel_wire.cpp"]
+        native_reader_sources = [
+            "src/backend/android17/os/parcel/native_parcel.cpp",
+            "src/backend/android17/os/parcel/readers/native_parcel_reader.cpp",
+            "src/backend/android17/os/parcel/readers/ndk_parcel_reader.cpp",
+        ]
+        native_sources = native_reader_sources + ["src/backend/android17/os/parcel/parcel_wire.cpp"]
         native = output / "native_parcel_test"
         run(*native_flags, *native_sources, "tests/native_parcel_test.cpp", *native_link_flags, "-o", native)
         run(native)
         parcel_program = output / "parcel_program_test"
-        run(*common, BACKEND + "/common/parcel_program.cpp", BACKEND + "/common/parcel_wire.cpp", "tests/parcel_program_test.cpp", "-o", parcel_program)
+        run(*common, "src/backend/android17/os/parcel/parcel_program.cpp", "src/backend/android17/os/parcel/parcel_wire.cpp", "tests/parcel_program_test.cpp", "-o", parcel_program)
         run(parcel_program)
         layouts = output / "framework_layouts_test"
         run(*common, *layout_sources, "tests/framework_layouts_test.cpp", "-o", layouts)
         run(layouts)
         compiler_test = output / "parcel_compiler_test"
-        decoder_sources = [BACKEND + "/bootstrap/dex_instruction_decoder.cpp"]
+        decoder_sources = ["src/backend/android17/os/bootstrap/dex/dex_instruction_decoder.cpp"]
         run(*common, *combined_includes, *combined_defines, "tests/parcel_compiler_test.cpp",
-            BACKEND + "/bootstrap/parcel_compiler.cpp", *decoder_sources,
-            BACKEND + "/common/parcel_program.cpp", BACKEND + "/common/parcel_wire.cpp",
+            "src/backend/android17/os/bootstrap/parcel/parcel_compiler.cpp", *decoder_sources,
+            "src/backend/android17/os/parcel/parcel_program.cpp", "src/backend/android17/os/parcel/parcel_wire.cpp",
             *owned_reader_sources, *combined_links, "-o", compiler_test)
         run(compiler_test)
         decoder_test = output / "dex_instruction_decoder_test"
@@ -176,19 +188,19 @@ def main() -> int:
             "tests/dex_instruction_decoder_test.cpp", *dex_links, "-o", decoder_test)
         run(decoder_test)
         bootstrap = output / "bootstrap_state_test"
-        run(*native_flags, BACKEND + "/common/bootstrap_state.cpp", BACKEND + "/common/framework_protocol.cpp",
-            BACKEND + "/common/native_parcel.cpp", "tests/bootstrap_state_test.cpp", *native_link_flags,
+        run(*native_flags, "src/backend/android17/os/handoff/bootstrap_state.cpp", "src/backend/android17/os/protocol/framework_protocol.cpp",
+            "src/backend/android17/os/parcel/native_parcel.cpp", "tests/bootstrap_state_test.cpp", *native_link_flags,
             "-o", bootstrap)
         run(bootstrap)
         framework = output / "framework_protocol_test"
-        run(*common, BACKEND + "/common/framework_protocol.cpp", "tests/framework_protocol_test.cpp",
+        run(*common, "src/backend/android17/os/protocol/framework_protocol.cpp", "tests/framework_protocol_test.cpp",
             "-o", framework)
         run(framework)
         input_test = output / "input_channel_test"
-        run(*common, BACKEND + "/runtime/input_channel.cpp", "tests/input_channel_test.cpp", "-o", input_test)
+        run(*common, "src/backend/android17/view/runtime/input_channel.cpp", "tests/input_channel_test.cpp", "-o", input_test)
         run(input_test)
         parcel_test = output / "client_transaction_test"
-        run(*native_flags, BACKEND + "/runtime/client_transaction.cpp",
+        run(*native_flags, "src/backend/android17/app/runtime/client_transaction.cpp",
             *native_sources, "tests/client_transaction_test.cpp", *native_link_flags, "-o", parcel_test)
         run(parcel_test)
         # The LLVM compiler is used only before exec. Host-only arithmetic,
@@ -221,7 +233,7 @@ def main() -> int:
                 "--link-shared", "--ldflags", "--libs", "core", "codegen", "nativecodegen", "object", "--system-libs"))
             llvm_test = output / "parcel_native_compiler_test"
             run(*native_flags, *binder_includes, *binder_defines, "-pthread", "-isystem", llvm_include,
-                BACKEND + "/bootstrap/parcel_native_compiler.cpp", BACKEND + "/bootstrap/native_elf_linker.cpp",
+                "src/backend/android17/os/bootstrap/parcel/parcel_native_compiler.cpp", "src/backend/android17/os/bootstrap/native/native_elf_linker.cpp",
                 fixture_directory / "embedded_binder_stub.cpp", "tests/parcel_native_compiler_test.cpp",
                 *layout_sources, *native_reader_sources, *owned_reader_sources,
                 *(system_prefix / relative for relative in lld_libraries), *llvm_flags,
@@ -230,7 +242,7 @@ def main() -> int:
             run(llvm_test)
         catalog_test = output / "dex_catalog_test"
         run(*common, *dex_includes, *dex_defines, "-ffunction-sections", "-fdata-sections",
-            BACKEND + "/bootstrap/dex_catalog.cpp", "tests/dex_catalog_test.cpp",
+            "src/backend/android17/os/bootstrap/dex/dex_catalog.cpp", "tests/dex_catalog_test.cpp",
             *dex_links, "-Wl,--gc-sections", "-Wl,--exclude-libs,ALL", "-o", catalog_test)
         run(catalog_test)
         corpus = os.environ.get("EXECAPP_FRAMEWORK_CORPUS")

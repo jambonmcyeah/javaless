@@ -271,8 +271,8 @@
     },
     {
       "path": "upstream/frameworks-native/libs/binder/IServiceManager.cpp",
-      "bytes": 22362,
-      "sha256": "829a9236bc391b86f6c0a0e966dc7f39374257837eaa88333c9ac79da095042e",
+      "bytes": 22376,
+      "sha256": "809673f28ecda9f0bc032ac0bfaa22b87407b08d94fa99f9bc41a0db2708669b",
       "upstream": {
         "project": "frameworks-native",
         "revision": "ae266dcb706d083868578cfedce381ef44488a07",
@@ -284,8 +284,8 @@
     },
     {
       "path": "upstream/frameworks-native/libs/binder/IServiceManagerFFI.cpp",
-      "bytes": 1223,
-      "sha256": "345a78d3063fd85137fdb918eeeb492024c68425cc7b2a19d855bdccc1807d9c",
+      "bytes": 1237,
+      "sha256": "7c94f732310d24d59a1d32ef4571646c88c6ab2a6e3dfd7c32148d2989e8df85",
       "upstream": {
         "project": "frameworks-native",
         "revision": "ae266dcb706d083868578cfedce381ef44488a07",
@@ -1757,8 +1757,8 @@
   "adaptations": [
     {
       "path": "BUILD.bazel",
-      "sha256": "3c359275bf760df20ab4f1605bd0037ab34edbf5d2955fb1811b501d8a166c17",
-      "bytes": 4992
+      "sha256": "5fca2cf00d0dd23eb3f6dd59bf44b740e1365e4455b559168329eb56dd9b887e",
+      "bytes": 4999
     },
     {
       "path": "NOTICE",
@@ -1782,8 +1782,8 @@
     },
     {
       "path": "adapters/kernel_service_manager.cpp",
-      "sha256": "deb981a10b2ba07237efa427327d9c66e5f14752cb7189ade8a7f897c1793166",
-      "bytes": 1211
+      "sha256": "01df449cc1423c081f513d944b3dcc2438a2619aa6bb6bb0cf3cbce9ecbdc1b7",
+      "bytes": 1234
     },
     {
       "path": "adapters/os.cpp",
@@ -1801,24 +1801,24 @@
       "bytes": 643
     },
     {
-      "path": "include/javaless/android17/kernel_service_manager.h",
-      "sha256": "bd7ec2c36e62227eb070e4352998314a6d4a879e7eca616439764ff3495cb13f",
-      "bytes": 711
+      "path": "include/aosp_binder/android17/kernel_service_manager.hpp",
+      "sha256": "09aeff664c6a7f4373b71d3cff04be28ed77722017a841ba09707dd93472cba4",
+      "bytes": 729
     },
     {
       "path": "patches/kernel-service-facade.patch",
-      "sha256": "ae0e654aa7a1bf367e9dc745430ec75417fb0789b2333fbfb83f6aaaf6cc2e5b",
-      "bytes": 43195
+      "sha256": "aab3e2c6cc5c6f2c7e567dac23c92bcd79011c2392e05540dccedd6a7bfca508",
+      "bytes": 43223
     },
     {
       "path": "patches/selected-port.patch",
-      "sha256": "da16b2c693b0f6b601f558b7df7d59c662a813175f16162a5f851f1bb4919e10",
-      "bytes": 92226
+      "sha256": "8f3cc5b1f5539e417bba9d14aeb1474864bd23a488e655931bc39c97cd75fc84",
+      "bytes": 92254
     },
     {
       "path": "services.UPSTREAM.json",
-      "sha256": "8199f3e45eaa8ae527adaaea964316003ae73c16f983c4034fbfa1868dccd5dd",
-      "bytes": 7173
+      "sha256": "ab3564b00365aa66bd8b4388f75c81d286fccb5c3e18f8a46051296cd378f375",
+      "bytes": 7178
     },
     {
       "path": "tests/libutils_test.cpp",

@@ -29,7 +29,7 @@ def build(root: Path, output: Path, compiler: str) -> None:
         soname = f"libjavaless_fixture_{name}.so"
         subprocess.run([*base, "-nostdlib", "-fno-exceptions", "-fno-rtti",
                         "-fno-unwind-tables", "-fno-asynchronous-unwind-tables",
-                        "-Isrc/platform/android17", *defines,
+                        "-Isrc", "-Iinclude", *defines,
                         f"-Wl,-soname,{soname}", "-Wl,-z,defs", "-Wl,--no-as-needed",
                         "tests/native_parcel_fixture.cpp", str(fake), "-o", str(output / soname)],
                        cwd=root, check=True)

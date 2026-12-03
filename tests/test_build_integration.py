@@ -71,7 +71,7 @@ class BuildIntegrationTests(unittest.TestCase):
 
     def test_runtime_binary_gate_rejects_compilers_vm_interpreter_and_stripping(self):
         dynamic = "0x0000000000000001 (NEEDED) Shared library: [libc.so]\n"
-        symbols = "Symbol table '.symtab' contains 2 entries:\n 1: 0000 32 FUNC LOCAL DEFAULT 1 execapp::ReadWireValue()\n"
+        symbols = "Symbol table '.symtab' contains 2 entries:\n 1: 0000 32 FUNC LOCAL DEFAULT 1 backend::android17::os::detail::ReadWireValue()\n"
         def audit(dynamic_text=dynamic, symbol_text=symbols):
             runner = mock.Mock(side_effect=[dynamic_text, symbol_text])
             return apk_common.verify_runtime_engine(self.root / "libnative_app.so", {"readelf": "readelf"}, {}, runner=runner)
@@ -79,11 +79,11 @@ class BuildIntegrationTests(unittest.TestCase):
         for name in ("libLLVM.so", "liblldELF.so", "liblldCommon.so", "libdexfile.so", "libart.so", "libwasm3.so"):
             with self.subTest(library=name), self.assertRaisesRegex(ValueError, "compiler/VM libraries"):
                 audit(dynamic + " (NEEDED) Shared library: [" + name + "]\n")
-        for symbol in ("llvm::IRBuilderBase::clear()", "art::DexFile::Open()", "art::Instruction::DumpString()", "execapp::DexCatalog::find_method()",
-                       "lld::lldMain()", "lld::elf::link()", "execapp::link_native_parcel_elf()",
-                       "execapp::validate_native_parcel_elf()", "execapp::embedded_binder_link_stub()",
-                       "LLVMInitializeAArch64Target", "execapp::CompileNativeParcelLayouts()",
-                       "execapp::parcel_program::RunProgram()", "execapp::CompileNativeParcel()",
+        for symbol in ("llvm::IRBuilderBase::clear()", "art::DexFile::Open()", "art::Instruction::DumpString()", "backend::android17::os::detail::DexCatalog::find_method()",
+                       "lld::lldMain()", "lld::elf::link()", "backend::android17::os::detail::link_native_parcel_elf()",
+                       "backend::android17::os::detail::validate_native_parcel_elf()", "backend::android17::os::detail::embedded_binder_link_stub()",
+                       "LLVMInitializeAArch64Target", "backend::android17::os::detail::CompileNativeParcelLayouts()",
+                       "backend::android17::os::detail::parcel_program::RunProgram()", "backend::android17::os::detail::CompileNativeParcel()",
                        "wasm_runtime_instantiate", "m3_Call"):
             with self.subTest(symbol=symbol), self.assertRaisesRegex(ValueError, "interpreter symbols"):
                 audit(symbol_text=symbols + " 2: 0010 32 FUNC LOCAL DEFAULT 1 " + symbol + "\n")
@@ -107,12 +107,21 @@ class BuildIntegrationTests(unittest.TestCase):
         for symbol in ("android::Parcel::readInt32()", "android::ProcessState::self()",
                        "android::RefBase::incStrong(void const*)", "android::String8::String8()",
                        "android::base::LogMessage::~LogMessage()", "android::RpcSession::make()",
-                       "execapp::OwnedParcelReader::read_i32()", "execapp::ParcelMemoryReader::i32()"):
+                       "backend::android17::os::detail::OwnedParcelReader::read_i32()", "backend::android17::os::detail::ParcelMemoryReader::i32()"):
             with self.subTest(symbol=symbol), self.assertRaisesRegex(ValueError, "vendored Binder"):
                 audit(symbol_text=symbols + " 2: 0010 32 FUNC LOCAL DEFAULT 1 " + symbol + "\n")
-        # NDK AIDL bindings use aidl::android names without embedding the C++ port.
-        allowed = symbols + " 2: 0010 32 FUNC LOCAL DEFAULT 1 aidl::android::app::IActivityManager::readFromParcel()\n"
-        self.assertTrue(audit(symbol_text=allowed)["owned_sample_reader_symbols_absent"])
+        # Runtime readers, frontend code and generated NDK bindings stay allowed
+        # even though compiler-only readers now share the OS detail namespace.
+        for symbol in ("aidl::android::app::IActivityManager::readFromParcel()",
+                       "backend::android17::os::detail::RunNativeParcel()",
+                       "backend::android17::os::detail::NdkParcelReader::i32()",
+                       "backend::android17::os::detail::parcel_program::ValidateProgram()",
+                       "backend::android17::app::detail::framework::attachApplication()",
+                       "backend::ndk::os::Parcel::read_int32()",
+                       "sdk::media::Audio<backend::ndk::NdkBackend>::Stream::properties()"):
+            with self.subTest(symbol=symbol):
+                allowed = symbols + " 2: 0010 32 FUNC LOCAL DEFAULT 1 " + symbol + "\n"
+                self.assertTrue(audit(symbol_text=allowed)["owned_sample_reader_symbols_absent"])
 
 
 if __name__ == "__main__":
