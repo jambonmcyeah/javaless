@@ -58,6 +58,9 @@ private:
 // opaque Java Parcelables. This loads and validates declarations; it neither
 // generates Java nor claims opaque Parcelables contain a declared field schema.
 // Include roots and every transitive input must be declared by the build action.
+// Every discovered source document is resolved and validated, including imports
+// that are not directly used by a requested root. roots() still lists only the
+// caller's inputs in their original order.
 // AOSP emits detailed source diagnostics to stderr. Ordinary option/source
 // failures return expected; unexpected dependency exceptions remain fatal.
 [[nodiscard]] std::expected<Schema, LoadError> load_schema(
