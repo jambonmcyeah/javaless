@@ -98,8 +98,11 @@ not prove that a class was declared in a particular namespace.
 The concrete defaults under `core::semantic` are reusable values. `Error<CodeValue>` and
 `HardwareBufferDescription<FormatValue, UsageValue>` parameterize the types
 actually stored in their fields. These are functional storage parameters,
-not tags. Description exports its Format/Usage; Usage exports its Flag; each
-legacy error exports its Code. The general error retains `message` and `native_code`.
+not tags. Description exports its Format/Usage; Usage exports its Flag. Error
+contracts validate the type of the stored `code` field directly, so a payload
+does not need a redundant `Code` alias. The general error retains `message` and
+`native_code`. Default-initialized extents have zero width and height, making
+the empty value safe to inspect.
 `core::semantic::ParcelError` stores `ParcelErrorCode` directly, without a nested
 alias for that field's type. Parcel errors retain native status, cursor and static
 diagnostic text; that text must outlive every copied error, and `message()`
