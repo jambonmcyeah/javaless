@@ -43,6 +43,17 @@
   `[[clang::always_inline]]` directly, without compiler portability macros.
   Apply forced inlining to small header-visible forwarding and mapping paths;
   keep substantial IPC/compiler operations as normal leaves.
+- SDK object types are non-owning reference views by default. Their ordinary
+  copies copy identity only; use `jl::owned<T>` for automatic cleanup through
+  `T::release()`. Views satisfy `jl::Reference`, default-construct empty, and
+  release empty values safely. Use explicit `owned<T>::adopt` for an existing
+  ownership obligation and `detach()` to transfer it without cleanup. Optional
+  `void copy(T&) noexcept` and `void copy_assign(T&) noexcept` hooks independently
+  enable owning copy construction and assignment; ordinary view copying still
+  never acquires or retains. Fallible duplication uses an explicit factory
+  returning `std::expected<owned<T>, Error>`. Do not restore `ref<T>`, ownership
+  detection, reflection helpers, or per-frontend borrowing machinery. See
+  [docs/OWNERSHIP.md](docs/OWNERSHIP.md).
 - Shape SDK responsibilities and operations roughly after Android's Java APIs,
   using idiomatic C++ ownership and value types. Recoverable API failures use
   `std::expected<T, E>`; when an operation has several distinct error types,
@@ -110,6 +121,9 @@
 - **Never push directly to `main`.** Every change to `main` must go through a
   pull request. Keep PRs focused and reviewable, with clear titles and descriptions
   explaining the problem, resulting behavior, dependencies, and actual validation.
+- Submit a component's contract before its backend implementation, or include
+  both in the same PR. Submit the frontend last, after its contract and backend
+  are reviewable. A single focused PR containing all three is also allowed.
 - **Push progress frequently.** Commit and push useful checkpoints after a
   coherent increment and before long builds, handoffs, or pauses. Do not leave
   substantial work only in a local worktree while waiting for the entire

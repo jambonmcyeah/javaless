@@ -100,17 +100,37 @@ declare their nonthrowing behavior.
 
 ## Ownership and resource safety
 
-Use RAII for file descriptors, native handles, mappings, buffers, fences,
-subscriptions, streams, and locks. An owning resource should be move-only unless
-shared ownership is an intentional part of its contract. Prefer `std::unique_ptr`
-with a native deleter or a small purpose-built handle class. Use `std::shared_ptr`
-only when multiple independent owners are necessary.
+SDK object types are non-owning reference views by default. Ordinary view copies
+copy identity and metadata without acquisition, retention, or cleanup. Views
+satisfy `jl::Reference`: they are trivially copyable and trivially destructible,
+support nonthrowing value operations, default-construct empty, and provide
+`void release() noexcept` that invalidates the released view and safely accepts
+an empty value. The empty state and resource semantics are reviewed obligations,
+not properties the concept can prove.
 
-Raw pointers and references may represent borrowed objects or C interoperability;
-they do not imply ownership. Avoid manual `new`/`delete`, naked owning descriptors,
-paired cleanup scattered across callers, and implicit ownership transfers. Name
-an explicit `release` or `adopt` operation when transferring ownership. A moved
-resource must remain safely destructible. Destructors do not throw.
+Use `jl::owned<T>` to hold an ownership obligation and call the view's `release()`
+at destruction. Factories that acquire resources return
+`std::expected<owned<T>, Error>`. Explicit `owned<T>::adopt(view)` accepts an
+existing ownership obligation; `owner.detach()` transfers it without cleanup.
+`owner.get()` and the lvalue conversion to `T` return ordinary borrowed views.
+Views must not outlive their resources, and adoption must not manufacture an
+extra ownership obligation from an existing borrow. Do not reintroduce `ref<T>`,
+field inspection, or special borrowing constructors in frontend types.
+
+Owners are movable and become empty after a move. A view may independently enable
+owning copy construction with `void copy(T&) noexcept` and owning copy assignment
+with `void copy_assign(T&) noexcept`. The copy constructor calls its hook on an
+empty destination; assignment passes the existing destination to its hook. Both
+receive a local shallow source view and must acquire the destination's independent
+ownership obligation. Assignment handles aliasing safely, usually by acquiring
+before releasing. Hooks used for language copying must be infallible; recoverable
+duplication failures use an explicit `std::expected` factory instead. No hook
+changes the meaning of ordinary view copying. See [OWNERSHIP.md](OWNERSHIP.md).
+
+Raw pointers and references may represent borrowed ordinary data or C
+interoperability; they do not imply ownership. Use standard RAII containers for
+ordinary C++ storage. Avoid manual `new`/`delete`, paired cleanup scattered across
+callers, and implicit ownership transfers. Destructors do not throw.
 
 Validate sizes, bounds, alignment, overflow, wire tags, and state transitions at
 untrusted-data boundaries. Do not reinterpret raw protocol bytes as C++ objects.
@@ -193,6 +213,12 @@ platform NDK Binder interface. Existing private platform graphics calls remain
 explicit Android-version-specific adapters, with their own compatibility limits.
 
 ## Validation and truthful capabilities
+
+Submit each component's contract before its backend implementation, or include
+the contract and backend together. Submit the frontend after the contract and
+backend are reviewable. Combining all three in one focused PR is also allowed.
+Concepts, expected error/result shapes, ownership, and supported operations belong
+to the reviewable contract; a backend implementation alone does not define it.
 
 Tests should cover behavior and risks: resource transfer, malformed buffers,
 integer boundaries, lifecycle failures and ordering, callback re-entry,
