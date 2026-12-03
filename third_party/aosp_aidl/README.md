@@ -58,3 +58,20 @@ Pass one consistent path spelling for each include root and input. Upstream
 path cleanup removes leading `./` but does not resolve symlink aliases or
 canonicalize arbitrary absolute/relative mixtures; such aliases can produce
 ordinary duplicate-definition or filename diagnostics.
+
+Run the focused host gate with:
+
+```sh
+bazel test //tests/aidl_frontend:frontend_test
+bazel run //tools/aidl_frontend:schema_inspect -- \
+  -I tests/aidl/android17 -- \
+  tests/aidl/android17/android/os/IServiceManager.aidl
+```
+
+The initial Linux Clang 21 validation built Bison/Flex/M4, generated the actual
+parser/scanner, linked the frontend and inspection tool, and passed 56 AST
+checks under Bazel. Those checks include shared imports across multiple root
+inputs, schema move lifetime, invalid-input recovery, and the genuine Android
+17-only nested record/method difference. Project-owned loader/CLI/test sources
+also passed strict C++26 syntax checks; upstream sources retain their normal
+GNU C++ conventions.

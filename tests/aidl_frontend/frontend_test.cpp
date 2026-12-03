@@ -139,6 +139,20 @@ void invalid_inputs() noexcept {
     check(valid_after_error.has_value(), "a rejected load does not poison subsequent upstream diagnostics");
 }
 
+void multiple_roots() noexcept {
+    const std::array includes{std::string{"tests/aidl/fixtures/positive"}};
+    const std::array inputs{
+        std::string{"tests/aidl/fixtures/positive/jl/fixture/IExercise.aidl"},
+        std::string{"tests/aidl/fixtures/positive/jl/fixture/Packet.aidl"}};
+    const auto schema = jl::tools::aidl::load_schema(inputs, includes);
+    if (!check(schema.has_value(), "a previously imported type can also be an explicit root")) return;
+    check(schema->roots().size() == 2, "both requested roots are retained in caller order");
+    check(schema->types().AllDocuments().size() == 4, "shared imports are owned exactly once");
+    check(schema->roots()[1]->DefinedTypes().front().get() ==
+              schema->types().TryGetDefinedType("jl.fixture.Packet"),
+          "root and import views refer to the same AST object");
+}
+
 static_assert(!std::default_initializable<jl::tools::aidl::LoadErrorCode>);
 static_assert(!std::constructible_from<jl::tools::aidl::LoadErrorCode, int>);
 static_assert(!std::copy_constructible<jl::tools::aidl::Schema>);
@@ -151,6 +165,7 @@ int main() noexcept {
     android_versions();
     resolved_syntax();
     invalid_inputs();
+    multiple_roots();
     std::printf("AIDL frontend: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }
