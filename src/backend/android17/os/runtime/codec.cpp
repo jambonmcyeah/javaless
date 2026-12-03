@@ -13,6 +13,7 @@
 #include <limits>
 #include <memory>
 #include <span>
+#include <string>
 #include <type_traits>
 #include <unistd.h>
 #include <utility>
@@ -224,11 +225,11 @@ struct CodecAccess {
 };
 
 std::expected<void, CodecError> check_call_status(javaless_codec_call* call, javaless_codec_status status, std::string_view operation) noexcept {
-    if (!call) return std::unexpected(CodecError{CodecStatus::invalid_argument(), std::string(operation)});
+    if (!call) return std::unexpected(CodecError{CodecStatus::invalid_argument(), operation});
     if (call->status != JAVALESS_CODEC_OK) status = call->status;
     if (status == JAVALESS_CODEC_OK) return {};
     (void)fail(call, status);
-    return std::unexpected(CodecError{CodecAccess::status(call->status), std::string(operation),
+    return std::unexpected(CodecError{CodecAccess::status(call->status), operation,
         call->failure_location, call->failure_position, call->parcel_error,
         call->exception_code, call->service_specific_error, call->native_status});
 }
