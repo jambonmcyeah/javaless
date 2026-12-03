@@ -2,7 +2,7 @@
 
 #include "backend/android17/app/runtime/client_transaction.hpp"
 #include "backend/android17/graphics/runtime/graphics_bridge.hpp"
-#include "backend/android17/view/runtime/input_channel.hpp"
+#include <backend/android17/view/input_channel.hpp>
 #include "backend/android17/os/runtime/platform_binder.hpp"
 
 #include <functional>
@@ -28,7 +28,7 @@ class WindowSession {
     return {frame_.right - frame_.left, frame_.bottom - frame_.top};
   }
   void remove();
-  InputChannel& input() { return input_; }
+  InputChannel input() const noexcept { return input_.get(); }
   bool exists() const { return session_.get() && window_.get(); }
 
  private:
@@ -46,7 +46,7 @@ class WindowSession {
   ::ndk::SpAIBinder window_;
   ::ndk::SpAIBinder session_;
   ::ndk::SpAIBinder activity_token_;
-  InputChannel input_;
+  core::owned<InputChannel> input_;
   backend::android17::graphics::detail::GraphicsBridge graphics_;
   backend::android17::os::detail::WireRect frame_;
   int32_t sequence_ = 0;

@@ -39,7 +39,7 @@ public:
         if (motion == nullptr) {
             return false;
         }
-        if (motion->action != sdk::view::MotionAction::down) {
+        if (motion->action != sdk::view::MotionAction::down()) {
             return true;
         }
         toggled_ = !toggled_;

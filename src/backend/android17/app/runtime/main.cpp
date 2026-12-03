@@ -12,6 +12,8 @@
 #include "backend/android17/os/protocol/protocol_ids.h"
 
 #include <sdk/app/activity_session.hpp>
+#include <sdk/view/input_channel.hpp>
+#include <sdk/view/input_dispatch.hpp>
 
 #include <android/api-level.h>
 #include <android/binder_ibinder.h>
@@ -143,8 +145,8 @@ class Runtime final : public sdk::content::Context, public sdk::view::Window {
       const auto attach_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
       auto heartbeat = std::chrono::steady_clock::now();
       while (!exit_) {
-        pollfd descriptors[2] = {{wake_fd_, POLLIN, 0}, {window_.input().fd(), POLLIN, 0}};
-        if (window_.input().wantsWrite()) descriptors[1].events |= POLLOUT;
+        pollfd descriptors[2] = {{wake_fd_, POLLIN, 0}, {window_.input().descriptor(), POLLIN, 0}};
+        if (window_.input().pending_acknowledgement()) descriptors[1].events |= POLLOUT;
         const int polled = poll(descriptors, 2, 1000);
         if (polled < 0) {
           if (errno == EINTR) continue;
@@ -164,10 +166,28 @@ class Runtime final : public sdk::content::Context, public sdk::view::Window {
         // above. Readiness belongs to the FD captured before poll, not a newly
         // opened channel or a channel whose peer was closed during teardown.
         if (exit_) break;
-        if (descriptors[1].fd >= 0 && descriptors[1].fd == window_.input().fd() &&
+        if (descriptors[1].fd >= 0 && descriptors[1].fd == window_.input().descriptor() &&
             (descriptors[1].revents & (POLLIN | POLLOUT | POLLHUP | POLLERR))) {
-          if (!window_.input().drain([this](const backend::android17::view::detail::InputEvent& event) { return input(event); }, &error))
-            throw backend::android17::os::detail::WireError("input: " + error);
+          const sdk::view::InputChannel<> channel{window_.input()};
+          auto drained = channel.drain([this](const backend::android17::view::InputChannel::Event& event) noexcept {
+            return input(event);
+          });
+          if (!drained) {
+            // This reporting boundary consumes the exact native/application
+            // alternatives. Ordinary callback failure does not become WireError.
+            if (drained.error().index() == 0) {
+              const auto& failure = std::get<0>(drained.error());
+              EXECAPP_ERROR("event=input_transport_failed native_status=%d reason=%s",
+                            failure.native_status, failure.detail.c_str());
+            } else {
+              const auto& failure = std::get<1>(drained.error());
+              EXECAPP_ERROR("event=input_callback_failed native_status=%d reason=%s",
+                            failure.native_code, failure.message.c_str());
+            }
+            exit_code_ = 1;
+            exit_ = true;
+            break;
+          }
         }
         // Application callbacks can request another frame. Defer it until the
         // callback has returned so ActivitySession never sees callback re-entry.
@@ -182,10 +202,10 @@ class Runtime final : public sdk::content::Context, public sdk::view::Window {
           heartbeat = now + std::chrono::seconds(5);
         }
       }
-      if (launched_) require(activity_session_.destroy(), "activity destroy");
+      if (launched_ && exit_code_ == 0) require(activity_session_.destroy(), "activity destroy");
       window_.remove();
-      EXECAPP_INFO("event=native_exit code=0");
-      return 0;
+      EXECAPP_INFO("event=native_exit code=%d", exit_code_);
+      return exit_code_;
     } catch (const std::exception& e) {
       EXECAPP_ERROR("event=fatal reason=%s", e.what());
       return 1;
@@ -297,7 +317,17 @@ class Runtime final : public sdk::content::Context, public sdk::view::Window {
       EXECAPP_INFO("event=lifecycle kind=%s", clientEventName(event.kind));
       std::string error;
       if (event.kind == ClientEventKind::Unknown) throw backend::android17::os::detail::WireError(event.class_name);
-      if (event.class_name == "back-invoked") { dispatchBack(); continue; }
+      if (event.class_name == "back-invoked") {
+        auto handled = dispatchBack();
+        if (!handled) {
+          EXECAPP_ERROR("event=back_callback_failed native_status=%d reason=%s",
+                        handled.error().native_code, handled.error().message.c_str());
+          exit_code_ = 1;
+          exit_ = true;
+          return;
+        }
+        continue;
+      }
       if (event.kind == ClientEventKind::WindowResize || event.kind == ClientEventKind::WindowInsets) {
         if (!window_.resize(event, &error)) throw backend::android17::os::detail::WireError("window update: " + error);
         continue;
@@ -372,30 +402,20 @@ class Runtime final : public sdk::content::Context, public sdk::view::Window {
     }
   }
 
-  bool input(const backend::android17::view::detail::InputEvent& event) {
+  core::Result<bool> input(const backend::android17::view::InputChannel::Event& event) noexcept {
     // The framework may send focus/control notifications before resume. They
     // still receive transport ACKs, but inactive applications get no callbacks.
-    if (activity_session_.state() != sdk::app::ActivityState::resumed()) return false;
     auto translated = backend::android17::view::detail::to_sdk_input(event);
     if (!translated) return false;
-    auto handled = activity_session_.input(*translated);
-    if (!handled) throw backend::android17::os::detail::WireError("application input: " + handled.error().message);
+    auto handled = sdk::view::dispatch_input(activity_session_, *this, *translated);
+    if (!handled) return std::unexpected(std::move(handled.error()));
     EXECAPP_INFO("event=application_input kind=%s action=%d handled=%d seq=%u",
-                 backend::android17::view::detail::inputEventName(event.kind), event.action, *handled, event.seq);
-    if (*handled) return true;
-    if (event.kind == backend::android17::view::detail::InputEventKind::Key && event.key_code == 4 && event.action == 1 &&
-        (event.flags & 0x20) == 0) {
-      return dispatchBack();
-    }
-    return false;
+                 backend::android17::view::detail::input_event_name(event.kind), event.action, *handled, event.seq);
+    return *handled;
   }
 
-  bool dispatchBack() {
-    if (activity_session_.state() != sdk::app::ActivityState::resumed()) return false;
-    auto handled = activity_session_.back();
-    if (!handled) throw backend::android17::os::detail::WireError("application back: " + handled.error().message);
-    if (!*handled) require(finish(), "activity finish");
-    return true;
+  core::Result<bool> dispatchBack() noexcept {
+    return sdk::view::dispatch_back(activity_session_, *this);
   }
 
   backend::android17::os::detail::LaunchOptions options_;
@@ -422,6 +442,7 @@ class Runtime final : public sdk::content::Context, public sdk::view::Window {
   bool restart_requested_ = false;
   std::chrono::steady_clock::time_point restart_deadline_{};
   bool exit_ = false;
+  int exit_code_ = 0;
   bool redraw_requested_ = false;
 };
 

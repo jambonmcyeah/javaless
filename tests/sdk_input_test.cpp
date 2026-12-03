@@ -2,18 +2,18 @@
 
 #include <array>
 #include <cstdio>
-#include <stdexcept>
+#include <cstdlib>
 #include <variant>
 
 namespace {
 
-void check(bool condition, const char* message) {
-    if (!condition) throw std::runtime_error(message);
+void check(bool condition, const char* message) noexcept {
+    if (!condition) { std::fprintf(stderr, "FAIL: %s\n", message); std::exit(1); }
 }
 
-void key_fields() {
-    backend::android17::view::detail::InputEvent raw;
-    raw.kind = backend::android17::view::detail::InputEventKind::Key;
+void key_fields() noexcept {
+    backend::android17::view::InputChannel::Event raw;
+    raw.kind = backend::android17::view::InputChannel::Kind::key();
     raw.action = 1;
     raw.key_code = 4;
     raw.repeat_count = 7;
@@ -22,24 +22,24 @@ void key_fields() {
     const auto converted = backend::android17::view::detail::to_sdk_input(raw);
     check(converted.has_value(), "key event was not translated");
     const auto& key = std::get<sdk::view::KeyEvent>(*converted);
-    check(key.action == sdk::view::KeyAction::up && key.key_code == 4 &&
+    check(key.action == sdk::view::KeyAction::up() && key.key_code == 4 &&
           key.repeat_count == 7 && key.flags == 0x20 && key.event_time_ns == 1234567890123LL,
           "public key event lost action, repeat, cancellation, or timestamp data");
     raw.action = 2;
     check(!backend::android17::view::detail::to_sdk_input(raw), "unsupported key action was fabricated as key-up");
 }
 
-void motion_actions() {
+void motion_actions() noexcept {
     using sdk::view::MotionAction;
     const std::array cases{
-        std::pair{0, MotionAction::down}, std::pair{1, MotionAction::up},
-        std::pair{2, MotionAction::move}, std::pair{3, MotionAction::cancel},
-        std::pair{0x105, MotionAction::pointer_down}, std::pair{0x106, MotionAction::pointer_up},
-        std::pair{7, MotionAction::hover}, std::pair{9, MotionAction::hover},
-        std::pair{10, MotionAction::hover},
+        std::pair{0, MotionAction::down()}, std::pair{1, MotionAction::up()},
+        std::pair{2, MotionAction::move()}, std::pair{3, MotionAction::cancel()},
+        std::pair{0x105, MotionAction::pointer_down()}, std::pair{0x106, MotionAction::pointer_up()},
+        std::pair{7, MotionAction::hover()}, std::pair{9, MotionAction::hover()},
+        std::pair{10, MotionAction::hover()},
     };
-    backend::android17::view::detail::InputEvent raw;
-    raw.kind = backend::android17::view::detail::InputEventKind::Motion;
+    backend::android17::view::InputChannel::Event raw;
+    raw.kind = backend::android17::view::InputChannel::Kind::motion();
     raw.x = 12.5F;
     raw.y = -7.0F;
     raw.pointer_count = 2;
@@ -59,19 +59,19 @@ void motion_actions() {
     }
 }
 
-void control_events() {
-    backend::android17::view::detail::InputEvent raw;
+void control_events() noexcept {
+    backend::android17::view::InputChannel::Event raw;
     raw.enabled = true;
-    raw.kind = backend::android17::view::detail::InputEventKind::Focus;
+    raw.kind = backend::android17::view::InputChannel::Kind::focus();
     check(std::get<sdk::view::FocusEvent>(*backend::android17::view::detail::to_sdk_input(raw)).focused,
           "focus state was lost");
-    raw.kind = backend::android17::view::detail::InputEventKind::Capture;
+    raw.kind = backend::android17::view::InputChannel::Kind::capture();
     check(std::get<sdk::view::CaptureEvent>(*backend::android17::view::detail::to_sdk_input(raw)).enabled,
           "capture state was lost");
-    raw.kind = backend::android17::view::detail::InputEventKind::TouchMode;
+    raw.kind = backend::android17::view::InputChannel::Kind::touch_mode();
     check(std::get<sdk::view::TouchModeEvent>(*backend::android17::view::detail::to_sdk_input(raw)).enabled,
           "touch mode state was lost");
-    raw.kind = backend::android17::view::detail::InputEventKind::Drag;
+    raw.kind = backend::android17::view::InputChannel::Kind::drag();
     raw.x = 4;
     raw.y = 9;
     const auto converted = backend::android17::view::detail::to_sdk_input(raw);
@@ -81,15 +81,10 @@ void control_events() {
 
 } // namespace
 
-int main() {
-    try {
-        key_fields();
-        motion_actions();
-        control_events();
-        std::puts("SDK input translation tests passed");
-        return 0;
-    } catch (const std::exception& error) {
-        std::fprintf(stderr, "SDK input test failed: %s\n", error.what());
-        return 1;
-    }
+int main() noexcept {
+    key_fields();
+    motion_actions();
+    control_events();
+    std::puts("SDK input translation tests passed");
+    return 0;
 }

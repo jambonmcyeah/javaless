@@ -1,4 +1,5 @@
-#include "backend/android17/view/runtime/input_channel.hpp"
+#include <backend/android17/view/input_channel.hpp>
+#include <sdk/view/input_channel.hpp>
 
 #include <algorithm>
 #include <array>
@@ -7,7 +8,8 @@
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>
-#include <stdexcept>
+#include <cstdlib>
+#include <type_traits>
 #include <string>
 #include <sys/socket.h>
 #include <time.h>
@@ -17,10 +19,26 @@
 
 namespace {
 
+using Native = backend::android17::view::InputChannel;
+using InputErrorCode = Native::Status;
+struct ApplicationFailure { int id; const char* message; };
+template<class Value> using InputResult = std::expected<Value, ApplicationFailure>;
+static_assert(!std::is_default_constructible_v<InputErrorCode>);
+static_assert(!std::is_constructible_v<InputErrorCode, int>);
+static_assert(!std::is_convertible_v<InputErrorCode, int>);
+
+void require(bool condition) noexcept {
+    if (!condition) {
+        std::fputs("input socket fixture infrastructure failed\n", stderr);
+        std::exit(2);
+    }
+}
+
+
 int failures = 0;
 int checks = 0;
 
-void Check(bool value, const char* description) {
+void Check(bool value, const char* description) noexcept {
     ++checks;
     if (!value) {
         ++failures;
@@ -28,30 +46,30 @@ void Check(bool value, const char* description) {
     }
 }
 
-void Put32(std::vector<uint8_t>& packet, std::size_t offset, uint32_t value) {
-    for (unsigned int i = 0; i < 4; ++i) packet.at(offset + i) = static_cast<uint8_t>(value >> (8 * i));
+void Put32(std::vector<uint8_t>& packet, std::size_t offset, uint32_t value) noexcept {
+    for (unsigned int i = 0; i < 4; ++i) packet[offset + i] = static_cast<uint8_t>(value >> (8 * i));
 }
 
-void Put64(std::vector<uint8_t>& packet, std::size_t offset, uint64_t value) {
-    for (unsigned int i = 0; i < 8; ++i) packet.at(offset + i) = static_cast<uint8_t>(value >> (8 * i));
+void Put64(std::vector<uint8_t>& packet, std::size_t offset, uint64_t value) noexcept {
+    for (unsigned int i = 0; i < 8; ++i) packet[offset + i] = static_cast<uint8_t>(value >> (8 * i));
 }
 
-void PutFloat(std::vector<uint8_t>& packet, std::size_t offset, float value) {
+void PutFloat(std::vector<uint8_t>& packet, std::size_t offset, float value) noexcept {
     uint32_t bits;
     std::memcpy(&bits, &value, sizeof(bits));
     Put32(packet, offset, bits);
 }
 
-uint32_t Get32(const uint8_t* bytes) {
+uint32_t Get32(const uint8_t* bytes) noexcept {
     return static_cast<uint32_t>(bytes[0]) | (static_cast<uint32_t>(bytes[1]) << 8) |
            (static_cast<uint32_t>(bytes[2]) << 16) | (static_cast<uint32_t>(bytes[3]) << 24);
 }
 
-uint64_t Get64(const uint8_t* bytes) {
+uint64_t Get64(const uint8_t* bytes) noexcept {
     return static_cast<uint64_t>(Get32(bytes)) | (static_cast<uint64_t>(Get32(bytes + 4)) << 32);
 }
 
-int64_t Now() {
+int64_t Now() noexcept {
     timespec value {};
     clock_gettime(CLOCK_MONOTONIC, &value);
     return static_cast<int64_t>(value.tv_sec) * 1000000000LL + value.tv_nsec;
@@ -60,7 +78,7 @@ int64_t Now() {
 // These fixtures use offsets asserted by Android 17's StructLayout_test.cpp.
 // Production has no matching packet encoder, so tests exercise the decoder
 // against an independently constructed publisher-side wire representation.
-std::vector<uint8_t> Key(uint32_t seq = 0xa1b2c3d4) {
+std::vector<uint8_t> Key(uint32_t seq = 0xa1b2c3d4) noexcept {
     std::vector<uint8_t> packet(104);
     Put32(packet, 0, 0);  // KEY
     Put32(packet, 4, seq);
@@ -73,7 +91,7 @@ std::vector<uint8_t> Key(uint32_t seq = 0xa1b2c3d4) {
     return packet;
 }
 
-std::vector<uint8_t> Motion(uint32_t seq = 2, uint32_t pointers = 1) {
+std::vector<uint8_t> Motion(uint32_t seq = 2, uint32_t pointers = 1) noexcept {
     std::vector<uint8_t> packet(168 + 144 * pointers);
     Put32(packet, 0, 1);  // MOTION
     Put32(packet, 4, seq);
@@ -100,7 +118,7 @@ std::vector<uint8_t> Motion(uint32_t seq = 2, uint32_t pointers = 1) {
     return packet;
 }
 
-std::vector<uint8_t> State(uint32_t type, uint32_t seq, bool enabled) {
+std::vector<uint8_t> State(uint32_t type, uint32_t seq, bool enabled) noexcept {
     std::vector<uint8_t> packet(16);
     Put32(packet, 0, type);
     Put32(packet, 4, seq);
@@ -109,7 +127,7 @@ std::vector<uint8_t> State(uint32_t type, uint32_t seq, bool enabled) {
     return packet;
 }
 
-std::vector<uint8_t> Drag(uint32_t seq) {
+std::vector<uint8_t> Drag(uint32_t seq) noexcept {
     std::vector<uint8_t> packet(24);
     Put32(packet, 0, 5);
     Put32(packet, 4, seq);
@@ -122,26 +140,22 @@ std::vector<uint8_t> Drag(uint32_t seq) {
 
 class Pair {
 public:
-    Pair() {
+    Pair() noexcept {
         int fds[2];
-        if (socketpair(AF_UNIX, SOCK_SEQPACKET, 0, fds) != 0) {
-            throw std::runtime_error("socketpair failed");
-        }
+        require(socketpair(AF_UNIX, SOCK_SEQPACKET, 0, fds) == 0);
         server = fds[0];
-        std::string error;
-        if (!channel.adoptSocket(fds[1], "host input fixture", &error)) {
-            close(server);
-            throw std::runtime_error(error);
-        }
+        auto adopted = sdk::view::InputChannel<>::adopt_socket(fds[1], "host input fixture");
+        require(adopted.has_value());
+        channel = std::move(*adopted);
     }
-    ~Pair() { close(server); }
+    ~Pair() noexcept { if (server >= 0) close(server); }
     Pair(const Pair&) = delete;
     Pair& operator=(const Pair&) = delete;
-    void send(const std::vector<uint8_t>& bytes) {
+    void send(const std::vector<uint8_t>& bytes) noexcept {
         const ssize_t result = ::send(server, bytes.data(), bytes.size(), MSG_DONTWAIT | MSG_NOSIGNAL);
         Check(result == static_cast<ssize_t>(bytes.size()), "publish complete input fixture packet");
     }
-    bool acknowledgement(std::array<uint8_t, 24>* bytes) {
+    bool acknowledgement(std::array<uint8_t, 24>* bytes) noexcept {
         std::array<uint8_t, 25> packet{};
         const ssize_t count = recv(server, packet.data(), packet.size(), MSG_DONTWAIT);
         if (count != 24) return false;
@@ -149,10 +163,10 @@ public:
         return true;
     }
     int server = -1;
-    backend::android17::view::detail::InputChannel channel;
+    core::owned<sdk::view::InputChannel<>> channel;
 };
 
-void CheckAck(Pair& pair, uint32_t seq, bool handled, int64_t before, int64_t after) {
+void CheckAck(Pair& pair, uint32_t seq, bool handled, int64_t before, int64_t after) noexcept {
     std::array<uint8_t, 24> packet{};
     const bool received = pair.acknowledgement(&packet);
     Check(received, "receive exact 24-byte FINISHED acknowledgement");
@@ -167,19 +181,18 @@ void CheckAck(Pair& pair, uint32_t seq, bool handled, int64_t before, int64_t af
     Check(timestamp >= before && timestamp <= after, "FINISHED contains actual monotonic consume time");
 }
 
-void TestKeyAndAck() {
+void TestKeyAndAck() noexcept {
     Pair pair;
-    Check((fcntl(pair.channel.fd(), F_GETFL) & O_NONBLOCK) != 0, "input socket is nonblocking");
-    Check((fcntl(pair.channel.fd(), F_GETFD) & FD_CLOEXEC) != 0, "input socket is close-on-exec");
+    Check((fcntl(pair.channel->descriptor(), F_GETFL) & O_NONBLOCK) != 0, "input socket is nonblocking");
+    Check((fcntl(pair.channel->descriptor(), F_GETFD) & FD_CLOEXEC) != 0, "input socket is close-on-exec");
     pair.send(Key());
     const int64_t before = Now();
-    backend::android17::view::detail::InputEvent decoded;
+    Native::Event decoded;
     int calls = 0;
-    std::string error;
-    Check(pair.channel.drain([&](const auto& event) { decoded = event; ++calls; return true; }, &error),
+    Check(pair.channel->drain([&](const auto& event) noexcept -> InputResult<bool> { decoded = event; ++calls; return true; }).has_value(),
           "drain a key event");
     const int64_t after = Now();
-    Check(calls == 1 && decoded.kind == backend::android17::view::detail::InputEventKind::Key,
+    Check(calls == 1 && decoded.kind == Native::Kind::key(),
           "deliver exactly one key callback");
     Check(decoded.key_code == 4 && decoded.action == 1 && decoded.flags == 0x20,
           "decode key action, BACK code, and canceled flag at correct offsets");
@@ -187,58 +200,58 @@ void TestKeyAndAck() {
     Check(decoded.event_id == 777 && decoded.event_time_ns == 1234567890123LL,
           "decode event identity and 64-bit timestamp");
     CheckAck(pair, 0xa1b2c3d4, true, before, after);
-    Check(!pair.channel.wantsWrite(), "completed ACK leaves no write interest");
-    Check(pair.channel.drain([&](const auto&) { ++calls; return true; }, &error) && calls == 1,
+    Check(!pair.channel->pending_acknowledgement(), "completed ACK leaves no write interest");
+    Check(pair.channel->drain([&](const auto&) noexcept -> InputResult<bool> { ++calls; return true; }).has_value() && calls == 1,
           "empty nonblocking drain does not repeat callbacks");
 }
 
-void TestEventKinds() {
+void TestEventKinds() noexcept {
     Pair pair;
     pair.send(Motion(100, 2));
     pair.send(State(3, 101, true));
     pair.send(State(4, 102, false));
     pair.send(Drag(103));
     pair.send(State(7, 104, true));
-    std::vector<backend::android17::view::detail::InputEvent> events;
-    std::string error;
+    std::vector<Native::Event> events;
     const int64_t before = Now();
-    Check(pair.channel.drain([&](const auto& event) {
+    Check(pair.channel->drain([&](const auto& event) noexcept -> InputResult<bool> {
         events.push_back(event);
-        return event.kind == backend::android17::view::detail::InputEventKind::Motion;
-    }, &error), "drain motion and all dispatcher state-event kinds");
+        return event.kind == Native::Kind::motion();
+    }).has_value(), "drain motion and all dispatcher state-event kinds");
     const int64_t after = Now();
     Check(events.size() == 5, "receive five distinct dispatcher events");
     if (events.size() == 5) {
-        Check(events[0].kind == backend::android17::view::detail::InputEventKind::Motion && events[0].pointer_count == 2 &&
+        Check(events[0].kind == Native::Kind::motion() && events[0].pointer_count == 2 &&
                   events[0].action == 0, "decode multi-pointer motion DOWN");
         Check(events[0].x == 151 && events[0].y == 348,
               "decode packed axes and apply non-symmetric window transform correctly");
-        Check(events[1].kind == backend::android17::view::detail::InputEventKind::Focus && events[1].enabled,
+        Check(events[1].kind == Native::Kind::focus() && events[1].enabled,
               "decode focus state");
-        Check(events[2].kind == backend::android17::view::detail::InputEventKind::Capture && !events[2].enabled,
+        Check(events[2].kind == Native::Kind::capture() && !events[2].enabled,
               "decode pointer-capture state");
-        Check(events[3].kind == backend::android17::view::detail::InputEventKind::Drag && events[3].enabled &&
+        Check(events[3].kind == Native::Kind::drag() && events[3].enabled &&
                   events[3].x == 12.5F && events[3].y == -7, "decode drag coordinates and exit state");
-        Check(events[4].kind == backend::android17::view::detail::InputEventKind::TouchMode && events[4].enabled,
+        Check(events[4].kind == Native::Kind::touch_mode() && events[4].enabled,
               "decode touch-mode state");
     }
     for (uint32_t seq = 100; seq <= 104; ++seq) CheckAck(pair, seq, seq == 100, before, after);
 }
 
-void RejectPacket(std::vector<uint8_t> packet, const char* description) {
+void RejectPacket(std::vector<uint8_t> packet, const char* description) noexcept {
     Pair pair;
     pair.send(packet);
     int callbacks = 0;
-    std::string error;
-    Check(!pair.channel.drain([&](const auto&) { ++callbacks; return true; }, &error), description);
-    Check(!error.empty() && callbacks == 0, "malformed packet fails explicitly before callback");
+    const auto result = pair.channel->drain([&](const auto&) noexcept -> InputResult<bool> { ++callbacks; return true; });
+    Check(!result, description);
+    Check(!result && result.error().index() == 0 && !std::get<0>(result.error()).detail.empty() && callbacks == 0,
+          "malformed packet fails explicitly before callback");
     uint8_t response[24];
     Check(recv(pair.server, response, sizeof(response), MSG_DONTWAIT) < 0 &&
               (errno == EAGAIN || errno == EWOULDBLOCK),
           "do not fabricate FINISHED acknowledgement for malformed input");
 }
 
-void TestMalformedPackets() {
+void TestMalformedPackets() noexcept {
     RejectPacket({1, 2, 3}, "reject short InputTransport header");
     auto packet = Key();
     packet.pop_back();
@@ -282,15 +295,15 @@ void TestMalformedPackets() {
     RejectPacket(packet, "reject wrong-direction TIMELINE packet");
 }
 
-void TestBackpressure() {
+void TestBackpressure() noexcept {
     Pair pair;
     const int buffer_size = 1024;
-    Check(setsockopt(pair.channel.fd(), SOL_SOCKET, SO_SNDBUF, &buffer_size, sizeof(buffer_size)) == 0,
+    Check(setsockopt(pair.channel->descriptor(), SOL_SOCKET, SO_SNDBUF, &buffer_size, sizeof(buffer_size)) == 0,
           "limit input return queue for backpressure test");
     std::array<uint8_t, 32> filler{};
     int sent_packets = 0;
     while (sent_packets < 65536) {
-        const ssize_t sent = send(pair.channel.fd(), filler.data(), filler.size(),
+        const ssize_t sent = send(pair.channel->descriptor(), filler.data(), filler.size(),
                                   MSG_DONTWAIT | MSG_NOSIGNAL);
         if (sent < 0) break;
         ++sent_packets;
@@ -299,60 +312,153 @@ void TestBackpressure() {
           "fill socket return queue without blocking");
     pair.send(Key(4321));
     int callbacks = 0;
-    std::string error;
     const int64_t before = Now();
-    Check(pair.channel.drain([&](const auto&) { ++callbacks; return true; }, &error),
+    Check(pair.channel->drain([&](const auto&) noexcept -> InputResult<bool> { ++callbacks; return true; }).has_value(),
           "ACK backpressure is not a transport failure");
-    Check(callbacks == 1 && pair.channel.wantsWrite(), "retain unsent ACK and request POLLOUT");
+    Check(callbacks == 1 && pair.channel->pending_acknowledgement(), "retain unsent ACK and request POLLOUT");
     int received_packets = 0;
     while (recv(pair.server, filler.data(), filler.size(), MSG_DONTWAIT) > 0) ++received_packets;
     Check(received_packets == sent_packets, "remove only test filler packets");
-    Check(pair.channel.drain([&](const auto&) { ++callbacks; return false; }, &error),
+    Check(pair.channel->drain([&](const auto&) noexcept -> InputResult<bool> { ++callbacks; return false; }).has_value(),
           "retry queued ACK when socket becomes writable");
     const int64_t after = Now();
-    Check(callbacks == 1 && !pair.channel.wantsWrite(), "ACK retry never repeats application callback");
+    Check(callbacks == 1 && !pair.channel->pending_acknowledgement(), "ACK retry never repeats application callback");
     CheckAck(pair, 4321, true, before, after);
 }
 
-void TestLifetimeAndErrors() {
+void TestLifetimeAndErrors() noexcept {
     int fds[2];
-    Check(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0, "create wrong-type socket fixture");
-    backend::android17::view::detail::InputChannel channel;
-    std::string error;
-    Check(!channel.adoptSocket(fds[1], "wrong socket", &error), "reject byte-stream input socket");
+    require(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
+    const auto rejected = sdk::view::InputChannel<>::adopt_socket(fds[1], "wrong socket");
+    Check(!rejected && rejected.error().code == Native::Status::invalid_argument(),
+          "reject byte-stream input socket with exact native status");
     Check(fcntl(fds[1], F_GETFD) < 0 && errno == EBADF, "failed adoption closes owned FD");
     close(fds[0]);
-    Check(!channel.drain({}, &error), "unopened channel cannot report successful input processing");
+    sdk::view::InputChannel<> empty;
+    Check(!empty.drain([](const Native::Event&) noexcept -> InputResult<bool> { return false; }),
+          "unopened channel cannot report successful input processing");
 
     Pair pair;
-    const int original = pair.channel.fd();
-    backend::android17::view::detail::InputChannel moved(std::move(pair.channel));
-    Check(pair.channel.fd() == -1 && moved.fd() == original, "move transfers socket ownership");
+    const int original = pair.channel->descriptor();
+    auto borrowed = pair.channel.get();
+    Check(borrowed.descriptor() == original, "view copy preserves identity");
+    auto moved = std::move(pair.channel);
+    Check(!pair.channel->valid() && moved->descriptor() == original, "owner move transfers socket obligation");
     moved.reset();
-    Check(fcntl(original, F_GETFD) < 0 && errno == EBADF, "reset closes input socket");
+    Check(fcntl(original, F_GETFD) < 0 && errno == EBADF, "owner reset closes input socket");
+    // borrowed is deliberately not dereferenced after release; its destructor
+    // does not touch the dead channel and cannot release the FD a second time.
 
     Pair callback_failure;
     callback_failure.send(Key(77));
     const int64_t before = Now();
-    Check(!callback_failure.channel.drain([](const auto&) -> bool {
-        throw std::runtime_error("intentional test failure");
-    }, &error), "surface application callback exception as an input error");
+    const auto result = callback_failure.channel->drain([](const auto&) noexcept -> InputResult<bool> {
+        return std::unexpected(ApplicationFailure{42, "intentional recoverable callback failure"});
+    });
+    Check(!result && result.error().index() == 1 && std::get<1>(result.error()).id == 42,
+          "surface exact application error type and value without transport remapping");
     CheckAck(callback_failure, 77, false, before, Now());
+}
+
+void test_all_bounds() noexcept {
+    for (const auto& full : {Key(), Motion()}) {
+        for (std::size_t size = 0; size < full.size(); ++size) {
+            const auto result = Native::decode_packet(std::span(full).first(size));
+            Check(!result && result.error().code == Native::Status::malformed_packet(),
+                  "every truncated packet prefix rejected before an out-of-bounds read");
+        }
+    }
+    auto packet = Motion(1, 2);
+    packet[448] = 2;
+    RejectPacket(packet, "reject invalid resampled byte in nonprimary pointer");
+    packet = Motion();
+    Put32(packet, 168, 0xffffffffU);
+    RejectPacket(packet, "reject negative pointer ID before shift");
+    packet = Motion();
+    Put32(packet, 12, 0xffffffffU);
+    RejectPacket(packet, "reject overflowing pointer count before size multiplication");
+    packet = Motion(1, 2);
+    Put64(packet, 320, 0xfffffffe00000000ULL); // 31 packed axes
+    RejectPacket(packet, "reject excess axes on nonprimary pointer");
+}
+
+void test_error_results_and_empty_callback() noexcept {
+    const auto unhandled = [](const Native::Event&) noexcept -> InputResult<bool> { return false; };
+    sdk::view::InputChannel<> empty;
+    const auto empty_result = empty.drain(unhandled);
+    Check(!empty_result && empty_result.error().index() == 0 &&
+              std::get<0>(empty_result.error()).code == Native::Status::invalid_state(),
+          "typed unopened-channel failure");
+    const auto negative = sdk::view::InputChannel<>::adopt_socket(-1, "negative");
+    Check(!negative && negative.error().code == Native::Status::invalid_argument(), "typed invalid FD failure");
+    Pair pair;
+    pair.send(Key(71));
+    const auto before = Now();
+    Check(pair.channel->drain(unhandled).has_value(), "explicit unhandled callback accepts transport");
+    CheckAck(pair, 71, false, before, Now());
+    close(std::exchange(pair.server, -1));
+    const auto closed = pair.channel->drain(unhandled);
+    Check(!closed && closed.error().index() == 0 &&
+              std::get<0>(closed.error()).code == Native::Status::peer_closed(), "typed peer-closed receive failure");
+    Pair ack_failure;
+    ack_failure.send(Key(72));
+    const auto failed_ack = ack_failure.channel->drain([&](const auto&) noexcept -> InputResult<bool> {
+        close(std::exchange(ack_failure.server, -1));
+        return true;
+    });
+    Check(!failed_ack && failed_ack.error().index() == 0 &&
+              std::get<0>(failed_ack.error()).code == Native::Status::socket_failure() &&
+              std::get<0>(failed_ack.error()).native_status == EPIPE && ack_failure.channel->pending_acknowledgement(),
+          "failed FINISHED preserves native errno and unsent ACK without SIGPIPE");
+}
+
+void test_delivery_order_and_reentry() noexcept {
+    Pair pair;
+    pair.send(Key(90));
+    pair.send(Key(91));
+    int callbacks = 0;
+    const auto result = pair.channel->drain([&](const Native::Event&) noexcept -> InputResult<bool> {
+        ++callbacks;
+        const auto nested = pair.channel->drain([](const Native::Event&) noexcept -> InputResult<bool> { return true; });
+        Check(!nested && nested.error().index() == 0 &&
+                  std::get<0>(nested.error()).code == Native::Status::invalid_state(),
+              "native outstanding delivery rejects recursive receive before outer ACK");
+        return true;
+    });
+    Check(result && *result == 2 && callbacks == 2, "rejected re-entry leaves outer event order intact");
+    CheckAck(pair, 90, true, 0, Now());
+    CheckAck(pair, 91, true, 0, Now());
+
+    int fds[2];
+    require(socketpair(AF_UNIX, SOCK_SEQPACKET, 0, fds) == 0);
+    auto native = Native::adopt_socket(fds[1], "native delivery");
+    require(native.has_value());
+    const auto packet = Key(92);
+    require(send(fds[0], packet.data(), packet.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(packet.size()));
+    const auto received = (*native)->receive();
+    require(received && received->has_value());
+    auto altered = **received;
+    ++altered.seq;
+    const auto mismatched = (*native)->acknowledge(altered, true);
+    Check(!mismatched && mismatched.error().code == Native::Status::invalid_argument(),
+          "native ACK cannot acknowledge a different sequence");
+    Check((*native)->acknowledge(**received, false).has_value(), "mismatched ACK does not consume outstanding delivery");
+    const auto repeated = (*native)->acknowledge(**received, false);
+    Check(!repeated && repeated.error().code == Native::Status::invalid_state(), "native delivery can be acknowledged only once");
+    close(fds[0]);
 }
 
 }  // namespace
 
-int main() {
-    try {
-        TestKeyAndAck();
-        TestEventKinds();
-        TestMalformedPackets();
-        TestBackpressure();
-        TestLifetimeAndErrors();
-    } catch (const std::exception& exception) {
-        std::fprintf(stderr, "Test infrastructure failed: %s\n", exception.what());
-        return 2;
-    }
+int main() noexcept {
+    TestKeyAndAck();
+    TestEventKinds();
+    TestMalformedPackets();
+    TestBackpressure();
+    TestLifetimeAndErrors();
+    test_all_bounds();
+    test_error_results_and_empty_callback();
+    test_delivery_order_and_reentry();
     std::printf("input_channel_test: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

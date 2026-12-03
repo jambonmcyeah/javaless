@@ -4,6 +4,7 @@
 #include <backend/contracts/hardware/hardware_buffer.hpp>
 #include <backend/contracts/media/audio.hpp>
 #include <backend/contracts/os/parcel.hpp>
+#include <backend/contracts/view/input_channel.hpp>
 
 namespace backend::contracts {
 
@@ -13,6 +14,6 @@ namespace backend::contracts {
 template<class Provider>
 concept Backend = content::ContextProvider<Provider> ||
     hardware::HardwareBufferProvider<Provider> || os::ParcelProvider<Provider> ||
-    media::Audio::Provider<Provider>;
+    media::Audio::Provider<Provider> || view::InputChannel::Provider<Provider>;
 
 } // namespace backend::contracts
