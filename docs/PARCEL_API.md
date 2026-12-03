@@ -168,6 +168,15 @@ failure can follow earlier successfully read elements; the error and shared
 cursor retain the backend's actual failure position. The frontend adds no
 rollback or extra native owner.
 
+Array calls implemented by the native API live in
+`src/platform/ndk/parcel/parcel_arrays.cpp`: numeric/byte array reads and writes,
+the native allocation callbacks, and string-array writes. Shared array-length
+preflight and string-array decoding live in
+`src/platform/common/parcel/parcel_arrays.cpp`. They compose checked Parcel
+operations without direct NDK calls or Android-version-specific layouts. In
+particular, reading each string through the checked scalar operation preserves
+the distinction between a malformed string and a valid null string.
+
 Boolean arrays are not included in this capability yet. The scalar Boolean
 operation remains available; this API does not imply a contiguous
 `std::vector<bool>` buffer or a compatible Boolean-array view.

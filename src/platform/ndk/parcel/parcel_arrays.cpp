@@ -1,6 +1,5 @@
 #include <javaless/backend/ndk/parcel.hpp>
 
-#include <algorithm>
 #include <limits>
 #include <utility>
 
@@ -49,29 +48,6 @@ const char* string_element(const void* context, std::size_t index, std::int32_t*
 
 } // namespace
 
-ParcelResult<std::int32_t> ParcelReader::array_length(
-    std::size_t max_elements, std::int32_t minimum_element_bytes) noexcept {
-    const auto start = require_bytes(4);
-    if (!start) return std::unexpected(start.error());
-    const auto length = read_i32();
-    if (!length) return std::unexpected(length.error());
-    const auto rewind = set_position(*start);
-    if (!rewind) return std::unexpected(rewind.error());
-    if (*length < -1) {
-        return error(ParcelErrorCode::invalid_data(), STATUS_BAD_VALUE, *start,
-                     "Parcel array has an invalid negative length");
-    }
-    if (*length >= 0 && static_cast<std::size_t>(*length) > max_elements) {
-        return error(ParcelErrorCode::allocation_limit(), STATUS_NO_MEMORY, *start,
-                     "Parcel array exceeds the element allocation limit");
-    }
-    const auto payload = *length < 0 ? std::int64_t{0}
-        : static_cast<std::int64_t>(*length) * minimum_element_bytes;
-    const auto extent = require_bytes(4 + ((payload + 3) & ~std::int64_t{3}));
-    if (!extent) return std::unexpected(extent.error());
-    return *length;
-}
-
 template<detail::ParcelArrayElement T, auto Read>
 ParcelResult<std::optional<std::vector<T>>> ParcelReader::read_array(std::size_t max_elements) noexcept {
     const auto length = array_length(max_elements, sizeof(T));
@@ -102,28 +78,6 @@ ParcelResult<std::optional<std::vector<double>>> ParcelReader::read_double_array
 }
 ParcelResult<std::optional<std::vector<std::int8_t>>> ParcelReader::read_byte_array(std::size_t limit) noexcept {
     return read_array<std::int8_t, AParcel_readByteArray>(limit);
-}
-
-ParcelResult<std::optional<std::vector<std::optional<std::string>>>> ParcelReader::read_string_array(
-    std::size_t max_elements, std::size_t max_string_bytes, std::size_t max_total_bytes) noexcept {
-    // Each element needs at least its four-byte nullable string length. Use
-    // the checked scalar string operation because NDK's array reader inherits
-    // readString's malformed-input-as-null behavior for individual strings.
-    const auto count = array_length(max_elements, 4);
-    if (!count) return std::unexpected(count.error());
-    const auto consumed_count = read_i32();
-    if (!consumed_count) return std::unexpected(consumed_count.error());
-    if (*count == -1) return std::nullopt;
-    std::vector<std::optional<std::string>> values;
-    values.reserve(static_cast<std::size_t>(*count));
-    std::size_t remaining = max_total_bytes;
-    for (std::int32_t index = 0; index < *count; ++index) {
-        auto value = read_string(std::min(max_string_bytes, remaining));
-        if (!value) return std::unexpected(value.error());
-        if (*value) remaining -= (*value)->size();
-        values.push_back(std::move(*value));
-    }
-    return std::optional{std::move(values)};
 }
 
 template<detail::ParcelArrayElement T, auto Write>
