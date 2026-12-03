@@ -35,7 +35,8 @@ The implemented type-level compositions are `backend::ndk::NdkBackend` and
 adapter is a test-only legacy fixture. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 for the dependency and process boundaries, and the
 [Parcel](docs/PARCEL_API.md), [Bundle](docs/ANDROID17_BUNDLE_CODEC.md),
-[Audio](docs/AUDIO.md), and [HardwareBuffer](docs/HARDWARE_BUFFERS.md) guides for
+[Audio](docs/AUDIO.md), [Looper](docs/LOOPER_API.md), and
+[HardwareBuffer](docs/HARDWARE_BUFFERS.md) guides for
 implemented component behavior.
 
 **The archived x86_64 APK variants passed a real Android 17 emulator run:** launch,
@@ -379,7 +380,7 @@ read-only platform flags are retained in `evidence/release-restart-flags.txt`.
 | `src/backend/android17/os/bundle_codec.cpp` | Bounded Java Bundle decoding through the selected Parcel codec association |
 | `src/sdk/`, `include/sdk/` | Shared frontend lifecycle, canvas, configuration, and public policy |
 | `include/core/`, `include/backend/contracts/` | Neutral values/ownership and portable subsystem contracts |
-| `src/backend/ndk/`, `include/backend/ndk/` | Stable native Parcel, Audio, and HardwareBuffer components |
+| `src/backend/ndk/`, `include/backend/ndk/` | Stable native Parcel, Audio, Looper, and HardwareBuffer components |
 | `src/backend/common/os/` | Shared Parcel operation composition without versioned wire assumptions |
 | `examples/demo/main.cpp` | Demo activity, drawing, and touch policy |
 | `tools/run_device.py` | Emulator/device evidence collection and interaction checks |

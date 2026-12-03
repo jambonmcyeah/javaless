@@ -2,6 +2,7 @@
 
 #include <backend/ndk/hardware/hardware_buffer.hpp>
 #include <backend/ndk/media/audio.hpp>
+#include <backend/ndk/os/looper.hpp>
 #include <backend/ndk/os/parcel.hpp>
 
 namespace backend::ndk {
@@ -10,6 +11,7 @@ namespace backend::ndk {
 struct NdkBackend final {
     using HardwareBuffer = hardware::HardwareBuffer;
     using Audio = media::Audio;
+    using Looper = os::Looper;
     using Parcel = os::Parcel;
 };
 

@@ -50,6 +50,7 @@ PY
 bash .github/scripts/bazel-ci.sh build --config="$native_config" \
   //:apks //:android17_parcel_codecs \
   //third_party/aosp_binder:binder_services //:aaudio_native_compile_test //:backend_composition_native_compile_test \
+  //:looper_native_compile_test \
   --build_event_json_file="$PWD/$output/bazel-events.json" \
   2>&1 | tee "$output/build.log"
 python3 - "$output" <<'PY'

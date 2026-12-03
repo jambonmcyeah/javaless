@@ -36,11 +36,11 @@ INCLUDE = re.compile(r'^\s*#\s*include\s*([<"])([^>"]+)[>"]', re.MULTILINE)
 INCLUDE_DIRECTIVE = re.compile(r"^\s*#\s*include\b[^\n]*", re.MULTILINE)
 PRIVATE_NAME = re.compile(
     r"\b(?:JNIEnv|jobject|jclass|jmethodID|jfieldID|jstring|AIBinder|AParcel|"
-    r"ANativeWindow|AHardwareBuffer|AAudioStream|AAudioStreamBuilder|__ANDROID_API__|SDK_INT)\b|"
+    r"ANativeWindow|AHardwareBuffer|AAudioStream|AAudioStreamBuilder|ALooper(?:_[A-Za-z0-9_]+)?|__ANDROID_API__|SDK_INT)\b|"
     r"\b(?:art|LIEF|llvm)::|\bbackend::android\d+::"
 )
 NDK_OPERATION = re.compile(
-    r"\b(?:AParcel|AIBinder|ANativeWindow|AHardwareBuffer|AAudio[A-Za-z0-9]*)_"
+    r"\b(?:AParcel|AIBinder|ANativeWindow|AHardwareBuffer|AAudio[A-Za-z0-9]*|ALooper)_"
     r"[A-Za-z0-9_]+\b"
 )
 
