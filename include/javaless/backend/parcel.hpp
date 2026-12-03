@@ -29,102 +29,73 @@ concept ParcelErrorCode = ClosedCode<Code> && requires {
 
 template<class Value>
 concept ParcelError = requires(const Value& error) {
-    typename Value::Code;
-    requires ParcelErrorCode<typename Value::Code>;
-    { error.code } -> std::same_as<const typename Value::Code&>;
+    requires ParcelErrorCode<decltype(Value::code)>;
+    { error.code } -> std::same_as<const decltype(Value::code)&>;
     { error.native_status } -> std::same_as<const std::int32_t&>;
     { error.position } -> std::same_as<const std::int32_t&>;
     { error.detail } -> std::same_as<const char* const&>;
     { error.message() } noexcept -> std::same_as<std::string_view>;
 };
 
+// One Parcel component owns the shared cursor and provides both read and write
+// operations. Providers cannot assemble unrelated reader/writer types or expose
+// only one half of the scalar/array contract.
 template<class View>
 concept Parcel = Reference<View> &&
-    requires(std::span<const std::uint8_t> bytes) {
+    requires(const View& parcel, std::span<const std::uint8_t> bytes,
+             std::int32_t position, std::size_t maximum,
+             std::optional<std::string_view> text,
+             std::optional<std::span<const std::int32_t>> ints,
+             std::optional<std::span<const std::int64_t>> longs,
+             std::optional<std::span<const float>> floats,
+             std::optional<std::span<const double>> doubles,
+             std::optional<std::span<const std::int8_t>> signed_bytes,
+             std::optional<std::span<const std::optional<std::string_view>>> strings) {
         typename View::Error;
         requires ParcelError<typename View::Error>;
         { View::create() } noexcept -> std::same_as<std::expected<owned<View>, typename View::Error>>;
         { View::from_bytes(bytes) } noexcept -> std::same_as<std::expected<owned<View>, typename View::Error>>;
+        { parcel.position() } noexcept -> std::same_as<std::int32_t>;
+        { parcel.size() } noexcept -> std::same_as<std::int32_t>;
+        { parcel.set_position(position) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
+        { parcel.skip_bytes(std::int64_t{}) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
+        { parcel.read_i32() } noexcept -> std::same_as<std::expected<std::int32_t, typename View::Error>>;
+        { parcel.read_i64() } noexcept -> std::same_as<std::expected<std::int64_t, typename View::Error>>;
+        { parcel.read_bool() } noexcept -> std::same_as<std::expected<bool, typename View::Error>>;
+        { parcel.read_float() } noexcept -> std::same_as<std::expected<float, typename View::Error>>;
+        { parcel.read_double() } noexcept -> std::same_as<std::expected<double, typename View::Error>>;
+        { parcel.read_string(maximum) } noexcept -> std::same_as<std::expected<std::optional<std::string>, typename View::Error>>;
+        { parcel.write_i32(position) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
+        { parcel.write_i64(std::int64_t{}) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
+        { parcel.write_bool(bool{}) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
+        { parcel.write_float(float{}) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
+        { parcel.write_double(double{}) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
+        { parcel.write_string(text, maximum) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
+        { parcel.read_i32_array(maximum) } noexcept ->
+            std::same_as<std::expected<std::optional<std::vector<std::int32_t>>, typename View::Error>>;
+        { parcel.read_i64_array(maximum) } noexcept ->
+            std::same_as<std::expected<std::optional<std::vector<std::int64_t>>, typename View::Error>>;
+        { parcel.read_float_array(maximum) } noexcept ->
+            std::same_as<std::expected<std::optional<std::vector<float>>, typename View::Error>>;
+        { parcel.read_double_array(maximum) } noexcept ->
+            std::same_as<std::expected<std::optional<std::vector<double>>, typename View::Error>>;
+        { parcel.read_byte_array(maximum) } noexcept ->
+            std::same_as<std::expected<std::optional<std::vector<std::int8_t>>, typename View::Error>>;
+        { parcel.read_string_array(maximum, maximum, maximum) } noexcept ->
+            std::same_as<std::expected<std::optional<std::vector<std::optional<std::string>>>, typename View::Error>>;
+        { parcel.write_i32_array(ints, maximum) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
+        { parcel.write_i64_array(longs, maximum) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
+        { parcel.write_float_array(floats, maximum) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
+        { parcel.write_double_array(doubles, maximum) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
+        { parcel.write_byte_array(signed_bytes, maximum) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
+        { parcel.write_string_array(strings, maximum, maximum, maximum) } noexcept ->
+            std::same_as<std::expected<void, typename View::Error>>;
     };
-
-template<class Reader, class View>
-concept ParcelReader = Parcel<View> &&
-    std::is_nothrow_constructible_v<Reader, View> &&
-    std::is_nothrow_destructible_v<Reader> &&
-    requires(Reader& reader, const Reader& constant, std::int32_t position, std::size_t maximum) {
-        typename Reader::Error;
-        requires std::same_as<typename Reader::Error, typename View::Error>;
-        { constant.position() } noexcept -> std::same_as<std::int32_t>;
-        { constant.size() } noexcept -> std::same_as<std::int32_t>;
-        { reader.set_position(position) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
-        { reader.skip_bytes(std::int64_t{}) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
-        { reader.read_i32() } noexcept -> std::same_as<std::expected<std::int32_t, typename View::Error>>;
-        { reader.read_i64() } noexcept -> std::same_as<std::expected<std::int64_t, typename View::Error>>;
-        { reader.read_bool() } noexcept -> std::same_as<std::expected<bool, typename View::Error>>;
-        { reader.read_float() } noexcept -> std::same_as<std::expected<float, typename View::Error>>;
-        { reader.read_double() } noexcept -> std::same_as<std::expected<double, typename View::Error>>;
-        { reader.read_string(maximum) } noexcept -> std::same_as<std::expected<std::optional<std::string>, typename View::Error>>;
-    };
-
-template<class Writer, class View>
-concept ParcelWriter = Parcel<View> &&
-    std::is_nothrow_constructible_v<Writer, View> &&
-    std::is_nothrow_destructible_v<Writer> &&
-    requires(Writer& writer, const Writer& constant, std::int32_t position,
-             std::optional<std::string_view> text, std::size_t maximum) {
-        typename Writer::Error;
-        requires std::same_as<typename Writer::Error, typename View::Error>;
-        { constant.position() } noexcept -> std::same_as<std::int32_t>;
-        { constant.size() } noexcept -> std::same_as<std::int32_t>;
-        { writer.set_position(position) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
-        { writer.write_i32(position) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
-        { writer.write_i64(std::int64_t{}) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
-        { writer.write_bool(bool{}) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
-        { writer.write_float(float{}) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
-        { writer.write_double(double{}) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
-        { writer.write_string(text, maximum) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
-    };
-
-// Array operations are an optional component capability. A primitive-only
-// provider remains a valid ParcelProvider; reads and writes are independent.
-template<class Reader, class View>
-concept ParcelArrayReader = ParcelReader<Reader, View> && requires(Reader& reader, std::size_t limit) {
-    { reader.read_i32_array(limit) } noexcept ->
-        std::same_as<std::expected<std::optional<std::vector<std::int32_t>>, typename View::Error>>;
-    { reader.read_i64_array(limit) } noexcept ->
-        std::same_as<std::expected<std::optional<std::vector<std::int64_t>>, typename View::Error>>;
-    { reader.read_float_array(limit) } noexcept ->
-        std::same_as<std::expected<std::optional<std::vector<float>>, typename View::Error>>;
-    { reader.read_double_array(limit) } noexcept ->
-        std::same_as<std::expected<std::optional<std::vector<double>>, typename View::Error>>;
-    { reader.read_byte_array(limit) } noexcept ->
-        std::same_as<std::expected<std::optional<std::vector<std::int8_t>>, typename View::Error>>;
-    { reader.read_string_array(limit, limit, limit) } noexcept ->
-        std::same_as<std::expected<std::optional<std::vector<std::optional<std::string>>>, typename View::Error>>;
-};
-
-template<class Writer, class View>
-concept ParcelArrayWriter = ParcelWriter<Writer, View> && requires(Writer& writer, std::size_t limit,
-    std::optional<std::span<const std::int32_t>> ints,
-    std::optional<std::span<const std::int64_t>> longs,
-    std::optional<std::span<const float>> floats,
-    std::optional<std::span<const double>> doubles,
-    std::optional<std::span<const std::int8_t>> bytes,
-    std::optional<std::span<const std::optional<std::string_view>>> strings) {
-    { writer.write_i32_array(ints, limit) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
-    { writer.write_i64_array(longs, limit) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
-    { writer.write_float_array(floats, limit) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
-    { writer.write_double_array(doubles, limit) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
-    { writer.write_byte_array(bytes, limit) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
-    { writer.write_string_array(strings, limit, limit, limit) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
-};
 
 template<class Provider>
 concept ParcelProvider = requires {
     typename Provider::Parcel;
     requires Parcel<typename Provider::Parcel>;
-    requires ParcelReader<typename Provider::Parcel::Reader, typename Provider::Parcel>;
-    requires ParcelWriter<typename Provider::Parcel::Writer, typename Provider::Parcel>;
 };
 
 } // namespace jl::backend

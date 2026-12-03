@@ -26,8 +26,6 @@ using Codec = jl::backend::android17::ParcelCodec<std::optional<Bundle>>;
 using FormatError = jl::backend::android17::BundleError;
 using FormatCode = jl::backend::android17::BundleErrorCode;
 using Parcel = jl::backend::ndk::Parcel;
-using Reader = jl::backend::ndk::ParcelReader;
-using Writer = jl::backend::ndk::ParcelWriter;
 using TransportError = jl::backend::ndk::ParcelError;
 
 int checks = 0;
@@ -58,17 +56,17 @@ void put(std::expected<void, TransportError> result) noexcept { require(result.h
 
 struct Fixture {
     jl::owned<Parcel> owner = take(Parcel::create());
-    [[nodiscard]] Writer writer() noexcept { return Writer(owner.get()); }
-    [[nodiscard]] Reader reader(std::int32_t position = 0) noexcept {
+    [[nodiscard]] Parcel writer() noexcept { return Parcel(owner.get()); }
+    [[nodiscard]] Parcel reader(std::int32_t position = 0) noexcept {
         auto view = writer();
         put(view.set_position(position));
-        return Reader(owner.get());
+        return Parcel(owner.get());
     }
 };
 
 struct Frame { std::int32_t start; std::int32_t payload; };
 
-[[nodiscard]] Frame begin(Writer& writer, std::int32_t entries) noexcept {
+[[nodiscard]] Frame begin(Parcel& writer, std::int32_t entries) noexcept {
     const auto start = writer.position();
     put(writer.write_i32(0));
     put(writer.write_i32(0x4c444e42));
@@ -77,7 +75,7 @@ struct Frame { std::int32_t start; std::int32_t payload; };
     return {start, payload};
 }
 
-void end(Writer& writer, Frame frame, bool has_intent = false) noexcept {
+void end(Parcel& writer, Frame frame, bool has_intent = false) noexcept {
     const auto position = writer.position();
     put(writer.set_position(frame.start));
     put(writer.write_i32(position - frame.payload));
@@ -85,17 +83,17 @@ void end(Writer& writer, Frame frame, bool has_intent = false) noexcept {
     put(writer.write_bool(has_intent));
 }
 
-void key(Writer& writer, std::optional<std::string_view> name, std::int32_t tag) noexcept {
+void key(Parcel& writer, std::optional<std::string_view> name, std::int32_t tag) noexcept {
     put(writer.write_string(name));
     put(writer.write_i32(tag));
 }
 
-void int_array(Writer& writer, std::span<const std::int32_t> values) noexcept {
+void int_array(Parcel& writer, std::span<const std::int32_t> values) noexcept {
     put(writer.write_i32(static_cast<std::int32_t>(values.size())));
     for (const auto value : values) put(writer.write_i32(value));
 }
 
-void check_format(const std::expected<Codec::Value, Codec::Error>& result,
+void check_format(const std::expected<std::optional<Bundle>, Codec::Error>& result,
                   FormatCode code, const char* detail) noexcept {
     const auto* failure = !result ? std::get_if<FormatError>(&result.error()) : nullptr;
     check(failure != nullptr && failure->code == code, detail);
@@ -120,9 +118,9 @@ void nullable_empty_and_frontend() noexcept {
     using Provider = jl::testing::BundleProvider;
     using PublicBundle = jl::os::Bundle<Provider>;
     static_assert(std::same_as<PublicBundle, Bundle>);
-    static_assert(jl::backend::ParcelReadable<Provider, std::optional<PublicBundle>>);
-    static_assert(!jl::backend::ParcelWritable<Provider, std::optional<PublicBundle>>);
-    static_assert(!jl::backend::ParcelReadable<Provider, Bundle>);
+    static_assert(jl::backend::ParcelReadable<std::optional<PublicBundle>, Provider>);
+    static_assert(!jl::backend::ParcelWritable<std::optional<PublicBundle>, Provider>);
+    static_assert(!jl::backend::ParcelReadable<Bundle, Provider>);
     static_assert(jl::backend::ClosedCode<FormatCode>);
     auto owner = take(jl::os::Parcel<Provider>::obtain());
     put(owner->write_int(4));
@@ -292,7 +290,7 @@ void duplicates_and_truncation() noexcept {
     require(AParcel_marshal(fixture.owner.get().native_handle(), bytes.data(), 0, bytes.size()) == STATUS_OK);
     for (std::size_t count = 0; count < bytes.size(); count += 4) {
         auto owner = take(Parcel::from_bytes(std::span(bytes).first(count)));
-        Reader reader(owner.get());
+        Parcel reader(owner.get());
         const auto result = Codec::read(reader);
         check(!result, "every aligned truncated frame prefix rejected");
         check(reader.position() == 0, "truncated frame restores original cursor");
@@ -311,7 +309,7 @@ void duplicates_and_truncation() noexcept {
     check(reader.position() == 0, "cross-frame value read restores cursor");
 }
 
-void nested(Writer& writer, int depth) noexcept {
+void nested(Parcel& writer, int depth) noexcept {
     const auto frame = begin(writer, depth > 1 ? 1 : 0);
     if (depth > 1) {
         key(writer, "child", 3);

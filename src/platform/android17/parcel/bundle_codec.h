@@ -1,6 +1,7 @@
 #pragma once
 
 #include <javaless/backend/ndk/parcel.hpp>
+#include <javaless/backend/parcel_codec.hpp>
 #include <javaless/core/bundle_data.hpp>
 
 #include <cstdint>
@@ -27,8 +28,7 @@ private:
 };
 
 struct BundleError {
-    using Code = BundleErrorCode;
-    Code code;
+    BundleErrorCode code;
     std::int32_t position;
     std::optional<std::int32_t> value_tag;
     const char* detail;
@@ -38,7 +38,7 @@ struct BundleError {
     }
 };
 
-template<class T>
+template<backend::ParcelValue T>
 struct ParcelCodec;
 
 // This codec decodes the explicitly supported Java Bundle subset into actual
@@ -46,10 +46,9 @@ struct ParcelCodec;
 // writer, generated-code ABI, Configuration layout, or success-returning skip.
 template<>
 struct ParcelCodec<std::optional<core::BundleData>> final {
-    using Value = std::optional<core::BundleData>;
     using Error = std::variant<ndk::ParcelError, BundleError>;
 
-    [[nodiscard]] static std::expected<Value, Error> read(ndk::ParcelReader& reader) noexcept;
+    [[nodiscard]] static std::expected<std::optional<core::BundleData>, Error> read(ndk::Parcel& parcel) noexcept;
 };
 
 } // namespace jl::backend::android17
