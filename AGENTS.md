@@ -23,16 +23,28 @@
   parallel checker, AST framework, or dependency solely for these checks.
   Checker work must not block product work; the rule applies even when a check
   is unavailable or cannot enforce a particular part of the policy.
-- Keep the portable public SDK in `include/javaless/` and its implementation in
-  `src/sdk/`. Neither may depend on Android private interfaces, JNI, ART DEX APIs, LLVM,
-  platform headers, transaction numbers, or device-specific Parcel layouts.
-- The SDK has two logical layers: a shared frontend and a lean version-specific
-  backend. Frontend APIs, policies, ownership, errors, and stable NDK wrappers
-  are shared across Android versions. A backend owns only the version-specific
-  protocol, discovery, and private platform adaptation. Implement Android 17
-  only for now; keep a narrow contract so later backends reuse the frontend.
-  Do not add speculative implementations for other Android versions or spread
-  version switches through shared APIs.
+- Keep shared frontend headers in `include/javaless/` outside `backend/`, with
+  shared implementation in `src/sdk/`. Frontend code depends only on neutral
+  core values, backend contracts, and other frontend code. The single
+  `backend/selected.hpp` configuration boundary may include the selected
+  implementation; frontend code must not otherwise include concrete backends,
+  platform headers, JNI, ART DEX APIs, LLVM, transaction numbers, or device wire
+  layouts. Neutral contracts live directly under `include/javaless/backend/`;
+  concrete implementation headers live in its backend-specific subdirectories.
+- The SDK has a shared frontend and compile-time-selected backends. Stable NDK
+  wrappers are reusable backend implementations, separate from Android 17's
+  version-specific protocol, discovery, and private adaptation. JNI is also a
+  version-independent backend option, with further work remaining lower
+  priority. Implement Android 17 only for private framework integration; do not
+  spread version switches through shared code or invent other version backends.
+- Select one `jl::DefaultBackend` composition consistently throughout each
+  executable or library. Its `Context`, `HardwareBuffer`, and `Parcel` aliases
+  satisfy `jl::backend::Backend`; use `void` for unavailable components and
+  constrain each frontend to the component it uses. Calls go directly to the
+  selected component, without provider instances, function tables, or virtual
+  backend dispatch. Keep frontend and backend semantic values/errors as
+  distinct domain-tagged types with explicit mappings. These are requirements
+  for the new component API; migrate legacy callers incrementally.
 - Aim for **zero-cost abstractions**: callers should not pay for unused
   features, and a useful abstraction should compile to the equivalent direct
   operation where practical. Prefer value types, RAII, views and compile-time
@@ -59,9 +71,10 @@
   `std::expected<T, E>`; when an operation has several distinct error types,
   use `std::variant<...>` as `E`. Do not collapse typed failures into exceptions
   or a universal string-only error.
-- Public C++ wrappers around stable NDK APIs belong in `include/javaless/ndk/`,
-  with implementations in `src/platform/ndk/`. Prefer these wrappers whenever
-  an existing usable NDK API supplies the required operation.
+- New C++ wrappers around stable NDK APIs belong in
+  `include/javaless/backend/ndk/`, with implementations in `src/platform/ndk/`.
+  Prefer these backends whenever an existing usable NDK API supplies the
+  operation. The old `include/javaless/ndk/` path remains only during migration.
 - Isolate Android-version-specific code under `src/platform/android17/`,
   including bootstrap discovery, private Binder adapters, wire formats, AIDL
   snapshots, input transport, private ABI assumptions, and source locks.
