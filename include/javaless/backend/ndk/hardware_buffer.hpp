@@ -88,8 +88,8 @@ public:
     [[clang::always_inline]] inline void copy_assign(HardwareBuffer& source) noexcept {
         auto* next = source.buffer_;
         if (next) AHardwareBuffer_acquire(next);
-        release();
-        buffer_ = next;
+        auto* previous = std::exchange(buffer_, next);
+        if (previous) AHardwareBuffer_release(previous);
     }
 
     [[nodiscard]] static Result<owned<HardwareBuffer>> allocate(

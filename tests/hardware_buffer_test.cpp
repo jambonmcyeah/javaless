@@ -257,6 +257,7 @@ struct FakeNdk {
     int release_fence = -1;
     bool null_mapping = false;
     std::optional<std::uint32_t> forced_stride;
+    void (*release_observer)(AHardwareBuffer*) noexcept = nullptr;
 } fake;
 int checks = 0;
 void check(bool condition, const char* message) noexcept {
@@ -427,6 +428,16 @@ void format_and_usage_validation() noexcept {
     empty.release();
 }
 
+jl::owned<jl::backend::ndk::HardwareBuffer>* reentrant_destination = nullptr;
+AHardwareBuffer* reentrant_source = nullptr;
+
+void observe_copy_cleanup(AHardwareBuffer* previous) noexcept {
+    check(previous != reentrant_source, "copy cleanup released the incoming native identity");
+    check(reentrant_destination->get().native_handle() == reentrant_source,
+        "copy assignment did not publish the new identity before old cleanup");
+    reentrant_destination->reset();
+}
+
 void owning_copy_and_assignment() noexcept {
     reset();
     {
@@ -453,6 +464,20 @@ void owning_copy_and_assignment() noexcept {
             "independent owning copies did not retain independent references");
     }
     check(fake.live_buffers == 0, "owning copies leaked buffer references");
+    reset();
+    {
+        auto source = native_buffer();
+        auto destination = native_buffer();
+        reentrant_source = source->native_handle();
+        reentrant_destination = &destination;
+        fake.release_observer = observe_copy_cleanup;
+        destination = source;
+        check(!destination->native_handle() && source->native_handle()->references == 1,
+            "copy assignment overwrote reentrant cleanup or retained a released reference");
+        reentrant_destination = nullptr;
+        reentrant_source = nullptr;
+    }
+    check(fake.live_buffers == 0, "reentrant copy assignment leaked a native reference");
     reset();
     {
         auto left_buffer = native_buffer();
@@ -656,6 +681,7 @@ void AHardwareBuffer_acquire(AHardwareBuffer* buffer) noexcept {
 
 void AHardwareBuffer_release(AHardwareBuffer* buffer) noexcept {
     ++fake.release_calls;
+    if (auto observer = std::exchange(fake.release_observer, nullptr)) observer(buffer);
     if (--buffer->references == 0) {
         --fake.live_buffers;
         delete buffer;
