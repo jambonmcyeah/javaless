@@ -6,6 +6,7 @@
 
 #include <expected>
 #include <memory>
+#include <utility>
 
 namespace jl::app {
 
@@ -16,6 +17,7 @@ template<backend::Backend T = DefaultBackend>
     requires backend::ContextProvider<T>
 class Activity {
 public:
+    using Provider = T;
     using Error = typename content::Context<T>::Error;
     template<class Value> using Result = std::expected<Value, Error>;
     using Status = Result<void>;
@@ -37,5 +39,17 @@ public:
 template<backend::Backend T = DefaultBackend>
     requires backend::ContextProvider<T>
 [[nodiscard]] int run(int argc, char** argv, std::unique_ptr<Activity<T>> activity) noexcept;
+
+// Preserve the derived application type at the call site, then transfer its
+// ownership through the chosen callback interface at the platform boundary.
+template<class Application>
+    requires requires { typename Application::Provider; } &&
+        backend::ContextProvider<typename Application::Provider> &&
+        std::derived_from<Application, Activity<typename Application::Provider>> &&
+        (!std::same_as<Application, Activity<typename Application::Provider>>)
+[[nodiscard]] int run(int argc, char** argv, std::unique_ptr<Application> activity) noexcept {
+    using Provider = typename Application::Provider;
+    return run<Provider>(argc, argv, std::unique_ptr<Activity<Provider>>{std::move(activity)});
+}
 
 } // namespace jl::app

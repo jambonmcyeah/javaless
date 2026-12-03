@@ -42,7 +42,7 @@ or every Android framework class.
 
 **Wrap existing public NDK APIs in C++ first.** Reusable NDK implementations
 belong in `src/platform/ndk/`; public wrappers belong in
-`include/javaless/ndk/`. They provide ownership and error handling around the
+`include/javaless/backend/ndk/`. They provide ownership and error handling around the
 existing APIs, rather than reimplementing their Binder protocols. Version-neutral
 SDK domains compose these wrappers. Android 17 private Binder transactions,
 Parcel layouts, input-channel transport and private platform symbols belong in
@@ -77,6 +77,45 @@ Stable NDK handles remain ordinary runtime dependencies. AOSP DEX and LLVM belon
 the pre-exec discovery/compiler path; neither becomes a post-exec interpreter,
 compiler service, or JNI substitute. The SDK and its SDL backend are C++26; SDL's
 existing portable C implementation need not be rewritten in C++.
+
+## Current implementation and next work
+
+The original acceptance matrix below retains its explicitly identified
+experimental baseline. The following source audit is newer: it covers the
+owned/view API and shared contracts at
+[`95f9d1c`](https://github.com/jambonmcyeah/javaless/tree/95f9d1c33e719d06099b4c1d79e4fdcfad212826),
+plus the static application frontend described in [ACTIVITY.md](ACTIVITY.md).
+It records implementation work, not completed SDL or device acceptance.
+
+| Slice | Implemented mechanism | Remaining acceptance gap |
+| --- | --- | --- |
+| Ownership and selected components | `owned<T>`, copied reference views, closed factory codes, associated exported values, and per-component concepts | Every newly added subsystem still needs a usable backend and failure/lifetime tests; a concept or capability name supplies no service implementation. |
+| Parcel | Shared NDK Parcel owner/view, reader and writer, plus Android-specific wire/reader integration | Schema coverage and host fixtures do not establish service behavior, permissions, or OEM runtime compatibility. |
+| Hardware buffers | Native allocation, CPU RGBA mapping, release fences and typed frontend views | A submitted hardware buffer is not a producer `ANativeWindow`, an EGL surface, or a Vulkan swapchain. |
+| Application frontend | Static Context/Window views, provider-typed application callbacks, lifecycle sequencing and a borrowed RGBA frame descriptor | The integration must supply the selected component, keep its state alive and preserve thread affinity, wakeups and teardown. Host tests do not prove Android lifecycle acceptance. |
+| Input | Existing framework transport exposes selected key fields and first-pointer motion | Complete pointer IDs/history, device identity, scancodes/modifiers, mouse/pen/buttons/scroll, capture policy and IME remain required. |
+| Device and service APIs | No complete SDL-facing audio, sensor, camera, controller/HID, storage/provider, clipboard or permission implementation is established by this audit baseline | Implement the real native operations, service policy, asynchronous results and teardown behavior for each matrix row. Separate feature branches may develop these without changing this baseline's status. |
+| SDL integration | The upstream source and full acceptance scope are pinned | There is no SDL backend target or passing SDL conformance run in this audit. |
+
+The next coherent waves are:
+
+1. Complete the selected application component and runtime integration. Preserve
+   ordered lifecycle, failure propagation, deferred redraws, a wakeable event
+   loop, and state lifetime through destruction. The static frontend is part of
+   this wave; it does not add a rendering engine.
+2. Establish a real native-window producer path and complete input delivery.
+   Exercise EGL/Vulkan creation, resize and loss with that window. Deliver all
+   motion pointers and devices before claiming SDL input parity; IME needs a
+   separate framework-service contract.
+3. Implement usable public-NDK device slices, starting with audio, sensors and
+   camera, together with their permission, routing, cancellation and callback
+   requirements. Reuse those operations in the SDL integration.
+4. Add the remaining framework-service slices: text input, providers/dialogs,
+   clipboard, permissions, controllers/HID/haptics and system metadata. Use
+   generated/discovered contracts only where public native APIs are insufficient.
+5. Build the pinned SDL backend and collect the per-row device evidence below.
+   Do not count a framework JAR, host fake, successful compilation or APK
+   packaging as a completed device behavior.
 
 ## Java interoperability boundary
 
@@ -144,9 +183,12 @@ orientation hooks instead of rewriting the media stack.
 
 ## Public contract rules
 
-- Resource ownership is explicit. Windows, streams, descriptors, buffers and
-  subscriptions use move-only RAII handles; borrowed native handles have a
-  documented lifetime. Acquire/release pairing belongs in wrappers, not callers.
+- Resource ownership is explicit. SDK resource objects are copied reference
+  views; `owned<View>` holds cleanup responsibility and calls `release()`.
+  Factories return owned views, borrowing does not extend lifetimes, and explicit
+  detach transfers cleanup responsibility. Owning copy is available only through
+  a view's deliberate copy hooks; fallible duplication returns `expected`.
+  See [OWNERSHIP.md](OWNERSHIP.md).
 - Use `std::expected<T, Error>` for fallible synchronous operations and typed
   outcomes for asynchronous operations. Unsupported, permission denied,
   disconnected, canceled and malformed framework data are different outcomes.
