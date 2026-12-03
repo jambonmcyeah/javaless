@@ -37,8 +37,9 @@ INCLUDE_DIRECTIVE = re.compile(r"^\s*#\s*include\b[^\n]*", re.MULTILINE)
 PRIVATE_NAME = re.compile(
     r"\b(?:JNIEnv|jobject|jclass|jmethodID|jfieldID|jstring|AIBinder|AParcel|"
     r"ANativeWindow|AHardwareBuffer|AAudioStream|AAudioStreamBuilder|__ANDROID_API__|SDK_INT)\b|"
-    r"\b(?:art|LIEF|llvm)::|\bbackend::android\d+::"
+    r"\bLIEF::|\bbackend::android\d+::"
 )
+COMPILER_NAME = re.compile(r"\b(?:art|llvm|lld)::")
 NDK_OPERATION = re.compile(
     r"\b(?:AParcel|AIBinder|ANativeWindow|AHardwareBuffer|AAudio[A-Za-z0-9]*)_"
     r"[A-Za-z0-9_]+\b"
@@ -71,6 +72,7 @@ def check(root: Path) -> list[str]:
     sdk_source = root / "src/sdk"
     ndk_source = root / "src/backend/ndk"
     common_source = root / "src/backend/common"
+    common_bootstrap = common_source / "os/bootstrap"
     android17_source = root / "src/backend/android17"
     errors: list[str] = []
     for old in ("include/javaless", "src/platform", "src/bootstrap", "src/common", "src/runtime", "protocol"):
@@ -83,6 +85,7 @@ def check(root: Path) -> list[str]:
             ndk_layer = within(path, ndk) or within(path, ndk_source)
             version_layer = within(path, android17)
             common_layer = within(path, common_source)
+            bootstrap_layer = within(path, common_bootstrap)
             sdk_layer = within(path, sdk) or within(path, sdk_source)
             contents = uncomment(path.read_text(encoding="utf-8"))
             relative = path.relative_to(root).as_posix()
@@ -103,6 +106,8 @@ def check(root: Path) -> list[str]:
                     error(include.start(), "obsolete public include prefix; use core/, backend/ or sdk/")
                     continue
                 if delimiter == "<" and name in STANDARD_HEADERS:
+                    continue
+                if bootstrap_layer and delimiter == "<" and name.startswith(("llvm/", "lld/", "dex/", "aosp_dex/")):
                     continue
                 if (ndk_layer or version_layer) and delimiter == "<" and (
                     name.startswith(("android/", "aaudio/", "EGL/", "GLES", "vulkan/", "sys/"))
@@ -134,11 +139,21 @@ def check(root: Path) -> list[str]:
                     within(candidate.resolve(), backing_root / allowed.relative_to(root))
                     for allowed in allowed_roots
                 )
+                # Compiler metadata must not reach reusable runtime wrappers
+                # indirectly through an otherwise permitted common header.
+                if valid and not bootstrap_layer and (
+                    within(Path(os.path.abspath(candidate)), common_bootstrap) or
+                    within(candidate.resolve(), backing_root / common_bootstrap.relative_to(root))
+                ):
+                    valid = False
                 if not valid:
                     error(include.start(), f"include {name!r} crosses the core/contract/SDK/backend boundary")
             if not (ndk_layer or version_layer):
                 for match in PRIVATE_NAME.finditer(contents):
                     error(match.start(), f"private platform identifier {match.group()!r} belongs in a platform layer")
+            if not bootstrap_layer:
+                for match in COMPILER_NAME.finditer(contents):
+                    error(match.start(), f"compiler identifier {match.group()!r} belongs in bootstrap")
             if common_layer:
                 for match in NDK_OPERATION.finditer(contents):
                     error(match.start(), f"native NDK operation {match.group()!r} belongs in the NDK implementation")
