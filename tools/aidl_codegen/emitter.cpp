@@ -4,6 +4,7 @@
 #include <llvm/Support/SHA256.h>
 
 #include <algorithm>
+#include <bit>
 #include <cstdint>
 #include <limits>
 #include <map>
@@ -63,12 +64,38 @@ std::string type_key(const TypeUse& type) noexcept {
     return out.str();
 }
 
+// The pinned upstream frontend accepts printable ASCII literals and forbids
+// source escapes; it synthesizes only '\0' for a character's default. Do not
+// add a second interpretation of unsupported AIDL literal syntax here.
+std::optional<std::string> literal_text(std::string_view value) noexcept {
+    if (value == "'\\0'") return std::string(1, '\0');
+    if (value.size() < 2 || (value.front() != '"' && value.front() != '\'') ||
+        value.back() != value.front()) return {};
+    value.remove_prefix(1);
+    value.remove_suffix(1);
+    if (!std::ranges::all_of(value, [](unsigned char c) noexcept {
+        return c >= 32 && c < 127 && c != '\\';
+    })) return {};
+    return std::string{value};
+}
+
 struct PlannedField {
     std::string name;
     std::string java_descriptor;
     std::uint32_t type;
     std::uint32_t ordinal;
+    std::string role = "value";
+    std::uint32_t source_type = no_type;
+    std::string default_kind = "implicit";
+    std::uint64_t default_bits = 0;
+    std::string default_text{};
 };
+
+std::string c_member(const PlannedField& field) noexcept {
+    // A user may name an out argument "return_value". Its semantic identity
+    // remains intact, while the synthetic result occupies a separate C domain.
+    return field.role == "return_value" ? "return_value" : "f_" + identifier(field.name);
+}
 
 struct PlannedType {
     std::string name;
@@ -81,6 +108,7 @@ struct PlannedType {
     bool nullable = false;
     std::vector<PlannedField> fields{};
     std::vector<Enumerator> enumerators{};
+    std::string sequence_encoding = "none";
 };
 
 struct PlannedOperation {
@@ -94,6 +122,7 @@ struct PlannedOperation {
     bool oneway = false;
     bool status_header = false;
     bool return_value_flag = false;
+    std::string binder_descriptor{};
 };
 
 class Planner final {
@@ -239,6 +268,13 @@ private:
                 type.count = static_cast<std::uint32_t>(extent);
             } else {
                 type.kind = "dynamic_array";
+                if (use.builtin == BuiltinKind::list) {
+                    const auto& item = types_[*resolved];
+                    type.sequence_encoding = item.kind == "string" ? "string_list" :
+                        item.kind == "record" || item.kind == "union_type" || item.kind == "opaque" ||
+                        (item.kind == "optional" && (types_[item.element].kind == "record" || types_[item.element].kind == "union_type")) ?
+                        "typed_list" : "value_list";
+                } else type.sequence_encoding = "array";
             }
         } else if (use.builtin == BuiltinKind::defined) {
             if (!use.declaration || *use.declaration >= declaration_types_.size()) {
@@ -327,6 +363,36 @@ private:
             }
             types_[target].fields.push_back({field.name, field.type.java_descriptor,
                 *resolved, static_cast<std::uint32_t>(field.ordinal)});
+            auto& member = types_[target].fields.back();
+            if (field.default_value) {
+                const auto& value = *field.default_value;
+                member.default_kind = "unsupported";
+                member.default_text = value.expression;
+                if (const auto* boolean = std::get_if<bool>(&value.scalar)) {
+                    member.default_kind = "integer";
+                    member.default_bits = *boolean ? 1 : 0;
+                } else if (const auto* integer = std::get_if<std::int64_t>(&value.scalar)) {
+                    member.default_kind = "integer";
+                    member.default_bits = static_cast<std::uint64_t>(*integer);
+                } else if (const auto* floating = std::get_if<double>(&value.scalar)) {
+                    member.default_kind = "floating";
+                    member.default_bits = types_[*resolved].kind == "floating" ?
+                        std::bit_cast<std::uint32_t>(static_cast<float>(*floating)) : std::bit_cast<std::uint64_t>(*floating);
+                } else if (value.expression == "null") {
+                    member.default_kind = "null_value";
+                } else if (types_[*resolved].kind == "string") {
+                    if (const auto text = literal_text(value.expression)) {
+                        member.default_kind = "string";
+                        member.default_text = *text;
+                    }
+                } else if (types_[*resolved].kind == "character") {
+                    if (const auto text = literal_text(value.expression); text && text->size() == 1 &&
+                        static_cast<unsigned char>(text->front()) < 128) {
+                        member.default_kind = "integer";
+                        member.default_bits = static_cast<unsigned char>(text->front());
+                    }
+                }
+            }
         }
         if (declaration.kind == DeclarationKind::union_type && types_[target].fields.empty()) {
             return std::unexpected(EmitError{EmitErrorCode::invalid_model(), declaration.canonical_name,
@@ -346,6 +412,10 @@ private:
             source && source->reply_has_status_header,
             source && source->reply_uses_return_value_flag});
         auto& operation = operations_.back();
+        if (source) {
+            const auto* owner = model_.find(declaration);
+            if (owner && owner->binder_descriptor) operation.binder_descriptor = *owner->binder_descriptor;
+        }
         if (operation.role != "read_reply" && operation.role != "write_reply") {
             operation.status_header = false;
             operation.return_value_flag = false;
@@ -371,7 +441,7 @@ private:
             if (method.result.builtin != BuiltinKind::void_type) {
                 const auto result = type_for(method.result, declaration.canonical_name, method.name);
                 if (!result) return std::unexpected(result.error());
-                types_[*reply_index].fields.push_back({"return_value", method.result.java_descriptor, *result, 0});
+                types_[*reply_index].fields.push_back({"return_value", method.result.java_descriptor, *result, 0, "return_value", *result});
             }
         } else if (method.result.builtin != BuiltinKind::void_type) {
             return std::unexpected(EmitError{EmitErrorCode::invalid_model(), declaration.canonical_name,
@@ -391,7 +461,7 @@ private:
                 const auto length_type = type_for(length, declaration.canonical_name, argument.name);
                 if (!length_type) return std::unexpected(length_type.error());
                 types_[request_index].fields.push_back({argument.name + "$requested_length", "I",
-                    *length_type, static_cast<std::uint32_t>(argument.ordinal)});
+                    *length_type, static_cast<std::uint32_t>(argument.ordinal), "output_array_length", *resolved});
             }
             if (argument.in_reply) {
                 if (!reply_index) return std::unexpected(EmitError{EmitErrorCode::invalid_model(),
@@ -450,16 +520,19 @@ private:
         }
         for (const auto& type : types_) {
             identity << quoted(type.name) << ':' << quoted(type.java_descriptor) << ':' << type.kind
-                     << ':' << type.element << ':' << type.count << ':' << type.nullable << ':' << type.framing << '\n';
+                     << ':' << type.element << ':' << type.count << ':' << type.nullable << ':' << type.framing
+                     << ':' << type.sequence_encoding << '\n';
             for (const auto& field : type.fields) identity << quoted(field.name) << ':'
-                << quoted(field.java_descriptor) << ':' << field.type << ':' << field.ordinal << '\n';
+                << quoted(field.java_descriptor) << ':' << field.type << ':' << field.ordinal << ':'
+                << field.role << ':' << field.source_type << ':' << field.default_kind << ':'
+                << field.default_bits << ':' << quoted(field.default_text) << '\n';
             for (const auto& value : type.enumerators) identity << quoted(value.name) << ':' << value.value << '\n';
         }
         for (const auto& operation : operations_) identity << quoted(operation.symbol) << ':'
             << quoted(operation.declaration) << ':' << quoted(operation.method) << ':'
             << quoted(operation.java_descriptor) << ':' << operation.role << ':' << operation.type
             << ':' << operation.source_id << ':' << operation.oneway << ':' << operation.status_header
-            << ':' << operation.return_value_flag << '\n';
+            << ':' << operation.return_value_flag << ':' << quoted(operation.binder_descriptor) << '\n';
         // Default values and annotations can affect wire behavior even when
         // their C record layouts agree. Preserve their source semantics too.
         const auto write_annotations = [&](const std::vector<Annotation>& annotations) noexcept {
@@ -535,7 +608,7 @@ private:
                     if (type.kind == "union_type") out << "    int32_t tag;\n    union {\n";
                     if (type.fields.empty()) out << "    uint8_t reserved;\n";
                     for (const auto& field : type.fields) out << "    " << (type.kind == "union_type" ? "    " : "")
-                        << types_[field.type].c_type << " f_" << identifier(field.name) << ";\n";
+                        << types_[field.type].c_type << ' ' << c_member(field) << ";\n";
                     if (type.kind == "union_type") out << "    } value;\n";
                 }
                 out << "};\n";
@@ -558,7 +631,11 @@ private:
             << "// they expire on explicit reset, failure, or context release. Wrappers\n"
             << "// never reset implicitly, so earlier decoded values can be serialized.\n#pragma once\n\n"
             << "#include " << quoted(options_.c_header) << "\n#include <backend/android17/os/codec.hpp>\n"
-            << "#include <expected>\n#include <utility>\n\nnamespace backend::android17::os::generated::" << identifier(options_.unit) << " {\n\n";
+            << "#include <array>\n#include <expected>\n#include <string_view>\n#include <utility>\n\nnamespace backend::android17::os::generated::" << identifier(options_.unit) << " {\n\n"
+            << "inline constexpr std::string_view schema_id{" << prefix_ << "schema_id};\n"
+            << "inline constexpr std::array<std::string_view, " << operations_.size() << "> operation_symbols{{\n";
+        for (const auto& operation : operations_) out << "    " << quoted(operation.symbol) << ",\n";
+        out << "}};\n\n";
         for (const auto& operation : operations_) {
             const bool write = operation.role.starts_with("write");
             const auto& type = types_[operation.type];
@@ -596,7 +673,10 @@ private:
                 const auto& field = type.fields[member];
                 out << "    {" << quoted(field.name) << ", " << quoted(field.java_descriptor) << ", " << field.type
                     << ", " << (type.kind == "union_type" ? 1 : member) << ", " << field.ordinal << ", offsetof("
-                    << type.c_type << ", " << (type.kind == "union_type" ? "value." : "") << "f_" << identifier(field.name) << ")},\n";
+                    << type.c_type << ", " << (type.kind == "union_type" ? "value." : "") << c_member(field)
+                    << "), detail::CodecFieldRole::" << field.role << ", " << field.source_type
+                    << "U, detail::CodecDefaultKind::" << field.default_kind << ", UINT64_C(" << field.default_bits
+                    << "), std::string_view{" << quoted(field.default_text) << ", " << field.default_text.size() << "}},\n";
             }
             out << "}};\n";
         }
@@ -609,14 +689,15 @@ private:
                 << (type.fields.empty() ? "{}" : "fields_" + std::to_string(index)) << ", ";
             if (type.kind == "void_type") out << "0, 1";
             else out << "sizeof(" << type.c_type << "), alignof(" << type.c_type << ')';
-            out << "},\n";
+            out << ", detail::CodecSequenceEncoding::" << type.sequence_encoding << "},\n";
         }
         out << "}};\n\ninline constexpr std::array<detail::CodecOperationBinding, " << operations_.size() << "> operations{{\n";
         for (const auto& operation : operations_) {
             out << "    {" << quoted(operation.symbol) << ", " << quoted(operation.declaration) << ", " << quoted(operation.method)
                 << ", " << quoted(operation.java_descriptor) << ", detail::CodecOperationRole::" << operation.role
                 << ", " << operation.type << "U, " << operation.source_id << "U, " << (operation.oneway ? "true" : "false")
-                << ", " << (operation.status_header ? "true" : "false") << ", " << (operation.return_value_flag ? "true" : "false") << "},\n";
+                << ", " << (operation.status_header ? "true" : "false") << ", " << (operation.return_value_flag ? "true" : "false")
+                << ", " << quoted(operation.binder_descriptor) << "},\n";
         }
         out << "}};\n\ninline constexpr detail::CodecSchemaBinding schema{detail::codec_abi_version, " << quoted(identity) << ", "
             << quoted(model_.sources.platform) << ", " << quoted(model_.sources.revision) << ", types, operations};\n\n"

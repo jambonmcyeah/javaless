@@ -31,6 +31,9 @@ enum class CodecRecordFraming { none, sized_parcelable, union_tag };
 enum class CodecOperationRole {
     read_value, write_value, read_request, write_request, read_reply, write_reply,
 };
+enum class CodecFieldRole { value, return_value, output_array_length };
+enum class CodecDefaultKind { implicit, integer, floating, string, null_value, unsupported };
+enum class CodecSequenceEncoding { none, array, string_list, typed_list, value_list };
 
 struct CodecFieldBinding {
     std::string_view name;
@@ -39,6 +42,11 @@ struct CodecFieldBinding {
     std::uint32_t member_index = 0;
     std::uint32_t ordinal = 0;
     std::size_t offset = 0;
+    CodecFieldRole role = CodecFieldRole::value;
+    std::uint32_t source_type = no_codec_type;
+    CodecDefaultKind default_kind = CodecDefaultKind::implicit;
+    std::uint64_t default_bits = 0;
+    std::string_view default_text{};
 };
 
 struct CodecTypeBinding {
@@ -52,6 +60,7 @@ struct CodecTypeBinding {
     std::span<const CodecFieldBinding> fields;
     std::size_t size = 0;
     std::size_t alignment = 1;
+    CodecSequenceEncoding sequence_encoding = CodecSequenceEncoding::none;
 };
 
 struct CodecOperationBinding {
@@ -67,6 +76,7 @@ struct CodecOperationBinding {
     bool oneway = false;
     bool status_header = false;
     bool return_value_flag = false;
+    std::string_view binder_descriptor{};
 };
 
 struct CodecSchemaBinding {
