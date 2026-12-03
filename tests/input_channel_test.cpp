@@ -7,7 +7,8 @@
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>
-#include <stdexcept>
+#include <cstdlib>
+#include <type_traits>
 #include <string>
 #include <sys/socket.h>
 #include <time.h>
@@ -17,10 +18,25 @@
 
 namespace {
 
+using backend::android17::view::detail::InputError;
+using backend::android17::view::detail::InputErrorCode;
+using backend::android17::view::detail::InputResult;
+static_assert(!std::is_default_constructible_v<InputErrorCode>);
+static_assert(!std::is_constructible_v<InputErrorCode, int>);
+static_assert(!std::is_convertible_v<InputErrorCode, int>);
+
+void require(bool condition) noexcept {
+    if (!condition) {
+        std::fputs("input socket fixture infrastructure failed\n", stderr);
+        std::exit(2);
+    }
+}
+
+
 int failures = 0;
 int checks = 0;
 
-void Check(bool value, const char* description) {
+void Check(bool value, const char* description) noexcept {
     ++checks;
     if (!value) {
         ++failures;
@@ -28,30 +44,30 @@ void Check(bool value, const char* description) {
     }
 }
 
-void Put32(std::vector<uint8_t>& packet, std::size_t offset, uint32_t value) {
-    for (unsigned int i = 0; i < 4; ++i) packet.at(offset + i) = static_cast<uint8_t>(value >> (8 * i));
+void Put32(std::vector<uint8_t>& packet, std::size_t offset, uint32_t value) noexcept {
+    for (unsigned int i = 0; i < 4; ++i) packet[offset + i] = static_cast<uint8_t>(value >> (8 * i));
 }
 
-void Put64(std::vector<uint8_t>& packet, std::size_t offset, uint64_t value) {
-    for (unsigned int i = 0; i < 8; ++i) packet.at(offset + i) = static_cast<uint8_t>(value >> (8 * i));
+void Put64(std::vector<uint8_t>& packet, std::size_t offset, uint64_t value) noexcept {
+    for (unsigned int i = 0; i < 8; ++i) packet[offset + i] = static_cast<uint8_t>(value >> (8 * i));
 }
 
-void PutFloat(std::vector<uint8_t>& packet, std::size_t offset, float value) {
+void PutFloat(std::vector<uint8_t>& packet, std::size_t offset, float value) noexcept {
     uint32_t bits;
     std::memcpy(&bits, &value, sizeof(bits));
     Put32(packet, offset, bits);
 }
 
-uint32_t Get32(const uint8_t* bytes) {
+uint32_t Get32(const uint8_t* bytes) noexcept {
     return static_cast<uint32_t>(bytes[0]) | (static_cast<uint32_t>(bytes[1]) << 8) |
            (static_cast<uint32_t>(bytes[2]) << 16) | (static_cast<uint32_t>(bytes[3]) << 24);
 }
 
-uint64_t Get64(const uint8_t* bytes) {
+uint64_t Get64(const uint8_t* bytes) noexcept {
     return static_cast<uint64_t>(Get32(bytes)) | (static_cast<uint64_t>(Get32(bytes + 4)) << 32);
 }
 
-int64_t Now() {
+int64_t Now() noexcept {
     timespec value {};
     clock_gettime(CLOCK_MONOTONIC, &value);
     return static_cast<int64_t>(value.tv_sec) * 1000000000LL + value.tv_nsec;
@@ -60,7 +76,7 @@ int64_t Now() {
 // These fixtures use offsets asserted by Android 17's StructLayout_test.cpp.
 // Production has no matching packet encoder, so tests exercise the decoder
 // against an independently constructed publisher-side wire representation.
-std::vector<uint8_t> Key(uint32_t seq = 0xa1b2c3d4) {
+std::vector<uint8_t> Key(uint32_t seq = 0xa1b2c3d4) noexcept {
     std::vector<uint8_t> packet(104);
     Put32(packet, 0, 0);  // KEY
     Put32(packet, 4, seq);
@@ -73,7 +89,7 @@ std::vector<uint8_t> Key(uint32_t seq = 0xa1b2c3d4) {
     return packet;
 }
 
-std::vector<uint8_t> Motion(uint32_t seq = 2, uint32_t pointers = 1) {
+std::vector<uint8_t> Motion(uint32_t seq = 2, uint32_t pointers = 1) noexcept {
     std::vector<uint8_t> packet(168 + 144 * pointers);
     Put32(packet, 0, 1);  // MOTION
     Put32(packet, 4, seq);
@@ -100,7 +116,7 @@ std::vector<uint8_t> Motion(uint32_t seq = 2, uint32_t pointers = 1) {
     return packet;
 }
 
-std::vector<uint8_t> State(uint32_t type, uint32_t seq, bool enabled) {
+std::vector<uint8_t> State(uint32_t type, uint32_t seq, bool enabled) noexcept {
     std::vector<uint8_t> packet(16);
     Put32(packet, 0, type);
     Put32(packet, 4, seq);
@@ -109,7 +125,7 @@ std::vector<uint8_t> State(uint32_t type, uint32_t seq, bool enabled) {
     return packet;
 }
 
-std::vector<uint8_t> Drag(uint32_t seq) {
+std::vector<uint8_t> Drag(uint32_t seq) noexcept {
     std::vector<uint8_t> packet(24);
     Put32(packet, 0, 5);
     Put32(packet, 4, seq);
@@ -122,26 +138,21 @@ std::vector<uint8_t> Drag(uint32_t seq) {
 
 class Pair {
 public:
-    Pair() {
+    Pair() noexcept {
         int fds[2];
-        if (socketpair(AF_UNIX, SOCK_SEQPACKET, 0, fds) != 0) {
-            throw std::runtime_error("socketpair failed");
-        }
+        require(socketpair(AF_UNIX, SOCK_SEQPACKET, 0, fds) == 0);
         server = fds[0];
         std::string error;
-        if (!channel.adoptSocket(fds[1], "host input fixture", &error)) {
-            close(server);
-            throw std::runtime_error(error);
-        }
+        require(channel.adoptSocket(fds[1], "host input fixture", &error));
     }
-    ~Pair() { close(server); }
+    ~Pair() noexcept { if (server >= 0) close(server); }
     Pair(const Pair&) = delete;
     Pair& operator=(const Pair&) = delete;
-    void send(const std::vector<uint8_t>& bytes) {
+    void send(const std::vector<uint8_t>& bytes) noexcept {
         const ssize_t result = ::send(server, bytes.data(), bytes.size(), MSG_DONTWAIT | MSG_NOSIGNAL);
         Check(result == static_cast<ssize_t>(bytes.size()), "publish complete input fixture packet");
     }
-    bool acknowledgement(std::array<uint8_t, 24>* bytes) {
+    bool acknowledgement(std::array<uint8_t, 24>* bytes) noexcept {
         std::array<uint8_t, 25> packet{};
         const ssize_t count = recv(server, packet.data(), packet.size(), MSG_DONTWAIT);
         if (count != 24) return false;
@@ -152,7 +163,7 @@ public:
     backend::android17::view::detail::InputChannel channel;
 };
 
-void CheckAck(Pair& pair, uint32_t seq, bool handled, int64_t before, int64_t after) {
+void CheckAck(Pair& pair, uint32_t seq, bool handled, int64_t before, int64_t after) noexcept {
     std::array<uint8_t, 24> packet{};
     const bool received = pair.acknowledgement(&packet);
     Check(received, "receive exact 24-byte FINISHED acknowledgement");
@@ -167,7 +178,7 @@ void CheckAck(Pair& pair, uint32_t seq, bool handled, int64_t before, int64_t af
     Check(timestamp >= before && timestamp <= after, "FINISHED contains actual monotonic consume time");
 }
 
-void TestKeyAndAck() {
+void TestKeyAndAck() noexcept {
     Pair pair;
     Check((fcntl(pair.channel.fd(), F_GETFL) & O_NONBLOCK) != 0, "input socket is nonblocking");
     Check((fcntl(pair.channel.fd(), F_GETFD) & FD_CLOEXEC) != 0, "input socket is close-on-exec");
@@ -176,7 +187,7 @@ void TestKeyAndAck() {
     backend::android17::view::detail::InputEvent decoded;
     int calls = 0;
     std::string error;
-    Check(pair.channel.drain([&](const auto& event) { decoded = event; ++calls; return true; }, &error),
+    Check(pair.channel.drain([&](const auto& event) noexcept { decoded = event; ++calls; return true; }, &error),
           "drain a key event");
     const int64_t after = Now();
     Check(calls == 1 && decoded.kind == backend::android17::view::detail::InputEventKind::Key,
@@ -188,11 +199,11 @@ void TestKeyAndAck() {
           "decode event identity and 64-bit timestamp");
     CheckAck(pair, 0xa1b2c3d4, true, before, after);
     Check(!pair.channel.wantsWrite(), "completed ACK leaves no write interest");
-    Check(pair.channel.drain([&](const auto&) { ++calls; return true; }, &error) && calls == 1,
+    Check(pair.channel.drain([&](const auto&) noexcept { ++calls; return true; }, &error) && calls == 1,
           "empty nonblocking drain does not repeat callbacks");
 }
 
-void TestEventKinds() {
+void TestEventKinds() noexcept {
     Pair pair;
     pair.send(Motion(100, 2));
     pair.send(State(3, 101, true));
@@ -202,7 +213,7 @@ void TestEventKinds() {
     std::vector<backend::android17::view::detail::InputEvent> events;
     std::string error;
     const int64_t before = Now();
-    Check(pair.channel.drain([&](const auto& event) {
+    Check(pair.channel.drain([&](const auto& event) noexcept {
         events.push_back(event);
         return event.kind == backend::android17::view::detail::InputEventKind::Motion;
     }, &error), "drain motion and all dispatcher state-event kinds");
@@ -225,12 +236,12 @@ void TestEventKinds() {
     for (uint32_t seq = 100; seq <= 104; ++seq) CheckAck(pair, seq, seq == 100, before, after);
 }
 
-void RejectPacket(std::vector<uint8_t> packet, const char* description) {
+void RejectPacket(std::vector<uint8_t> packet, const char* description) noexcept {
     Pair pair;
     pair.send(packet);
     int callbacks = 0;
     std::string error;
-    Check(!pair.channel.drain([&](const auto&) { ++callbacks; return true; }, &error), description);
+    Check(!pair.channel.drain([&](const auto&) noexcept { ++callbacks; return true; }, &error), description);
     Check(!error.empty() && callbacks == 0, "malformed packet fails explicitly before callback");
     uint8_t response[24];
     Check(recv(pair.server, response, sizeof(response), MSG_DONTWAIT) < 0 &&
@@ -238,7 +249,7 @@ void RejectPacket(std::vector<uint8_t> packet, const char* description) {
           "do not fabricate FINISHED acknowledgement for malformed input");
 }
 
-void TestMalformedPackets() {
+void TestMalformedPackets() noexcept {
     RejectPacket({1, 2, 3}, "reject short InputTransport header");
     auto packet = Key();
     packet.pop_back();
@@ -282,7 +293,7 @@ void TestMalformedPackets() {
     RejectPacket(packet, "reject wrong-direction TIMELINE packet");
 }
 
-void TestBackpressure() {
+void TestBackpressure() noexcept {
     Pair pair;
     const int buffer_size = 1024;
     Check(setsockopt(pair.channel.fd(), SOL_SOCKET, SO_SNDBUF, &buffer_size, sizeof(buffer_size)) == 0,
@@ -301,20 +312,20 @@ void TestBackpressure() {
     int callbacks = 0;
     std::string error;
     const int64_t before = Now();
-    Check(pair.channel.drain([&](const auto&) { ++callbacks; return true; }, &error),
+    Check(pair.channel.drain([&](const auto&) noexcept { ++callbacks; return true; }, &error),
           "ACK backpressure is not a transport failure");
     Check(callbacks == 1 && pair.channel.wantsWrite(), "retain unsent ACK and request POLLOUT");
     int received_packets = 0;
     while (recv(pair.server, filler.data(), filler.size(), MSG_DONTWAIT) > 0) ++received_packets;
     Check(received_packets == sent_packets, "remove only test filler packets");
-    Check(pair.channel.drain([&](const auto&) { ++callbacks; return false; }, &error),
+    Check(pair.channel.drain([&](const auto&) noexcept { ++callbacks; return false; }, &error),
           "retry queued ACK when socket becomes writable");
     const int64_t after = Now();
     Check(callbacks == 1 && !pair.channel.wantsWrite(), "ACK retry never repeats application callback");
     CheckAck(pair, 4321, true, before, after);
 }
 
-void TestLifetimeAndErrors() {
+void TestLifetimeAndErrors() noexcept {
     int fds[2];
     Check(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0, "create wrong-type socket fixture");
     backend::android17::view::detail::InputChannel channel;
@@ -334,25 +345,84 @@ void TestLifetimeAndErrors() {
     Pair callback_failure;
     callback_failure.send(Key(77));
     const int64_t before = Now();
-    Check(!callback_failure.channel.drain([](const auto&) -> bool {
-        throw std::runtime_error("intentional test failure");
-    }, &error), "surface application callback exception as an input error");
+    Check(!callback_failure.channel.drain([](const auto&) noexcept -> InputResult<bool> {
+        return std::unexpected(InputError{InputErrorCode::callback_failure(), 42,
+                                         "intentional recoverable callback failure"});
+    }, &error), "surface application callback failure without an exception");
+    Check(error.find("native status 42") != std::string::npos,
+          "legacy callback facade retains the typed native status diagnostic");
     CheckAck(callback_failure, 77, false, before, Now());
+}
+
+void test_all_bounds() noexcept {
+    for (const auto& full : {Key(), Motion()}) {
+        for (std::size_t size = 0; size < full.size(); ++size) {
+            const auto result = backend::android17::view::detail::decode_input_packet(std::span(full).first(size));
+            Check(!result && result.error().code == backend::android17::view::detail::InputErrorCode::malformed_packet(),
+                  "every truncated packet prefix rejected before an out-of-bounds read");
+        }
+    }
+    auto packet = Motion(1, 2);
+    packet[448] = 2;
+    RejectPacket(packet, "reject invalid resampled byte in nonprimary pointer");
+    packet = Motion();
+    Put32(packet, 168, 0xffffffffU);
+    RejectPacket(packet, "reject negative pointer ID before shift");
+    packet = Motion();
+    Put32(packet, 12, 0xffffffffU);
+    RejectPacket(packet, "reject overflowing pointer count before size multiplication");
+    packet = Motion(1, 2);
+    Put64(packet, 320, 0xfffffffe00000000ULL); // 31 packed axes
+    RejectPacket(packet, "reject excess axes on nonprimary pointer");
+}
+
+void test_error_results_and_empty_callback() noexcept {
+    Pair callback_error;
+    callback_error.send(Key(69));
+    const auto callback_before = Now();
+    const auto failed_callback = callback_error.channel.drain_events(
+        [](const auto&) noexcept -> backend::android17::view::detail::InputResult<bool> {
+            return std::unexpected(backend::android17::view::detail::InputError{
+                backend::android17::view::detail::InputErrorCode::callback_failure(), 17, "recoverable callback failure"});
+        });
+    Check(!failed_callback && failed_callback.error().code == backend::android17::view::detail::InputErrorCode::callback_failure() &&
+          failed_callback.error().native_status == 17, "recoverable callback error returns without throwing");
+    CheckAck(callback_error, 69, false, callback_before, Now());
+    backend::android17::view::detail::InputChannel empty;
+    auto result = empty.drain_events({});
+    Check(!result && result.error().code == backend::android17::view::detail::InputErrorCode::invalid_channel(),
+          "typed unopened-channel failure");
+    result = empty.adopt_socket(-1, "negative");
+    Check(!result && result.error().code == backend::android17::view::detail::InputErrorCode::invalid_channel(), "typed invalid FD failure");
+    Pair pair;
+    pair.send(Key(71));
+    const auto before = Now();
+    Check(pair.channel.drain_events({}).has_value(), "empty callback accepts transport and leaves event unhandled");
+    CheckAck(pair, 71, false, before, Now());
+    close(std::exchange(pair.server, -1));
+    result = pair.channel.drain_events({});
+    Check(!result && result.error().code == backend::android17::view::detail::InputErrorCode::peer_closed(), "typed peer-closed receive failure");
+    Pair ack_failure;
+    ack_failure.send(Key(72));
+    result = ack_failure.channel.drain_events([&](const auto&) noexcept {
+        close(std::exchange(ack_failure.server, -1));
+        return true;
+    });
+    Check(!result && result.error().code == backend::android17::view::detail::InputErrorCode::socket_failure() &&
+          result.error().native_status == EPIPE && ack_failure.channel.wantsWrite(),
+          "failed FINISHED preserves native errno and unsent ACK without SIGPIPE");
 }
 
 }  // namespace
 
-int main() {
-    try {
-        TestKeyAndAck();
-        TestEventKinds();
-        TestMalformedPackets();
-        TestBackpressure();
-        TestLifetimeAndErrors();
-    } catch (const std::exception& exception) {
-        std::fprintf(stderr, "Test infrastructure failed: %s\n", exception.what());
-        return 2;
-    }
+int main() noexcept {
+    TestKeyAndAck();
+    TestEventKinds();
+    TestMalformedPackets();
+    TestBackpressure();
+    TestLifetimeAndErrors();
+    test_all_bounds();
+    test_error_results_and_empty_callback();
     std::printf("input_channel_test: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

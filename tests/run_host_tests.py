@@ -187,6 +187,13 @@ def main() -> int:
         input_test = output / "input_channel_test"
         run(*common, "src/backend/android17/view/runtime/input_channel.cpp", "tests/input_channel_test.cpp", "-o", input_test)
         run(input_test)
+        input_parcel = output / "input_channel_parcel_test"
+        run(*language_flags, "-D__ANDROID__", "-Iinclude", "-Isrc",
+            "-Itests/input_channel_ndk", "-Itests/ndk_stub",
+            "src/backend/ndk/os/parcel.cpp",
+            "src/backend/android17/view/runtime/input_channel.cpp",
+            "tests/input_channel_parcel_test.cpp", "-o", input_parcel)
+        run(input_parcel)
         parcel_test = output / "client_transaction_test"
         run(*native_flags, "src/backend/android17/app/runtime/client_transaction.cpp",
             *native_sources, "tests/client_transaction_test.cpp", *native_link_flags, "-o", parcel_test)

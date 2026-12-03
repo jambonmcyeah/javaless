@@ -612,7 +612,7 @@ cc_library(
         "src/backend/android17/view/runtime/window_session.cpp",
     ],
     copts = _BACKEND_COPTS,
-    deps = [":android17_wire", ":android17_aidl", ":sdk", ":ndk"],
+    deps = [":android17_wire", ":android17_aidl", ":sdk", ":ndk", ":ndk_parcel"],
     visibility = ["//visibility:private"],
 )
 

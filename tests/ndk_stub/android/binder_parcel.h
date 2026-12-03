@@ -5,6 +5,7 @@
 // Binder objects use a side table and a 24-byte slot; this does not emulate the
 // Binder driver, IPC, Java, or vendor Parcelable layouts.
 #include <cstdint>
+#include <bit>
 #include <cstdlib>
 #include <cstring>
 #include <map>
@@ -18,6 +19,8 @@ constexpr binder_status_t STATUS_OK = 0;
 constexpr binder_status_t STATUS_BAD_VALUE = -22;
 constexpr binder_status_t STATUS_NOT_ENOUGH_DATA = -61;
 constexpr binder_status_t STATUS_NO_MEMORY = -12;
+constexpr binder_status_t STATUS_INVALID_OPERATION = -38;
+constexpr binder_status_t STATUS_UNEXPECTED_NULL = (-2147483647 - 1) + 8;
 
 struct AIBinder {
   int32_t identity = 0;
@@ -104,6 +107,76 @@ EXECAPP_TEST_PARCEL_API binder_status_t AParcel_readInt64(const AParcel* parcel,
   std::memcpy(value, &bits, sizeof(bits));
   parcel->position += 8;
   return STATUS_OK;
+}
+
+EXECAPP_TEST_PARCEL_API binder_status_t AParcel_readBool(const AParcel* parcel, bool* value) noexcept {
+  int32_t integer = 0;
+  const auto status = AParcel_readInt32(parcel, &integer);
+  if (status == STATUS_OK) *value = integer != 0;
+  return status;
+}
+
+EXECAPP_TEST_PARCEL_API binder_status_t AParcel_readFloat(const AParcel* parcel, float* value) noexcept {
+  int32_t integer = 0;
+  const auto status = AParcel_readInt32(parcel, &integer);
+  if (status == STATUS_OK) *value = std::bit_cast<float>(integer);
+  return status;
+}
+
+EXECAPP_TEST_PARCEL_API binder_status_t AParcel_readDouble(const AParcel* parcel, double* value) noexcept {
+  int64_t integer = 0;
+  const auto status = AParcel_readInt64(parcel, &integer);
+  if (status == STATUS_OK) *value = std::bit_cast<double>(integer);
+  return status;
+}
+
+inline binder_status_t execapp_test_write_bits(AParcel* parcel, uint64_t value, int32_t width) noexcept {
+  if (!parcel || parcel->position < 0 || parcel->position > AParcel_getDataSize(parcel) ||
+      parcel->position > std::numeric_limits<int32_t>::max() - width) return STATUS_BAD_VALUE;
+  const auto end = static_cast<size_t>(parcel->position + width);
+  if (end > parcel->bytes.size()) parcel->bytes.resize(end);
+  for (int32_t index = 0; index < width; ++index)
+    parcel->bytes[static_cast<size_t>(parcel->position + index)] = static_cast<uint8_t>(value >> (index * 8));
+  parcel->position += width;
+  return STATUS_OK;
+}
+
+EXECAPP_TEST_PARCEL_API binder_status_t AParcel_writeInt32(AParcel* parcel, int32_t value) noexcept {
+  return execapp_test_write_bits(parcel, static_cast<uint32_t>(value), 4);
+}
+
+EXECAPP_TEST_PARCEL_API binder_status_t AParcel_writeInt64(AParcel* parcel, int64_t value) noexcept {
+  return execapp_test_write_bits(parcel, static_cast<uint64_t>(value), 8);
+}
+
+EXECAPP_TEST_PARCEL_API binder_status_t AParcel_writeBool(AParcel* parcel, bool value) noexcept {
+  return AParcel_writeInt32(parcel, value ? 1 : 0);
+}
+
+EXECAPP_TEST_PARCEL_API binder_status_t AParcel_writeFloat(AParcel* parcel, float value) noexcept {
+  return AParcel_writeInt32(parcel, std::bit_cast<int32_t>(value));
+}
+
+EXECAPP_TEST_PARCEL_API binder_status_t AParcel_writeDouble(AParcel* parcel, double value) noexcept {
+  return AParcel_writeInt64(parcel, std::bit_cast<int64_t>(value));
+}
+
+EXECAPP_TEST_PARCEL_API binder_status_t AParcel_writeString(
+    AParcel* parcel, const char* value, int32_t length) noexcept {
+  if (length == -1 && value == nullptr) return AParcel_writeInt32(parcel, -1);
+  if (!value || length < 0) return STATUS_BAD_VALUE;
+  // This legacy fixture supports ASCII only. The separate ndk_host target
+  // tests full Unicode conversion against genuine AOSP Parcel code.
+  for (int32_t index = 0; index < length; ++index)
+    if (static_cast<unsigned char>(value[index]) > 0x7f) return STATUS_BAD_VALUE;
+  const auto prefix = AParcel_writeInt32(parcel, length);
+  if (prefix != STATUS_OK) return prefix;
+  for (int32_t index = 0; index <= length; ++index) {
+    const auto status = execapp_test_write_bits(parcel, index < length ? value[index] : 0, 2);
+    if (status != STATUS_OK) return status;
+  }
+  const auto padding = (4 - (parcel->position & 3)) & 3;
+  return padding == 0 ? STATUS_OK : execapp_test_write_bits(parcel, 0, padding);
 }
 
 using AParcel_stringAllocator = bool (*)(void*, int32_t, char**);
