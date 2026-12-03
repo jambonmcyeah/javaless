@@ -99,9 +99,16 @@ void semantics() noexcept {
     bool saw_typed_list = false;
     bool saw_nested_fixed = false;
     bool saw_result_collision = false;
+    bool saw_nullable_string_element = false;
     for (const auto& type : arrays::schema.types) {
         saw_string_list |= type.sequence_encoding == detail::CodecSequenceEncoding::string_list;
         saw_typed_list |= type.sequence_encoding == detail::CodecSequenceEncoding::typed_list;
+        if ((type.kind == detail::CodecTypeKind::dynamic_array || type.kind == detail::CodecTypeKind::fixed_array) &&
+            arrays::schema.types[type.element_type].kind == detail::CodecTypeKind::string) {
+            saw_nullable_string_element = true;
+            check(arrays::schema.types[type.element_type].nullable,
+                  "Java string sequences preserve null elements independently of container nullability");
+        }
         if (type.kind == detail::CodecTypeKind::fixed_array && type.element_count == 2 &&
             arrays::schema.types[type.element_type].kind == detail::CodecTypeKind::fixed_array &&
             arrays::schema.types[type.element_type].element_count == 3) saw_nested_fixed = true;
@@ -138,6 +145,7 @@ void semantics() noexcept {
     check(saw_string_list && saw_typed_list, "string/typed List wire encodings remain distinct from arrays");
     check(saw_nested_fixed, "multidimensional arrays preserve each dimension instead of flattening wire metadata");
     check(saw_result_collision, "generated C compiles a legal return_value output argument");
+    check(saw_nullable_string_element, "generated sequence fixture exercises nullable string elements");
     for (const auto& operation : arrays::schema.operations) {
         if (!operation.method.empty()) check(operation.binder_descriptor == "codec.fixture.runtime.IArrays",
                                             "Binder descriptor override remains separate from Java class identity");

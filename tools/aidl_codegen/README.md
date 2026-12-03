@@ -29,6 +29,10 @@ Nullable records use pointers. Dynamic sequences use a pointer and signed
 32-bit size, with `-1` representing null. Fixed arrays retain every dimension.
 Unions use an explicit tag and a C union. The internal C ABI exposes numeric enum
 representations; it is not a replacement for public backend factory-class APIs.
+String array/list elements preserve Java null strings with size `-1`, separately
+from the container's nullability. Record array/list elements currently use
+nonnullable C values; a null record element must fail explicitly during lowering
+or decoding rather than becoming a zero-filled record.
 
 The request record retains `in` and `inout` values and an explicit requested-size
 field for each `out` dynamic array. Reply records retain return and `out`/`inout`
