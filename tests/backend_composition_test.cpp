@@ -28,6 +28,8 @@ static_assert(!backend::contracts::hardware::HardwareBufferProvider<AudioOnly>);
 static_assert(backend::contracts::media::Audio::Provider<Native>);
 static_assert(backend::contracts::hardware::HardwareBufferProvider<Native>);
 static_assert(backend::contracts::os::ParcelProvider<Native>);
+static_assert(backend::contracts::os::Codec::Provider<Native>);
+static_assert(backend::contracts::os::Codec::Provider<Android>);
 static_assert(!backend::contracts::content::ContextProvider<Native>);
 static_assert(!backend::contracts::content::ContextProvider<Android>);
 static_assert(!backend::contracts::os::BundleProvider<Native>);
@@ -41,6 +43,8 @@ static_assert(!backend::contracts::os::ParcelReadable<NullableBundle, Native>);
 static_assert(std::same_as<backend::DefaultBackend, Android>);
 static_assert(std::same_as<sdk::os::Bundle<>, core::BundleData>);
 static_assert(std::same_as<Native::Parcel, backend::ndk::os::Parcel>);
+static_assert(std::same_as<Native::Codec, backend::ndk::os::Codec>);
+static_assert(std::same_as<Android::Codec, Native::Codec>);
 static_assert(std::same_as<Native::Audio, backend::ndk::media::Audio>);
 static_assert(std::same_as<Native::HardwareBuffer,
                            backend::ndk::hardware::HardwareBuffer>);

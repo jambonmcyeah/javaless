@@ -47,6 +47,13 @@ public:
     using Error = ParcelError;
     constexpr Parcel() noexcept = default;
 
+    // Borrows an existing native Parcel without acquiring ownership. The
+    // caller keeps it alive and serializes access to its shared mutable cursor;
+    // destroying or copying this view never deletes or retains the Parcel.
+    [[nodiscard, clang::always_inline]] static Parcel borrow(AParcel* parcel) noexcept {
+        return Parcel{parcel};
+    }
+
     // One borrowed identity exposes the whole read/write contract. The checked
     // cursor helpers below remain implementation tools for bounded decoders;
     // providers and frontend codecs select this Parcel type only.

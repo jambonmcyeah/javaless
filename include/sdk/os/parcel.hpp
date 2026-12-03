@@ -16,6 +16,9 @@
 
 namespace sdk::os {
 
+template<backend::contracts::os::Codec::Provider T>
+class Codec;
+
 template<backend::contracts::os::ParcelProvider T = backend::DefaultBackend>
 using ParcelError = typename T::Parcel::Error;
 template<backend::contracts::os::ParcelProvider T = backend::DefaultBackend>
@@ -31,6 +34,14 @@ class [[clang::trivial_abi]] Parcel final {
 
 public:
     constexpr Parcel() noexcept = default;
+
+    // Borrows the selected backend's existing view without acquiring ownership.
+    // Its owner must outlive every copy of this view, and the caller serializes
+    // access to the shared Parcel cursor. Ordinary view destruction is inert.
+    [[nodiscard, clang::always_inline]] static Parcel borrow(Implementation view) noexcept {
+        return Parcel{view};
+    }
+
     [[nodiscard]] static std::expected<core::owned<Parcel>, ParcelError<T>> obtain() noexcept {
         auto owner = Implementation::create();
         if (!owner) return std::unexpected(std::move(owner.error()));
@@ -160,6 +171,9 @@ public:
     }
 
 private:
+    // Codec's fallible factory borrows this selected view without exposing a
+    // native handle or acquiring an additional Parcel ownership obligation.
+    template<backend::contracts::os::Codec::Provider> friend class Codec;
     explicit Parcel(Implementation view) noexcept : view_(view) {}
     Implementation view_;
 };
