@@ -9,7 +9,7 @@ The [CI workflow](workflows/ci.yml) runs on every push, pull request, and manual
 
 | Job | What it does | Downloadable artifact |
 | --- | --- | --- |
-| Host tests | Compiles with Clang 21, builds selected AOSP DEX/Binder/libutils and shared libbase, links system LLVM/LLD 17, runs Python/native/SDK/compiler tests and the Nothing/Pixel framework corpus, tests optional RPC/TLS explicitly, then checks JNI snapshots against JDK 21. | `host-tests` |
+| Host tests | Compiles with Clang 21, builds selected AOSP AIDL/DEX/Binder/libutils and shared libbase, links system LLVM/LLD 17, runs Python/native/SDK/compiler tests and the Nothing/Pixel framework corpus, tests optional RPC/TLS explicitly, then checks JNI snapshots against JDK 21. | `host-tests` |
 | Android APKs (arm64-v8a) | Builds target bootstrap dependencies, the standalone service facade, and both APK variants for ARM64. | `android17-arm64-v8a` |
 | Android APKs (x86_64) | Builds target bootstrap dependencies, the standalone service facade, and both variants for native x86_64. | `android17-x86_64` |
 

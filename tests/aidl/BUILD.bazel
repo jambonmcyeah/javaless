@@ -1,0 +1,8 @@
+package(default_visibility = ["//visibility:public"])
+
+exports_files(["source-lock.json", "README.md", "NOTICE.AOSP"])
+
+filegroup(
+    name = "inputs",
+    srcs = glob(["android16/**/*.aidl", "android17/**/*.aidl", "fixtures/**/*.aidl"]),
+)

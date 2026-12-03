@@ -12,6 +12,11 @@ bazel_dep(name = "rules_java", version = "9.3.0")
 bazel_dep(name = "bazel_skylib", version = "1.9.2")
 bazel_dep(name = "rules_python", version = "1.9.0")
 bazel_dep(name = "rules_shell", version = "0.8.0")
+# Host AIDL frontend: real grammar generators and libbase Result formatting.
+# These targets do not participate in the Android app or post-exec closure.
+bazel_dep(name = "bison", version = "3.8.2.bcr.13")
+bazel_dep(name = "flex", version = "2.6.4.bcr.10")
+bazel_dep(name = "fmt", version = "12.0.0")
 
 # 0.1.3 still references native C++ rules removed in Bazel 9. Keep the official
 # configuration logic and only load those symbols explicitly from rules_cc.
