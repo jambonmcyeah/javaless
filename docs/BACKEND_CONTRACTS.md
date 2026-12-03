@@ -28,6 +28,9 @@ An empty provider is invalid.
 Each frontend still requires the component it consumes, for example:
 
 ```cpp
+template<jl::backend::HardwareBufferProvider T = jl::DefaultBackend>
+class HardwareBuffer;
+
 template<jl::backend::ParcelProvider T = jl::DefaultBackend>
 class Parcel;
 ```
@@ -36,6 +39,11 @@ A valid Context therefore does not certify a provider's HardwareBuffer alias.
 An unrelated missing or invalid alias does not disable a valid component; a
 frontend trying to consume that invalid component is rejected by its own
 constraint. This policy avoids coupling independent components.
+
+The component concept belongs directly in the consuming template's parameter
+list. Use a broader `Backend` constraint only for code that actually works with
+any valid supplied component. Concept definitions themselves use unconstrained
+parameters and express their requirements in their definition.
 
 ## Associated types are public exports
 

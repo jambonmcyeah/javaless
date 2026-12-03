@@ -61,6 +61,18 @@
   composition. Avoid hidden allocation, copies, type erasure and dynamic
   dispatch; justify necessary runtime costs, especially on hot paths. Do not
   replace clear code with elaborate templates merely to claim zero cost.
+- Put a meaningful named concept directly in a consuming template's parameter
+  list, for example `template<backend::HardwareBufferProvider T = DefaultBackend>`.
+  Use the actual component contract instead of a broader `Backend` constraint
+  followed by the same component requirement. Keep `requires` for relationships
+  or operation-specific conditions that do not fit the parameter declaration.
+  This applies to consuming class, function and alias templates. C++ prohibits
+  associated constraints on every concept definition, so a concept's own
+  parameters remain unconstrained and its prerequisite concepts belong in the
+  expression after `=`. See the `StreamBuilder` example in the code standards.
+  Do not invent an `Any` concept or restrict genuinely generic value/result
+  aliases. Keep the documented late validation in `owned<T>` so factories can
+  mention an incomplete `Self` type.
 - Require Clang and use `[[clang::trivial_abi]]` and
   `[[clang::always_inline]]` directly, without compiler portability macros.
   Apply forced inlining to small header-visible forwarding and mapping paths;
