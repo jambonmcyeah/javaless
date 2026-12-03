@@ -17,74 +17,135 @@ using Error = jl::os::ParcelError<>;
 using Native = jl::backend::ndk::Parcel;
 using Provider = jl::DefaultBackend;
 
-// A complete type-only reader shape makes the negative cases isolate the
-// changed error/signature rather than fail for a missing unrelated method.
-struct ReaderShape {
+// A complete type-only component makes each negative case isolate its changed
+// operation. Factories return the actual view, without unrelated reader/writer
+// aliases or implementation helper types in the provider contract.
+template<class View>
+struct ParcelShape {
     using Error = Native::Error;
     template<class V> using Result = std::expected<V, Error>;
-    explicit ReaderShape(Native) noexcept;
+    void release() noexcept;
+    static Result<jl::owned<View>> create() noexcept;
+    static Result<jl::owned<View>> from_bytes(std::span<const std::uint8_t>) noexcept;
     std::int32_t position() const noexcept;
     std::int32_t size() const noexcept;
-    Result<void> set_position(std::int32_t) noexcept;
-    Result<void> skip_bytes(std::int64_t) noexcept;
-    Result<std::int32_t> read_i32() noexcept;
-    Result<std::int64_t> read_i64() noexcept;
-    Result<bool> read_bool() noexcept;
-    Result<float> read_float() noexcept;
-    Result<double> read_double() noexcept;
-    Result<std::optional<std::string>> read_string(std::size_t) noexcept;
+    Result<void> set_position(std::int32_t) const noexcept;
+    Result<void> skip_bytes(std::int64_t) const noexcept;
+    Result<std::int32_t> read_i32() const noexcept;
+    Result<std::int64_t> read_i64() const noexcept;
+    Result<bool> read_bool() const noexcept;
+    Result<float> read_float() const noexcept;
+    Result<double> read_double() const noexcept;
+    Result<std::optional<std::string>> read_string(std::size_t) const noexcept;
+    Result<void> write_i32(std::int32_t) const noexcept;
+    Result<void> write_i64(std::int64_t) const noexcept;
+    Result<void> write_bool(bool) const noexcept;
+    Result<void> write_float(float) const noexcept;
+    Result<void> write_double(double) const noexcept;
+    Result<void> write_string(std::optional<std::string_view>, std::size_t) const noexcept;
+    Result<std::optional<std::vector<std::int32_t>>> read_i32_array(std::size_t) const noexcept;
+    Result<std::optional<std::vector<std::int64_t>>> read_i64_array(std::size_t) const noexcept;
+    Result<std::optional<std::vector<float>>> read_float_array(std::size_t) const noexcept;
+    Result<std::optional<std::vector<double>>> read_double_array(std::size_t) const noexcept;
+    Result<std::optional<std::vector<std::int8_t>>> read_byte_array(std::size_t) const noexcept;
+    Result<std::optional<std::vector<std::optional<std::string>>>> read_string_array(
+        std::size_t, std::size_t, std::size_t) const noexcept;
+    Result<void> write_i32_array(std::optional<std::span<const std::int32_t>>, std::size_t) const noexcept;
+    Result<void> write_i64_array(std::optional<std::span<const std::int64_t>>, std::size_t) const noexcept;
+    Result<void> write_float_array(std::optional<std::span<const float>>, std::size_t) const noexcept;
+    Result<void> write_double_array(std::optional<std::span<const double>>, std::size_t) const noexcept;
+    Result<void> write_byte_array(std::optional<std::span<const std::int8_t>>, std::size_t) const noexcept;
+    Result<void> write_string_array(std::optional<std::span<const std::optional<std::string_view>>>,
+        std::size_t, std::size_t, std::size_t) const noexcept;
 };
-struct WrongError : ReaderShape {
-    using ReaderShape::ReaderShape;
-    struct Error : Native::Error {};
+struct CompleteParcel : ParcelShape<CompleteParcel> {};
+struct MissingRead : ParcelShape<MissingRead> {
+    Result<std::int32_t> read_i32() const noexcept = delete;
 };
-struct ThrowingReader : ReaderShape {
-    using ReaderShape::ReaderShape;
+struct MissingWrite : ParcelShape<MissingWrite> {
+    Result<void> write_i32(std::int32_t) const noexcept = delete;
+};
+struct MissingArrayRead : ParcelShape<MissingArrayRead> {
+    Result<std::optional<std::vector<std::int32_t>>> read_i32_array(std::size_t) const noexcept = delete;
+};
+struct MissingArrayWrite : ParcelShape<MissingArrayWrite> {
+    Result<void> write_i32_array(std::optional<std::span<const std::int32_t>>, std::size_t) const noexcept = delete;
+};
+struct MissingStringArrayRead : ParcelShape<MissingStringArrayRead> {
+    Result<std::optional<std::vector<std::optional<std::string>>>> read_string_array(
+        std::size_t, std::size_t, std::size_t) const noexcept = delete;
+};
+struct MissingStringArrayWrite : ParcelShape<MissingStringArrayWrite> {
+    Result<void> write_string_array(std::optional<std::span<const std::optional<std::string_view>>>,
+        std::size_t, std::size_t, std::size_t) const noexcept = delete;
+};
+struct WrongReadResult : ParcelShape<WrongReadResult> {
+    Result<std::int64_t> read_i32() const noexcept;
+};
+struct WrongWriteResult : ParcelShape<WrongWriteResult> {
+    Result<std::int32_t> write_i32(std::int32_t) const noexcept;
+};
+struct OtherError {};
+struct WrongReadError : ParcelShape<WrongReadError> {
+    std::expected<std::int32_t, OtherError> read_i32() const noexcept;
+};
+struct WrongWriteError : ParcelShape<WrongWriteError> {
+    std::expected<void, OtherError> write_i32(std::int32_t) const noexcept;
+};
+struct WrongArrayResult : ParcelShape<WrongArrayResult> {
+    Result<std::vector<std::int32_t>> read_i32_array(std::size_t) const noexcept;
+};
+struct ThrowingRead : ParcelShape<ThrowingRead> {
+    // A potentially throwing callable tests the contract without implementing
+    // a project-owned throwing function.
     using Signature = Result<std::int32_t>();
     [[maybe_unused]] inline static Signature* read_i32 = nullptr;
+};
+struct ThrowingWrite : ParcelShape<ThrowingWrite> {
+    using Signature = Result<void>(std::int32_t);
+    [[maybe_unused]] inline static Signature* write_i32 = nullptr;
+};
+struct ThrowingArrayRead : ParcelShape<ThrowingArrayRead> {
+    using Signature = Result<std::optional<std::vector<std::int32_t>>>(std::size_t);
+    [[maybe_unused]] inline static Signature* read_i32_array = nullptr;
 };
 struct NoParcel {};
 struct InvalidParcel : Provider { using Parcel = int; };
 struct OtherProvider : Provider {};
 
-// Array support is optional. This declaration-only fixture has every ordinary
-// operation and deliberately supplies no array operations.
-struct ScalarParcel;
-struct ScalarReader : ReaderShape {
-    explicit ScalarReader(ScalarParcel) noexcept;
-};
-struct ScalarWriter {
-    using Error = Native::Error;
-    template<class V> using Result = std::expected<V, Error>;
-    explicit ScalarWriter(ScalarParcel) noexcept;
-    std::int32_t position() const noexcept;
-    std::int32_t size() const noexcept;
-    Result<void> set_position(std::int32_t) noexcept;
-    Result<void> write_i32(std::int32_t) noexcept;
-    Result<void> write_i64(std::int64_t) noexcept;
-    Result<void> write_bool(bool) noexcept;
-    Result<void> write_float(float) noexcept;
-    Result<void> write_double(double) noexcept;
-    Result<void> write_string(std::optional<std::string_view>, std::size_t) noexcept;
-};
-struct ScalarParcel {
-    using Error = Native::Error;
-    using Reader = ScalarReader;
-    using Writer = ScalarWriter;
-    void release() noexcept;
-    static std::expected<jl::owned<ScalarParcel>, Error> create() noexcept;
-    static std::expected<jl::owned<ScalarParcel>, Error> from_bytes(std::span<const std::uint8_t>) noexcept;
-};
-struct ScalarProvider { using Parcel = ScalarParcel; };
+template<class View>
+struct TypeProvider { using Parcel = View; };
+template<class T>
+concept PublicParcel = requires { typename jl::os::Parcel<T>; };
+template<class T>
+concept PublicParcelErrors = requires { typename jl::os::ParcelError<T>; typename jl::os::ParcelErrorCode<T>; };
+template<class View>
+concept RejectedParcelComponent = !jl::backend::Parcel<View> &&
+    !jl::backend::ParcelProvider<TypeProvider<View>> &&
+    !PublicParcel<TypeProvider<View>> && !PublicParcelErrors<TypeProvider<View>>;
+
+static_assert(jl::Reference<CompleteParcel>);
+static_assert(jl::backend::Parcel<CompleteParcel>);
+static_assert(PublicParcel<TypeProvider<CompleteParcel>> && PublicParcelErrors<TypeProvider<CompleteParcel>>);
+static_assert(RejectedParcelComponent<MissingRead>);
+static_assert(RejectedParcelComponent<MissingWrite>);
+static_assert(RejectedParcelComponent<MissingArrayRead>);
+static_assert(RejectedParcelComponent<MissingArrayWrite>);
+static_assert(RejectedParcelComponent<MissingStringArrayRead>);
+static_assert(RejectedParcelComponent<MissingStringArrayWrite>);
+static_assert(RejectedParcelComponent<WrongReadResult>);
+static_assert(RejectedParcelComponent<WrongWriteResult>);
+static_assert(RejectedParcelComponent<WrongReadError>);
+static_assert(RejectedParcelComponent<WrongWriteError>);
+static_assert(RejectedParcelComponent<WrongArrayResult>);
+static_assert(RejectedParcelComponent<ThrowingRead>);
+static_assert(RejectedParcelComponent<ThrowingWrite>);
+static_assert(RejectedParcelComponent<ThrowingArrayRead>);
+
 template<class T>
 concept ReadsArray = requires(const T& parcel) { parcel.read_int_array(); };
 template<class T>
 concept WritesArray = requires(const T& parcel) { parcel.write_int_array(std::nullopt); };
-static_assert(jl::backend::ParcelProvider<ScalarProvider>);
-static_assert(!jl::backend::ParcelArrayReader<ScalarReader, ScalarParcel>);
-static_assert(!jl::backend::ParcelArrayWriter<ScalarWriter, ScalarParcel>);
-static_assert(!ReadsArray<jl::os::Parcel<ScalarProvider>>);
-static_assert(!WritesArray<jl::os::Parcel<ScalarProvider>>);
 static_assert(ReadsArray<Parcel> && WritesArray<Parcel>);
 static_assert(noexcept(std::declval<const Parcel&>().read_string_array()));
 static_assert(std::same_as<decltype(std::declval<const Parcel&>().read_byte_array()),
@@ -97,16 +158,17 @@ concept ExposesBackend = requires(T& value) { value.backend(); };
 
 static_assert(jl::backend::Backend<Provider>);
 static_assert(jl::backend::ParcelProvider<Provider>);
-static_assert(jl::backend::ParcelReader<ReaderShape, Native>);
-static_assert(!jl::backend::ParcelReader<WrongError, Native>);
-static_assert(!jl::backend::ParcelReader<ThrowingReader, Native>);
+static_assert(PublicParcel<Provider> && PublicParcelErrors<Provider>);
 static_assert(!jl::backend::Backend<NoParcel>);
 static_assert(!jl::backend::ParcelProvider<NoParcel>);
 static_assert(!jl::backend::Backend<InvalidParcel>);
 static_assert(!jl::backend::ParcelProvider<int>);
+static_assert(!PublicParcel<NoParcel> && !PublicParcelErrors<NoParcel>);
+static_assert(!PublicParcel<InvalidParcel> && !PublicParcelErrors<InvalidParcel>);
+static_assert(!PublicParcel<int> && !PublicParcelErrors<int>);
 static_assert(std::same_as<Error, Native::Error>);
 static_assert(std::same_as<Error, jl::os::ParcelError<OtherProvider>>);
-static_assert(std::same_as<Code, Native::Error::Code>);
+static_assert(std::same_as<Code, jl::backend::ndk::ParcelErrorCode>);
 static_assert(!std::is_constructible_v<Code, int>);
 static_assert(!std::is_convertible_v<Code, int>);
 static_assert(!std::is_default_constructible_v<Code>);
