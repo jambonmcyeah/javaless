@@ -18,6 +18,8 @@ concept ParcelCodec = std::is_object_v<RequestedValue> &&
         typename Codec::Value;
         typename Codec::Error;
         requires std::same_as<typename Codec::Value, RequestedValue>;
+        sizeof(typename Codec::Value);
+        sizeof(typename Codec::Error);
         requires std::is_nothrow_destructible_v<typename Codec::Value>;
         requires std::is_class_v<typename Codec::Error>;
         requires !std::is_const_v<typename Codec::Error>;
