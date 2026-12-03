@@ -75,11 +75,12 @@ class [[clang::trivial_abi]] CodecModule final {
 public:
     constexpr CodecModule() noexcept = default;
     [[nodiscard]] static std::expected<core::owned<CodecModule>, CodecModuleError> load(
-        const CodecArtifact&, int inherited_descriptor) noexcept;
-    // Operations have the artifact's exact order. The generated wrapper casts
-    // each entry to its generated function type once when it is constructed.
+        const CodecArtifact&, int inherited_descriptor, std::string_view expected_schema_id) noexcept;
+    // The generated wrapper supplies its static schema identity at load and
+    // binds each exact operation name to its generated function type once.
+    // Artifact ordering cannot change which function receives a typed cast.
     // Entries and schema views expire when the module owner is released.
-    [[nodiscard]] void* entry(std::size_t index) const noexcept;
+    [[nodiscard]] void* entry(std::string_view exact_symbol) const noexcept;
     [[nodiscard]] std::size_t size() const noexcept;
     [[nodiscard]] std::string_view schema_id() const noexcept;
     void release() noexcept;
