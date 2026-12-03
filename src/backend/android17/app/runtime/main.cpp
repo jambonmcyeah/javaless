@@ -1,6 +1,7 @@
 #include "backend/android17/os/handoff/bootstrap_state.hpp"
 #include "backend/android17/os/protocol/framework_protocol.hpp"
 #include "backend/android17/os/parcel/native_parcel.hpp"
+#include "backend/android17/os/parcel/rect_codec.hpp"
 #include "backend/android17/app/runtime/activity_restart.hpp"
 #include "backend/android17/app/runtime/client_transaction.hpp"
 #include "backend/android17/app/runtime/framework_calls.hpp"
@@ -51,8 +52,8 @@ void require(core::Status status, std::string_view operation) {
 
 class Runtime final : public sdk::content::Context, public sdk::view::Window {
  public:
-  Runtime(const backend::android17::os::detail::LaunchOptions& options, std::unique_ptr<sdk::app::Activity> activity)
-      : options_(options), wake_fd_(eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)),
+  Runtime(backend::android17::os::detail::LaunchOptions options, std::unique_ptr<sdk::app::Activity> activity)
+      : options_(std::move(options)), wake_fd_(eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)),
         activity_(std::move(activity)), activity_session_(*activity_, *this),
         window_([this](ClientEvent event) {
           Message message{Message::Kind::Window, {}, {}};
@@ -108,6 +109,10 @@ class Runtime final : public sdk::content::Context, public sdk::view::Window {
   int run() {
     try {
       if (wake_fd_ < 0) throw backend::android17::os::detail::WireError("eventfd: " + std::string(strerror(errno)));
+      if (options_.mode != backend::android17::os::detail::LaunchMode::Handoff) {
+        EXECAPP_ERROR("event=fatal reason=generated_codecs_require_bootstrap_handoff");
+        return 1;
+      }
       std::string error;
       // Release captures these numbers from the phone's existing Java Stubs
       // before exec. Install them before Binder workers can receive callbacks.
@@ -128,6 +133,22 @@ class Runtime final : public sdk::content::Context, public sdk::view::Window {
                      options_.state.framework_layouts.configuration.code.size(),
                      options_.state.framework_layouts.application_info.module_name.c_str(),
                      options_.state.framework_layouts.configuration.module_name.c_str());
+        auto installed = backend::android17::os::detail::install_rect_codec(
+            options_.state.rect_codec, options_.state.rect_codec_file->descriptor());
+        if (!installed) {
+          EXECAPP_ERROR("event=generated_codec_load status=failed operation=%s reason=%s",
+                       installed.error().operation.c_str(), installed.error().message.c_str());
+          return 1;
+        }
+        auto roundtrip = backend::android17::os::detail::verify_rect_codec_roundtrip();
+        if (!roundtrip) {
+          const auto operation = roundtrip.error().operation();
+          EXECAPP_ERROR("event=generated_codec_roundtrip type=android.graphics.Rect status=failed operation=%.*s code=%d position=%d",
+                       static_cast<int>(operation.size()), operation.data(),
+                       roundtrip.error().code.diagnostic_code(), roundtrip.error().position);
+          return 1;
+        }
+        EXECAPP_INFO("event=generated_codec_roundtrip type=android.graphics.Rect status=ok");
       }
       if (!platform_.initialize(&error)) throw backend::android17::os::detail::WireError(error);
       static const AIBinder_Class* app_class = AIBinder_Class_define(
@@ -471,7 +492,7 @@ int sdk::app::run(int argc, char** argv, std::unique_ptr<Activity> activity) {
   // Keep the Runtime alive: Binder workers and platform graphics callbacks can
   // retain userdata until exit. _exit tears them down atomically, before any
   // C++ owner can destroy objects that an outstanding callback still uses.
-  auto runtime = std::make_unique<backend::android17::app::detail::Runtime>(options, std::move(activity));
+  auto runtime = std::make_unique<backend::android17::app::detail::Runtime>(std::move(options), std::move(activity));
   const int result = runtime->run();
   _exit(result);
 }

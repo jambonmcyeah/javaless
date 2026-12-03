@@ -35,29 +35,32 @@ namespace backend::android17::os::detail {
 namespace {
 
 constexpr std::array<uint8_t, 8> kMagic = {'A', '1', '7', 'E', 'X', 'E', 'C', 0};
-constexpr uint32_t kVersion = 5;
+constexpr uint32_t kVersion = 6;
 constexpr std::size_t kFdOffset = 40;
 constexpr std::size_t kBuildIdOffset = 104;
 constexpr std::size_t kReservedOffset = 360;
 constexpr std::size_t kProtocolIdsOffset = 384;
 constexpr std::size_t kLayoutHeaderOffset = 368;
 constexpr std::size_t kNativeFileOffset = 496;
+constexpr std::size_t kCodecSizeOffset = 504;
+constexpr std::size_t kCodecFileOffset = 508;
 static_assert(kProtocolIdsOffset + 4 * kFrameworkMethodCount <= kNativeFileOffset);
-static_assert(kNativeFileOffset + 8 <= kHandoffSize);
+static_assert(kNativeFileOffset + 8 == kCodecSizeOffset);
+static_assert(kCodecFileOffset + 4 == kHandoffSize);
 constexpr const char* kWrapperClass = "com.android.internal.os.WrapperInit";
 constexpr const char* kActivityThreadClass = "android.app.ActivityThread";
 constexpr const char* kHandoffArgument = "--handoff-fd=";
 
-bool Fail(std::string* error, const std::string& message) {
+bool Fail(std::string* error, const std::string& message) noexcept {
     if (error != nullptr) *error = message;
     return false;
 }
 
-std::string ErrnoMessage(const char* operation, int saved_errno) {
+std::string ErrnoMessage(const char* operation, int saved_errno) noexcept {
     return std::string(operation) + ": " + std::strerror(saved_errno);
 }
 
-bool ParseDecimal(const char* value, uint64_t maximum, uint64_t* result) {
+bool ParseDecimal(const char* value, uint64_t maximum, uint64_t* result) noexcept {
     if (value == nullptr || *value == '\0') return false;
     uint64_t parsed = 0;
     for (const char* p = value; *p != '\0'; ++p) {
@@ -70,19 +73,19 @@ bool ParseDecimal(const char* value, uint64_t maximum, uint64_t* result) {
     return true;
 }
 
-void Put32(uint8_t* output, uint32_t value) {
+void Put32(uint8_t* output, uint32_t value) noexcept {
     for (unsigned int i = 0; i < 4; ++i) {
         output[i] = static_cast<uint8_t>(value >> (8 * i));
     }
 }
 
-void Put64(uint8_t* output, uint64_t value) {
+void Put64(uint8_t* output, uint64_t value) noexcept {
     for (unsigned int i = 0; i < 8; ++i) {
         output[i] = static_cast<uint8_t>(value >> (8 * i));
     }
 }
 
-uint32_t Get32(const uint8_t* input) {
+uint32_t Get32(const uint8_t* input) noexcept {
     uint32_t value = 0;
     for (unsigned int i = 0; i < 4; ++i) {
         value |= static_cast<uint32_t>(input[i]) << (8 * i);
@@ -90,7 +93,7 @@ uint32_t Get32(const uint8_t* input) {
     return value;
 }
 
-uint64_t Get64(const uint8_t* input) {
+uint64_t Get64(const uint8_t* input) noexcept {
     uint64_t value = 0;
     for (unsigned int i = 0; i < 8; ++i) {
         value |= static_cast<uint64_t>(input[i]) << (8 * i);
@@ -98,7 +101,7 @@ uint64_t Get64(const uint8_t* input) {
     return value;
 }
 
-bool ValidateState(const BootstrapState& state, std::string* error) {
+bool ValidateState(const BootstrapState& state, std::string* error) noexcept {
     if (state.pid <= 0) return Fail(error, "handoff PID must be positive");
     if (state.uid < 0) return Fail(error, "handoff UID must not be negative");
     if (state.start_seq <= 0) {
@@ -125,10 +128,12 @@ bool ValidateState(const BootstrapState& state, std::string* error) {
     if (!ValidateNativeParcelLayouts(state.framework_layouts, error)) return false;
     if (state.framework_layouts.application_info.architecture != CurrentNativeParcelArchitecture())
         return Fail(error, "handoff native code architecture does not match this process");
+    const auto codec = validate_codec_artifact(state.rect_codec);
+    if (!codec) return Fail(error, "generated Rect artifact: " + codec.error().message);
     return true;
 }
 
-bool PwriteAll(int fd, const uint8_t* bytes, std::size_t size, std::string* error) {
+bool PwriteAll(int fd, const uint8_t* bytes, std::size_t size, std::string* error) noexcept {
     std::size_t offset = 0;
     while (offset < size) {
         const ssize_t written =
@@ -143,7 +148,7 @@ bool PwriteAll(int fd, const uint8_t* bytes, std::size_t size, std::string* erro
     return true;
 }
 
-bool ReadMappedRecord(int fd, uint8_t* bytes, std::size_t size, std::string* error) {
+bool ReadMappedRecord(int fd, uint8_t* bytes, std::size_t size, std::string* error) noexcept {
     // The bootstrap seals the memfd before exec. Copy bounded metadata and
     // native image bytes from a read-only view; no mapped pointer escapes.
     void* mapping = mmap(nullptr, size, PROT_READ, MAP_PRIVATE, fd, 0);
@@ -153,14 +158,14 @@ bool ReadMappedRecord(int fd, uint8_t* bytes, std::size_t size, std::string* err
     return true;
 }
 
-bool IsZero(const uint8_t* begin, const uint8_t* end) {
-    return std::all_of(begin, end, [](uint8_t byte) { return byte == 0; });
+bool IsZero(const uint8_t* begin, const uint8_t* end) noexcept {
+    return std::all_of(begin, end, [](uint8_t byte) noexcept { return byte == 0; });
 }
 
 class OwnedHandoffFd final {
 public:
     explicit OwnedHandoffFd(int descriptor) noexcept : descriptor_(descriptor) {}
-    ~OwnedHandoffFd() { if (descriptor_ >= 0) (void)close(descriptor_); }
+    ~OwnedHandoffFd() noexcept { if (descriptor_ >= 0) (void)close(descriptor_); }
     OwnedHandoffFd(const OwnedHandoffFd&) = delete;
     OwnedHandoffFd& operator=(const OwnedHandoffFd&) = delete;
     [[nodiscard]] int get() const noexcept { return descriptor_; }
@@ -171,14 +176,18 @@ private:
 
 }  // namespace
 
-bool WriteHandoff(int fd, const BootstrapState& state, std::string* error) {
+bool WriteHandoff(int fd, const BootstrapState& state, std::string* error) noexcept {
     if (fd < 0) return Fail(error, "handoff FD is negative");
     if (!ValidateState(state, error)) return false;
     if (!ValidateNativeParcelFile(state.framework_layouts.application_info, error) ||
         !ValidateNativeParcelFile(state.framework_layouts.configuration, error)) return false;
+    const auto codec_file = validate_codec_descriptor(state.rect_codec, state.rect_codec_file->descriptor());
+    if (!codec_file) return Fail(error, "generated Rect descriptor: " + codec_file.error().message);
     const std::array code_fds{NativeParcelFileDescriptor(state.framework_layouts.application_info),
-                             NativeParcelFileDescriptor(state.framework_layouts.configuration)};
-    if (code_fds[0] == code_fds[1]) return Fail(error, "handoff native libraries share one descriptor");
+                             NativeParcelFileDescriptor(state.framework_layouts.configuration),
+                             state.rect_codec_file->descriptor()};
+    if (code_fds[0] == code_fds[1] || code_fds[0] == code_fds[2] || code_fds[1] == code_fds[2])
+        return Fail(error, "handoff native libraries share one descriptor");
     for (int code_fd : code_fds) {
         if (code_fd == fd || std::find(state.binder_keepalive_fds.begin(), state.binder_keepalive_fds.end(), code_fd) !=
                               state.binder_keepalive_fds.end())
@@ -187,10 +196,12 @@ bool WriteHandoff(int fd, const BootstrapState& state, std::string* error) {
 
     std::vector<uint8_t> layouts;
     if (!EncodeNativeParcelLayouts(state.framework_layouts, &layouts, error)) return false;
-    if (layouts.empty() || layouts.size() > kMaxHandoffSize - kHandoffSize) {
+    if (layouts.empty() || layouts.size() > kMaxNativeLayoutsBytes) {
         return Fail(error, "native framework layouts exceed the handoff payload limit");
     }
-    std::vector<uint8_t> record(kHandoffSize + layouts.size(), 0);
+    auto codec = encode_codec_artifact(state.rect_codec);
+    if (!codec) return Fail(error, "generated Rect handoff: " + codec.error().message);
+    std::vector<uint8_t> record(kHandoffSize + layouts.size() + codec->size(), 0);
     std::copy(kMagic.begin(), kMagic.end(), record.begin());
     Put32(record.data() + 8, kVersion);
     Put32(record.data() + 12, static_cast<uint32_t>(record.size()));
@@ -214,9 +225,12 @@ bool WriteHandoff(int fd, const BootstrapState& state, std::string* error) {
     for (std::size_t i = 0; i < kFrameworkMethodCount; ++i) {
         Put32(record.data() + kProtocolIdsOffset + 4 * i, state.framework_transactions[i]);
     }
-    for (size_t i = 0; i < code_fds.size(); ++i)
+    for (size_t i = 0; i < 2; ++i)
         Put32(record.data() + kNativeFileOffset + 4 * i, static_cast<uint32_t>(code_fds[i]));
+    Put32(record.data() + kCodecSizeOffset, static_cast<uint32_t>(codec->size()));
+    Put32(record.data() + kCodecFileOffset, static_cast<uint32_t>(code_fds[2]));
     std::copy(layouts.begin(), layouts.end(), record.begin() + kHandoffSize);
+    std::copy(codec->begin(), codec->end(), record.begin() + kHandoffSize + layouts.size());
 
     if (ftruncate(fd, static_cast<off_t>(record.size())) < 0) {
         return Fail(error, ErrnoMessage("sizing handoff", errno));
@@ -225,7 +239,7 @@ bool WriteHandoff(int fd, const BootstrapState& state, std::string* error) {
 }
 
 bool ReadHandoff(int fd, BootstrapState* state, std::string* error,
-                 NativeParcelFileOwnership ownership) {
+                 NativeParcelFileOwnership ownership) noexcept {
     if (state == nullptr) return Fail(error, "null handoff output");
     // Establish immutability before reading the size, so no concurrent writer
     // can change the file between fstat and its read-only mapping.
@@ -256,10 +270,13 @@ bool ReadHandoff(int fd, BootstrapState* state, std::string* error,
         return Fail(error, "unsupported framework transaction schema or count");
     }
     const uint32_t layout_size = Get32(record.data() + kLayoutHeaderOffset + 8);
+    const uint32_t codec_size = Get32(record.data() + kCodecSizeOffset);
     if (Get32(record.data() + kLayoutHeaderOffset) != 2 ||
         Get32(record.data() + kLayoutHeaderOffset + 4) != kHandoffSize ||
         Get32(record.data() + kLayoutHeaderOffset + 12) != 2 ||
-        layout_size == 0 || uint64_t{kHandoffSize} + layout_size != record.size()) {
+        layout_size == 0 || layout_size > kMaxNativeLayoutsBytes ||
+        codec_size == 0 || codec_size > max_codec_artifact_bytes ||
+        uint64_t{kHandoffSize} + layout_size + codec_size != record.size()) {
         return Fail(error, "unsupported layout schema, count, offset, or exact payload size");
     }
 
@@ -281,8 +298,7 @@ bool ReadHandoff(int fd, BootstrapState* state, std::string* error,
         !IsZero(record.data() + kBuildIdOffset + build_length,
                 record.data() + kReservedOffset) ||
         !IsZero(record.data() + kProtocolIdsOffset + 4 * kFrameworkMethodCount,
-                record.data() + kNativeFileOffset) ||
-        !IsZero(record.data() + kNativeFileOffset + 8, record.data() + kHandoffSize)) {
+                record.data() + kNativeFileOffset)) {
         return Fail(error, "handoff padding or reserved fields are not zero");
     }
 
@@ -304,10 +320,15 @@ bool ReadHandoff(int fd, BootstrapState* state, std::string* error,
     }
     if (!DecodeNativeParcelLayouts(record.data() + kHandoffSize, layout_size,
                                   &parsed.framework_layouts, error)) return false;
+    auto codec = decode_codec_artifact(std::span{record.data() + kHandoffSize + layout_size, codec_size});
+    if (!codec) return Fail(error, "generated Rect handoff: " + codec.error().message);
+    parsed.rect_codec = std::move(*codec);
     if (!ValidateState(parsed, error)) return false;
-    const std::array<uint32_t, 2> encoded_fds{Get32(record.data() + kNativeFileOffset),
-                                            Get32(record.data() + kNativeFileOffset + 4)};
-    if (encoded_fds[0] == encoded_fds[1]) return Fail(error, "handoff native libraries share one descriptor");
+    const std::array<uint32_t, 3> encoded_fds{Get32(record.data() + kNativeFileOffset),
+                                            Get32(record.data() + kNativeFileOffset + 4),
+                                            Get32(record.data() + kCodecFileOffset)};
+    if (encoded_fds[0] == encoded_fds[1] || encoded_fds[0] == encoded_fds[2] || encoded_fds[1] == encoded_fds[2])
+        return Fail(error, "handoff native libraries share one descriptor");
     for (uint32_t code_fd : encoded_fds) {
         if (code_fd > static_cast<uint32_t>(INT_MAX) || static_cast<int>(code_fd) == fd ||
             std::find(parsed.binder_keepalive_fds.begin(), parsed.binder_keepalive_fds.end(),
@@ -315,17 +336,24 @@ bool ReadHandoff(int fd, BootstrapState* state, std::string* error,
             return Fail(error, "handoff native library descriptor is invalid or aliases another resource");
     }
     const std::array programs{&parsed.framework_layouts.application_info, &parsed.framework_layouts.configuration};
-    // Validate both before adopting either descriptor. A malformed second
-    // artifact must not consume ownership of the first inherited file.
+    // Validate every artifact before adopting any descriptor. A malformed
+    // artifact must not consume ownership of another inherited file.
     for (size_t i = 0; i < programs.size(); ++i)
         if (!ValidateNativeParcelDescriptor(*programs[i], static_cast<int>(encoded_fds[i]), error)) return false;
+    const int codec_fd = static_cast<int>(encoded_fds.back());
+    auto checked_codec = validate_codec_descriptor(parsed.rect_codec, codec_fd);
+    if (!checked_codec) return Fail(error, "generated Rect descriptor: " + checked_codec.error().message);
+    auto codec_file = ownership == NativeParcelFileOwnership::adopt
+        ? CodecFile::adopt(parsed.rect_codec, codec_fd) : CodecFile::duplicate(parsed.rect_codec, codec_fd);
+    if (!codec_file) return Fail(error, "generated Rect ownership: " + codec_file.error().message);
+    parsed.rect_codec_file = std::move(*codec_file);
     for (size_t i = 0; i < programs.size(); ++i)
         if (!AttachNativeParcelFile(programs[i], static_cast<int>(encoded_fds[i]), ownership, error)) return false;
     *state = std::move(parsed);
     return true;
 }
 
-int CreateHandoff(const BootstrapState& state, std::string* error) {
+int CreateHandoff(const BootstrapState& state, std::string* error) noexcept {
     if (!ValidateState(state, error)) return -1;
 #if defined(__linux__) && defined(SYS_memfd_create)
     OwnedHandoffFd descriptor(static_cast<int>(
@@ -343,10 +371,17 @@ int CreateHandoff(const BootstrapState& state, std::string* error) {
         return -1;
     }
     if (!SetNativeParcelFileInheritance(state.framework_layouts, true, error)) return -1;
+    auto inherit_codec = state.rect_codec_file->inherit(true);
+    if (!inherit_codec) {
+        (void)SetNativeParcelFileInheritance(state.framework_layouts, false, nullptr);
+        Fail(error, "making generated Rect descriptor inheritable: " + inherit_codec.error().message);
+        return -1;
+    }
     const int flags = fcntl(fd, F_GETFD);
     if (flags < 0 || fcntl(fd, F_SETFD, flags & ~FD_CLOEXEC) < 0) {
         const int saved_errno = errno;
         (void)SetNativeParcelFileInheritance(state.framework_layouts, false, nullptr);
+        (void)state.rect_codec_file->inherit(false);
         Fail(error, ErrnoMessage("making handoff descriptor inheritable", saved_errno));
         return -1;
     }
@@ -358,7 +393,7 @@ int CreateHandoff(const BootstrapState& state, std::string* error) {
 }
 
 bool ParseLaunchArgs(int argc, char* const argv[], LaunchOptions* result,
-                     std::string* error) {
+                     std::string* error) noexcept {
     if (result == nullptr) return Fail(error, "null launch options output");
     if (argc < 2 || argv == nullptr) {
         return Fail(error, "expected --wrapped or --handoff-fd=<fd>");
@@ -396,6 +431,8 @@ bool ParseLaunchArgs(int argc, char* const argv[], LaunchOptions* result,
             }
         }
         if (!SetNativeParcelFileInheritance(parsed.state.framework_layouts, false, error)) return false;
+        auto codec_inheritance = parsed.state.rect_codec_file->inherit(false);
+        if (!codec_inheritance) return Fail(error, "securing generated Rect descriptor: " + codec_inheritance.error().message);
         *result = std::move(parsed);
         return true;
     }
@@ -446,7 +483,7 @@ bool ParseLaunchArgs(int argc, char* const argv[], LaunchOptions* result,
     return true;
 }
 
-bool ReportWrappedPid(int fd, pid_t pid, std::string* error) {
+bool ReportWrappedPid(int fd, pid_t pid, std::string* error) noexcept {
     if (fd == 0) return true;
     if (fd < 0) return Fail(error, "negative WrapperInit PID pipe");
     if (pid <= 0) {
