@@ -129,12 +129,9 @@ class ParcelReader {
     if (required && !owned.get()) fail("required Binder is null");
     return owned;
   }
-  WireRect rect() {
-    WireRect result;
-    result.left = i32(); result.top = i32();
-    result.right = i32(); result.bottom = i32();
-    return result;
-  }
+  // Implemented by the installed DEX-bound generated codec. This existing
+  // exception-based parser boundary retains its caller-facing error policy.
+  WireRect rect();
   int32_t count(const char* description, bool nullable = true, int32_t maximum = 4096) {
     const int32_t value = i32();
     if (value < (nullable ? -1 : 0) || value > maximum) fail(std::string("invalid ") + description);
