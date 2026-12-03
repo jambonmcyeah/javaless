@@ -1,8 +1,8 @@
-#include "parcel/bundle_codec.h"
+#include "backend/android17/os/bundle_codec.hpp"
 
-#include <javaless/backend/parcel/codec.hpp>
-#include <javaless/parcel/bundle.hpp>
-#include <javaless/parcel/parcel.hpp>
+#include <backend/contracts/os/parcel_codec.hpp>
+#include <sdk/os/bundle.hpp>
+#include <sdk/os/parcel.hpp>
 
 #include "ndk_host/parcel_test_support.hpp"
 
@@ -21,12 +21,12 @@
 
 namespace {
 
-using Bundle = jl::core::BundleData;
-using Codec = jl::backend::android17::ParcelCodec<std::optional<Bundle>>;
-using FormatError = jl::backend::android17::BundleError;
-using FormatCode = jl::backend::android17::BundleErrorCode;
-using Parcel = jl::backend::ndk::Parcel;
-using TransportError = jl::backend::ndk::ParcelError;
+using Bundle = core::BundleData;
+using Codec = backend::android17::os::ParcelCodec<std::optional<Bundle>>;
+using FormatError = backend::android17::os::BundleError;
+using FormatCode = backend::android17::os::BundleErrorCode;
+using Parcel = backend::ndk::os::Parcel;
+using TransportError = backend::ndk::os::ParcelError;
 
 int checks = 0;
 int failures = 0;
@@ -55,7 +55,7 @@ template<class T, class E>
 void put(std::expected<void, TransportError> result) noexcept { require(result.has_value()); }
 
 struct Fixture {
-    jl::owned<Parcel> owner = take(Parcel::create());
+    core::owned<Parcel> owner = take(Parcel::create());
     [[nodiscard]] Parcel writer() noexcept { return Parcel(owner.get()); }
     [[nodiscard]] Parcel reader(std::int32_t position = 0) noexcept {
         auto view = writer();
@@ -115,14 +115,14 @@ void nullable_empty_and_frontend() noexcept {
         check(reader.position() == 4 && take(reader.read_i32()) == 123456,
               "nullable/empty Bundle consumes only length word");
     }
-    using Provider = jl::testing::BundleProvider;
-    using PublicBundle = jl::os::Bundle<Provider>;
+    using Provider = testing::BundleProvider;
+    using PublicBundle = sdk::os::Bundle<Provider>;
     static_assert(std::same_as<PublicBundle, Bundle>);
-    static_assert(jl::backend::ParcelReadable<std::optional<PublicBundle>, Provider>);
-    static_assert(!jl::backend::ParcelWritable<std::optional<PublicBundle>, Provider>);
-    static_assert(!jl::backend::ParcelReadable<Bundle, Provider>);
-    static_assert(jl::backend::ClosedCode<FormatCode>);
-    auto owner = take(jl::os::Parcel<Provider>::obtain());
+    static_assert(backend::contracts::os::ParcelReadable<std::optional<PublicBundle>, Provider>);
+    static_assert(!backend::contracts::os::ParcelWritable<std::optional<PublicBundle>, Provider>);
+    static_assert(!backend::contracts::os::ParcelReadable<Bundle, Provider>);
+    static_assert(backend::contracts::ClosedCode<FormatCode>);
+    auto owner = take(sdk::os::Parcel<Provider>::obtain());
     put(owner->write_int(4));
     put(owner->write_int(0x4c444e42));
     put(owner->write_int(0));
@@ -176,7 +176,7 @@ void scalars_arrays_and_owned_values() noexcept {
           std::get<std::int32_t>(nested.entries[0].value) == 7, "nested Bundle owns nullable key and trailer metadata");
     check(std::get<std::vector<std::int32_t>>(entries[8].value) == std::vector<std::int32_t>({-1, 0, 0x7fffffff}),
           "int array decoded through shared bounded NDK operations");
-    const auto& strings = std::get<jl::core::BundleStringArray>(entries[9].value);
+    const auto& strings = std::get<core::BundleStringArray>(entries[9].value);
     check(strings.size() == 3 && strings[0] == "é" && !strings[1] && strings[2] == "",
           "string array distinguishes null and empty elements");
     check(std::holds_alternative<std::monostate>(entries[10].value), "null typed string is Java null, not an empty string");
@@ -197,7 +197,7 @@ void null_and_empty_arrays() noexcept {
             if (!result || !*result) continue;
             const auto& value = (*result)->entries[0].value;
             if (count == -1) check(std::holds_alternative<std::monostate>(value), "null array is Java null");
-            else if (tag == 14) check(std::get<jl::core::BundleStringArray>(value).empty(), "empty string array remains array");
+            else if (tag == 14) check(std::get<core::BundleStringArray>(value).empty(), "empty string array remains array");
             else check(std::get<std::vector<std::int32_t>>(value).empty(), "empty int array remains array");
         }
     }
@@ -360,7 +360,7 @@ void aggregate_limits() noexcept {
 } // namespace
 
 int main() noexcept {
-    const auto baseline = jl::testing::ndk_host::live_parcels();
+    const auto baseline = testing::ndk_host::live_parcels();
     nullable_empty_and_frontend();
     scalars_arrays_and_owned_values();
     null_and_empty_arrays();
@@ -368,7 +368,7 @@ int main() noexcept {
     malformed_frames();
     duplicates_and_truncation();
     aggregate_limits();
-    check(jl::testing::ndk_host::live_parcels() == baseline, "codec success/failure fixtures release every owned Parcel");
+    check(testing::ndk_host::live_parcels() == baseline, "codec success/failure fixtures release every owned Parcel");
     std::printf("android17_bundle_codec_test: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

@@ -1,18 +1,18 @@
 #pragma once
 
-#include "parcel/bundle_codec.h"
+#include "backend/android17/os/bundle_codec.hpp"
 
-namespace jl::testing {
+namespace testing {
 
 struct BundleProvider {
-    using Parcel = backend::ndk::Parcel;
+    using Parcel = backend::ndk::os::Parcel;
     using Bundle = core::BundleData;
-    template<backend::ParcelValue Value>
-    using ParcelCodec = backend::android17::ParcelCodec<Value>;
+    template<backend::contracts::os::ParcelValue Value>
+    using ParcelCodec = backend::android17::os::ParcelCodec<Value>;
 };
 
-} // namespace jl::testing
+} // namespace testing
 
-namespace jl {
+namespace backend {
 using DefaultBackend = testing::BundleProvider;
-} // namespace jl
+} // namespace backend

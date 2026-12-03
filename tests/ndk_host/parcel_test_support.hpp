@@ -2,9 +2,9 @@
 
 #include <cstddef>
 
-namespace jl::testing::ndk_host {
+namespace testing::ndk_host {
 
 // Counts only this host shim's AParcel owners. No JNI, driver or Android objects.
 [[nodiscard]] std::size_t live_parcels() noexcept;
 
-} // namespace jl::testing::ndk_host
+} // namespace testing::ndk_host

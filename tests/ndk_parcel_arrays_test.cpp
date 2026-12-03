@@ -1,4 +1,4 @@
-#include <javaless/backend/parcel/parcel.hpp>
+#include <backend/ndk/os/parcel.hpp>
 
 #include "ndk_host/parcel_test_support.hpp"
 #include <binder/Parcel.h>
@@ -15,7 +15,7 @@
 
 namespace {
 
-using namespace jl::backend::ndk;
+using namespace backend::ndk::os;
 int checks = 0;
 int failures = 0;
 
@@ -45,7 +45,7 @@ template<class T> void fails(const ParcelResult<T>& result, ParcelErrorCode code
     check(!result.error().message().empty(), "failure has a diagnostic");
     if (position) check(result.error().position == *position, "failure reports the checked cursor");
 }
-jl::owned<Parcel> import(const android::Parcel& source) noexcept {
+core::owned<Parcel> import(const android::Parcel& source) noexcept {
     return take(Parcel::from_bytes({source.data(), source.dataSize()}));
 }
 void export_to(Parcel source, android::Parcel& target) noexcept {
@@ -264,7 +264,7 @@ int main() noexcept {
         {-0.0, -std::numeric_limits<double>::infinity(), std::bit_cast<double>(std::uint64_t{0x7ff8123456789abc})});
     string_arrays();
     malformed_strings_and_bounds();
-    check(jl::testing::ndk_host::live_parcels() == 0, "all array fixture owners are released exactly once");
+    check(testing::ndk_host::live_parcels() == 0, "all array fixture owners are released exactly once");
     std::printf("NDK Parcel arrays: %d checks, %d failures (genuine AOSP host Parcel; no device test)\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

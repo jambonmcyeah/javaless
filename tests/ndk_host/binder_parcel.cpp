@@ -96,11 +96,11 @@ struct AParcel {
     android::Parcel parcel;
 };
 
-namespace jl::testing::ndk_host {
+namespace testing::ndk_host {
 
 std::size_t live_parcels() noexcept { return live_count.load(std::memory_order_relaxed); }
 
-} // namespace jl::testing::ndk_host
+} // namespace testing::ndk_host
 
 void AParcel_delete(AParcel* parcel) noexcept {
     delete parcel;

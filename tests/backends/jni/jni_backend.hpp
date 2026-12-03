@@ -1,6 +1,6 @@
 #pragma once
 
-#include <javaless/content/context.hpp>
+#include <sdk/content/context.hpp>
 
 #include <jni.h>
 
@@ -11,7 +11,7 @@
 #include <thread>
 #include <variant>
 
-namespace jl::testing::jni {
+namespace testing::jni {
 
 struct InvalidArgument {
     enum class Reason { null_environment, null_activity, not_an_activity };
@@ -93,4 +93,4 @@ private:
     inline static constexpr os::Capabilities capabilities_{};
 };
 
-} // namespace jl::testing::jni
+} // namespace testing::jni

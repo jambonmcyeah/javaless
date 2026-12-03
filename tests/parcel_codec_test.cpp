@@ -1,5 +1,5 @@
-#include <javaless/parcel/parcel.hpp>
-#include <javaless/parcel/bundle.hpp>
+#include <sdk/os/parcel.hpp>
+#include <sdk/os/bundle.hpp>
 
 #include "ndk_host/parcel_test_support.hpp"
 
@@ -12,9 +12,9 @@
 
 namespace {
 
-using Native = jl::backend::ndk::Parcel;
+using Native = backend::ndk::os::Parcel;
 using TransportError = Native::Error;
-using PrimitiveProvider = jl::DefaultBackend;
+using PrimitiveProvider = backend::DefaultBackend;
 
 struct Pair {
     std::int32_t first;
@@ -36,13 +36,13 @@ struct FormatError {
 };
 using PairError = std::variant<TransportError, FormatError>;
 
-template<jl::backend::ParcelValue Value> struct Codec;
+template<backend::contracts::os::ParcelValue Value> struct Codec;
 struct Provider : PrimitiveProvider {
-    template<jl::backend::ParcelValue Value> using ParcelCodec = Codec<Value>;
+    template<backend::contracts::os::ParcelValue Value> using ParcelCodec = Codec<Value>;
 };
-using Parcel = jl::os::Parcel<Provider>;
+using Parcel = sdk::os::Parcel<Provider>;
 struct ExportProvider : Provider { using Bundle = Pair; };
-static_assert(std::same_as<jl::os::Bundle<ExportProvider>, Pair>);
+static_assert(std::same_as<sdk::os::Bundle<ExportProvider>, Pair>);
 
 // An intentionally small test-only format, not an Android Parcelable. It
 // exercises the public provider hook over genuine AOSP-backed scalar I/O.
@@ -165,13 +165,13 @@ concept CanRead = requires(const View& parcel) { parcel.template read<Value>(); 
 template<class View, class Value>
 concept CanWrite = requires(const View& parcel, const Value& value) { parcel.write(value); };
 
-static_assert(jl::backend::ParcelProvider<PrimitiveProvider>);
-static_assert(!jl::backend::ParcelReadable<Pair, PrimitiveProvider>);
-static_assert(!jl::backend::ParcelWritable<Pair, PrimitiveProvider>);
-static_assert(!CanRead<jl::os::Parcel<PrimitiveProvider>, Pair>);
-static_assert(!CanWrite<jl::os::Parcel<PrimitiveProvider>, Pair>);
-static_assert(jl::backend::ParcelProvider<Provider>);
-static_assert(jl::backend::ParcelReadable<Pair, Provider> && jl::backend::ParcelWritable<Pair, Provider>);
+static_assert(backend::contracts::os::ParcelProvider<PrimitiveProvider>);
+static_assert(!backend::contracts::os::ParcelReadable<Pair, PrimitiveProvider>);
+static_assert(!backend::contracts::os::ParcelWritable<Pair, PrimitiveProvider>);
+static_assert(!CanRead<sdk::os::Parcel<PrimitiveProvider>, Pair>);
+static_assert(!CanWrite<sdk::os::Parcel<PrimitiveProvider>, Pair>);
+static_assert(backend::contracts::os::ParcelProvider<Provider>);
+static_assert(backend::contracts::os::ParcelReadable<Pair, Provider> && backend::contracts::os::ParcelWritable<Pair, Provider>);
 static_assert(CanRead<Parcel, Pair> && CanWrite<Parcel, Pair>);
 static_assert(CanRead<Parcel, ReadOnly> && !CanWrite<Parcel, ReadOnly>);
 static_assert(!CanRead<Parcel, WriteOnly> && CanWrite<Parcel, WriteOnly>);
@@ -189,7 +189,7 @@ static_assert(std::same_as<decltype(std::declval<const Parcel&>().read<Pair>()),
 static_assert(std::same_as<decltype(std::declval<const Parcel&>().write(Pair{0, 0})), std::expected<void, PairError>>);
 static_assert(noexcept(std::declval<const Parcel&>().read<Pair>()));
 static_assert(noexcept(std::declval<const Parcel&>().write(Pair{0, 0})));
-static_assert(jl::Reference<Parcel> && sizeof(Parcel) == sizeof(Native));
+static_assert(core::Reference<Parcel> && sizeof(Parcel) == sizeof(Native));
 
 int checks = 0;
 void check(bool condition, const char* message) noexcept {
@@ -201,13 +201,13 @@ void check(bool condition, const char* message) noexcept {
 }
 
 void round_trip() noexcept {
-    const auto live_before = jl::testing::ndk_host::live_parcels();
+    const auto live_before = testing::ndk_host::live_parcels();
     {
         auto owner = Parcel::obtain();
         check(owner.has_value(), "obtain one public Parcel owner");
         const Parcel parcel = owner->get();
         const Parcel copy = parcel;
-        check(jl::testing::ndk_host::live_parcels() == live_before + 1, "typed codec views add no native owner");
+        check(testing::ndk_host::live_parcels() == live_before + 1, "typed codec views add no native owner");
         check(parcel.write_int(19).has_value(), "ordinary operations share the same public entry point");
         check(parcel.write(Pair{7, -11}).has_value(), "selected typed writer succeeds");
         check(parcel.write(WriteOnly{23}).has_value(), "write-only codec needs no fake reader");
@@ -221,7 +221,7 @@ void round_trip() noexcept {
         check(copy.set_data_position(16).has_value() && parcel.read<Pair>() == Pair{3, 5},
               "typed reads observe the current parcel size after growth");
     }
-    check(jl::testing::ndk_host::live_parcels() == live_before, "typed calls preserve exactly-one-owner cleanup");
+    check(testing::ndk_host::live_parcels() == live_before, "typed calls preserve exactly-one-owner cleanup");
 }
 
 void failures() noexcept {
@@ -231,7 +231,7 @@ void failures() noexcept {
     check(parcel.write_int(7).has_value() && parcel.set_data_position(0).has_value(), "prepare truncated pair");
     const auto truncated = parcel.read<Pair>();
     const auto* transport = truncated ? nullptr : std::get_if<TransportError>(&truncated.error());
-    check(transport && transport->code == jl::backend::ndk::ParcelErrorCode::out_of_bounds() && transport->position == 4,
+    check(transport && transport->code == backend::ndk::os::ParcelErrorCode::out_of_bounds() && transport->position == 4,
           "codec transport failure preserves its exact typed error and cursor");
     check(parcel.data_position() == 4, "frontend does not invent codec cursor rollback");
     const auto rejected_write = parcel.write(Pair{-9, 0});

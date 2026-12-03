@@ -1,4 +1,4 @@
-#include <javaless/backend/parcel/parcel.hpp>
+#include <backend/ndk/os/parcel.hpp>
 
 #include "ndk_host/parcel_test_support.hpp"
 
@@ -22,12 +22,12 @@
 
 namespace {
 
-using jl::backend::ndk::Parcel;
-using jl::backend::ndk::ParcelErrorCode;
-using jl::backend::ndk::ParcelReader;
-using jl::backend::ndk::ParcelResult;
-using jl::backend::ndk::ParcelWriter;
-using jl::testing::ndk_host::live_parcels;
+using backend::ndk::os::Parcel;
+using backend::ndk::os::ParcelErrorCode;
+using backend::ndk::os::ParcelReader;
+using backend::ndk::os::ParcelResult;
+using backend::ndk::os::ParcelWriter;
+using testing::ndk_host::live_parcels;
 
 int checks = 0;
 int failures = 0;
@@ -83,9 +83,9 @@ void expect_error(const ParcelResult<T>& result, ParcelErrorCode code,
     if (position) check(result.error().position == *position, "failure retains the correct cursor");
 }
 
-[[nodiscard]] jl::owned<Parcel> create_parcel() noexcept { return require_value(Parcel::create()); }
+[[nodiscard]] core::owned<Parcel> create_parcel() noexcept { return require_value(Parcel::create()); }
 
-[[nodiscard]] jl::owned<Parcel> from_fixture(const android::Parcel& fixture) noexcept {
+[[nodiscard]] core::owned<Parcel> from_fixture(const android::Parcel& fixture) noexcept {
     return require_value(Parcel::from_bytes({fixture.data(), fixture.dataSize()}));
 }
 
@@ -111,16 +111,16 @@ void test_ownership_and_borrowing() noexcept {
     static_assert(!std::is_convertible_v<ParcelErrorCode, int>);
     static_assert(std::is_trivially_copyable_v<ParcelErrorCode>);
     static_assert(ParcelErrorCode::null_parcel() != ParcelErrorCode::native_failure());
-    static_assert(jl::Reference<Parcel>);
+    static_assert(core::Reference<Parcel>);
     static_assert(sizeof(Parcel) == sizeof(AParcel*));
-    static_assert(sizeof(jl::owned<Parcel>) == sizeof(AParcel*));
+    static_assert(sizeof(core::owned<Parcel>) == sizeof(AParcel*));
     static_assert(std::is_trivially_copyable_v<Parcel>);
     static_assert(std::is_trivially_destructible_v<Parcel>);
-    static_assert(!std::is_copy_constructible_v<jl::owned<Parcel>>);
-    static_assert(!std::is_copy_assignable_v<jl::owned<Parcel>>);
-    static_assert(std::is_nothrow_move_constructible_v<jl::owned<Parcel>>);
-    static_assert(std::is_nothrow_move_assignable_v<jl::owned<Parcel>>);
-    static_assert(!std::is_convertible_v<jl::owned<Parcel>, Parcel>);
+    static_assert(!std::is_copy_constructible_v<core::owned<Parcel>>);
+    static_assert(!std::is_copy_assignable_v<core::owned<Parcel>>);
+    static_assert(std::is_nothrow_move_constructible_v<core::owned<Parcel>>);
+    static_assert(std::is_nothrow_move_assignable_v<core::owned<Parcel>>);
+    static_assert(!std::is_convertible_v<core::owned<Parcel>, Parcel>);
     static_assert(std::is_trivially_copyable_v<ParcelReader>);
     static_assert(std::is_trivially_copyable_v<ParcelWriter>);
     static_assert(noexcept(Parcel::create()));

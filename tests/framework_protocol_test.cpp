@@ -1,4 +1,4 @@
-#include "common/framework_protocol.h"
+#include "backend/android17/os/protocol/framework_protocol.hpp"
 
 #include <cstdio>
 #include <cstring>
@@ -15,7 +15,7 @@ void Check(bool condition, const char* text) {
 }
 
 int main() {
-    using namespace execapp;
+    using namespace backend::android17::os::detail;
     std::string error;
     auto ids = PinnedFrameworkTransactions();
     Check(ValidateFrameworkTransactions(ids, &error), "pinned profile has unambiguous codes");

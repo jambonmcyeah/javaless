@@ -1,5 +1,5 @@
-#include "common/owned_parcel_reader.h"
-#include "common/parcel_memory_reader.h"
+#include "backend/android17/os/parcel/readers/owned_parcel_reader.hpp"
+#include "backend/android17/os/parcel/readers/parcel_memory_reader.hpp"
 
 #include <binder/Parcel.h>
 
@@ -18,8 +18,8 @@
 
 namespace {
 
-using execapp::OwnedParcelReader;
-using execapp::ParcelReadErrorCode;
+using backend::android17::os::detail::OwnedParcelReader;
+using backend::android17::os::detail::ParcelReadErrorCode;
 int checks = 0;
 int failures = 0;
 
@@ -55,7 +55,7 @@ OwnedParcelReader make_reader(std::span<const std::uint8_t> bytes) noexcept {
 }
 
 template <class Value>
-void expect_error(const execapp::ParcelReadResult<Value>& result, ParcelReadErrorCode code,
+void expect_error(const backend::android17::os::detail::ParcelReadResult<Value>& result, ParcelReadErrorCode code,
                   std::int32_t position) noexcept {
     check(!result, "malformed input returns an expected failure");
     if (!result) {
@@ -73,7 +73,7 @@ void test_expected_ownership() noexcept {
     static_assert(noexcept(std::declval<OwnedParcelReader&>().read_string_payload(1, 0)));
     static_assert(std::is_nothrow_move_constructible_v<OwnedParcelReader>);
     static_assert(std::is_nothrow_move_assignable_v<OwnedParcelReader>);
-    static_assert(std::is_trivially_copyable_v<execapp::ParcelReadError>);
+    static_assert(std::is_trivially_copyable_v<backend::android17::os::detail::ParcelReadError>);
     static_assert(!std::is_copy_constructible_v<OwnedParcelReader>);
 
     OwnedParcelReader missing;
@@ -250,12 +250,12 @@ void test_legacy_success_bridge() noexcept {
     require_status(parcel.writeInt32(-73));
     require_status(parcel.writeInt64(12345678901234LL));
     auto bytes = copy_bytes(parcel);
-    execapp::ParcelMemoryReader reader(bytes);
+    backend::android17::os::detail::ParcelMemoryReader reader(bytes);
     std::ranges::fill(bytes, std::uint8_t{0});
     check(reader.i32() == -73, "existing interpreter adapter uses the owned AOSP scalar implementation");
     reader.field("Sample.legacy");
     reader.captureRect({-5, 7, 1080, 2400});
-    execapp::ParcelMemoryReader moved(std::move(reader));
+    backend::android17::os::detail::ParcelMemoryReader moved(std::move(reader));
     check(moved.i64() == 12345678901234LL && moved.position() == moved.size(),
           "legacy success path preserves scalar values and cursor through a move");
     check(moved.has_bounds && moved.bounds.left == -5 && moved.bounds.bottom == 2400 && !reader.has_bounds,

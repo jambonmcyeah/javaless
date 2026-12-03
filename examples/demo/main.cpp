@@ -1,4 +1,4 @@
-#include <javaless/app/activity.hpp>
+#include <sdk/app/activity.hpp>
 
 #include <algorithm>
 #include <memory>
@@ -6,15 +6,15 @@
 
 namespace {
 
-class DemoActivity final : public jl::app::Activity {
+class DemoActivity final : public sdk::app::Activity {
 public:
-    [[nodiscard]] jl::Status on_create(jl::content::Context& context) override {
+    [[nodiscard]] core::Status on_create(sdk::content::Context& context) override {
         context_ = &context;
         return {};
     }
 
-    [[nodiscard]] jl::Status on_draw(jl::graphics::Canvas& canvas) override {
-        using jl::graphics::Color;
+    [[nodiscard]] core::Status on_draw(sdk::graphics::Canvas& canvas) override {
+        using sdk::graphics::Color;
         canvas.clear(Color{20, 24, 35});
         const auto extent = canvas.extent();
         const auto left = extent.width / 6;
@@ -34,12 +34,12 @@ public:
         return {};
     }
 
-    [[nodiscard]] jl::Result<bool> on_input(const jl::view::InputEvent& event) override {
-        const auto* motion = std::get_if<jl::view::MotionEvent>(&event);
+    [[nodiscard]] core::Result<bool> on_input(const sdk::view::InputEvent& event) override {
+        const auto* motion = std::get_if<sdk::view::MotionEvent>(&event);
         if (motion == nullptr) {
             return false;
         }
-        if (motion->action != jl::view::MotionAction::down) {
+        if (motion->action != sdk::view::MotionAction::down) {
             return true;
         }
         toggled_ = !toggled_;
@@ -49,25 +49,25 @@ public:
         return true;
     }
 
-    [[nodiscard]] jl::Result<bool> on_back() override {
+    [[nodiscard]] core::Result<bool> on_back() override {
         if (auto result = context_->finish(); !result) {
             return std::unexpected(result.error());
         }
         return true;
     }
 
-    [[nodiscard]] jl::Status on_destroy() override {
+    [[nodiscard]] core::Status on_destroy() override {
         context_ = nullptr;
         return {};
     }
 
 private:
-    jl::content::Context* context_ = nullptr; // Borrowed from the activity session.
+    sdk::content::Context* context_ = nullptr; // Borrowed from the activity session.
     bool toggled_ = false;
 };
 
 } // namespace
 
 int main(int argc, char** argv) {
-    return jl::app::run(argc, argv, std::make_unique<DemoActivity>());
+    return sdk::app::run(argc, argv, std::make_unique<DemoActivity>());
 }

@@ -1,4 +1,4 @@
-#include <javaless/parcel/parcel.hpp>
+#include <sdk/os/parcel.hpp>
 
 #include "ndk_host/parcel_test_support.hpp"
 
@@ -11,11 +11,11 @@
 
 namespace {
 
-using Parcel = jl::os::Parcel<>;
-using Code = jl::os::ParcelErrorCode<>;
-using Error = jl::os::ParcelError<>;
-using Native = jl::backend::ndk::Parcel;
-using Provider = jl::DefaultBackend;
+using Parcel = sdk::os::Parcel<>;
+using Code = sdk::os::ParcelErrorCode<>;
+using Error = sdk::os::ParcelError<>;
+using Native = backend::ndk::os::Parcel;
+using Provider = backend::DefaultBackend;
 
 // A complete type-only component makes each negative case isolate its changed
 // operation. Factories return the actual view, without unrelated reader/writer
@@ -25,8 +25,8 @@ struct ParcelShape {
     using Error = Native::Error;
     template<class V> using Result = std::expected<V, Error>;
     void release() noexcept;
-    static Result<jl::owned<View>> create() noexcept;
-    static Result<jl::owned<View>> from_bytes(std::span<const std::uint8_t>) noexcept;
+    static Result<core::owned<View>> create() noexcept;
+    static Result<core::owned<View>> from_bytes(std::span<const std::uint8_t>) noexcept;
     std::int32_t position() const noexcept;
     std::int32_t size() const noexcept;
     Result<void> set_position(std::int32_t) const noexcept;
@@ -116,16 +116,16 @@ struct OtherProvider : Provider {};
 template<class View>
 struct TypeProvider { using Parcel = View; };
 template<class T>
-concept PublicParcel = requires { typename jl::os::Parcel<T>; };
+concept PublicParcel = requires { typename sdk::os::Parcel<T>; };
 template<class T>
-concept PublicParcelErrors = requires { typename jl::os::ParcelError<T>; typename jl::os::ParcelErrorCode<T>; };
+concept PublicParcelErrors = requires { typename sdk::os::ParcelError<T>; typename sdk::os::ParcelErrorCode<T>; };
 template<class View>
-concept RejectedParcelComponent = !jl::backend::Parcel<View> &&
-    !jl::backend::ParcelProvider<TypeProvider<View>> &&
+concept RejectedParcelComponent = !backend::contracts::os::Parcel<View> &&
+    !backend::contracts::os::ParcelProvider<TypeProvider<View>> &&
     !PublicParcel<TypeProvider<View>> && !PublicParcelErrors<TypeProvider<View>>;
 
-static_assert(jl::Reference<CompleteParcel>);
-static_assert(jl::backend::Parcel<CompleteParcel>);
+static_assert(core::Reference<CompleteParcel>);
+static_assert(backend::contracts::os::Parcel<CompleteParcel>);
 static_assert(PublicParcel<TypeProvider<CompleteParcel>> && PublicParcelErrors<TypeProvider<CompleteParcel>>);
 static_assert(RejectedParcelComponent<MissingRead>);
 static_assert(RejectedParcelComponent<MissingWrite>);
@@ -156,32 +156,32 @@ concept ExposesNative = requires(T& value) { value.native_handle(); };
 template<class T>
 concept ExposesBackend = requires(T& value) { value.backend(); };
 
-static_assert(jl::backend::Backend<Provider>);
-static_assert(jl::backend::ParcelProvider<Provider>);
+static_assert(backend::contracts::Backend<Provider>);
+static_assert(backend::contracts::os::ParcelProvider<Provider>);
 static_assert(PublicParcel<Provider> && PublicParcelErrors<Provider>);
-static_assert(!jl::backend::Backend<NoParcel>);
-static_assert(!jl::backend::ParcelProvider<NoParcel>);
-static_assert(!jl::backend::Backend<InvalidParcel>);
-static_assert(!jl::backend::ParcelProvider<int>);
+static_assert(!backend::contracts::Backend<NoParcel>);
+static_assert(!backend::contracts::os::ParcelProvider<NoParcel>);
+static_assert(!backend::contracts::Backend<InvalidParcel>);
+static_assert(!backend::contracts::os::ParcelProvider<int>);
 static_assert(!PublicParcel<NoParcel> && !PublicParcelErrors<NoParcel>);
 static_assert(!PublicParcel<InvalidParcel> && !PublicParcelErrors<InvalidParcel>);
 static_assert(!PublicParcel<int> && !PublicParcelErrors<int>);
 static_assert(std::same_as<Error, Native::Error>);
-static_assert(std::same_as<Error, jl::os::ParcelError<OtherProvider>>);
-static_assert(std::same_as<Code, jl::backend::ndk::ParcelErrorCode>);
+static_assert(std::same_as<Error, sdk::os::ParcelError<OtherProvider>>);
+static_assert(std::same_as<Code, backend::ndk::os::ParcelErrorCode>);
 static_assert(!std::is_constructible_v<Code, int>);
 static_assert(!std::is_convertible_v<Code, int>);
 static_assert(!std::is_default_constructible_v<Code>);
 static_assert(!ExposesNative<Parcel> && !ExposesBackend<Parcel>);
 static_assert(sizeof(Parcel) == sizeof(Native));
-static_assert(sizeof(jl::owned<Parcel>) == sizeof(Native));
-static_assert(jl::Reference<Parcel> && jl::Reference<Native>);
+static_assert(sizeof(core::owned<Parcel>) == sizeof(Native));
+static_assert(core::Reference<Parcel> && core::Reference<Native>);
 static_assert(std::is_trivially_copyable_v<Parcel>);
 static_assert(std::is_trivially_destructible_v<Parcel>);
-static_assert(!std::is_copy_constructible_v<jl::owned<Parcel>>);
-static_assert(std::is_nothrow_move_constructible_v<jl::owned<Parcel>>);
-static_assert(std::is_nothrow_move_assignable_v<jl::owned<Parcel>>);
-static_assert(!std::is_convertible_v<jl::owned<Parcel>, Parcel>);
+static_assert(!std::is_copy_constructible_v<core::owned<Parcel>>);
+static_assert(std::is_nothrow_move_constructible_v<core::owned<Parcel>>);
+static_assert(std::is_nothrow_move_assignable_v<core::owned<Parcel>>);
+static_assert(!std::is_convertible_v<core::owned<Parcel>, Parcel>);
 static_assert(std::is_same_v<decltype(std::declval<const Parcel&>().read_int()),
                              std::expected<std::int32_t, Error>>);
 
@@ -195,14 +195,14 @@ void check(bool condition, const char* message) noexcept {
 }
 
 void round_trip() noexcept {
-    const auto before = jl::testing::ndk_host::live_parcels();
+    const auto before = testing::ndk_host::live_parcels();
     {
         auto owner = Parcel::obtain();
         check(owner.has_value(), "obtain must return one owner");
         Parcel borrowed = owner->get();
         Parcel copied = borrowed;
         const Parcel immutable = copied;
-        check(jl::testing::ndk_host::live_parcels() == before + 1, "borrows must not allocate owners");
+        check(testing::ndk_host::live_parcels() == before + 1, "borrows must not allocate owners");
         check(borrowed.write_int(42).has_value(), "write int");
         check(borrowed.write_long(-9000000000LL).has_value(), "write long");
         check(borrowed.write_boolean(true).has_value(), "write boolean");
@@ -228,7 +228,7 @@ void round_trip() noexcept {
         auto moved = std::move(*owner);
         check(moved->data_position() == moved->data_size(), "owner move retains native cursor");
     }
-    check(jl::testing::ndk_host::live_parcels() == before, "exactly one owner is destroyed");
+    check(testing::ndk_host::live_parcels() == before, "exactly one owner is destroyed");
 }
 
 void explicit_failures() noexcept {
@@ -258,7 +258,7 @@ bool matches(const std::expected<std::optional<std::vector<T>>, Error>& actual,
 }
 
 void array_round_trip() noexcept {
-    const auto before = jl::testing::ndk_host::live_parcels();
+    const auto before = testing::ndk_host::live_parcels();
     {
         auto owner = Parcel::obtain();
         check(owner.has_value(), "obtain array fixture");
@@ -291,10 +291,10 @@ void array_round_trip() noexcept {
         check(matches(texts, expected_strings), "string elements preserve null, empty, and UTF-8");
         check(copied.read_int() == 73 && parcel.data_position() == parcel.data_size(),
               "array and scalar methods share the same cursor");
-        check(jl::testing::ndk_host::live_parcels() == before + 1,
+        check(testing::ndk_host::live_parcels() == before + 1,
               "array methods allocate no additional native Parcel owners");
     }
-    check(jl::testing::ndk_host::live_parcels() == before, "array owner cleanup occurs exactly once");
+    check(testing::ndk_host::live_parcels() == before, "array owner cleanup occurs exactly once");
 }
 
 void array_null_and_empty() noexcept {
