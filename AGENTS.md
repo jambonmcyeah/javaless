@@ -35,8 +35,11 @@
   wrappers are reusable backend implementations, separate from Android 17's
   version-specific protocol, discovery, and private adaptation. JNI is also a
   version-independent backend option, with further work remaining lower
-  priority. Implement Android 17 only for private framework integration; do not
-  spread version switches through shared code or invent other version backends.
+  priority. The source-schema generator and native compiler must support
+  separately pinned Android versions without version switches in shared SDK
+  code. Android 17 remains the implemented private runtime integration; source
+  fixtures for another version do not establish runtime support for it. Keep
+  each version's source inputs and adaptation in its own backend.
 - Select one `jl::DefaultBackend` composition consistently throughout each
   executable or library. A provider declares only the components it supplies;
   `jl::backend::Backend` accepts a valid Context, HardwareBuffer, or Parcel
@@ -122,6 +125,13 @@
 - Use matching installed system LLVM and LLD for host builds and framework corpus tests.
   Record the detected version and actual inputs in build provenance and cache
   identities. Never label system binaries as the pinned Android source build.
+- Generate compiler C ABI records, LLVM binding code and typed C++ wrappers
+  from the same resolved AIDL model. Reuse the selected AOSP AIDL frontend;
+  do not add another handwritten AIDL parser or per-interface layout tables.
+  Declaration-only Java Parcelables require a separately resolved semantic
+  schema. Device DEX still determines their actual Parcel behavior. Follow
+  [docs/AIDL_COMPILER.md](docs/AIDL_COMPILER.md) and keep all compiler dependencies
+  before exec.
 - Host tests must retain native compiler coverage, including the user-authorized
   `framework.jar` fixtures in `tests/frameworks/`. Preserve exact bytes, hashes,
   provenance, and explicit evidence limits. Additional fixtures need a known
