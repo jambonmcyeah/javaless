@@ -2,7 +2,7 @@
   "project": "platform/frameworks/native",
   "revision": "ae266dcb706d083868578cfedce381ef44488a07",
   "tag": "android-17.0.0_r1",
-  "scope": "host-only object-free NDK Parcel adapter tests",
+  "scope": "host-only NDK Parcel adapter and local resource ownership tests",
   "upstream_sources": [
     {
       "path": "libs/binder/ndk/parcel.cpp",
@@ -27,6 +27,12 @@
       "sha256": "b8413d75df67857b0ffd7d94c082e0222e360f4e69dd38f695d8d4dcaa1f55d4",
       "bytes": 9846,
       "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/ndk/include_ndk/android/binder_status.h?format=TEXT"
+    },
+    {
+      "path": "libs/binder/ndk/include_ndk/android/binder_ibinder.h",
+      "sha256": "3a185c2a3e6ae42145705a827fbaa6efffcdaa567a55b61250308d5b05084b60",
+      "bytes": 44066,
+      "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/ndk/include_ndk/android/binder_ibinder.h?format=TEXT"
     }
   ],
   "selected_functions": [
@@ -72,13 +78,30 @@
     "WriteAndValidateArraySize",
     "ReadAndValidateArraySize",
     "WriteArray<T> (contiguous)",
-    "ReadArray<T> (contiguous)"
+    "ReadArray<T> (contiguous)",
+    "AParcel_readStrongBinder",
+    "AParcel_writeStrongBinder",
+    "AParcel_readParcelFileDescriptor",
+    "AParcel_writeParcelFileDescriptor",
+    "AParcel_readStatusHeader",
+    "AParcel_writeStatusHeader",
+    "AStatus_newOk",
+    "AStatus_fromExceptionCode",
+    "AStatus_fromServiceSpecificError",
+    "AStatus_isOk",
+    "AStatus_getExceptionCode",
+    "AStatus_getServiceSpecificError",
+    "AStatus_getStatus",
+    "AStatus_delete"
   ],
   "adaptations": [
     "Own android::Parcel directly inside a distinct opaque host AParcel; no AIBinder association or platform AParcel interoperation.",
     "Select scalar, string, contiguous numeric/byte arrays, string-array writing, cursor, ownership and object-free marshal/unmarshal APIs.",
     "Retain upstream statuses, cursor movement, Unicode conversion and serialization; omit warning logging.",
     "Add noexcept at host C++ boundaries and a host-only live-owner count for lifetime tests.",
-    "Expose matching C ABI signatures without Android availability/nullability attributes or unused NDK status/service APIs."
+    "Expose matching C ABI signatures without Android availability/nullability attributes or unused NDK status/service APIs.",
+    "Extend the selected glue with genuine AOSP Binder objects, ParcelFileDescriptor serialization/duplication, and Binder Status framing for compiler bridge lifecycle tests.",
+    "Model host AIBinder strong ownership with a separate atomic-counted wrapper around android::sp<IBinder>; this does not emulate NDK proxy caching, Android interprocess transactions, or platform AIBinder identity.",
+    "Decode nullable ParcelFileDescriptor through the pinned android::os::ParcelFileDescriptor implementation and retain real POSIX descriptor ownership."
   ]
 }

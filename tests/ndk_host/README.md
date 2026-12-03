@@ -6,8 +6,8 @@ implementation for storage and serialization. It is separate from the older
 `tests/ndk_stub` fixtures. It must be linked only into the dedicated host tests.
 
 The opaque host `AParcel` owns an `android::Parcel` directly. It never receives
-an Android platform `AParcel`, casts between the two implementations, starts a
-Binder thread pool, or connects to a Binder driver. Its C API is not a complete
+an Android platform `AParcel`, casts between the two implementations, or starts a
+Binder thread pool. Its C API is not a complete
 replacement for `libbinder_ndk`.
 
 ## Selected upstream behavior
@@ -44,7 +44,22 @@ account for:
   and leaves the cursor after that write. It does not reset the reader to zero.
 - NDK `marshal` checks the actual internal buffer length, not the potentially
   larger size implied by an arbitrary cursor. Object-bearing Parcels are not
-  supported by this adapter's public operations.
+  marshalable; Binder and descriptor lifecycle tests retain them inside the
+  same genuine AOSP Parcel instead of flattening them into object-free bytes.
+
+The compiler bridge tests additionally select Binder references, nullable
+`ParcelFileDescriptor`, and reply status headers. Their serialization and
+descriptor duplication use the pinned AOSP implementations. The host `AIBinder`
+wrapper has its own strong-reference count around `android::sp<IBinder>` and
+does not emulate NDK proxy caching or platform pointer identity. Local-object
+decoding can initialize AOSP `ProcessState` and log an unavailable Binder driver;
+the test performs no Binder transaction and requires no driver or Android
+service. These tests prove cleanup of acquired host references and real POSIX
+descriptors, including a failure after partial decoding.
+
+`FileDescriptor` and `ParcelFileDescriptor` are distinct wire types. The public
+NDK functions select the latter's nullable presence and Parcelable framing.
+They are not substitutes for Java's raw-file-descriptor Parcel operations.
 
 The header declarations match the selected public NDK signatures. Android
 availability and nullability attributes are omitted for host compilers; the
