@@ -128,5 +128,5 @@ context from which to capture this table. The device-derived path is the
 release NativeActivity handoff.
 
 Implementation: `src/platform/android17/bootstrap/bootstrap.cpp`,
-`src/platform/android17/common/framework_protocol.*`, `src/platform/android17/common/bootstrap_state.*`,
-`src/platform/android17/runtime/framework_calls.*`, and the native runtime/window dispatchers.
+`src/platform/android17/common/framework/framework_protocol.*`, `src/platform/android17/common/handoff/bootstrap_state.*`,
+`src/platform/android17/runtime/framework/framework_calls.*`, and the native runtime/window dispatchers.
