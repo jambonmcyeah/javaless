@@ -191,8 +191,8 @@
 
 ## Repository access and delivery
 
-- **Do not use the GitHub connector.** Use the existing authorized Git HTTPS
-  credentials for repository operations. Do not restart browser authentication
+- Use the GitHub connector or the existing authorized Git HTTPS credentials for
+  repository operations. Do not restart browser authentication
   or 2FA unless the user explicitly requests it.
 - Keep credentials, tokens, signing keys, and personal device data out of
   commits and logs. Do not print credential helper contents. The authorized
