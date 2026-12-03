@@ -199,6 +199,10 @@ void malformed_metadata() noexcept {
         value.field(detail::CodecFieldRole::value).offset = std::numeric_limits<std::size_t>::max();
     }, "field offset cannot escape its C record");
     reject_schema(arrays::schema, [](auto& value) noexcept {
+        auto& fields = value.fields[value.find(Kind::record)];
+        fields[1].offset = fields[0].offset;
+    }, "record members cannot overlap and conceal overflowing aggregate storage");
+    reject_schema(arrays::schema, [](auto& value) noexcept {
         value.field(detail::CodecFieldRole::output_array_length).source_type = detail::no_codec_type;
     }, "output array length must retain its original source type");
     reject_schema(arrays::schema, [](auto& value) noexcept {
