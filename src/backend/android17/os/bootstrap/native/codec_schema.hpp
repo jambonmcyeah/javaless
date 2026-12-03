@@ -1,0 +1,100 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <span>
+#include <string_view>
+#include <vector>
+
+namespace llvm {
+class DataLayout;
+class FunctionType;
+class LLVMContext;
+class Type;
+}
+
+namespace backend::android17::os::detail {
+
+inline constexpr std::uint32_t codec_abi_version = 1;
+inline constexpr std::uint32_t no_codec_type = UINT32_MAX;
+
+// Compiler metadata only. These values never become SDK categorical values or
+// an opcode stream in the replacement process.
+enum class CodecTypeKind {
+    void_type, boolean, byte, character, integer, long_integer, floating,
+    double_precision, string, binder, file_descriptor, parcel_file_descriptor, record, union_type,
+    optional, dynamic_array, fixed_array, enumeration, opaque,
+};
+
+enum class CodecRecordFraming { none, sized_parcelable, union_tag };
+enum class CodecOperationRole {
+    read_value, write_value, read_request, write_request, read_reply, write_reply,
+};
+
+struct CodecFieldBinding {
+    std::string_view name;
+    std::string_view java_descriptor;
+    std::uint32_t type = no_codec_type;
+    std::uint32_t member_index = 0;
+    std::uint32_t ordinal = 0;
+    std::size_t offset = 0;
+};
+
+struct CodecTypeBinding {
+    std::string_view canonical_name;
+    std::string_view java_descriptor;
+    CodecTypeKind kind = CodecTypeKind::void_type;
+    std::uint32_t element_type = no_codec_type;
+    std::uint32_t element_count = 0;
+    bool nullable = false;
+    CodecRecordFraming framing = CodecRecordFraming::none;
+    std::span<const CodecFieldBinding> fields;
+    std::size_t size = 0;
+    std::size_t alignment = 1;
+};
+
+struct CodecOperationBinding {
+    std::string_view symbol;
+    std::string_view declaration;
+    std::string_view method;
+    std::string_view java_descriptor;
+    CodecOperationRole role = CodecOperationRole::read_value;
+    std::uint32_t type = no_codec_type;
+    // The source ID excludes FIRST_CALL_TRANSACTION; runtime transaction codes
+    // must be discovered separately from the actual device implementation.
+    std::uint32_t source_method_id = 0;
+    bool oneway = false;
+    bool status_header = false;
+    bool return_value_flag = false;
+};
+
+struct CodecSchemaBinding {
+    std::uint32_t abi_version = codec_abi_version;
+    std::string_view schema_id;
+    std::string_view platform;
+    std::string_view source_revision;
+    std::span<const CodecTypeBinding> types;
+    std::span<const CodecOperationBinding> operations;
+};
+
+struct CodecLayoutError {
+    std::uint32_t type = no_codec_type;
+    std::string_view message;
+};
+
+struct CodecLlvmBindings {
+    const CodecSchemaBinding* schema = nullptr;
+    std::vector<llvm::Type*> types;
+    std::vector<llvm::FunctionType*> operations;
+};
+
+// Constructs actual LLVM types and checks every generated C size, alignment,
+// and field offset against the selected target. A host ABI is never silently
+// accepted for a different target. The generated schema must outlive the result.
+[[nodiscard]] std::expected<CodecLlvmBindings, CodecLayoutError>
+build_codec_llvm_bindings(const CodecSchemaBinding& schema,
+                         llvm::LLVMContext& context,
+                         const llvm::DataLayout& layout) noexcept;
+
+} // namespace backend::android17::os::detail
