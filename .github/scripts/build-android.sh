@@ -46,9 +46,9 @@ config["installed_package_properties"] = {
 Path(sys.argv[2]).write_text(json.dumps(config, indent=2) + "\n")
 PY
 # The APK owns its pre-exec DEX/Binder/LLVM dependencies. Also compile the
-# standalone optional Android service facade for future port consumers.
+# standalone optional Android service facade and the versioned Parcel codecs.
 bash .github/scripts/bazel-ci.sh build --config="$native_config" \
-  //:apks //third_party/aosp_binder:binder_services \
+  //:apks //:android17_parcel_codecs //third_party/aosp_binder:binder_services \
   --build_event_json_file="$PWD/$output/bazel-events.json" \
   2>&1 | tee "$output/build.log"
 python3 - "$output" <<'PY'
