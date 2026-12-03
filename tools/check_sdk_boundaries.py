@@ -112,7 +112,7 @@ def check(root: Path) -> list[str]:
                 if ndk_layer or common_layer:
                     allowed_roots.append(common_source)
                 valid = resolved is not None and any(within(resolved, p) for p in allowed_roots)
-                if not (ndk_layer or common_layer) and resolved is not None and native_backend_header(resolved, public):
+                if not ndk_layer and resolved is not None and native_backend_header(resolved, public):
                     valid = False
                 if not valid:
                     error(include.start(), f"include {name!r} crosses the portable/NDK/backend boundary")

@@ -190,6 +190,68 @@ cc_test(
     local_defines = ['JAVALESS_BACKEND_CONFIG=\\"tests/backends/android17_bundle/config.hpp\\"'],
     deps = [":sdk_parcel", "//third_party/aosp_binder:parcel"],
     linkstatic = True,
+# Optional audio component: neutral contracts, selected frontend, and a stable
+# NDK implementation. Unrelated SDK/app targets do not acquire an audio link.
+cc_library(
+    name = "audio_contracts",
+    hdrs = [
+        "include/javaless/backend/audio/contracts.hpp",
+    ],
+    strip_include_prefix = "include",
+    deps = [":core", ":backend_contracts"],
+)
+
+cc_library(
+    name = "sdk_audio",
+    hdrs = ["include/javaless/media/audio.hpp"],
+    strip_include_prefix = "include",
+    deps = [":audio_contracts"],
+)
+
+cc_library(
+    name = "ndk_audio",
+    srcs = ["src/platform/ndk/media/audio.cpp"],
+    hdrs = ["include/javaless/backend/audio/audio.hpp"],
+    strip_include_prefix = "include",
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
+    deps = [":audio_contracts"],
+    linkopts = ["-laaudio"],
+    target_compatible_with = ["@platforms//os:android"],
+)
+
+# The controlled C ABI fixture never enters an Android target or the APK.
+cc_test(
+    name = "aaudio_test",
+    srcs = [
+        "tests/aaudio_test.cpp",
+        "tests/aaudio_stub/aaudio/AAudio.h",
+        "tests/backends/audio/config.hpp",
+        "src/platform/ndk/media/audio.cpp",
+        "include/javaless/backend/audio/audio.hpp",
+    ],
+    includes = ["include", "tests/aaudio_stub"],
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
+    local_defines = ['JAVALESS_BACKEND_CONFIG=\\"tests/backends/audio/config.hpp\\"'],
+    deps = [":sdk_audio"],
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+# Genuine NDK declarations/constants and the composed example are checked in
+# both Android CI configurations; no host shim is in this dependency closure.
+cc_library(
+    name = "aaudio_native_compile_test",
+    testonly = True,
+    srcs = [
+        "tests/aaudio_native_constants_test.cpp",
+        "tests/aaudio_abi_test.cpp",
+        "tests/backends/audio/config.hpp",
+        "examples/audio/open_pcm_output.cpp",
+    ],
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
+    local_defines = ['JAVALESS_BACKEND_CONFIG=\\"tests/backends/audio/config.hpp\\"'],
+    deps = [":sdk_audio", ":ndk_audio"],
+    target_compatible_with = ["@platforms//os:android"],
 )
 
 cc_library(
@@ -202,6 +264,7 @@ cc_library(
         "include/javaless/parcel/**",
         "include/javaless/graphics/hardware_buffer.hpp",
         "include/javaless/graphics/hardware_buffer_types.hpp",
+        "include/javaless/media/audio.hpp",
     ]),
     strip_include_prefix = "include",
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],

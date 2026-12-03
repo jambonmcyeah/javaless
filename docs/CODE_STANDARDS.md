@@ -30,16 +30,49 @@ storage, and `std::string_view` for borrowed text. Use strong types or explicit
 units when two numeric values could be confused. Document the lifetime of every
 borrowed view, handle, callback argument, and returned reference.
 
-When a named concept describes a template parameter's role, put it directly in
-the parameter list. A hardware frontend uses
-`template<backend::HardwareBufferProvider T = DefaultBackend>`, so its declaration
-names the contract it consumes. A broader `Backend` constraint plus a trailing
-component requirement already enforces type safety, but obscures that role.
-Use `requires` for relationships between parameters and operation-specific
-conditions that cannot be expressed in the parameter list.
+Give every public type one canonical owning scope. The selected backend
+component's `Audio::Format` is the format type; frontend configuration records,
+stream builders and streams refer to that exact type directly, without creating
+`Configuration::Format`, `StreamBuilder::Format` or other redundant aliases. This rule applies to error and record types as well as
+codes. Provider component aliases serve the distinct purpose of selecting an
+implementation and remain appropriate. Use shared value types directly in
+signatures where useful; do not add identity-only wrappers or domain tags.
+Migrate existing redundant aliases when touching their APIs.
 
-Apply this rule to consuming class, function and alias templates. Do not add an
-`Any` concept or constrain generic value/result aliases merely to avoid `class T`.
+Keep backends thin. They implement native-shaped operations, platform transport,
+resource ownership and necessary native status handling. The frontend owns
+public configuration records, defaults, convenience operation aggregation and
+validation policy. A native builder exposes individual setters; a frontend
+`configure` checks its complete configuration before applying those setters.
+The frontend must not become an alias for a backend that absorbed all of its
+policy. Backend categorical parameters and results use their closed factory
+classes as well: a thin native call takes `Audio::Direction`, not an integer
+standing in for a direction. Define those classes once at the backend component
+scope; keep native construction and integer conversion private to its native
+calls. Frontends derive all categorical and error-code values directly from
+those selected backend factory classes. Do not define mirrored frontend enums
+or factory classes, invent a second backend vocabulary to preserve old frontend
+labels, or map values through a second code identity. Frontend configuration and
+property records store the backend's exact types; frontend signatures use those
+types without redundant public aliases. Frontend validation uses the backend's
+status factories, while reported backend categories and failures retain their
+exact identities, including unknown values. A contextual frontend error record
+may add an operation name; it must preserve the backend status itself. A status
+chosen by frontend validation does not claim that a native call returned it.
+Numeric quantities remain numeric. Wrap native statuses in a typed class,
+preserve unknown native failures through an explicit diagnostic accessor, and
+separate count-or-error results with `std::expected` instead of exposing a status
+integer as a successful count.
+
+Contracts check code factory call shape, not the `constexpr` spelling of a
+declaration or every semantic property of a private representation. Write
+constrained template parameters with their actual concept in the parameter list,
+such as `template<backend::media::Audio::Provider T = DefaultBackend>` or
+`template<backend::ClosedCode Value, std::size_t N>`. Do not hide an available
+constraint behind a bare `class` parameter or introduce a fake catch-all
+concept. This applies to consuming class, function and alias templates. Keep
+`requires` for relationships or operation-specific conditions that do not fit
+the parameter list.
 
 Concept definitions have a language-mandated exception, including concepts
 composed from other concepts. [C++ `temp.concept`](https://eel.is/c++draft/temp.concept#4)
@@ -57,19 +90,11 @@ concept StreamBuilder = Reference<T> && Stream<S> && requires(const T& builder) 
 ```
 
 These prerequisites still constrain every use of `StreamBuilder<T, S>`.
-Intentionally unconstrained negative test fixtures also retain bare parameters.
-The primary `owned<T>` template deliberately defers `Reference<T>` validation
-until its operations are instantiated, allowing a view to declare a factory
-returning `owned<Self>` while `Self` is incomplete. Preserve that exception.
-
-Backend components name their actual public value and error types in associated
-aliases. Frontends can re-export those exact types; separate identity wrappers
-or domain tags are unnecessary. An implementation with private internal values
-maps them to the exported types at its boundary. Generic payload helpers may
-take actual stored types, such as `Error<Code>` or a description's Format/Usage,
-but must not take phantom parameters solely to distinguish type identities.
-The contracts check code factory call shape, not the `constexpr` spelling of a
-declaration or every semantic property of a private representation.
+Intentionally unconstrained negative test fixtures and genuinely generic
+value/result aliases also retain bare type parameters. The primary `owned<T>`
+template deliberately validates `Reference<T>` when its operations are
+instantiated, so a resource factory can mention `owned<Self>` while `Self` is
+incomplete; preserve that support.
 
 Use `std::expected<T, E>` (`jl::Result<T, E>`) for expected operational
 failures. Give an API a domain-specific error type. If it has several distinct

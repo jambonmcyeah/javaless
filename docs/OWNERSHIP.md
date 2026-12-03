@@ -136,10 +136,13 @@ Frontend resource views wrap the selected backend view to present the SDK's
 operations. A frontend can transfer a freshly acquired backend view out of
 `owned<BackendView>` with `detach()`, wrap that view, and explicitly adopt the
 frontend result. No extra native retain or cleanup is required during the
-transfer. Public error and value types intentionally exported by a backend may
-be aliased directly by the frontend; only private implementation types need
-conversion at the backend boundary. Keep resource forwarding and necessary
-conversion paths small and header-visible so the compiler can inline them.
+transfer. Frontend signatures and records use public backend error and value
+types directly from their canonical scope, without duplicate aliases or mirrored
+factory classes. Only private implementation representations need conversion at
+the backend boundary. A contextual frontend error can retain the backend's exact
+status and add an operation name. Keep resource forwarding and necessary native
+representation conversion paths small and header-visible so the compiler can
+inline them.
 
 Review a component's contract before its backend implementation, or submit both
 together. The frontend follows the reviewed contract and backend. A focused PR

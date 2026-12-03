@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 from pathlib import Path
@@ -23,10 +24,29 @@ def run(*args: str | Path) -> None:
     subprocess.run(command, cwd=ROOT, check=True)
 
 
+def run_audio_test(language_flags: list[str], output: Path) -> None:
+    audio_test = output / "aaudio_test"
+    run(*language_flags, "-Iinclude", "-I.", "-Itests/aaudio_stub",
+        '-DJAVALESS_BACKEND_CONFIG="tests/backends/audio/config.hpp"',
+        "src/platform/ndk/media/audio.cpp", "tests/aaudio_test.cpp", "-o", audio_test)
+    run(audio_test)
+
+
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--audio-only", action="store_true",
+                        help="Run the AAudio host fixture without AOSP/LLVM build inputs")
+    arguments = parser.parse_args()
     compiler = os.environ.get("CXX") or shutil.which("clang++-21") or shutil.which("clang++")
     if not compiler:
         raise RuntimeError("Host Clang with C++26 mode and std::expected is required for SDK/backend tests; set CXX")
+    # Match the fortified-libc diagnostics used in the full CI suite.
+    language_flags = [compiler, "-std=c++2c", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-pedantic",
+                      "-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=3"]
+    if arguments.audio_only:
+        with tempfile.TemporaryDirectory(prefix="javaless-audio-tests-", dir=os.environ.get("TEST_TMPDIR")) as directory:
+            run_audio_test(language_flags, Path(directory))
+        return 0
     run("python3", "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py", "-v")
     sys.path.insert(0, str(ROOT / "tools"))
     from aosp_dex_dependency import host_inputs
@@ -70,6 +90,19 @@ def main() -> int:
                 *parcel_sources, *codec_sources, "tests/ndk_host/binder_parcel.cpp", f"tests/{test}.cpp",
                 *binder_links, "-o", executable)
             run(executable)
+        run_audio_test(language_flags, output)
+        ndk_reader_sources = ["src/platform/ndk/parcel.cpp"]
+        ndk_reader_test = output / "ndk_parcel_test"
+        run(*language_flags, "-Iinclude", "-Itests/ndk_host", *binder_includes, *binder_defines,
+            *ndk_reader_sources, "tests/ndk_host/binder_parcel.cpp", "tests/ndk_parcel_test.cpp",
+            *binder_links, "-o", ndk_reader_test)
+        run(ndk_reader_test)
+        parcel_frontend_test = output / "parcel_frontend_test"
+        run(*language_flags, "-I.", '-DJAVALESS_BACKEND_CONFIG="tests/backends/parcel/config.hpp"',
+            "-Iinclude", "-Itests/ndk_host", *binder_includes, *binder_defines,
+            *ndk_reader_sources, "tests/ndk_host/binder_parcel.cpp", "tests/parcel_frontend_test.cpp",
+            *binder_links, "-o", parcel_frontend_test)
+        run(parcel_frontend_test)
         # Portable and stable-NDK tests cannot include Android-version internals.
         owned_test = output / "owned_test"
         run(*language_flags, "-Iinclude", "tests/owned_test.cpp", "-o", owned_test)
