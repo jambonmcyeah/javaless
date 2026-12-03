@@ -8,9 +8,9 @@ namespace {
 
 constexpr auto max_position = std::numeric_limits<std::int32_t>::max();
 
-[[nodiscard]] std::unexpected<ParcelError> error(ParcelErrorCode code,
+[[nodiscard]] std::unexpected<Parcel::Error> error(Parcel::ErrorCode code,
     binder_status_t status, std::int32_t position, const char* detail) noexcept {
-    return std::unexpected(ParcelError{code, status, position, detail});
+    return std::unexpected(Parcel::Error{code, status, position, detail});
 }
 
 template<detail::ParcelArrayElement T>
@@ -49,44 +49,44 @@ const char* string_element(const void* context, std::size_t index, std::int32_t*
 } // namespace
 
 template<detail::ParcelArrayElement T, auto Read>
-ParcelResult<std::optional<std::vector<T>>> ParcelReader::read_array(std::size_t max_elements) noexcept {
+std::expected<std::optional<std::vector<T>>, Parcel::Error> ParcelReader::read_array(std::size_t max_elements) noexcept {
     const auto length = array_length(max_elements, sizeof(T));
     if (!length) return std::unexpected(length.error());
     ArrayAllocation<T> allocation{.value = {}, .expected_length = *length};
     const auto status = Read(parcel_, &allocation, allocate_array<T>);
     if (status != STATUS_OK) {
-        return error(ParcelErrorCode::native_failure(), status, position(), "NDK Parcel array read failed");
+        return error(Parcel::ErrorCode::native_failure(), status, position(), "NDK Parcel array read failed");
     }
     if (!allocation.called || allocation.invalid) {
-        return error(ParcelErrorCode::invalid_data(), STATUS_BAD_VALUE, position(),
+        return error(Parcel::ErrorCode::invalid_data(), STATUS_BAD_VALUE, position(),
                      "NDK Parcel array allocator returned an inconsistent result");
     }
     return std::move(allocation.value);
 }
 
-ParcelResult<std::optional<std::vector<std::int32_t>>> ParcelReader::read_i32_array(std::size_t limit) noexcept {
+std::expected<std::optional<std::vector<std::int32_t>>, Parcel::Error> ParcelReader::read_i32_array(std::size_t limit) noexcept {
     return read_array<std::int32_t, AParcel_readInt32Array>(limit);
 }
-ParcelResult<std::optional<std::vector<std::int64_t>>> ParcelReader::read_i64_array(std::size_t limit) noexcept {
+std::expected<std::optional<std::vector<std::int64_t>>, Parcel::Error> ParcelReader::read_i64_array(std::size_t limit) noexcept {
     return read_array<std::int64_t, AParcel_readInt64Array>(limit);
 }
-ParcelResult<std::optional<std::vector<float>>> ParcelReader::read_float_array(std::size_t limit) noexcept {
+std::expected<std::optional<std::vector<float>>, Parcel::Error> ParcelReader::read_float_array(std::size_t limit) noexcept {
     return read_array<float, AParcel_readFloatArray>(limit);
 }
-ParcelResult<std::optional<std::vector<double>>> ParcelReader::read_double_array(std::size_t limit) noexcept {
+std::expected<std::optional<std::vector<double>>, Parcel::Error> ParcelReader::read_double_array(std::size_t limit) noexcept {
     return read_array<double, AParcel_readDoubleArray>(limit);
 }
-ParcelResult<std::optional<std::vector<std::int8_t>>> ParcelReader::read_byte_array(std::size_t limit) noexcept {
+std::expected<std::optional<std::vector<std::int8_t>>, Parcel::Error> ParcelReader::read_byte_array(std::size_t limit) noexcept {
     return read_array<std::int8_t, AParcel_readByteArray>(limit);
 }
 
 template<detail::ParcelArrayElement T, auto Write>
-ParcelResult<void> ParcelWriter::write_array(std::optional<std::span<const T>> value,
+std::expected<void, Parcel::Error> ParcelWriter::write_array(std::optional<std::span<const T>> value,
     std::size_t max_elements) noexcept {
     const auto start = require_space(4);
     if (!start) return std::unexpected(start.error());
     if (value && (value->size() > max_elements || value->size() > static_cast<std::size_t>(max_position))) {
-        return error(ParcelErrorCode::allocation_limit(), STATUS_NO_MEMORY, *start,
+        return error(Parcel::ErrorCode::allocation_limit(), STATUS_NO_MEMORY, *start,
                      "Parcel array exceeds the element allocation limit");
     }
     const auto length = value ? static_cast<std::int32_t>(value->size()) : -1;
@@ -95,43 +95,43 @@ ParcelResult<void> ParcelWriter::write_array(std::optional<std::span<const T>> v
     if (!extent) return std::unexpected(extent.error());
     const auto status = Write(parcel_, value ? value->data() : nullptr, length);
     if (status != STATUS_OK) {
-        return error(ParcelErrorCode::native_failure(), status, position(), "NDK Parcel array write failed");
+        return error(Parcel::ErrorCode::native_failure(), status, position(), "NDK Parcel array write failed");
     }
     return {};
 }
 
-ParcelResult<void> ParcelWriter::write_i32_array(std::optional<std::span<const std::int32_t>> value,
+std::expected<void, Parcel::Error> ParcelWriter::write_i32_array(std::optional<std::span<const std::int32_t>> value,
     std::size_t limit) noexcept {
     return write_array<std::int32_t, AParcel_writeInt32Array>(value, limit);
 }
-ParcelResult<void> ParcelWriter::write_i64_array(std::optional<std::span<const std::int64_t>> value,
+std::expected<void, Parcel::Error> ParcelWriter::write_i64_array(std::optional<std::span<const std::int64_t>> value,
     std::size_t limit) noexcept {
     return write_array<std::int64_t, AParcel_writeInt64Array>(value, limit);
 }
-ParcelResult<void> ParcelWriter::write_float_array(std::optional<std::span<const float>> value,
+std::expected<void, Parcel::Error> ParcelWriter::write_float_array(std::optional<std::span<const float>> value,
     std::size_t limit) noexcept {
     return write_array<float, AParcel_writeFloatArray>(value, limit);
 }
-ParcelResult<void> ParcelWriter::write_double_array(std::optional<std::span<const double>> value,
+std::expected<void, Parcel::Error> ParcelWriter::write_double_array(std::optional<std::span<const double>> value,
     std::size_t limit) noexcept {
     return write_array<double, AParcel_writeDoubleArray>(value, limit);
 }
-ParcelResult<void> ParcelWriter::write_byte_array(std::optional<std::span<const std::int8_t>> value,
+std::expected<void, Parcel::Error> ParcelWriter::write_byte_array(std::optional<std::span<const std::int8_t>> value,
     std::size_t limit) noexcept {
     return write_array<std::int8_t, AParcel_writeByteArray>(value, limit);
 }
 
-ParcelResult<void> ParcelWriter::write_string_array(
+std::expected<void, Parcel::Error> ParcelWriter::write_string_array(
     std::optional<std::span<const std::optional<std::string_view>>> value,
     std::size_t max_elements, std::size_t max_string_bytes, std::size_t max_total_bytes) noexcept {
     const auto start = require_space(4);
     if (!start) return std::unexpected(start.error());
     if (*start % alignof(char16_t) != 0) {
-        return error(ParcelErrorCode::invalid_argument(), STATUS_BAD_VALUE, *start,
+        return error(Parcel::ErrorCode::invalid_argument(), STATUS_BAD_VALUE, *start,
                      "Parcel string array cursor is not aligned for the native UTF-16 writer");
     }
     if (value && (value->size() > max_elements || value->size() > static_cast<std::size_t>(max_position))) {
-        return error(ParcelErrorCode::allocation_limit(), STATUS_NO_MEMORY, *start,
+        return error(Parcel::ErrorCode::allocation_limit(), STATUS_NO_MEMORY, *start,
                      "Parcel string array exceeds the element allocation limit");
     }
     std::size_t remaining = max_total_bytes;
@@ -140,7 +140,7 @@ ParcelResult<void> ParcelWriter::write_string_array(
         for (const auto text : *value) {
             if (text && (text->size() > max_string_bytes || text->size() > remaining ||
                          text->size() > static_cast<std::size_t>(max_position))) {
-                return error(ParcelErrorCode::allocation_limit(), STATUS_NO_MEMORY, *start,
+                return error(Parcel::ErrorCode::allocation_limit(), STATUS_NO_MEMORY, *start,
                              "Parcel string array exceeds its UTF-8 allocation limits");
             }
             if (text) remaining -= text->size();
@@ -153,7 +153,7 @@ ParcelResult<void> ParcelWriter::write_string_array(
     const auto length = value ? static_cast<std::int32_t>(value->size()) : -1;
     const auto status = AParcel_writeStringArray(parcel_, value ? &*value : nullptr, length, string_element);
     if (status != STATUS_OK) {
-        return error(ParcelErrorCode::native_failure(), status, position(), "NDK Parcel string array write failed");
+        return error(Parcel::ErrorCode::native_failure(), status, position(), "NDK Parcel string array write failed");
     }
     return {};
 }

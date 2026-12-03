@@ -1,8 +1,7 @@
 #pragma once
 
-#include <backend/contracts/os/parcel.hpp>
+#include <backend/contracts/os/codec_parcel.hpp>
 #include <backend/contracts/value_types.hpp>
-#include <core/owned.hpp>
 
 #include <concepts>
 #include <cstddef>
@@ -10,8 +9,10 @@
 #include <expected>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <type_traits>
+#include <vector>
 
 namespace backend::contracts::os::Codec {
 
@@ -29,127 +30,120 @@ concept Status = ClosedCode<T> && requires(const T& code) {
     { code.diagnostic_code() } noexcept -> std::same_as<std::int32_t>;
 };
 
-template<class T>
-concept Error = std::is_nothrow_copy_constructible_v<T> &&
-    std::is_nothrow_move_constructible_v<T> &&
-    std::is_nothrow_copy_assignable_v<T> &&
-    std::is_nothrow_move_assignable_v<T> &&
-    std::is_nothrow_destructible_v<T> &&
-    requires(T& error, const T& diagnostic, decltype(T::code) status, std::string_view operation) {
-    requires Status<decltype(T::code)>;
-    { T{status, operation} } noexcept -> std::same_as<T>;
-    { error.code } -> std::same_as<decltype(T::code)&>;
-    { diagnostic.operation() } noexcept -> std::same_as<std::string_view>;
-    { diagnostic.operation_truncated() } noexcept -> std::same_as<bool>;
-    { error.source_location } -> std::same_as<std::uint32_t&>;
-    { error.position } -> std::same_as<std::int32_t&>;
-    { error.parcel_error } -> std::same_as<std::optional<core::semantic::ParcelError>&>;
-    { error.exception_code } -> std::same_as<std::int32_t&>;
-    { error.service_specific_error } -> std::same_as<std::int32_t&>;
-    { error.native_status } -> std::same_as<std::int32_t&>;
-};
+// The component specification is docs/CODEC.md. Error and Status are canonical
+// names in C; the Parcel owns its own exact transport error. This backend error
+// contains wire/native facts only. Operation names and source context belong
+// to the frontend diagnostic that retains this complete error as its cause.
+template<class E, class P, class S>
+concept Error = CodecParcel<P> && Status<S> &&
+    std::is_nothrow_copy_constructible_v<E> && std::is_nothrow_move_constructible_v<E> &&
+    std::is_nothrow_copy_assignable_v<E> && std::is_nothrow_move_assignable_v<E> &&
+    std::is_nothrow_destructible_v<E> &&
+    requires(E& error, S status, std::int32_t position, std::int32_t native_status) {
+        { E{status, position, native_status} } noexcept -> std::same_as<E>;
+        { error.code } -> std::same_as<S&>;
+        { error.position } -> std::same_as<std::int32_t&>;
+        { error.parcel_error } -> std::same_as<std::optional<typename P::Error>&>;
+        { error.exception_code } -> std::same_as<std::int32_t&>;
+        { error.service_specific_error } -> std::same_as<std::int32_t&>;
+        { error.native_status } -> std::same_as<std::int32_t&>;
+    };
 
-// Explicit resource bounds passed to the native component. The frontend owns
-// their defaults and configuration validation; these fields carry quantities.
-template<class T>
-concept Limits = requires(T& limits) {
-    { T{std::size_t{}, std::size_t{}, std::size_t{}, std::size_t{},
-        std::size_t{}, std::uint32_t{}, std::uint32_t{}} } noexcept -> std::same_as<T>;
-    { limits.max_total_bytes } -> std::same_as<std::size_t&>;
-    { limits.max_string_bytes } -> std::same_as<std::size_t&>;
-    { limits.max_array_elements } -> std::same_as<std::size_t&>;
-    { limits.max_allocations } -> std::same_as<std::size_t&>;
-    { limits.max_resources } -> std::same_as<std::size_t&>;
-    { limits.max_depth } -> std::same_as<std::uint32_t&>;
-    { limits.max_steps } -> std::same_as<std::uint32_t&>;
-};
-
-template<class T>
-concept Binder = core::Reference<T> && requires(const T& binder) {
-    { binder.valid() } noexcept -> std::same_as<bool>;
-};
-
-// A call borrows its Parcel and owns decoded values/resources through its
-// associated core::owned<Call>. Copies retain identity only. Reset, failure and
-// release invalidate decoded views, but never reset or roll back the Parcel.
-template<class View, class C>
-concept Call = core::Reference<View> && requires(const View& call, std::string_view operation) {
-    typename C::Error;
-    requires Error<typename C::Error>;
+// Stateless backend operations consume the supplied Parcel and explicit bounds.
+// They return temporary owned data/resources; no call context, resource arena,
+// sticky failure, configuration default or step/depth policy lives here.
+template<class C, class P>
+concept Component = CodecParcel<P> && requires {
     typename C::Status;
-    requires Status<typename C::Status>;
-    typename C::Limits;
-    requires Limits<typename C::Limits>;
-    typename C::Binder;
-    requires Binder<typename C::Binder>;
-    { call.valid() } noexcept -> std::same_as<bool>;
-    { call.reset() } noexcept -> std::same_as<std::expected<void, typename C::Error>>;
-    { call.result(operation) } noexcept -> std::same_as<std::expected<void, typename C::Error>>;
-    { call.limits() } noexcept -> std::same_as<typename C::Limits>;
-    { call.location(std::uint32_t{}) } noexcept -> std::same_as<void>;
-    { call.read_i8() } noexcept -> std::same_as<std::expected<std::int8_t, typename C::Error>>;
-    { call.write_i8(std::int8_t{}) } noexcept -> std::same_as<std::expected<void, typename C::Error>>;
-    { call.read_u16() } noexcept -> std::same_as<std::expected<std::uint16_t, typename C::Error>>;
-    { call.write_u16(std::uint16_t{}) } noexcept -> std::same_as<std::expected<void, typename C::Error>>;
-    { call.read_i32() } noexcept -> std::same_as<std::expected<std::int32_t, typename C::Error>>;
-    { call.write_i32(std::int32_t{}) } noexcept -> std::same_as<std::expected<void, typename C::Error>>;
-    { call.read_i64() } noexcept -> std::same_as<std::expected<std::int64_t, typename C::Error>>;
-    { call.write_i64(std::int64_t{}) } noexcept -> std::same_as<std::expected<void, typename C::Error>>;
-    { call.read_bool() } noexcept -> std::same_as<std::expected<bool, typename C::Error>>;
-    { call.write_bool(bool{}) } noexcept -> std::same_as<std::expected<void, typename C::Error>>;
-    { call.read_f32() } noexcept -> std::same_as<std::expected<float, typename C::Error>>;
-    { call.write_f32(float{}) } noexcept -> std::same_as<std::expected<void, typename C::Error>>;
-    { call.read_f64() } noexcept -> std::same_as<std::expected<double, typename C::Error>>;
-    { call.write_f64(double{}) } noexcept -> std::same_as<std::expected<void, typename C::Error>>;
-    { call.read_string() } noexcept -> std::same_as<std::expected<std::optional<std::string_view>, typename C::Error>>;
-    { call.write_string(std::optional<std::string_view>{}) } noexcept -> std::same_as<std::expected<void, typename C::Error>>;
-    { call.read_string8() } noexcept -> std::same_as<std::expected<std::optional<std::string_view>, typename C::Error>>;
-    { call.write_string8(std::optional<std::string_view>{}) } noexcept -> std::same_as<std::expected<void, typename C::Error>>;
-    { call.copy_string(std::optional<std::string_view>{}) } noexcept -> std::same_as<std::expected<std::optional<std::string_view>, typename C::Error>>;
-    { call.read_i8_array() } noexcept -> std::same_as<std::expected<std::optional<std::span<const std::int8_t>>, typename C::Error>>;
-    { call.write_i8_array(std::optional<std::span<const std::int8_t>>{}) } noexcept -> std::same_as<std::expected<void, typename C::Error>>;
-    { call.read_i32_array() } noexcept -> std::same_as<std::expected<std::optional<std::span<const std::int32_t>>, typename C::Error>>;
-    { call.write_i32_array(std::optional<std::span<const std::int32_t>>{}) } noexcept -> std::same_as<std::expected<void, typename C::Error>>;
-    { call.read_i64_array() } noexcept -> std::same_as<std::expected<std::optional<std::span<const std::int64_t>>, typename C::Error>>;
-    { call.write_i64_array(std::optional<std::span<const std::int64_t>>{}) } noexcept -> std::same_as<std::expected<void, typename C::Error>>;
-    { call.read_f32_array() } noexcept -> std::same_as<std::expected<std::optional<std::span<const float>>, typename C::Error>>;
-    { call.write_f32_array(std::optional<std::span<const float>>{}) } noexcept -> std::same_as<std::expected<void, typename C::Error>>;
-    { call.read_f64_array() } noexcept -> std::same_as<std::expected<std::optional<std::span<const double>>, typename C::Error>>;
-    { call.write_f64_array(std::optional<std::span<const double>>{}) } noexcept -> std::same_as<std::expected<void, typename C::Error>>;
-    { call.read_string_array() } noexcept -> std::same_as<std::expected<std::optional<std::span<const std::optional<std::string_view>>>, typename C::Error>>;
-    { call.write_string_array(std::optional<std::span<const std::optional<std::string_view>>>{}) } noexcept -> std::same_as<std::expected<void, typename C::Error>>;
-    { call.read_binder() } noexcept -> std::same_as<std::expected<typename C::Binder, typename C::Error>>;
-    { call.write_binder(typename C::Binder{}) } noexcept -> std::same_as<std::expected<void, typename C::Error>>;
-    { call.read_parcel_fd() } noexcept -> std::same_as<std::expected<std::int32_t, typename C::Error>>;
-    { call.write_parcel_fd(std::int32_t{}) } noexcept -> std::same_as<std::expected<void, typename C::Error>>;
-    { call.read_status() } noexcept -> std::same_as<std::expected<void, typename C::Error>>;
-    { call.write_status() } noexcept -> std::same_as<std::expected<void, typename C::Error>>;
-    { call.position() } noexcept -> std::same_as<std::expected<std::int32_t, typename C::Error>>;
-    { call.remaining() } noexcept -> std::same_as<std::expected<std::int32_t, typename C::Error>>;
-    { call.seek(std::int32_t{}) } noexcept -> std::same_as<std::expected<void, typename C::Error>>;
-    { call.enter() } noexcept -> std::same_as<std::expected<void, typename C::Error>>;
-    { call.leave() } noexcept -> std::same_as<std::expected<void, typename C::Error>>;
-    { call.step() } noexcept -> std::same_as<std::expected<void, typename C::Error>>;
-    { call.allocate(std::uint64_t{}, std::uint64_t{}, std::uint32_t{}) } noexcept -> std::same_as<std::expected<void*, typename C::Error>>;
-    { call.retain(std::size_t{}, std::uint32_t{}) } noexcept -> std::same_as<std::expected<void*, typename C::Error>>;
-    { call.check_count(std::int32_t{}, std::uint32_t{}) } noexcept -> std::same_as<std::expected<void, typename C::Error>>;
-    { call.fail(C::Status::invalid_value(), std::uint32_t{}, std::int32_t{}) } noexcept -> std::same_as<std::expected<void, typename C::Error>>;
-};
-
-template<class C, class ParcelView>
-concept Component = os::Parcel<ParcelView> && requires {
-    typename C::Status;
-    requires Status<typename C::Status>;
     typename C::Error;
-    requires Error<typename C::Error>;
-    requires std::same_as<decltype(C::Error::code), typename C::Status>;
-    typename C::Limits;
-    requires Limits<typename C::Limits>;
-    typename C::Call;
-    requires Call<typename C::Call, C>;
-} && requires(ParcelView parcel, typename C::Limits limits) {
-    { C::Call::create(parcel, limits) } noexcept ->
-        std::same_as<std::expected<core::owned<typename C::Call>, typename C::Error>>;
+    requires Error<typename C::Error, P, typename C::Status>;
+} && requires(P parcel, std::size_t maximum,
+        std::optional<std::string_view> text,
+        std::optional<std::span<const std::int8_t>> bytes,
+        std::optional<std::span<const std::int32_t>> ints,
+        std::optional<std::span<const std::int64_t>> longs,
+        std::optional<std::span<const float>> floats,
+        std::optional<std::span<const double>> doubles,
+        std::optional<std::span<const std::optional<std::string_view>>> strings,
+        typename P::Binder binder) {
+    { C::read_i8(parcel) } noexcept ->
+        std::same_as<std::expected<std::int8_t, typename C::Error>>;
+    { C::write_i8(parcel, std::int8_t{}) } noexcept ->
+        std::same_as<std::expected<void, typename C::Error>>;
+    { C::read_u16(parcel) } noexcept ->
+        std::same_as<std::expected<std::uint16_t, typename C::Error>>;
+    { C::write_u16(parcel, std::uint16_t{}) } noexcept ->
+        std::same_as<std::expected<void, typename C::Error>>;
+    { C::read_i32(parcel) } noexcept ->
+        std::same_as<std::expected<std::int32_t, typename C::Error>>;
+    { C::write_i32(parcel, std::int32_t{}) } noexcept ->
+        std::same_as<std::expected<void, typename C::Error>>;
+    { C::read_i64(parcel) } noexcept ->
+        std::same_as<std::expected<std::int64_t, typename C::Error>>;
+    { C::write_i64(parcel, std::int64_t{}) } noexcept ->
+        std::same_as<std::expected<void, typename C::Error>>;
+    { C::read_bool(parcel) } noexcept ->
+        std::same_as<std::expected<bool, typename C::Error>>;
+    { C::write_bool(parcel, bool{}) } noexcept ->
+        std::same_as<std::expected<void, typename C::Error>>;
+    { C::read_f32(parcel) } noexcept ->
+        std::same_as<std::expected<float, typename C::Error>>;
+    { C::write_f32(parcel, float{}) } noexcept ->
+        std::same_as<std::expected<void, typename C::Error>>;
+    { C::read_f64(parcel) } noexcept ->
+        std::same_as<std::expected<double, typename C::Error>>;
+    { C::write_f64(parcel, double{}) } noexcept ->
+        std::same_as<std::expected<void, typename C::Error>>;
+    { C::read_string(parcel, maximum) } noexcept ->
+        std::same_as<std::expected<std::optional<std::string>, typename C::Error>>;
+    { C::write_string(parcel, text, maximum) } noexcept ->
+        std::same_as<std::expected<void, typename C::Error>>;
+    { C::read_string8(parcel, maximum) } noexcept ->
+        std::same_as<std::expected<std::optional<std::string>, typename C::Error>>;
+    { C::write_string8(parcel, text, maximum) } noexcept ->
+        std::same_as<std::expected<void, typename C::Error>>;
+    { C::read_i8_array(parcel, maximum) } noexcept ->
+        std::same_as<std::expected<std::optional<std::vector<std::int8_t>>, typename C::Error>>;
+    { C::write_i8_array(parcel, bytes, maximum) } noexcept ->
+        std::same_as<std::expected<void, typename C::Error>>;
+    { C::read_i32_array(parcel, maximum) } noexcept ->
+        std::same_as<std::expected<std::optional<std::vector<std::int32_t>>, typename C::Error>>;
+    { C::write_i32_array(parcel, ints, maximum) } noexcept ->
+        std::same_as<std::expected<void, typename C::Error>>;
+    { C::read_i64_array(parcel, maximum) } noexcept ->
+        std::same_as<std::expected<std::optional<std::vector<std::int64_t>>, typename C::Error>>;
+    { C::write_i64_array(parcel, longs, maximum) } noexcept ->
+        std::same_as<std::expected<void, typename C::Error>>;
+    { C::read_f32_array(parcel, maximum) } noexcept ->
+        std::same_as<std::expected<std::optional<std::vector<float>>, typename C::Error>>;
+    { C::write_f32_array(parcel, floats, maximum) } noexcept ->
+        std::same_as<std::expected<void, typename C::Error>>;
+    { C::read_f64_array(parcel, maximum) } noexcept ->
+        std::same_as<std::expected<std::optional<std::vector<double>>, typename C::Error>>;
+    { C::write_f64_array(parcel, doubles, maximum) } noexcept ->
+        std::same_as<std::expected<void, typename C::Error>>;
+    { C::read_string_array(parcel, maximum, maximum, maximum) } noexcept ->
+        std::same_as<std::expected<std::optional<std::vector<std::optional<std::string>>>, typename C::Error>>;
+    { C::write_string_array(parcel, strings, maximum, maximum, maximum) } noexcept ->
+        std::same_as<std::expected<void, typename C::Error>>;
+    { C::read_binder(parcel) } noexcept ->
+        std::same_as<std::expected<core::owned<typename P::Binder>, typename C::Error>>;
+    { C::write_binder(parcel, binder) } noexcept ->
+        std::same_as<std::expected<void, typename C::Error>>;
+    { C::read_parcel_fd(parcel) } noexcept ->
+        std::same_as<std::expected<core::owned<typename P::FileDescriptor>, typename C::Error>>;
+    { C::write_parcel_fd(parcel, std::int32_t{}) } noexcept ->
+        std::same_as<std::expected<void, typename C::Error>>;
+    { C::read_status(parcel) } noexcept ->
+        std::same_as<std::expected<void, typename C::Error>>;
+    { C::write_status(parcel) } noexcept ->
+        std::same_as<std::expected<void, typename C::Error>>;
+    { C::position(parcel) } noexcept ->
+        std::same_as<std::expected<std::int32_t, typename C::Error>>;
+    { C::remaining(parcel) } noexcept ->
+        std::same_as<std::expected<std::int32_t, typename C::Error>>;
+    { C::seek(parcel, std::int32_t{}) } noexcept ->
+        std::same_as<std::expected<void, typename C::Error>>;
 };
 
 template<class T>
@@ -163,16 +157,25 @@ concept Payload = std::is_object_v<T> && !std::is_volatile_v<T> &&
     std::is_standard_layout_v<std::remove_cv_t<T>> &&
     std::is_trivially_copyable_v<std::remove_cv_t<T>>;
 
-// Generated operations constrain the expression they actually use. Neither the
-// native entry signature nor its handle/status representation leaks into this
-// portable seam. The entry result must preserve the call's exact error type.
+// Generated wrappers only propagate the declared result error. They do not
+// inspect native or frontend diagnostic fields, so they do not discover a
+// provider through an error's private representation. The exact same class
+// error type must be returned by result(operation) and invoke(entry, value,
+// operation), and moving/copying it across the wrapper cannot throw.
+template<class T>
+concept InvocationResult = requires {
+    typename T::error_type;
+    requires std::same_as<T, std::expected<void, typename T::error_type>>;
+    requires std::is_class_v<typename T::error_type>;
+    requires std::is_nothrow_copy_constructible_v<typename T::error_type>;
+    requires std::is_nothrow_move_constructible_v<typename T::error_type>;
+    requires std::is_nothrow_destructible_v<typename T::error_type>;
+};
+
 template<class View, class Entry, class Value>
 concept Invocation = core::Reference<View> && Payload<Value> &&
     requires(const View& call, Entry entry, Value& value, std::string_view operation) {
-        typename decltype(call.result(operation))::error_type;
-        requires Error<typename decltype(call.result(operation))::error_type>;
-        { call.result(operation) } noexcept -> std::same_as<
-            std::expected<void, typename decltype(call.result(operation))::error_type>>;
+        { call.result(operation) } noexcept -> InvocationResult;
         { call.invoke(entry, value, operation) } noexcept -> std::same_as<decltype(call.result(operation))>;
     };
 

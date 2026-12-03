@@ -1,7 +1,6 @@
 #pragma once
 
 #include <backend/contracts/value_types.hpp>
-#include <core/parcel_semantics.hpp>
 #include <core/owned.hpp>
 
 #include <concepts>
@@ -27,10 +26,17 @@ concept ParcelErrorCode = ClosedCode<Code> && requires {
     { Code::native_failure() } noexcept -> std::same_as<Code>;
 };
 
-template<class Value>
-concept ParcelError = requires(const Value& error) {
-    requires ParcelErrorCode<decltype(Value::code)>;
-    { error.code } -> std::same_as<const decltype(Value::code)&>;
+// ErrorCode and Error are canonical names in the selected Parcel component.
+// Error is a bounded diagnostic: its detail text is implementation-owned and
+// remains valid across nonthrowing copies of the record.
+template<class Value, class Code>
+concept ParcelError = ParcelErrorCode<Code> &&
+    std::is_nothrow_copy_constructible_v<Value> &&
+    std::is_nothrow_move_constructible_v<Value> &&
+    std::is_nothrow_copy_assignable_v<Value> &&
+    std::is_nothrow_move_assignable_v<Value> &&
+    std::is_nothrow_destructible_v<Value> && requires(const Value& error) {
+    { error.code } -> std::same_as<const Code&>;
     { error.native_status } -> std::same_as<const std::int32_t&>;
     { error.position } -> std::same_as<const std::int32_t&>;
     { error.detail } -> std::same_as<const char* const&>;
@@ -51,8 +57,9 @@ concept Parcel = core::Reference<View> &&
              std::optional<std::span<const double>> doubles,
              std::optional<std::span<const std::int8_t>> signed_bytes,
              std::optional<std::span<const std::optional<std::string_view>>> strings) {
+        typename View::ErrorCode;
         typename View::Error;
-        requires ParcelError<typename View::Error>;
+        requires ParcelError<typename View::Error, typename View::ErrorCode>;
         { View::create() } noexcept -> std::same_as<std::expected<core::owned<View>, typename View::Error>>;
         { View::from_bytes(bytes) } noexcept -> std::same_as<std::expected<core::owned<View>, typename View::Error>>;
         { parcel.position() } noexcept -> std::same_as<std::int32_t>;

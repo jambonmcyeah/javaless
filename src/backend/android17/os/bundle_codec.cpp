@@ -42,8 +42,8 @@ struct DecodeState {
     std::size_t storage_bytes = max_owned_storage_bytes;
 };
 
-[[nodiscard]] std::unexpected<Error> transport(const backend::ndk::os::ParcelError& error) noexcept {
-    return std::unexpected(Error{std::in_place_type<backend::ndk::os::ParcelError>, error});
+[[nodiscard]] std::unexpected<Error> transport(const backend::ndk::os::Parcel::Error& error) noexcept {
+    return std::unexpected(Error{std::in_place_type<backend::ndk::os::Parcel::Error>, error});
 }
 
 [[nodiscard]] std::unexpected<Error> format(BundleErrorCode code, std::int32_t position,

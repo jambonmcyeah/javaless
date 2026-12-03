@@ -46,7 +46,7 @@ struct ParcelCodec;
 // writer, generated-code ABI, Configuration layout, or success-returning skip.
 template<>
 struct ParcelCodec<std::optional<core::BundleData>> final {
-    using Error = std::variant<backend::ndk::os::ParcelError, BundleError>;
+    using Error = std::variant<backend::ndk::os::Parcel::Error, BundleError>;
 
     [[nodiscard]] static std::expected<std::optional<core::BundleData>, Error> read(backend::ndk::os::Parcel& parcel) noexcept;
 };
