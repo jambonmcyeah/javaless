@@ -12,6 +12,7 @@
 #include <string_view>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 namespace jl::backend {
 
@@ -83,6 +84,40 @@ concept ParcelWriter = Parcel<View> &&
         { writer.write_double(double{}) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
         { writer.write_string(text, maximum) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
     };
+
+// Array operations are an optional component capability. A primitive-only
+// provider remains a valid ParcelProvider; reads and writes are independent.
+template<class Reader, class View>
+concept ParcelArrayReader = ParcelReader<Reader, View> && requires(Reader& reader, std::size_t limit) {
+    { reader.read_i32_array(limit) } noexcept ->
+        std::same_as<std::expected<std::optional<std::vector<std::int32_t>>, typename View::Error>>;
+    { reader.read_i64_array(limit) } noexcept ->
+        std::same_as<std::expected<std::optional<std::vector<std::int64_t>>, typename View::Error>>;
+    { reader.read_float_array(limit) } noexcept ->
+        std::same_as<std::expected<std::optional<std::vector<float>>, typename View::Error>>;
+    { reader.read_double_array(limit) } noexcept ->
+        std::same_as<std::expected<std::optional<std::vector<double>>, typename View::Error>>;
+    { reader.read_byte_array(limit) } noexcept ->
+        std::same_as<std::expected<std::optional<std::vector<std::int8_t>>, typename View::Error>>;
+    { reader.read_string_array(limit, limit, limit) } noexcept ->
+        std::same_as<std::expected<std::optional<std::vector<std::optional<std::string>>>, typename View::Error>>;
+};
+
+template<class Writer, class View>
+concept ParcelArrayWriter = ParcelWriter<Writer, View> && requires(Writer& writer, std::size_t limit,
+    std::optional<std::span<const std::int32_t>> ints,
+    std::optional<std::span<const std::int64_t>> longs,
+    std::optional<std::span<const float>> floats,
+    std::optional<std::span<const double>> doubles,
+    std::optional<std::span<const std::int8_t>> bytes,
+    std::optional<std::span<const std::optional<std::string_view>>> strings) {
+    { writer.write_i32_array(ints, limit) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
+    { writer.write_i64_array(longs, limit) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
+    { writer.write_float_array(floats, limit) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
+    { writer.write_double_array(doubles, limit) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
+    { writer.write_byte_array(bytes, limit) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
+    { writer.write_string_array(strings, limit, limit, limit) } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
+};
 
 template<class Provider>
 concept ParcelProvider = requires {

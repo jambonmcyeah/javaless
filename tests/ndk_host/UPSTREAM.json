@@ -57,11 +57,26 @@
     "AParcel_create",
     "AParcel_marshal",
     "AParcel_unmarshal",
-    "PruneStatusT"
+    "PruneStatusT",
+    "AParcel_readInt32Array",
+    "AParcel_writeInt32Array",
+    "AParcel_readInt64Array",
+    "AParcel_writeInt64Array",
+    "AParcel_readFloatArray",
+    "AParcel_writeFloatArray",
+    "AParcel_readDoubleArray",
+    "AParcel_writeDoubleArray",
+    "AParcel_readByteArray",
+    "AParcel_writeByteArray",
+    "AParcel_writeStringArray",
+    "WriteAndValidateArraySize",
+    "ReadAndValidateArraySize",
+    "WriteArray<T> (contiguous)",
+    "ReadArray<T> (contiguous)"
   ],
   "adaptations": [
     "Own android::Parcel directly inside a distinct opaque host AParcel; no AIBinder association or platform AParcel interoperation.",
-    "Select only scalar, string, cursor, ownership and object-free marshal/unmarshal APIs.",
+    "Select scalar, string, contiguous numeric/byte arrays, string-array writing, cursor, ownership and object-free marshal/unmarshal APIs.",
     "Retain upstream statuses, cursor movement, Unicode conversion and serialization; omit warning logging.",
     "Add noexcept at host C++ boundaries and a host-only live-owner count for lifetime tests.",
     "Expose matching C ABI signatures without Android availability/nullability attributes or unused NDK status/service APIs."
