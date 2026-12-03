@@ -8,7 +8,7 @@
 #include <type_traits>
 #include <utility>
 
-namespace {
+namespace contract_test {
 
 using DefaultError = jl::semantic::Error<>;
 using DefaultParcelError = jl::semantic::ParcelError<>;
@@ -319,9 +319,10 @@ void actual_value_storage() noexcept {
     failure.detail = nullptr;
     check(failure.message().empty(), "Parcel error accepts an absent diagnostic without allocation");
 }
-} // namespace
+} // namespace contract_test
 
 int main(int argc, char**) noexcept {
+    using namespace contract_test;
     runtime_factories(static_cast<unsigned>(argc));
     actual_value_storage();
     std::printf("Backend contracts: %d checks, %d failures\n", checks, failures);
