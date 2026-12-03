@@ -44,11 +44,24 @@
   An unrelated missing or invalid alias does not disable a valid component.
   Calls go directly to the
   selected component, without provider instances, function tables, or virtual
-  backend dispatch. Components intentionally export their associated public
-  error and value types; frontends may re-export those exact types. Keep private
-  implementation types private and map them to exports at the backend boundary
-  when needed. Do not add domain tags or wrappers solely to manufacture type
-  identity. These rules apply to the new API; migrate legacy callers gradually.
+  backend dispatch. Provider component aliases select implementations; they are
+  not an excuse for redundant public type aliases. Give each public type one
+  canonical owning scope: for example, `Audio::Format`. Configuration records,
+  builders and streams refer to that type directly; do not re-export it as
+  `Configuration::Format` or `StreamBuilder::Format`. Use shared public types
+  directly where appropriate, without identity-only wrappers or domain tags.
+  Keep private implementation types private. These rules apply to new and
+  touched APIs; migrate legacy callers gradually.
+- Keep backends thin: native-shaped calls, platform transport, ownership and
+  required native status handling belong there. Frontends own public
+  configuration records, defaults, convenience aggregation and validation
+  policy. Do not move frontend policy into a backend and then alias the complete
+  backend as the frontend.
+- Name the actual concept in a constrained template parameter list, for example
+  `template<backend::media::AudioProvider T = DefaultBackend>`. Use the concept
+  required by the implementation, not an invented catch-all constraint.
+  Foundational concept definitions and intentionally unconstrained negative
+  test fixtures may retain unconstrained parameters.
 - Exported codes, flags, and formats follow the closed factory-class contract:
   named nonthrowing factories return the exact code type, equality is
   nonthrowing, and public default/integer construction and integer casts are

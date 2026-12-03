@@ -1,242 +1,190 @@
 #pragma once
 
-#include <javaless/backend/value_types.hpp>
 #include <javaless/core/owned.hpp>
 
-#include <chrono>
 #include <concepts>
-#include <cstddef>
 #include <cstdint>
 #include <expected>
-#include <optional>
-#include <span>
-#include <string_view>
 #include <type_traits>
 
 namespace jl::backend::media {
 
+// This seam mirrors native operations. It does not require a backend to own
+// frontend configuration, closed codes, convenience records or validation.
 template<class T>
-concept Direction = ClosedCode<T> && requires {
-    { T::playback() } noexcept -> std::same_as<T>;
-    { T::capture() } noexcept -> std::same_as<T>;
-};
-template<class T>
-concept SampleFormat = ClosedCode<T> && requires {
-    { T::signed_i16() } noexcept -> std::same_as<T>;
-    { T::float32() } noexcept -> std::same_as<T>;
-    { T::packed_i24() } noexcept -> std::same_as<T>;
-    { T::signed_i32() } noexcept -> std::same_as<T>;
-};
-template<class T>
-concept SharingMode = ClosedCode<T> && requires {
-    { T::shared() } noexcept -> std::same_as<T>;
-    { T::exclusive() } noexcept -> std::same_as<T>;
-};
-template<class T>
-concept PerformanceMode = ClosedCode<T> && requires {
-    { T::none() } noexcept -> std::same_as<T>;
-    { T::power_saving() } noexcept -> std::same_as<T>;
-    { T::low_latency() } noexcept -> std::same_as<T>;
-};
-template<class T>
-concept Usage = ClosedCode<T> && requires {
-    { T::media() } noexcept -> std::same_as<T>;
-    { T::game() } noexcept -> std::same_as<T>;
-    { T::voice_communication() } noexcept -> std::same_as<T>;
-};
-template<class T>
-concept ContentType = ClosedCode<T> && requires {
-    { T::speech() } noexcept -> std::same_as<T>;
-    { T::music() } noexcept -> std::same_as<T>;
-    { T::movie() } noexcept -> std::same_as<T>;
-    { T::sonification() } noexcept -> std::same_as<T>;
-};
-template<class T>
-concept InputPreset = ClosedCode<T> && requires {
-    { T::generic() } noexcept -> std::same_as<T>;
-    { T::camcorder() } noexcept -> std::same_as<T>;
-    { T::voice_recognition() } noexcept -> std::same_as<T>;
-    { T::voice_communication() } noexcept -> std::same_as<T>;
-    { T::unprocessed() } noexcept -> std::same_as<T>;
-    { T::voice_performance() } noexcept -> std::same_as<T>;
-};
-template<class T>
-concept State = ClosedCode<T> && requires {
-    { T::uninitialized() } noexcept -> std::same_as<T>;
-    { T::unknown() } noexcept -> std::same_as<T>;
-    { T::open() } noexcept -> std::same_as<T>;
-    { T::starting() } noexcept -> std::same_as<T>;
-    { T::started() } noexcept -> std::same_as<T>;
-    { T::pausing() } noexcept -> std::same_as<T>;
-    { T::paused() } noexcept -> std::same_as<T>;
-    { T::flushing() } noexcept -> std::same_as<T>;
-    { T::flushed() } noexcept -> std::same_as<T>;
-    { T::stopping() } noexcept -> std::same_as<T>;
-    { T::stopped() } noexcept -> std::same_as<T>;
-    { T::closing() } noexcept -> std::same_as<T>;
-    { T::closed() } noexcept -> std::same_as<T>;
-    { T::disconnected() } noexcept -> std::same_as<T>;
-};
-template<class T>
-concept Clock = ClosedCode<T> && requires {
-    { T::monotonic() } noexcept -> std::same_as<T>;
-    { T::boottime() } noexcept -> std::same_as<T>;
-};
-template<class T>
-concept Error = requires(const T& error) {
-    typename T::Code;
-    requires backend::ErrorCode<typename T::Code>;
-    { T::Code::disconnected() } noexcept -> std::same_as<typename T::Code>;
-    { T::Code::timed_out() } noexcept -> std::same_as<typename T::Code>;
-    { T::Code::unavailable() } noexcept -> std::same_as<typename T::Code>;
-    { error.code } -> std::same_as<const typename T::Code&>;
-    { error.native_code } -> std::same_as<const std::int32_t&>;
-    { error.operation } -> std::same_as<const std::string_view&>;
-    { error.message() } noexcept -> std::same_as<std::string_view>;
-};
-template<class T>
-concept Configuration = std::is_nothrow_default_constructible_v<T> && requires(T& value) {
-    typename T::Direction;
-    typename T::Format;
-    typename T::SharingMode;
-    typename T::PerformanceMode;
-    typename T::Usage;
-    typename T::ContentType;
-    typename T::InputPreset;
-    requires Direction<typename T::Direction>;
-    requires SampleFormat<typename T::Format>;
-    requires SharingMode<typename T::SharingMode>;
-    requires PerformanceMode<typename T::PerformanceMode>;
-    requires Usage<typename T::Usage>;
-    requires ContentType<typename T::ContentType>;
-    requires InputPreset<typename T::InputPreset>;
-    { value.direction } -> std::same_as<typename T::Direction&>;
-    { value.format } -> std::same_as<std::optional<typename T::Format>&>;
-    { value.sharing_mode } -> std::same_as<typename T::SharingMode&>;
-    { value.performance_mode } -> std::same_as<typename T::PerformanceMode&>;
-    { value.usage } -> std::same_as<typename T::Usage&>;
-    { value.content_type } -> std::same_as<typename T::ContentType&>;
-    { value.input_preset } -> std::same_as<typename T::InputPreset&>;
-    { value.sample_rate_hz } -> std::same_as<std::optional<std::int32_t>&>;
-    { value.channel_count } -> std::same_as<std::optional<std::int32_t>&>;
-    { value.device_id } -> std::same_as<std::optional<std::int32_t>&>;
-    { value.buffer_capacity_frames } -> std::same_as<std::optional<std::int32_t>&>;
-};
-template<class T>
-concept Properties = requires(T& value) {
-    typename T::Direction;
-    typename T::Format;
-    typename T::SharingMode;
-    typename T::PerformanceMode;
-    requires Direction<typename T::Direction>;
-    requires SampleFormat<typename T::Format>;
-    requires SharingMode<typename T::SharingMode>;
-    requires PerformanceMode<typename T::PerformanceMode>;
-    { value.direction } -> std::same_as<typename T::Direction&>;
-    { value.format } -> std::same_as<typename T::Format&>;
-    { value.sharing_mode } -> std::same_as<typename T::SharingMode&>;
-    { value.performance_mode } -> std::same_as<typename T::PerformanceMode&>;
-    { value.sample_rate_hz } -> std::same_as<std::int32_t&>;
-    { value.channel_count } -> std::same_as<std::int32_t&>;
-    { value.device_id } -> std::same_as<std::int32_t&>;
-    { value.frames_per_burst } -> std::same_as<std::int32_t&>;
-    { value.buffer_capacity_frames } -> std::same_as<std::int32_t&>;
-    { value.buffer_size_frames } -> std::same_as<std::int32_t&>;
-    { value.xrun_count } -> std::same_as<std::int32_t&>;
-    { value.frames_read } -> std::same_as<std::int64_t&>;
-    { value.frames_written } -> std::same_as<std::int64_t&>;
-};
-template<class T>
-concept Timestamp = requires(T& value) {
-    { value.frame_position } -> std::same_as<std::int64_t&>;
-    { value.time_nanoseconds } -> std::same_as<std::int64_t&>;
+concept NativeValues = requires {
+    { T::ok } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::ok>;
+    { T::unspecified } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::unspecified>;
+    { T::format_unspecified } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::format_unspecified>;
+    { T::error_disconnected } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::error_disconnected>;
+    { T::error_illegal_argument } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::error_illegal_argument>;
+    { T::error_null } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::error_null>;
+    { T::error_out_of_range } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::error_out_of_range>;
+    { T::error_invalid_state } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::error_invalid_state>;
+    { T::error_invalid_handle } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::error_invalid_handle>;
+    { T::error_unimplemented } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::error_unimplemented>;
+    { T::error_invalid_format } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::error_invalid_format>;
+    { T::error_invalid_rate } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::error_invalid_rate>;
+    { T::error_timeout } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::error_timeout>;
+    { T::error_unavailable } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::error_unavailable>;
+    { T::error_no_free_handles } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::error_no_free_handles>;
+    { T::error_no_memory } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::error_no_memory>;
+    { T::error_would_block } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::error_would_block>;
+    { T::error_no_service } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::error_no_service>;
+    { T::direction_playback } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::direction_playback>;
+    { T::direction_capture } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::direction_capture>;
+    { T::format_i16 } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::format_i16>;
+    { T::format_float } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::format_float>;
+    { T::format_i24 } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::format_i24>;
+    { T::format_i32 } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::format_i32>;
+    { T::sharing_shared } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::sharing_shared>;
+    { T::sharing_exclusive } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::sharing_exclusive>;
+    { T::performance_none } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::performance_none>;
+    { T::performance_power_saving } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::performance_power_saving>;
+    { T::performance_low_latency } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::performance_low_latency>;
+    { T::usage_media } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::usage_media>;
+    { T::usage_game } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::usage_game>;
+    { T::usage_voice_communication } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::usage_voice_communication>;
+    { T::content_speech } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::content_speech>;
+    { T::content_music } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::content_music>;
+    { T::content_movie } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::content_movie>;
+    { T::content_sonification } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::content_sonification>;
+    { T::preset_generic } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::preset_generic>;
+    { T::preset_camcorder } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::preset_camcorder>;
+    { T::preset_voice_recognition } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::preset_voice_recognition>;
+    { T::preset_voice_communication } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::preset_voice_communication>;
+    { T::preset_unprocessed } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::preset_unprocessed>;
+    { T::preset_voice_performance } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::preset_voice_performance>;
+    { T::clock_monotonic } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::clock_monotonic>;
+    { T::clock_boottime } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::clock_boottime>;
+    { T::state_uninitialized } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::state_uninitialized>;
+    { T::state_unknown } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::state_unknown>;
+    { T::state_open } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::state_open>;
+    { T::state_starting } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::state_starting>;
+    { T::state_started } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::state_started>;
+    { T::state_pausing } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::state_pausing>;
+    { T::state_paused } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::state_paused>;
+    { T::state_flushing } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::state_flushing>;
+    { T::state_flushed } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::state_flushed>;
+    { T::state_stopping } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::state_stopping>;
+    { T::state_stopped } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::state_stopped>;
+    { T::state_closing } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::state_closing>;
+    { T::state_closed } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::state_closed>;
+    { T::state_disconnected } -> std::same_as<const std::int32_t&>;
+    typename std::integral_constant<std::int32_t, T::state_disconnected>;
 };
 
 template<class T>
-concept Stream = Reference<T> && requires {
-    typename T::Error;
-    typename T::Properties;
-    typename T::State;
-    typename T::Clock;
-    typename T::Timestamp;
-    requires Error<typename T::Error>;
-    requires Properties<typename T::Properties>;
-    requires State<typename T::State>;
-    requires Clock<typename T::Clock>;
-    requires Timestamp<typename T::Timestamp>;
-} && requires(T& stream, const T& view, std::span<std::byte> input,
-              std::span<const std::byte> output, std::int32_t frames,
-              std::chrono::nanoseconds timeout, typename T::State state,
-              typename T::Clock clock) {
+concept Stream = Reference<T> && requires(T& stream, const T& view, void* input,
+        const void* output, std::int32_t value, std::int32_t& next,
+        std::int64_t timeout, std::int64_t& position, std::int64_t& time) {
     { view.valid() } noexcept -> std::same_as<bool>;
-    { stream.close() } noexcept -> std::same_as<std::expected<void, typename T::Error>>;
-    { view.request_start() } noexcept -> std::same_as<std::expected<void, typename T::Error>>;
-    { view.request_pause() } noexcept -> std::same_as<std::expected<void, typename T::Error>>;
-    { view.request_flush() } noexcept -> std::same_as<std::expected<void, typename T::Error>>;
-    { view.request_stop() } noexcept -> std::same_as<std::expected<void, typename T::Error>>;
-    { view.read(input, frames, timeout) } noexcept -> std::same_as<std::expected<std::int32_t, typename T::Error>>;
-    { view.write(output, frames, timeout) } noexcept -> std::same_as<std::expected<std::int32_t, typename T::Error>>;
-    { view.state() } noexcept -> std::same_as<std::expected<typename T::State, typename T::Error>>;
-    { view.wait_for_state_change(state, timeout) } noexcept -> std::same_as<std::expected<typename T::State, typename T::Error>>;
-    { view.timestamp(clock) } noexcept -> std::same_as<std::expected<typename T::Timestamp, typename T::Error>>;
-    { view.properties() } noexcept -> std::same_as<std::expected<typename T::Properties, typename T::Error>>;
-    { view.set_buffer_size_frames(frames) } noexcept -> std::same_as<std::expected<std::int32_t, typename T::Error>>;
+    { stream.close() } noexcept -> std::same_as<std::int32_t>;
+    { view.request_start() } noexcept -> std::same_as<std::int32_t>;
+    { view.request_pause() } noexcept -> std::same_as<std::int32_t>;
+    { view.request_flush() } noexcept -> std::same_as<std::int32_t>;
+    { view.request_stop() } noexcept -> std::same_as<std::int32_t>;
+    { view.read(input, value, timeout) } noexcept -> std::same_as<std::int32_t>;
+    { view.write(output, value, timeout) } noexcept -> std::same_as<std::int32_t>;
+    { view.wait_for_state_change(value, next, timeout) } noexcept -> std::same_as<std::int32_t>;
+    { view.get_timestamp(value, position, time) } noexcept -> std::same_as<std::int32_t>;
+    { view.set_buffer_size_frames(value) } noexcept -> std::same_as<std::int32_t>;
+    { view.state() } noexcept -> std::same_as<std::int32_t>;
+    { view.direction() } noexcept -> std::same_as<std::int32_t>;
+    { view.format() } noexcept -> std::same_as<std::int32_t>;
+    { view.sharing_mode() } noexcept -> std::same_as<std::int32_t>;
+    { view.performance_mode() } noexcept -> std::same_as<std::int32_t>;
+    { view.sample_rate() } noexcept -> std::same_as<std::int32_t>;
+    { view.channel_count() } noexcept -> std::same_as<std::int32_t>;
+    { view.device_id() } noexcept -> std::same_as<std::int32_t>;
+    { view.frames_per_burst() } noexcept -> std::same_as<std::int32_t>;
+    { view.buffer_capacity_frames() } noexcept -> std::same_as<std::int32_t>;
+    { view.buffer_size_frames() } noexcept -> std::same_as<std::int32_t>;
+    { view.xrun_count() } noexcept -> std::same_as<std::int32_t>;
+    { view.frames_read() } noexcept -> std::same_as<std::int64_t>;
+    { view.frames_written() } noexcept -> std::same_as<std::int64_t>;
 };
 
-template<class T>
-concept StreamBuilder = Reference<T> && requires {
-    typename T::Error;
-    typename T::Configuration;
-    typename T::Stream;
-    requires Error<typename T::Error>;
-    requires Configuration<typename T::Configuration>;
-    requires Stream<typename T::Stream>;
-    requires std::same_as<typename T::Error, typename T::Stream::Error>;
-    requires std::same_as<typename T::Configuration::Direction, typename T::Stream::Properties::Direction>;
-    requires std::same_as<typename T::Configuration::Format, typename T::Stream::Properties::Format>;
-    requires std::same_as<typename T::Configuration::SharingMode, typename T::Stream::Properties::SharingMode>;
-    requires std::same_as<typename T::Configuration::PerformanceMode, typename T::Stream::Properties::PerformanceMode>;
-} && requires(const T& builder, const typename T::Configuration& configuration) {
-    { T::create() } noexcept -> std::same_as<std::expected<owned<T>, typename T::Error>>;
+template<class T, class S>
+concept StreamBuilder = Reference<T> && Stream<S> && requires(const T& builder, std::int32_t value) {
+    { T::create() } noexcept -> std::same_as<std::expected<owned<T>, std::int32_t>>;
     { builder.valid() } noexcept -> std::same_as<bool>;
-    { builder.configure(configuration) } noexcept -> std::same_as<std::expected<void, typename T::Error>>;
-    { builder.open() } noexcept -> std::same_as<std::expected<owned<typename T::Stream>, typename T::Error>>;
+    { builder.open() } noexcept -> std::same_as<std::expected<owned<S>, std::int32_t>>;
+    { builder.set_direction(value) } noexcept -> std::same_as<void>;
+    { builder.set_format(value) } noexcept -> std::same_as<void>;
+    { builder.set_sharing_mode(value) } noexcept -> std::same_as<void>;
+    { builder.set_performance_mode(value) } noexcept -> std::same_as<void>;
+    { builder.set_usage(value) } noexcept -> std::same_as<void>;
+    { builder.set_content_type(value) } noexcept -> std::same_as<void>;
+    { builder.set_input_preset(value) } noexcept -> std::same_as<void>;
+    { builder.set_sample_rate(value) } noexcept -> std::same_as<void>;
+    { builder.set_channel_count(value) } noexcept -> std::same_as<void>;
+    { builder.set_device_id(value) } noexcept -> std::same_as<void>;
+    { builder.set_buffer_capacity_frames(value) } noexcept -> std::same_as<void>;
 };
 
-// A provider selects an audio module, not a builder instance. Codes and value
-// types belong to that module; its resource operations must use those exports.
 template<class T>
-concept Audio = requires {
-    typename T::StreamBuilder;
-    requires StreamBuilder<typename T::StreamBuilder>;
+concept Audio = NativeValues<T> && requires {
     typename T::Stream;
-    requires std::same_as<typename T::Stream, typename T::StreamBuilder::Stream>;
-    typename T::Error;
-    requires std::same_as<typename T::Error, typename T::StreamBuilder::Error>;
-    typename T::Configuration;
-    requires std::same_as<typename T::Configuration, typename T::StreamBuilder::Configuration>;
-    typename T::Properties;
-    requires std::same_as<typename T::Properties, typename T::Stream::Properties>;
-    typename T::Direction;
-    requires std::same_as<typename T::Direction, typename T::Configuration::Direction>;
-    typename T::Format;
-    requires std::same_as<typename T::Format, typename T::Configuration::Format>;
-    typename T::SharingMode;
-    requires std::same_as<typename T::SharingMode, typename T::Configuration::SharingMode>;
-    typename T::PerformanceMode;
-    requires std::same_as<typename T::PerformanceMode, typename T::Configuration::PerformanceMode>;
-    typename T::Usage;
-    requires std::same_as<typename T::Usage, typename T::Configuration::Usage>;
-    typename T::ContentType;
-    requires std::same_as<typename T::ContentType, typename T::Configuration::ContentType>;
-    typename T::InputPreset;
-    requires std::same_as<typename T::InputPreset, typename T::Configuration::InputPreset>;
-    typename T::State;
-    requires std::same_as<typename T::State, typename T::Stream::State>;
-    typename T::Clock;
-    requires std::same_as<typename T::Clock, typename T::Stream::Clock>;
-    typename T::Timestamp;
-    requires std::same_as<typename T::Timestamp, typename T::Stream::Timestamp>;
+    typename T::StreamBuilder;
+    requires StreamBuilder<typename T::StreamBuilder, typename T::Stream>;
 };
 
 template<class T>

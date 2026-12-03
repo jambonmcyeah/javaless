@@ -10,22 +10,28 @@ into the replacement process. Android links the system `libaaudio`.
 ## Composition and ownership
 
 A provider supplies `using Audio = jl::backend::ndk::Audio;` and the artifact
-configuration declares `using DefaultBackend = Provider;` in `jl`. The selected
-component is an audio module with `StreamBuilder` and `Stream` resource types.
-`backend::media::Audio` checks that those operations use the module's actual
-configuration, properties, errors, and codes; `AudioProvider` selects that
-module. These contracts remain module-local until audio is integrated into the
-whole-provider contract. No module instance or runtime dispatch is involved.
+configuration declares `using DefaultBackend = Provider;` in `jl`. This selects
+a thin native module with stream/builder identities, individual native setters
+and queries, native statuses, and named constants from the installed NDK. The
+backend has no public `Configuration` record or `configure` operation.
+`backend::media::Audio` checks this native operation shape, and `AudioProvider`
+selects the module. These contracts remain module-local until audio is
+integrated into the whole-provider contract.
 
-Use `using Audio = jl::media::Audio<>;` to access `Audio::Format`,
-`Audio::Direction`, `Audio::SharingMode`, `Audio::PerformanceMode`, `Audio::Usage`,
-`Audio::ContentType`, `Audio::InputPreset`, `Audio::State`, and `Audio::Clock`.
-The codes are closed classes with `constexpr noexcept` named factories and
-remain callable at runtime. `Audio::Configuration`, `Properties`, `Timestamp`,
-and `Error` re-export the actual backend values without conversion wrappers.
-`Audio::StreamBuilder` configures and opens streams; `Audio::Stream` controls and
-transfers audio. The direct `media::AudioStreamBuilder<T>` and
-`media::AudioStream<T>` templates use the same selected module.
+Use `using Audio = jl::media::Audio<>;`. This real frontend defines
+`Audio::Format`, `Direction`, `SharingMode`, `PerformanceMode`, `Usage`,
+`ContentType`, `InputPreset`, `State`, `Clock`, and `ErrorCode` in one canonical
+scope. Their closed `constexpr noexcept` factories remain callable at runtime.
+The frontend also defines `Configuration`, `Properties`, `Timestamp`, `Error`,
+`StreamBuilder` and `Stream`. Those contained types refer directly to the Audio
+vocabulary; none re-exports duplicate nested aliases. Provider selection adds no
+runtime provider object or dispatch table.
+
+`Audio::StreamBuilder::configure` validates and applies the configuration.
+`Audio::Stream` checks buffers and requested operations, decodes native property
+and state values, and maps native statuses into `Audio::Error`. The backend
+makes the individual AAudio calls. Numeric constants come from named backend
+constants, not copied platform numbers in frontend code.
 
 ```cpp
 using Audio = jl::media::Audio<>;
@@ -109,16 +115,20 @@ by host tests or compilation.
 
 Validation completed with the pinned Clang 21:
 
-- 329 focused host assertions pass, covering ownership, native failures, checked
+- 359 focused host assertions pass, covering ownership, native failures, checked
   close/retry, fatal cleanup rejection, partial transfers, buffer bounds and
   alignment, requested versus actual configuration, states, and timestamps.
+  Separate native tests prove every setter makes one C API call and forwards its
+  exact argument, while rejected frontend configurations invoke no setters.
 - Production code and the composed frontend pass strict C++26 syntax checks for
   both `aarch64-linux-android37` and `x86_64-linux-android37`. A separate
   `aaudio_native_constants_test.cpp` checks the host fixture's constants against
   those genuine NDK headers.
-- Ten paired assembly comparisons cover native/frontend builder and stream
-  identity, validity, start and write forwarding on both ABIs. Each pair has
-  identical instructions, with no extra reference count or cleanup operation.
+- Six paired assembly comparisons cover native/frontend builder and stream
+  identity and stream validity on both ABIs. Each pair has identical
+  instructions, with no extra reference count or cleanup operation. Public
+  control and I/O operations intentionally add checked frontend policy to the
+  native calls and return typed errors.
 - The existing portable/NDK include-boundary checker passes.
 
 The focused host shim is a controlled C ABI fixture. It establishes wrapper
@@ -131,7 +141,7 @@ SDK/application links:
 
 | Target | Purpose |
 | --- | --- |
-| `//:audio_contracts` | Neutral component contracts and exported value types. |
+| `//:audio_contracts` | Thin native component contracts. |
 | `//:sdk_audio` | Compile-selected frontend; depends only on the contracts. |
 | `//:ndk_audio` | Android NDK implementation, linking the system `libaaudio`. |
 | `//:aaudio_test` | Linux host C ABI fixture and the real wrapper implementation. |

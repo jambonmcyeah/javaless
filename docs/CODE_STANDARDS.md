@@ -30,14 +30,33 @@ storage, and `std::string_view` for borrowed text. Use strong types or explicit
 units when two numeric values could be confused. Document the lifetime of every
 borrowed view, handle, callback argument, and returned reference.
 
-Backend components name their actual public value and error types in associated
-aliases. Frontends can re-export those exact types; separate identity wrappers
-or domain tags are unnecessary. An implementation with private internal values
-maps them to the exported types at its boundary. Generic payload helpers may
-take actual stored types, such as `Error<Code>` or a description's Format/Usage,
-but must not take phantom parameters solely to distinguish type identities.
-The contracts check code factory call shape, not the `constexpr` spelling of a
-declaration or every semantic property of a private representation.
+Give every public type one canonical owning scope. `Audio::Format` is the
+format type; configuration records, stream builders and streams refer to it
+directly, without creating `Configuration::Format`, `StreamBuilder::Format` or
+other redundant aliases. This rule applies to error and record types as well as
+codes. Provider component aliases serve the distinct purpose of selecting an
+implementation and remain appropriate. Use shared value types directly in
+signatures where useful; do not add identity-only wrappers or domain tags.
+Migrate existing redundant aliases when touching their APIs.
+
+Keep backends thin. They implement native-shaped operations, platform transport,
+resource ownership and necessary native status handling. The frontend owns
+public configuration records, defaults, convenience operation aggregation and
+validation policy. A native builder exposes individual setters; a frontend
+`configure` checks its complete configuration before applying those setters.
+The frontend must not become an alias for a backend that absorbed all of its
+policy. Backend-native codes can remain private to that seam and be mapped to
+the frontend's public errors and values without copying platform numeric
+constants into portable code.
+
+Contracts check code factory call shape, not the `constexpr` spelling of a
+declaration or every semantic property of a private representation. Write
+constrained template parameters with their actual concept in the parameter list,
+such as `template<backend::media::AudioProvider T = DefaultBackend>` or
+`template<backend::ClosedCode Value, std::size_t N>`. Do not hide an available
+constraint behind a bare `class` parameter or introduce a fake catch-all
+concept. Foundational concept definitions and intentionally unconstrained
+negative test fixtures are legitimate exceptions.
 
 Use `std::expected<T, E>` (`jl::Result<T, E>`) for expected operational
 failures. Give an API a domain-specific error type. If it has several distinct
