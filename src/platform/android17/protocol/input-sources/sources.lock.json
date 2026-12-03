@@ -43,6 +43,18 @@
       "url": "https://android.googlesource.com/platform/frameworks/native/+/android-17.0.0_r1/libs/ui/Transform.cpp",
       "sha256": "83bb671b021208fe3982925babd2176f840780a87630d0759570ad9fd03719aa",
       "bytes": 15335
+    },
+    {
+      "file": "Input.cpp",
+      "url": "https://android.googlesource.com/platform/frameworks/native/+/android-17.0.0_r1/libs/input/Input.cpp",
+      "sha256": "ccefd7c264aba506250b4f485dbfcdb5b1cac81becf8775ea68fc17f8ac8a4c4",
+      "bytes": 57650
+    },
+    {
+      "file": "MotionEventFlag.aidl.snapshot",
+      "url": "https://android.googlesource.com/platform/frameworks/native/+/android-17.0.0_r1/libs/input/android/os/MotionEventFlag.aidl",
+      "sha256": "b97803c27852aeea1a3c64ef8221da67a8e07f99a03e7290205762e14fdd394a",
+      "bytes": 7197
     }
   ]
 }
