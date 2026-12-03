@@ -1,0 +1,69 @@
+{
+  "project": "platform/frameworks/native",
+  "revision": "ae266dcb706d083868578cfedce381ef44488a07",
+  "tag": "android-17.0.0_r1",
+  "scope": "host-only object-free NDK Parcel adapter tests",
+  "upstream_sources": [
+    {
+      "path": "libs/binder/ndk/parcel.cpp",
+      "sha256": "49312f456df1f46cd46c52a145f3507f549cc54f2d2c71f491b9d9f9c6380407",
+      "bytes": 27925,
+      "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/ndk/parcel.cpp?format=TEXT"
+    },
+    {
+      "path": "libs/binder/ndk/status.cpp",
+      "sha256": "a66a9e5a58fcdd61fbf6c6dd533c8f15a43adbc7c40f05bc145bfebea1cd36ef",
+      "bytes": 5596,
+      "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/ndk/status.cpp?format=TEXT"
+    },
+    {
+      "path": "libs/binder/ndk/include_ndk/android/binder_parcel.h",
+      "sha256": "9cbd46ab9de85aa996104f2cfc9a1e1cda92b28f29bbf4f29460db677aad2012",
+      "bytes": 50100,
+      "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/ndk/include_ndk/android/binder_parcel.h?format=TEXT"
+    },
+    {
+      "path": "libs/binder/ndk/include_ndk/android/binder_status.h",
+      "sha256": "b8413d75df67857b0ffd7d94c082e0222e360f4e69dd38f695d8d4dcaa1f55d4",
+      "bytes": 9846,
+      "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/ndk/include_ndk/android/binder_status.h?format=TEXT"
+    }
+  ],
+  "selected_functions": [
+    "AParcel_delete",
+    "AParcel_setDataPosition",
+    "AParcel_getDataPosition",
+    "AParcel_writeString",
+    "AParcel_readString",
+    "AParcel_writeInt32",
+    "AParcel_writeUint32",
+    "AParcel_writeInt64",
+    "AParcel_writeUint64",
+    "AParcel_writeFloat",
+    "AParcel_writeDouble",
+    "AParcel_writeBool",
+    "AParcel_writeChar",
+    "AParcel_writeByte",
+    "AParcel_readInt32",
+    "AParcel_readUint32",
+    "AParcel_readInt64",
+    "AParcel_readUint64",
+    "AParcel_readFloat",
+    "AParcel_readDouble",
+    "AParcel_readBool",
+    "AParcel_readChar",
+    "AParcel_readByte",
+    "AParcel_getDataSize",
+    "AParcel_create",
+    "AParcel_marshal",
+    "AParcel_unmarshal",
+    "PruneStatusT"
+  ],
+  "adaptations": [
+    "Own android::Parcel directly inside a distinct opaque host AParcel; no AIBinder association or platform AParcel interoperation.",
+    "Select only scalar, string, cursor, ownership and object-free marshal/unmarshal APIs.",
+    "Retain upstream statuses, cursor movement, Unicode conversion and serialization; omit warning logging.",
+    "Add noexcept at host C++ boundaries and a host-only live-owner count for lifetime tests.",
+    "Expose matching C ABI signatures without Android availability/nullability attributes or unused NDK status/service APIs."
+  ]
+}
