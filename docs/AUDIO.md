@@ -102,10 +102,31 @@ Validation completed with the pinned Clang 21:
 
 The focused host shim is a controlled C ABI fixture. It establishes wrapper
 forwarding, bounds and ownership behavior, not Android audio-service behavior.
-No full APK or device audio test was run for this slice. Shared Bazel/CI
-integration is handled with the surrounding SDK change; this checkpoint does
-not yet expose a production Bazel target. The audio-only provider in
-`tests/backends/audio/config.hpp` does not invent unrelated components.
+No full APK or device audio test was run for this slice. The audio-only provider
+in `tests/backends/audio/config.hpp` does not invent unrelated components.
+
+The Bazel targets are separate so unused audio support does not enter existing
+SDK/application links:
+
+| Target | Purpose |
+| --- | --- |
+| `//:audio_contracts` | Neutral component contracts and exported value types. |
+| `//:sdk_audio` | Compile-selected frontend; depends only on the contracts. |
+| `//:ndk_audio` | Android NDK implementation, linking the system `libaaudio`. |
+| `//:aaudio_test` | Linux host C ABI fixture and the real wrapper implementation. |
+| `//:aaudio_native_compile_test` | Real NDK declarations/constants, frontend ABI probe, and example; both Android CI configurations build it. |
+
+Run the focused suite with `bazel test //:aaudio_test`. Without a Bazel dependency
+build, `CXX=clang++-21 python3 tests/run_host_tests.py --audio-only` compiles and
+runs the same production source and host fixture. The normal host runner also
+includes it. The CI host job requests the standalone target explicitly, and the
+Android jobs compile the native fixture without packaging it into the app.
+
+The clean review branch was checked by the real host runner, existing build
+configuration tests, include-boundary checks, and both actual NDK targets via
+Clang. Bazel execution itself was not repeated locally because the workspace had
+less than 300 MiB free; CI must confirm the new target graph. No cache or existing
+build tree was deleted to make room.
 
 `examples/audio/open_pcm_output.cpp` demonstrates checked builder configuration
 and ownership transfer for stereo PCM output. It leaves stream startup, ongoing
