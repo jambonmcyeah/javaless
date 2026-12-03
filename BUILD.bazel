@@ -104,6 +104,8 @@ cc_library(
         "include/javaless/core/**",
         "include/javaless/backend/**",
         "include/javaless/os/parcel.hpp",
+        "include/javaless/graphics/hardware_buffer.hpp",
+        "include/javaless/graphics/hardware_buffer_types.hpp",
     ]),
     strip_include_prefix = "include",
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
@@ -114,12 +116,53 @@ cc_library(
 # stable NDK layer; the APK's native targets depend on it directly.
 cc_library(
     name = "ndk",
-    srcs = glob(["src/platform/ndk/**/*.cpp"], exclude = ["src/platform/ndk/parcel.cpp"]),
-    hdrs = glob(["include/javaless/ndk/**/*.hpp"]),
+    srcs = ["src/platform/ndk/hardware_buffer.cpp"],
+    hdrs = ["include/javaless/backend/ndk/hardware_buffer.hpp"],
     strip_include_prefix = "include",
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
-    deps = [":sdk"],
+    deps = [":core", ":backend_contracts"],
     linkopts = ["-landroid"],
+    target_compatible_with = ["@platforms//os:android"],
+)
+
+# Generic frontend definitions have no concrete platform dependency. Each
+# consumer supplies one explicit JAVALESS_BACKEND_CONFIG composition.
+cc_library(
+    name = "hardware_buffers",
+    hdrs = [
+        "include/javaless/graphics/hardware_buffer.hpp",
+        "include/javaless/graphics/hardware_buffer_types.hpp",
+    ],
+    strip_include_prefix = "include",
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
+    deps = [":core", ":backend_contracts"],
+)
+
+cc_test(
+    name = "hardware_buffer_test",
+    srcs = [
+        "src/platform/ndk/hardware_buffer.cpp",
+        "include/javaless/backend/ndk/hardware_buffer.hpp",
+        "tests/hardware_buffer_test.cpp",
+        "tests/hardware_buffer_config.hpp",
+        "tests/ndk_stub/android/hardware_buffer.h",
+    ],
+    includes = ["include", "tests/ndk_stub"],
+    local_defines = ['JAVALESS_BACKEND_CONFIG=\\"tests/hardware_buffer_config.hpp\\"'],
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
+    deps = [":hardware_buffers"],
+)
+
+cc_binary(
+    name = "hardware_buffers_example",
+    srcs = [
+        "examples/hardware_buffers/main.cpp",
+        "examples/hardware_buffers/backend.hpp",
+    ],
+    local_defines = ['JAVALESS_BACKEND_CONFIG=\\"examples/hardware_buffers/backend.hpp\\"'],
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
+    linkopts = ["-static-libstdc++"],
+    deps = [":hardware_buffers", ":ndk"],
     target_compatible_with = ["@platforms//os:android"],
 )
 
@@ -134,7 +177,7 @@ cc_test(
     name = "backend_contract_test",
     srcs = ["tests/backend_contract_test.cpp", "tests/backends/contracts/selected.hpp"],
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
-    local_defines = ['JAVALESS_BACKEND_CONFIG="tests/backends/contracts/selected.hpp"'],
+    local_defines = ['JAVALESS_BACKEND_CONFIG=\\"tests/backends/contracts/selected.hpp\\"'],
     deps = [":backend_contracts"],
 )
 
