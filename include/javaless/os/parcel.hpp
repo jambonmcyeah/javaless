@@ -12,6 +12,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace jl::os {
 
@@ -76,6 +77,38 @@ public:
         std::size_t maximum_bytes = 1024 * 1024) const noexcept {
         return reader().read_string(maximum_bytes);
     }
+    [[nodiscard, clang::always_inline]] inline Result<std::optional<std::vector<std::int32_t>>> read_int_array(
+        std::size_t maximum_elements = 4096) const noexcept
+        requires backend::ParcelArrayReader<Reader, Implementation> {
+        return reader().read_i32_array(maximum_elements);
+    }
+    [[nodiscard, clang::always_inline]] inline Result<std::optional<std::vector<std::int64_t>>> read_long_array(
+        std::size_t maximum_elements = 4096) const noexcept
+        requires backend::ParcelArrayReader<Reader, Implementation> {
+        return reader().read_i64_array(maximum_elements);
+    }
+    [[nodiscard, clang::always_inline]] inline Result<std::optional<std::vector<float>>> read_float_array(
+        std::size_t maximum_elements = 4096) const noexcept
+        requires backend::ParcelArrayReader<Reader, Implementation> {
+        return reader().read_float_array(maximum_elements);
+    }
+    [[nodiscard, clang::always_inline]] inline Result<std::optional<std::vector<double>>> read_double_array(
+        std::size_t maximum_elements = 4096) const noexcept
+        requires backend::ParcelArrayReader<Reader, Implementation> {
+        return reader().read_double_array(maximum_elements);
+    }
+    [[nodiscard, clang::always_inline]] inline Result<std::optional<std::vector<std::int8_t>>> read_byte_array(
+        std::size_t maximum_elements = 4096) const noexcept
+        requires backend::ParcelArrayReader<Reader, Implementation> {
+        return reader().read_byte_array(maximum_elements);
+    }
+    [[nodiscard, clang::always_inline]] inline Result<std::optional<std::vector<std::optional<std::string>>>>
+    read_string_array(std::size_t maximum_elements = 4096,
+        std::size_t maximum_string_bytes = 1024 * 1024,
+        std::size_t maximum_total_bytes = 1024 * 1024) const noexcept
+        requires backend::ParcelArrayReader<Reader, Implementation> {
+        return reader().read_string_array(maximum_elements, maximum_string_bytes, maximum_total_bytes);
+    }
     [[nodiscard]] [[clang::always_inline]] inline Result<void> write_int(std::int32_t value) const noexcept {
         return writer().write_i32(value);
     }
@@ -96,9 +129,43 @@ public:
         return writer().write_string(value, maximum_bytes);
     }
 
+    [[nodiscard, clang::always_inline]] inline Result<void> write_int_array(
+        std::optional<std::span<const std::int32_t>> values, std::size_t maximum_elements = 4096) const noexcept
+        requires backend::ParcelArrayWriter<Writer, Implementation> {
+        return writer().write_i32_array(values, maximum_elements);
+    }
+    [[nodiscard, clang::always_inline]] inline Result<void> write_long_array(
+        std::optional<std::span<const std::int64_t>> values, std::size_t maximum_elements = 4096) const noexcept
+        requires backend::ParcelArrayWriter<Writer, Implementation> {
+        return writer().write_i64_array(values, maximum_elements);
+    }
+    [[nodiscard, clang::always_inline]] inline Result<void> write_float_array(
+        std::optional<std::span<const float>> values, std::size_t maximum_elements = 4096) const noexcept
+        requires backend::ParcelArrayWriter<Writer, Implementation> {
+        return writer().write_float_array(values, maximum_elements);
+    }
+    [[nodiscard, clang::always_inline]] inline Result<void> write_double_array(
+        std::optional<std::span<const double>> values, std::size_t maximum_elements = 4096) const noexcept
+        requires backend::ParcelArrayWriter<Writer, Implementation> {
+        return writer().write_double_array(values, maximum_elements);
+    }
+    [[nodiscard, clang::always_inline]] inline Result<void> write_byte_array(
+        std::optional<std::span<const std::int8_t>> values, std::size_t maximum_elements = 4096) const noexcept
+        requires backend::ParcelArrayWriter<Writer, Implementation> {
+        return writer().write_byte_array(values, maximum_elements);
+    }
+    [[nodiscard, clang::always_inline]] inline Result<void> write_string_array(
+        std::optional<std::span<const std::optional<std::string_view>>> values,
+        std::size_t maximum_elements = 4096, std::size_t maximum_string_bytes = 1024 * 1024,
+        std::size_t maximum_total_bytes = 1024 * 1024) const noexcept
+        requires backend::ParcelArrayWriter<Writer, Implementation> {
+        return writer().write_string_array(values, maximum_elements, maximum_string_bytes, maximum_total_bytes);
+    }
+
     // The provider selects versioned/application codecs. One bounded backend
     // view spans the entire call; the codec owns its format, limits, and cursor
-    // failure policy. No backend pointer or reader escapes through this API.
+    // failure policy. A codec must not retain references to this per-call view
+    // or return a value that depends on its lifetime.
     template<class Value>
         requires backend::ParcelReadable<T, Value>
     [[nodiscard, clang::always_inline]] inline auto read() const noexcept {
