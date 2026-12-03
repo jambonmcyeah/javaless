@@ -1,4 +1,4 @@
-#include <javaless/backend/ndk/hardware_buffer.hpp>
+#include <javaless/backend/hardware_buffer/hardware_buffer.hpp>
 
 #include <limits>
 #include <string>

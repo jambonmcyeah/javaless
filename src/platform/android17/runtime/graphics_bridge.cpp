@@ -1,6 +1,6 @@
 #include "runtime/graphics_bridge.h"
 
-#include <javaless/backend/ndk/hardware_buffer.hpp>
+#include <javaless/backend/hardware_buffer/hardware_buffer.hpp>
 
 #include <android/binder_parcel.h>
 #include <android/surface_control.h>

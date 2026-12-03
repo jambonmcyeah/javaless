@@ -133,3 +133,12 @@ factory and associated-type combinations, and checks supplied-component
 selection. Its bounded executable exercises real value storage and factories
 selected at runtime. These checks do not establish Android device behavior or
 a completed SDL port.
+
+## Hardware-buffer headers
+
+`include/javaless/backend/hardware_buffer/contracts.hpp` contains the neutral
+HardwareBuffer, mapping, fence, format and usage concepts.
+`include/javaless/backend/hardware_buffer/hardware_buffer.hpp` contains the
+concrete native implementation. They share the component directory while
+retaining separate Bazel dependencies and portable/native include boundaries.
+The frontend value header remains `include/javaless/graphics/hardware_buffer_types.hpp`.

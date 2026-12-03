@@ -1,7 +1,7 @@
 #pragma once
 
 #include <javaless/backend/contracts.hpp>
-#include <javaless/backend/hardware_buffer_types.hpp>
+#include <javaless/backend/hardware_buffer/contracts.hpp>
 #include <javaless/backend/parcel.hpp>
 
 namespace jl::backend {

@@ -43,6 +43,22 @@ class SdkBoundaryTests(unittest.TestCase):
             with self.subTest(dependency=dependency):
                 self.assertTrue(CHECKER.check(self.root))
 
+    def test_hardware_buffer_native_header_does_not_exempt_neighbor_contracts(self):
+        contract = "include/javaless/backend/hardware_buffer/contracts.hpp"
+        implementation = "include/javaless/backend/hardware_buffer/hardware_buffer.hpp"
+        frontend = "src/sdk/buffer.cpp"
+        self.write(contract, "#include <concepts>\n")
+        self.write(implementation, "#include <android/hardware_buffer.h>\n")
+        self.write(frontend, "#include <javaless/backend/hardware_buffer/contracts.hpp>\n")
+        self.write("src/platform/ndk/hardware_buffer.cpp",
+                   "#include <javaless/backend/hardware_buffer/hardware_buffer.hpp>\n")
+        self.assertEqual(CHECKER.check(self.root), [])
+        for path in (contract, frontend):
+            with self.subTest(portable_header=path):
+                self.write(path, "#include <javaless/backend/hardware_buffer/hardware_buffer.hpp>\n")
+                self.assertTrue(CHECKER.check(self.root))
+                self.write(path, "#include <concepts>\n")
+
     def test_relative_path_escape_and_private_forward_declarations_are_rejected(self):
         self.write("src/platform/android17/wire.hpp", "// private\n")
         self.write("src/sdk/window.cpp", '#include "../platform/android17/wire.hpp"\n')
