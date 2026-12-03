@@ -57,7 +57,7 @@ class SdkBoundaryTests(unittest.TestCase):
         self.assertEqual(checker.check(runfiles), [])
 
     def test_standard_c_abi_headers_are_portable(self):
-        self.write("include/backend/android17/os/codec_abi.h",
+        self.write("include/backend/ndk/os/codec_abi.h",
                    "#include <stddef.h>\n#include <stdint.h>\n")
         self.assertEqual(CHECKER.check(self.root), [])
 

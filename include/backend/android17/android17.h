@@ -12,6 +12,7 @@ struct Android17Backend final {
     using HardwareBuffer = ndk::hardware::HardwareBuffer;
     using Audio = ndk::media::Audio;
     using Parcel = ndk::os::Parcel;
+    using Codec = ndk::os::Codec;
     using Bundle = core::BundleData;
     template<contracts::os::ParcelValue Value>
     using ParcelCodec = os::ParcelCodec<Value>;

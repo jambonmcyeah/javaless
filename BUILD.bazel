@@ -74,6 +74,28 @@ cc_library(
 )
 
 cc_library(
+    name = "sdk_codec",
+    hdrs = ["include/sdk/os/codec.hpp"],
+    strip_include_prefix = "include",
+    deps = [":backend_contracts", ":sdk_parcel"],
+)
+
+cc_library(
+    name = "codec_abi",
+    hdrs = ["include/sdk/os/codec_abi.h", "include/sdk/os/codec_abi.hpp"],
+    strip_include_prefix = "include",
+    deps = [":sdk_codec"],
+)
+
+# Compile this source inside each consuming artifact with that artifact's
+# selected provider. A preselected library would give Parcel<T> a different
+# type when the executable selects another composition of the same components.
+filegroup(
+    name = "codec_abi_implementation",
+    srcs = ["src/sdk/os/codec_abi.cpp"],
+)
+
+cc_library(
     name = "ndk_parcel",
     srcs = [
         "src/backend/ndk/os/parcel.cpp",
@@ -89,20 +111,18 @@ cc_library(
 )
 
 cc_library(
-    name = "android17_codec_abi",
-    hdrs = ["include/backend/android17/os/codec_abi.h", "include/backend/android17/os/codec.hpp"],
+    name = "ndk_codec_headers",
+    hdrs = ["include/backend/ndk/os/codec.hpp"],
     strip_include_prefix = "include",
-    deps = [":core", ":parcel_values"],
+    deps = [":core", ":parcel_values", ":backend_contracts"],
 )
 
 
 cc_library(
-    name = "android17_codec",
-    srcs = ["src/backend/android17/os/runtime/codec.cpp"],
+    name = "ndk_codec",
+    srcs = ["src/backend/ndk/os/codec.cpp"],
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
-    deps = [":android17_codec_abi", ":ndk_parcel"],
-    # Generated DSOs resolve the complete, named C bridge after exec.
-    alwayslink = True,
+    deps = [":ndk_codec_headers", ":ndk_parcel"],
     target_compatible_with = ["@platforms//os:android"],
 )
 
@@ -111,7 +131,7 @@ cc_library(
     name = "codec_bridge_host",
     testonly = True,
     srcs = [
-        "src/backend/android17/os/runtime/codec.cpp",
+        "src/backend/ndk/os/codec.cpp",
         "src/backend/ndk/os/parcel.cpp",
         "src/backend/ndk/os/parcel_arrays.cpp",
         "src/backend/common/os/parcel_arrays.cpp",
@@ -126,17 +146,26 @@ cc_library(
     ],
     includes = ["include", "tests/ndk_host"],
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
-    deps = [":android17_codec_abi", ":backend_contracts", "//third_party/aosp_binder:parcel"],
+    deps = [":ndk_codec_headers", ":backend_contracts", "//third_party/aosp_binder:parcel"],
     linkstatic = True,
 )
 
 
 cc_test(
     name = "codec_bridge_test",
-    srcs = ["tests/codec_bridge_test.cpp"],
+    srcs = [":codec_abi_implementation", "tests/codec_bridge_test.cpp", "tests/backends/codec_ndk/config.hpp"],
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
-    deps = [":codec_bridge_host"],
+    local_defines = ['JAVALESS_BACKEND_CONFIG=\\"tests/backends/codec_ndk/config.hpp\\"'],
+    deps = [":codec_bridge_host", ":codec_abi"],
     linkstatic = True,
+)
+
+cc_test(
+    name = "codec_frontend_test",
+    srcs = [":codec_abi_implementation", "tests/codec_frontend_test.cpp", "tests/backends/codec/config.hpp"],
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
+    local_defines = ['JAVALESS_BACKEND_CONFIG=\\"tests/backends/codec/config.hpp\\"'],
+    deps = [":codec_abi"],
 )
 
 
@@ -326,10 +355,12 @@ cc_library(
 
 cc_library(
     name = "sdk",
-    srcs = glob(["src/sdk/**/*.cpp"]),
+    srcs = glob(["src/sdk/**/*.cpp"], exclude = ["src/sdk/os/codec_abi.cpp"]),
     hdrs = glob(["include/sdk/**/*.hpp"], exclude = [
         "include/sdk/os/parcel.hpp",
         "include/sdk/os/bundle.hpp",
+        "include/sdk/os/codec.hpp",
+        "include/sdk/os/codec_abi.hpp",
         "include/sdk/hardware/**",
         "include/sdk/media/audio.hpp",
     ]),
@@ -398,7 +429,7 @@ cc_library(
     name = "ndk_backend",
     hdrs = ["include/backend/ndk/ndk.h"],
     strip_include_prefix = "include",
-    deps = [":ndk", ":ndk_audio", ":ndk_parcel"],
+    deps = [":ndk", ":ndk_audio", ":ndk_parcel", ":ndk_codec_headers"],
     target_compatible_with = ["@platforms//os:android"],
 )
 
@@ -447,7 +478,7 @@ cc_test(
     includes = ["include", "tests/aaudio_stub", "tests/ndk_host", "tests/ndk_stub"],
     local_defines = ['JAVALESS_BACKEND_CONFIG=\\"tests/backends/composition/config.hpp\\"'],
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
-    deps = [":sdk_audio", ":sdk_parcel", ":hardware_buffers"],
+    deps = [":sdk_audio", ":sdk_parcel", ":hardware_buffers", ":ndk_codec_headers"],
     linkstatic = True,
     target_compatible_with = ["@platforms//os:linux"],
 )
