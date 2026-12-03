@@ -9,7 +9,7 @@ namespace {
 
 // A normal SDK object is a non-owning view. Passing it by value performs no
 // retain, allocation, or cleanup and does not extend the mapping's lifetime.
-void clear_pixels(sdk::hardware::RgbaMapping<> mapping) noexcept {
+void clear_pixels(sdk::hardware::HardwareBuffer<>::Mapping mapping) noexcept {
     std::ranges::fill(mapping.bytes(), std::byte{0});
 }
 
@@ -18,20 +18,16 @@ void clear_pixels(sdk::hardware::RgbaMapping<> mapping) noexcept {
 int main() noexcept {
     using Buffer = sdk::hardware::HardwareBuffer<>;
     using Component = backend::DefaultBackend::HardwareBuffer;
-    using Flag = Component::Usage::Flag;
-    const Component::Description description{
-        .width = 64, .height = 64, .layers = 1,
-        .format = decltype(Component::Description::format)::rgba8_unorm(),
-        .usage = {Flag::cpu_write()}, .stride_pixels = 0,
-    };
-    auto allocated = Buffer::allocate(description);
+    Buffer::Configuration configuration{.width = 64, .height = 64};
+    configuration.usage.set_cpu_write(Component::CpuAccess::often());
+    auto allocated = Buffer::allocate(configuration);
     if (!allocated) {
         std::fputs("Hardware-buffer allocation failed\n", stderr);
         return 1;
     }
     auto buffer = std::move(*allocated); // owned<Buffer>, owns one reference.
     const Buffer view = buffer.get();
-    auto mapped = view.lock_rgba8888({Flag::cpu_write()});
+    auto mapped = view.lock_rgba8888();
     if (!mapped) {
         std::fputs("Hardware-buffer mapping failed\n", stderr);
         return 1; // buffer cleanup still runs.

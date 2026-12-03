@@ -12,7 +12,7 @@ namespace backend::contracts {
 // An empty provider supplies no usable component and is not a Backend.
 template<class Provider>
 concept Backend = content::ContextProvider<Provider> ||
-    hardware::HardwareBufferProvider<Provider> || os::ParcelProvider<Provider> ||
+    hardware::HardwareBuffer::Provider<Provider> || os::ParcelProvider<Provider> ||
     media::Audio::Provider<Provider>;
 
 } // namespace backend::contracts

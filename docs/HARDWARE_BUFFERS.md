@@ -1,125 +1,183 @@
-# Hardware buffer views and ownership
+# HardwareBuffer component specification
 
-The hardware-buffer component exposes stable Android NDK allocation, RGBA CPU
-mapping, and sync-fence ownership through a generic frontend. Its three normal
-SDK types are non-owning, trivially copyable views:
+HardwareBuffer wraps stable Android NDK allocation, CPU locking, and sync-fence
+ownership. The frontend supplies configuration defaults, a writable RGBA view,
+checked image bounds, and operation context. This specification defines the
+portable seam before its concepts: an implementation must provide the named
+types and operations below, without implicit discovery from record members.
 
-- `sdk::hardware::HardwareBuffer<T>` identifies a hardware buffer.
-- `sdk::hardware::RgbaMapping<T>` identifies a live mapping and its byte span.
-- `sdk::hardware::SyncFence<T>` identifies a sync fence.
+## Component selection and canonical types
 
-`T` is the common provider composition, defaulting to `backend::DefaultBackend`.
-The frontend stores the corresponding backend view by value and uses only its
-checked component contract. Native pointers and file descriptors remain in the
-explicit NDK backend API.
+A provider declares `HardwareBuffer`, selecting one component. The portable
+constraint is `backend::contracts::hardware::HardwareBuffer::Provider<P>`;
+`Component<H>` checks the selected component itself. The production component
+is `backend::ndk::hardware::HardwareBuffer`, shared by the NDK and Android 17
+compositions. The frontend is `sdk::hardware::HardwareBuffer<P>`.
 
-The public frontend header is `<sdk/hardware/hardware_buffer.hpp>`. The portable contract is
-`<backend/contracts/hardware/hardware_buffer.hpp>`; its concrete NDK implementation
-is `<backend/ndk/hardware/hardware_buffer.hpp>`. HardwareBuffer follows
-`android.hardware`, while Canvas and geometry APIs remain in `sdk::graphics`.
+The selected component **defines** these public types in its canonical scope:
 
-## Select a component
+| Name | Required public interface and meaning |
+| --- | --- |
+| `Format` | Closed factory value, with `rgba8_unorm()` for the writable RGBA convenience. Other allocation formats may be supplied by the selected component. |
+| `CpuAccess` | Closed frequency code with `none()`, `rarely()`, and `often()`. Read and write frequencies are separate values, not independent usage bits. |
+| `UsageFlag` | Closed independent flag with at least `gpu_sampled()` and `composer_overlay()`. Component extensions retain this same type. |
+| `Status` | Closed native result code with `ok()`, `invalid_argument()`, `invalid_handle()`, `not_supported()`, `bad_address()`, `overflow()`, and `no_memory()`, plus `native_code() -> int` for diagnostics. Unknown native failures retain their identity. |
+| `Usage` | A value container described below; an empty set is valid. |
+| `Description` | The exact native output record described below. |
+| `Buffer` | An empty-safe, trivially copyable resource view for one buffer identity. |
+| `Mapping` | An empty-safe, trivially copyable view for one native lock and its retained buffer reference. |
+| `Fence` | An empty-safe, trivially copyable view for a completion fence. |
 
-Both `backend::ndk::NdkBackend` and `backend::android17::Android17Backend` supply
-the real `backend::ndk::hardware::HardwareBuffer` component. A narrower provider
-may supply just that component, and its selected configuration declares
-`backend::DefaultBackend`.
+Every code, format, frequency, and flag factory returns its exact named type
+without throwing. Equality is nonthrowing; public default/integer construction
+and integer casts are unavailable. `constexpr` factories are permitted, but the
+contract accepts runtime factories. Counts, byte sizes and file descriptor
+identities remain numeric.
 
-The example's `backend.hpp` defines one provider with the NDK HardwareBuffer
-component. It omits Context and Parcel. The build selects that
-configuration with `JAVALESS_BACKEND_CONFIG`. The frontend checks the hardware component contract before using it; other
-components do not need placeholder aliases.
+`Usage` defaults to no CPU access and no flags. It is nonthrowing to copy and to
+construct from `initializer_list<H::UsageFlag>`. It supplies:
 
-Build the standalone Android example with the configured SDK/NDK toolchain:
+- `cpu_read()` and `cpu_write()`, returning the exact `H::CpuAccess` values;
+- `set_cpu_read(H::CpuAccess)` and `set_cpu_write(H::CpuAccess)`;
+- `supports(H::UsageFlag) -> bool` and `set(H::UsageFlag, bool)`;
+- equality and union with another `Usage` value.
 
-```sh
-bazel build --config=android_arm64 //:hardware_buffers_example
-```
+Union combines independent flags and chooses the stronger of the two known CPU
+frequencies. Replacing a CPU frequency must clear the old masked value without
+changing unrelated usage flags. The NDK implementation preserves unrecognized
+native usage bits returned by a description; querying and round-tripping the
+value does not discard or reinterpret them.
 
-The example allocates and clears a small RGBA buffer. It does not create a
-window or display the buffer. It is not included in the application's APK.
+`Description` has `uint32_t` fields `width`, `height`, `layers`, and
+`stride_pixels`, plus `H::Format format` and `H::Usage usage`. It is nonthrowing
+to copy. It is an output record, has no allocation defaults, and has no aliases
+for its fields. `Description<D, H>` validates each field against the explicitly
+named type in **H**, not a type inferred from D's member declarations.
 
-## Keep ownership explicit
+The same rule applies to `Usage<U, H>`, `Mapping<M, H>`, and `Buffer<B, H>`:
+every dependent type comes from a name in this specification. Neither a
+Mapping nor a Buffer needs aliases for Status, Format, Usage, or Fence. The
+frontend configuration and error records use the exact component types and do
+not re-export them through aliases.
 
-Allocation returns `expected<core::owned<HardwareBuffer<T>>, Error>`. Check the
-result, then move the owner out:
+## Native operations and ownership
+
+All operations below are `noexcept`. All three views satisfy `core::Reference`:
+ordinary copies borrow identity, default values are empty, and `release()` is
+safe on an empty value. `core::owned<V>` represents an ownership obligation.
+
+| View | Required operation | Result |
+| --- | --- | --- |
+| `H::Buffer` | `allocate(uint32_t width, uint32_t height, uint32_t layers, H::Format, H::Usage)` | `expected<owned<H::Buffer>, H::Status>` |
+| `H::Buffer` | `valid() const` | `bool` |
+| `H::Buffer` | `description() const` | `expected<H::Description, H::Status>` |
+| `H::Buffer` | `lock(H::CpuAccess read, H::CpuAccess write, optional<H::Fence>) const` | `expected<owned<H::Mapping>, H::Status>` |
+| `H::Mapping` | `valid() const` | `bool` |
+| `H::Mapping` | `address() const` | `void*`; borrowed until unlock/release |
+| `H::Mapping` | `unlock()` | `expected<owned<H::Fence>, H::Status>`; consumes the lock even on failure |
+| `H::Fence` | `has_fence() const` | `bool`; false means completion is already signaled |
+
+Buffer may additionally implement the existing `core::owned` copy hooks
+`copy(Buffer&)` and `copy_assign(Buffer&)`. The frontend forwards each hook only
+when it exists. Mapping and Fence owners are move-only. No native pointer or
+file descriptor escape is required by the portable contract.
+
+The NDK backend adds explicit native handle/fence interoperation for private
+platform adapters. It does **not** expose raw descriptor allocation or raw
+integer format/usage overloads. Its named format factories cover the formats
+in the pinned NDK 30 header; its independent usage factories include the named
+NDK vendor bits. Native construction and conversion stay private to the
+component. Typed descriptions preserve unknown reported formats as well as
+usage bits, and allocation can round-trip those values unchanged.
+
+Allocation adopts any returned native reference before checking the status,
+so a failing native call cannot leak a partial result. A successful allocation
+with no handle reports `Status::bad_address()`. Native lock retains one buffer
+reference, forwards the requested CPU frequencies and borrowed acquire fence,
+and returns an address and an ownership obligation. It performs no RGBA format
+selection or image-size arithmetic. A successful lock with a null address is
+unlocked and released before returning `bad_address()`.
+
+Mapping cleanup uses a null native fence output, which waits for completion,
+then releases the retained buffer. Explicit unlock consumes the lock first,
+adopts any returned fence, and preserves the native status. On failure, both
+the fence and retained buffer are cleaned up. Releasing a fence closes its file
+descriptor; detaching its native handle transfers it without closing it.
+
+The native API contract is documented in the pinned NDK's
+`android/hardware_buffer.h` and the [NDK reference](https://developer.android.com/ndk/reference/group/a-hardware-buffer).
+These are stable NDK operations; device allocator/GPU support for a particular
+format and usage combination remains a native result.
+
+## Frontend policy and behavior
+
+The SDK buffer is itself a non-owning view. Its nested `Mapping` and `Fence`
+are actual frontend views, not aliases of complete backend implementations.
+A mapped span includes row padding; `stride_bytes()` addresses successive rows.
+The frontend Mapping stores those checked bounds alongside its selected native
+mapping. Native Mapping supplies only the native address and lifetime.
+
+`Configuration` belongs to the frontend. Width and height default to zero,
+layers to one, format to `H::Format::rgba8_unorm()`, and usage to an empty set.
+`MappingConfiguration` defaults to `H::CpuAccess::none()` for read access and
+`H::CpuAccess::often()` for write access. Application code chooses the required
+allocation usage explicitly:
 
 ```cpp
-auto allocated = Buffer::allocate(description);
-if (!allocated) return std::unexpected(std::move(allocated.error()));
-auto owner = std::move(*allocated);
-
-Buffer view = owner.get(); // Copies identity; no acquire or release.
-consume_buffer(view);      // The call does not extend its lifetime.
-```
-
-Destroying or resetting the owner calls the view's `release()` operation.
-Ordinary view destruction does nothing. Copies become invalid when the
-underlying resource is released; views do not track other aliases or perform
-weak-reference checks. Do not release an ordinary borrowed copy while another
-owner still represents that same reference.
-
-HardwareBuffer supports owning copies: `auto second_owner = owner;` acquires
-one additional native buffer reference. Copy assignment acquires the incoming
-reference and publishes it before releasing the old one. SyncFence and
-RgbaMapping owners are move-only; ordinary fence and mapping views are still
-cheap to copy.
-
-## Map and finish
-
-A successful mapping retains its own buffer reference, so its owner can outlive
-the original buffer owner. The mapped span includes row padding; use
-`stride_bytes()` when addressing rows. Only single-layer RGBA8888 and writable
-CPU mappings are implemented. A mapping accepts a borrowed acquire-fence view;
-it does not consume that fence.
-
-Default owner cleanup performs a synchronous unlock. To finish explicitly and
-obtain an asynchronous release fence, consume the mapping owner:
-
-```cpp
-auto mapped = buffer.lock_rgba8888({Flag::cpu_write()});
-if (!mapped) return std::unexpected(std::move(mapped.error()));
+using Buffer = sdk::hardware::HardwareBuffer<>;
+using Component = backend::DefaultBackend::HardwareBuffer;
+Buffer::Configuration configuration{.width = 64, .height = 64};
+configuration.usage.set_cpu_write(Component::CpuAccess::often());
+auto allocated = Buffer::allocate(configuration);
+if (!allocated) return std::unexpected(allocated.error());
+auto buffer = std::move(*allocated);
+auto mapped = buffer->lock_rgba8888();
+if (!mapped) return std::unexpected(mapped.error());
 auto mapping = std::move(*mapped);
-write_pixels(mapping.get());
+```
 
+`lock_rgba8888` rejects read-only requests, non-RGBA formats, multiple layers,
+zero dimensions, a stride narrower than the width, and size multiplication
+that cannot fit `size_t`, before native lock. It never constructs an unchecked
+span. The caller must serialize overlapping writable mappings and keep borrowed
+views/fences alive. The mapping retains its own buffer reference and may outlive
+the original buffer owner.
+
+The frontend `Error` adds a static operation name and diagnostic `message()`
+to the exact `H::Status code`. It does not classify a native error into a second
+code identity or allocate a diagnostic string. A failed backend operation keeps
+its status unchanged, including failures not known to this version of the SDK.
+Local validation also uses the selected component's named Status factories.
+
+Explicit asynchronous completion consumes the mapping owner before unlocking:
+
+```cpp
 auto released = mapping.detach().unlock();
-if (!released) return std::unexpected(std::move(released.error()));
+if (!released) return std::unexpected(released.error());
 auto fence = std::move(*released);
 ```
 
-Detaching empties the owner before `unlock()` invalidates the view. This avoids
-later cleanup through a stale copy. Explicit unlock ends the mapping even when
-the native call reports an error; any returned fence and the retained buffer
-reference are then cleaned up. Previously obtained spans must not be used after
-the mapping ends.
+Every copied span/view expires with its underlying owner. Releasing an ordinary
+borrow while another owner represents the same obligation is invalid. Views do
+not implement weak-reference tracking or make stale aliases safe.
 
-The NDK-only API can transfer a fence to a consuming native function with
-`fence.detach().detach_native_handle()`. `SyncFence::release()` closes a fence;
-it is not a transfer operation.
+## Review and evidence limits
 
-## Scope and validation
+The focused tests cover NDK-shaped reference counts, real host fence descriptors,
+view copies, owning copies/moves, reentrant copy assignment, partial allocation,
+null native results, failure cleanup, checked image bounds, unknown status and
+format/usage preservation, and a functional backend with independent values,
+runtime factories, a two-field buffer identity and no redundant view aliases.
+Compile-time rejection covers missing operations/types, wrong exact result/field
+types, throwing operations, nontrivial views, raw integers, and raw enums.
 
-Frontend signatures use the selected component's actual `Error`, `Description`,
-and `Usage` types directly. Use `T::HardwareBuffer::Description` and
-`T::HardwareBuffer::Usage` in application records, and obtain their code values
-from the backend's canonical classes. The frontend does not re-export these
-values through a second set of `sdk::hardware` aliases. A description's format
-and an error's code are identified by their actual stored field types:
-`decltype(T::HardwareBuffer::Description::format)` and
-`decltype(T::HardwareBuffer::Error::code)`. There are no domain tags or value
-conversion tables.
-A backend can map its private errors or native formats before exposing these
-public values. The error, format, and flag code classes retain their closed
-named-factory interfaces, and those factories can be called at runtime.
+GraphicsBridge's existing private Canvas renderer is migrated to typed native
+operations and checks its own native pitch before forming a span. Its rendering
+policy, callbacks, and Canvas interface remain a separate architectural issue;
+this HardwareBuffer component does not certify that code. The old core hardware
+value mirrors are removed rather than retained as a second canonical vocabulary.
 
-Resource views contain their selected backend view by value. This API cleanup
-does not change their layout, retention, or cleanup obligations.
-
-The focused host tests substitute the NDK hardware-buffer functions and use
-real host file descriptors. They verify reference counts, view copies, owning
-copies and moves, mapping cleanup, error paths, reentrant copy assignment, and
-selection of actual exported value types, including a different backend representation
-and runtime code-factory behavior. They do not validate a phone's allocator or GPU.
-The actual Android headers and both supported compiler targets are checked
-separately. Hardware buffers and CPU mappings alone are not a window, producer
-queue, graphics swapchain, or completed SDL3 port.
+Host fixtures and NDK syntax compilation do not prove compatibility with a
+physical allocator or GPU. The standalone `//:hardware_buffers_example` clears
+one buffer; it does not display a window, supply a swapchain, or complete an SDL3
+port. Android builds run in GitHub CI; no emulator tests are added.
