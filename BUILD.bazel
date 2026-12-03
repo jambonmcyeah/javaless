@@ -30,7 +30,7 @@ cc_library(
         "include/javaless/core/ref.hpp",
     ],
     strip_include_prefix = "include",
-    copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
 )
 
 cc_library(
@@ -52,7 +52,7 @@ cc_library(
     srcs = ["src/platform/ndk/parcel.cpp"],
     hdrs = ["include/javaless/backend/ndk/parcel.hpp"],
     strip_include_prefix = "include",
-    copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
     deps = [":core", ":parcel_contracts"],
     linkopts = ["-lbinder_ndk"],
     target_compatible_with = ["@platforms//os:android"],
@@ -72,7 +72,7 @@ cc_test(
         "include/javaless/backend/ndk/parcel.hpp",
     ],
     includes = ["include", "tests/ndk_host"],
-    copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
     deps = [":core", ":parcel_contracts", "//third_party/aosp_binder:parcel"],
     linkstatic = True,
 )
@@ -90,7 +90,7 @@ cc_test(
         "include/javaless/backend/ndk/parcel.hpp",
     ],
     includes = [".", "include", "tests/ndk_host"],
-    copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
     defines = ['JAVALESS_BACKEND_CONFIG=\\"tests/backends/parcel/config.hpp\\"'],
     deps = [":sdk_parcel", "//third_party/aosp_binder:parcel"],
     linkstatic = True,
@@ -99,7 +99,7 @@ cc_test(
 cc_test(
     name = "ref_test",
     srcs = ["tests/ref_test.cpp"],
-    copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
     deps = [":core"],
 )
 
@@ -118,7 +118,7 @@ cc_library(
         "include/javaless/core/ref.hpp",
     ]),
     strip_include_prefix = "include",
-    copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
     deps = [":core"],
 )
 
@@ -129,7 +129,7 @@ cc_library(
     srcs = glob(["src/platform/ndk/**/*.cpp"], exclude = ["src/platform/ndk/parcel.cpp"]),
     hdrs = glob(["include/javaless/ndk/**/*.hpp"]),
     strip_include_prefix = "include",
-    copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
     deps = [":sdk"],
     linkopts = ["-landroid"],
     target_compatible_with = ["@platforms//os:android"],
@@ -138,7 +138,7 @@ cc_library(
 cc_test(
     name = "sdk_core_test",
     srcs = ["tests/sdk_core_test.cpp"],
-    copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
     deps = [":sdk"],
 )
 
@@ -186,7 +186,7 @@ config_setting(
 config_setting(name = "target_arm64", constraint_values = ["@platforms//cpu:arm64"])
 config_setting(name = "target_x86_64", constraint_values = ["@platforms//cpu:x86_64"])
 
-_BACKEND_COPTS = ["-std=c++23", "-O1", "-g", "-fno-omit-frame-pointer", "-Wall", "-Wextra", "-Werror=return-type"]
+_BACKEND_COPTS = ["-std=c++2c", "-O1", "-g", "-fno-omit-frame-pointer", "-Wall", "-Wextra", "-Werror=return-type"]
 _NATIVE_LINKOPTS = [
     "-static-libstdc++", "-Wl,--no-undefined", "-Wl,--build-id=sha1",
     "-Wl,--gc-sections", "-Wl,--exclude-libs,ALL", "-Wl,-z,max-page-size=16384",
@@ -280,7 +280,7 @@ cc_library(
 cc_test(
     name = "parcel_memory_reader_test",
     srcs = ["tests/parcel_memory_reader_test.cpp"],
-    copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror=return-type"],
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror=return-type"],
     deps = [":android17_owned_parcel"],
     linkstatic = True,
 )
@@ -321,6 +321,7 @@ _AIDL_TARGETS = [":aidl_" + source.rsplit("/", 1)[1][:-len(".aidl")] for source 
 cc_library(
     name = "android17_aidl",
     srcs = _AIDL_TARGETS,
+    # Generated bindings retain their existing language setting.
     copts = ["-std=c++23"],
     deps = _AIDL_TARGETS + ["@android17_toolchain//:aidl_cpp_headers"],
     linkopts = ["-lbinder_ndk"],
@@ -340,7 +341,7 @@ cc_library(
 cc_library(
     name = "demo_application",
     srcs = ["examples/demo/main.cpp"],
-    copts = ["-std=c++23", "-O1", "-Wall", "-Wextra", "-Werror"],
+    copts = ["-std=c++2c", "-O1", "-Wall", "-Wextra", "-Werror"],
     deps = [":sdk"],
     alwayslink = True,
     visibility = ["//visibility:private"],

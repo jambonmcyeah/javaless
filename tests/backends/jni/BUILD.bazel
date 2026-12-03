@@ -11,7 +11,7 @@ cc_library(
     testonly = True,
     srcs = ["jni_backend.cpp"],
     hdrs = ["jni_backend.hpp"],
-    copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror=return-type"],
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror=return-type"],
     deps = ["//:sdk"] + select({
         ":android": [],  # jni.h comes from the actual NDK sysroot.
         "//conditions:default": ["@rules_java//toolchains:jni"],
