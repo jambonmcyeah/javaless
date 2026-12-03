@@ -180,6 +180,20 @@ jobs:
           2>&1 | tee "build/ci-$ABI/sdk-install.log"
     - name: Build AOSP DEX/Binder, LLVM, and both APK variants through Bazel
       run: bash .github/scripts/build-android.sh
+    - name: Upload APKs, symbols, reports, and build logs
+      if: always()
+      uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+      with:
+        name: android17-${{ matrix.abi }}
+        path: |
+          build/ci-${{ matrix.abi }}/*.apk
+          build/ci-${{ matrix.abi }}/*.zip
+          build/ci-${{ matrix.abi }}/*.json
+          build/ci-${{ matrix.abi }}/*.log
+          build/ci-${{ matrix.abi }}/SHA256SUMS
+        if-no-files-found: warn
+        retention-days: 14
+        compression-level: 0
     - name: Restore the Android 17 emulator image
       if: matrix.abi == 'arm64-v8a'
       uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
@@ -208,17 +222,3 @@ jobs:
         path: build/ci-arm64-v8a/emulator/
         if-no-files-found: warn
         retention-days: 14
-    - name: Upload APKs, symbols, reports, and build logs
-      if: always()
-      uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-      with:
-        name: android17-${{ matrix.abi }}
-        path: |
-          build/ci-${{ matrix.abi }}/*.apk
-          build/ci-${{ matrix.abi }}/*.zip
-          build/ci-${{ matrix.abi }}/*.json
-          build/ci-${{ matrix.abi }}/*.log
-          build/ci-${{ matrix.abi }}/SHA256SUMS
-        if-no-files-found: warn
-        retention-days: 14
-        compression-level: 0

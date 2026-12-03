@@ -10,6 +10,7 @@ load("//build_defs:aosp_dex.bzl", "aosp_dex_dependency")
 load("//build_defs:aosp_binder.bzl", "aosp_binder_dependency")
 load("//build_defs:native_dependencies.bzl", "system_llvm_dependency")
 load("//build_defs:native_cc.bzl", "embedded_native_link_stub")
+load("//build_defs:system_headers.bzl", "system_library")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -532,7 +533,7 @@ _WIRE_DEFINES = select({
 })
 
 cc_library(
-    name = "llvm_native_components",
+    name = "llvm_native_upstream",
     deps = select({
         ":target_arm64": [
             "@execapp_llvm_aarch64//lld:ELF",
@@ -549,6 +550,12 @@ cc_library(
             "@execapp_llvm_x86_64//llvm:Target",
         ],
     }),
+    target_compatible_with = ["@platforms//os:android"],
+)
+
+system_library(
+    name = "llvm_native_components",
+    dependency = ":llvm_native_upstream",
     target_compatible_with = ["@platforms//os:android"],
 )
 
