@@ -90,6 +90,21 @@ class BuildIntegrationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unstripped"):
             audit(symbol_text="Symbol table '.dynsym' contains 0 entries:\n")
 
+    def test_runtime_binary_gate_rejects_bootstrap_facades_without_upstream_symbols(self):
+        # A statically linked facade can survive after every recognizable
+        # upstream implementation symbol has been hidden or optimized away.
+        dynamic = " (NEEDED) Shared library: [libc.so]\n"
+        for symbol, category in (
+            ("aosp_dex::open_memory()", "compiler/VM/interpreter symbols"),
+            ("aosp_binder::android17::connect_kernel_service_manager()", "vendored Binder"),
+        ):
+            symbols = ("Symbol table '.symtab' contains 2 entries:\n"
+                       " 1: 0010 32 FUNC LOCAL DEFAULT 1 " + symbol + "\n")
+            runner = mock.Mock(side_effect=[dynamic, symbols])
+            with self.subTest(symbol=symbol), self.assertRaisesRegex(ValueError, category):
+                apk_common.verify_runtime_engine(
+                    self.root / "libnative_app.so", {"readelf": "readelf"}, {}, runner=runner)
+
     def test_runtime_binary_gate_excludes_vendored_binder_but_accepts_ndk(self):
         dynamic = " (NEEDED) Shared library: [libbinder_ndk.so]\n"
         symbols = ("Symbol table '.symtab' contains 2 entries:\n"
