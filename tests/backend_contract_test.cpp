@@ -45,6 +45,12 @@ struct MismatchedError {
     std::string message;
     int native_code = 0;
 };
+struct UnconstructibleError {
+    RuntimeCode code;
+    std::string message;
+    int native_code = 0;
+    UnconstructibleError(RuntimeCode, std::string, int) noexcept = delete;
+};
 
 // Deliberately incompatible external-value fixtures. No throwing body exists.
 enum class RawCode { failure };
@@ -261,6 +267,7 @@ static_assert(!backend::contracts::view::Window<MissingRelease>);
 static_assert(!backend::contracts::content::Context<ContextView<DefaultError, WindowView<AlternateError>>>);
 static_assert(backend::contracts::hardware::HardwareBuffer<BufferView<>>);
 static_assert(backend::contracts::hardware::HardwareBuffer<BufferView<AlternateError>>);
+static_assert(!backend::contracts::hardware::HardwareBuffer<BufferView<UnconstructibleError>>);
 static_assert(!backend::contracts::hardware::HardwareBuffer<BorrowedAllocation>);
 static_assert(!backend::contracts::hardware::HardwareBuffer<WrongUsageAssociation>);
 static_assert(!backend::contracts::hardware::HardwareBuffer<BufferView<DefaultError, MappingView<AlternateError>>>);

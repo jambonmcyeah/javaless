@@ -39,6 +39,18 @@ bazel build --config=android_arm64 //:hardware_buffers_example
 The example allocates and clears a small RGBA buffer. It does not create a
 window or display the buffer. It is not included in the application's APK.
 
+The frontend rejects zero width, height, or layer count before allocation. For
+writable mappings, it requires `cpu_write()` and rejects `gpu_sampled()` before
+calling the selected backend. These public configuration checks use that
+backend's exact error-code factory and report native status zero. More specific
+platform limits and native failures remain the backend's responsibility, and
+their error payloads pass through unchanged.
+
+Direct NDK allocation forwards dimensions to the native allocator and retains
+its status. Backend format translation and mapping safety checks remain in the
+native adapter: those protect direct native callers and the writable byte span,
+including dimensions, row-stride overflow, format, layer count, and CPU access.
+
 ## Keep ownership explicit
 
 Allocation returns `expected<core::owned<HardwareBuffer<T>>, Error>`. Check the

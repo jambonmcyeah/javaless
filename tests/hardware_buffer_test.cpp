@@ -153,6 +153,8 @@ private:
 };
 using Description = core::semantic::HardwareBufferDescription<Format, Usage>;
 struct Counts {
+    int allocate_calls = 0;
+    int lock_calls = 0;
     int live_storage = 0;
     int retains = 0;
     int releases = 0;
@@ -232,6 +234,7 @@ public:
         layout_ = 0;
     }
     [[nodiscard]] static Result<core::owned<Buffer>> allocate(const Description& description) noexcept {
+        ++counts.allocate_calls;
         if (description.width == 0 || description.width > 8 || description.height == 0 ||
             description.height > 8 || description.layers != 1) {
             return std::unexpected(Error{Code::invalid_argument(), "Unsupported fixture dimensions"});
@@ -244,6 +247,7 @@ public:
     }
     [[nodiscard]] Result<core::owned<Mapping>> lock_rgba8888(Usage usage,
         std::optional<Fence> acquire_fence) const noexcept {
+        ++counts.lock_calls;
         if (!storage_) return std::unexpected(Error{Code::invalid_state(), "Buffer is empty"});
         if (!usage.supports(Flag::cpu_write()) || usage.supports(Flag::gpu_sampled())) {
             return std::unexpected(Error{Code::invalid_argument(), "A CPU write mapping is required"});
@@ -728,6 +732,66 @@ void exported_value_types() noexcept {
         "exported usage mutation did not preserve the backend representation");
 }
 
+void frontend_validation_precedes_backend_calls() noexcept {
+    using Provider = metadata_backend::Provider;
+    using Code = decltype(Provider::HardwareBuffer::Error::code);
+    using Flag = Provider::HardwareBuffer::Usage::Flag;
+    auto& counts = metadata_backend::counts;
+    check(counts.live_storage == 0, "validation fixture retained previous storage");
+    counts = {};
+    const Provider::HardwareBuffer::Description valid{.width = 3, .height = 2,
+        .usage = {Flag::cpu_write()}};
+    for (const auto field : {&metadata_backend::Description::width,
+                             &metadata_backend::Description::height,
+                             &metadata_backend::Description::layers}) {
+        auto invalid = valid;
+        invalid.*field = 0;
+        const auto factory_calls = metadata_backend::code_factory_calls;
+        const auto result = metadata_backend::FrontBuffer::allocate(invalid);
+        const auto calls_after_validation = metadata_backend::code_factory_calls;
+        check(!result && result.error().code == Code::invalid_argument() &&
+                  result.error().native_code == 0 && counts.allocate_calls == 0,
+              "invalid dimensions reached the backend or claimed a native failure");
+        check(calls_after_validation == factory_calls + 1,
+              "frontend validation did not use the backend's runtime code factory");
+    }
+    auto larger = valid;
+    larger.width = 9;
+    const auto unsupported = metadata_backend::FrontBuffer::allocate(larger);
+    check(!unsupported && counts.allocate_calls == 1 &&
+              unsupported.error().message == "Unsupported fixture dimensions",
+          "frontend replaced backend-specific allocation policy");
+    auto allocated = metadata_backend::FrontBuffer::allocate(valid);
+    check(allocated.has_value(), "validation fixture allocation failed");
+    auto owner = std::move(*allocated);
+    for (const auto usage : {metadata_backend::Usage{},
+                             metadata_backend::Usage{Flag::cpu_read()},
+                             metadata_backend::Usage{Flag::cpu_write(), Flag::gpu_sampled()}}) {
+        const auto result = owner->lock_rgba8888(usage);
+        check(!result && result.error().code == Code::invalid_argument() &&
+                  result.error().native_code == 0 && counts.lock_calls == 0,
+              "invalid writable mapping usage reached the backend");
+    }
+    auto mapped = owner->lock_rgba8888({Flag::cpu_read(), Flag::cpu_write()});
+    check(mapped.has_value() && counts.lock_calls == 1,
+          "valid CPU usage did not reach the selected backend");
+}
+
+void native_allocation_retains_native_validation() noexcept {
+    reset();
+    auto description = frontend_description();
+    description.width = 0;
+    fake.allocate_error = -EINVAL;
+    const auto result = backend::ndk::hardware::HardwareBuffer::allocate(description);
+    check(!result && fake.allocate_calls == 1 && result.error().native_code == -EINVAL &&
+              result.error().code == backend::ndk::hardware::ErrorCode::platform_error(),
+          "direct native allocation did not preserve native validation and status");
+    const auto rejected = hardware_test::Buffer::allocate(description);
+    check(!rejected && fake.allocate_calls == 1 && rejected.error().native_code == 0 &&
+              rejected.error().code == hardware_test::FrontCode<hardware_test::Provider>::invalid_argument(),
+          "frontend allocation did not distinguish local validation from native failure");
+}
+
 void composite_backend_views() noexcept {
     using Provider = metadata_backend::Provider;
     using Buffer = metadata_backend::FrontBuffer;
@@ -847,6 +911,8 @@ int main() noexcept {
     frontend_views_and_lifetimes();
     frontend_fences_and_errors();
     exported_value_types();
+    frontend_validation_precedes_backend_calls();
+    native_allocation_retains_native_validation();
     composite_backend_views();
     std::printf("Hardware views and explicit owners: %d checks passed\n", checks);
     return 0;

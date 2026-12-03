@@ -11,6 +11,7 @@
 #include <initializer_list>
 #include <optional>
 #include <span>
+#include <string>
 #include <type_traits>
 #include <utility>
 
@@ -71,6 +72,10 @@ template<class Buffer>
 concept HardwareBuffer = core::Reference<Buffer> && requires {
     typename Buffer::Error;
     requires Error<typename Buffer::Error>;
+    // Frontend validation constructs the component's exact error type using
+    // its closed code, an owned diagnostic, and no native status.
+    requires std::is_nothrow_constructible_v<typename Buffer::Error,
+        decltype(Buffer::Error::code), std::string, int>;
     typename Buffer::Description;
     typename Buffer::Usage;
     typename Buffer::Mapping;

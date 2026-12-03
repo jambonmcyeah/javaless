@@ -95,6 +95,14 @@ and convert those to its exports internally.
 Structural concepts validate usable operations and associated types; they do
 not prove that a class was declared in a particular namespace.
 
+HardwareBuffer's error payload must support nonthrowing construction from its
+stored code type, an owned `std::string`, and an integer native status. Its
+frontend uses the backend's code factory for configuration errors and sets the
+native status to zero because no platform call took place. Moving an already
+created diagnostic into the error must not throw; unexpected allocation failure
+while creating diagnostic text still follows the documented fatal dependency
+exception policy.
+
 The concrete defaults under `core::semantic` are reusable values. `Error<CodeValue>` and
 `HardwareBufferDescription<FormatValue, UsageValue>` parameterize the types
 actually stored in their fields. These are functional storage parameters,

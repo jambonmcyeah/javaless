@@ -105,6 +105,11 @@ public:
 
     [[nodiscard]] static std::expected<core::owned<HardwareBuffer>, typename Implementation::Error> allocate(
         const typename Implementation::Description& description) noexcept {
+        using Code = decltype(Implementation::Error::code);
+        if (description.width == 0 || description.height == 0 || description.layers == 0) {
+            return std::unexpected(typename Implementation::Error{
+                Code::invalid_argument(), "Hardware buffer dimensions must be nonzero", 0});
+        }
         auto buffer = Implementation::allocate(description);
         if (!buffer) {
             return std::unexpected(std::move(buffer.error()));
@@ -120,6 +125,12 @@ public:
     // The optional acquire fence is borrowed, never consumed by this operation.
     [[nodiscard]] std::expected<core::owned<RgbaMapping<T>>, typename Implementation::Error> lock_rgba8888(typename Implementation::Usage usage,
         std::optional<SyncFence<T>> acquire_fence = std::nullopt) const noexcept {
+        using Code = decltype(Implementation::Error::code);
+        using Flag = typename Implementation::Usage::Flag;
+        if (!usage.supports(Flag::cpu_write()) || usage.supports(Flag::gpu_sampled())) {
+            return std::unexpected(typename Implementation::Error{Code::invalid_argument(),
+                "Writable RGBA mapping requires CPU write usage and only CPU flags", 0});
+        }
         std::optional<typename Implementation::Fence> native_fence;
         if (acquire_fence) native_fence.emplace(acquire_fence->backend_);
         auto mapping = backend_.lock_rgba8888(

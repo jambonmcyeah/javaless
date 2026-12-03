@@ -162,9 +162,6 @@ namespace detail {
 
 inline Result<core::owned<HardwareBuffer>> HardwareBuffer::allocate(
     const HardwareBufferDescription& description) noexcept {
-    if (description.width == 0 || description.height == 0 || description.layers == 0) {
-        return std::unexpected(Error{ErrorCode::invalid_argument(), "Hardware buffer dimensions must be nonzero"});
-    }
     if (description.format != HardwareBufferFormat::rgba8_unorm()) {
         return std::unexpected(Error{ErrorCode::not_supported(), "Unsupported hardware buffer format"});
     }
