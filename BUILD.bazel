@@ -89,7 +89,7 @@ cc_test(
         "tests/ndk_stub/android/hardware_buffer.h",
     ],
     includes = ["include", "tests/ndk_stub"],
-    local_defines = ['JAVALESS_BACKEND_CONFIG="tests/hardware_buffer_config.hpp"'],
+    local_defines = ['JAVALESS_BACKEND_CONFIG=\\"tests/hardware_buffer_config.hpp\\"'],
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
     deps = [":hardware_buffers"],
 )
@@ -100,7 +100,7 @@ cc_binary(
         "examples/hardware_buffers/main.cpp",
         "examples/hardware_buffers/backend.hpp",
     ],
-    local_defines = ['JAVALESS_BACKEND_CONFIG="examples/hardware_buffers/backend.hpp"'],
+    local_defines = ['JAVALESS_BACKEND_CONFIG=\\"examples/hardware_buffers/backend.hpp\\"'],
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
     linkopts = ["-static-libstdc++"],
     deps = [":hardware_buffers", ":ndk"],
