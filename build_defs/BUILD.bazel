@@ -11,4 +11,5 @@ exports_files([
     "llvm_source.bzl",
     "native_dependencies.bzl",
     "system_llvm.bzl",
+    "system_headers.bzl",
 ])

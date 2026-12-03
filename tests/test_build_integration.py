@@ -82,6 +82,12 @@ class BuildIntegrationTests(unittest.TestCase):
         for symbol in ("llvm::IRBuilderBase::clear()", "art::DexFile::Open()", "art::Instruction::DumpString()", "backend::android17::os::detail::DexCatalog::find_method()",
                        "lld::lldMain()", "lld::elf::link()", "backend::android17::os::detail::link_native_parcel_elf()",
                        "backend::android17::os::detail::validate_native_parcel_elf()", "backend::android17::os::detail::embedded_binder_link_stub()",
+                       "backend::android17::os::detail::link_native_codec_elf()",
+                       "backend::android17::os::detail::validate_native_codec_elf()",
+                       "backend::android17::os::detail::compile_native_codecs()",
+                       "backend::android17::os::detail::build_codec_llvm_bindings()",
+                       "backend::android17::os::detail::bind_codec_record()",
+                       "backend::android17::os::detail::validate_codec_record_plan()", "tools::aidl::codegen::emit()",
                        "LLVMInitializeAArch64Target", "backend::android17::os::detail::CompileNativeParcelLayouts()",
                        "backend::android17::os::detail::parcel_program::RunProgram()", "backend::android17::os::detail::CompileNativeParcel()",
                        "wasm_runtime_instantiate", "m3_Call"):
@@ -133,6 +139,9 @@ class BuildIntegrationTests(unittest.TestCase):
                        "backend::android17::os::detail::parcel_program::ValidateProgram()",
                        "backend::android17::app::detail::framework::attachApplication()",
                        "backend::ndk::os::Parcel::read_int32()",
+                       "backend::android17::os::detail::validate_codec_elf()",
+                       "backend::android17::os::detail::CodecModule::load()",
+                       "javaless_codec_v1_read_i32",
                        "sdk::media::Audio<backend::ndk::NdkBackend>::Stream::properties()"):
             with self.subTest(symbol=symbol):
                 allowed = symbols + " 2: 0010 32 FUNC LOCAL DEFAULT 1 " + symbol + "\n"
