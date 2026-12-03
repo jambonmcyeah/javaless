@@ -73,7 +73,26 @@ private:
     AAudioStreamBuilder* builder_ = nullptr;
 };
 
-static_assert(media::StreamBuilder<AudioStreamBuilder>);
+// Compile-time module: no provider object, allocation, or runtime dispatch.
+struct Audio {
+    using StreamBuilder = AudioStreamBuilder;
+    using Stream = AudioStream;
+    using Error = media::AudioError;
+    using Configuration = media::AudioConfiguration;
+    using Properties = media::AudioProperties;
+    using Direction = media::AudioDirection;
+    using Format = media::AudioSampleFormat;
+    using SharingMode = media::AudioSharingMode;
+    using PerformanceMode = media::AudioPerformanceMode;
+    using Usage = media::AudioUsage;
+    using ContentType = media::AudioContentType;
+    using InputPreset = media::AudioInputPreset;
+    using State = media::AudioState;
+    using Clock = media::AudioClock;
+    using Timestamp = media::AudioTimestamp;
+};
+
+static_assert(media::Audio<Audio>);
 static_assert(sizeof(AudioStreamBuilder) == sizeof(AAudioStreamBuilder*));
 static_assert(sizeof(AudioStream) == sizeof(AAudioStream*));
 
