@@ -747,8 +747,8 @@
     },
     {
       "path": "BUILD.bazel",
-      "sha256": "d195d2a6b2c1c7b4240fa4ef1e46b801704ec4d5cfb501c3f49f066bda6085c8",
-      "bytes": 2054
+      "sha256": "7a01d0b557a7711cda788a5f70a5d279c10db673f40b98ec9490186b59566afc",
+      "bytes": 2036
     },
     {
       "path": "patches/libartbase_base_macros.h.patch",

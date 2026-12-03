@@ -25,8 +25,9 @@ subsystem even when their responsibilities differ.
 | `include/sdk/<subsystem>/*.hpp` | `sdk::<subsystem>` | Frontend configuration, policy, and public operations |
 
 Use `.hpp` for project C++ headers. The named composition files use `.h`, such as
-`backend/ndk/ndk.h` and `backend/android17/android17.h`. Upstream and generated
-files keep their existing extensions and namespaces. Do not add compatibility
+`backend/ndk/ndk.h` and `backend/android17/android17.h`. Imported upstream files
+and generated AIDL bindings keep their existing naming conventions. Project-owned
+generators emit the corresponding backend namespaces. Do not add compatibility
 forwarders in the retired public roots.
 
 `core::owned<T>` and `core::Reference<T>` express ownership and reference views.
@@ -114,4 +115,4 @@ Preserve upstream snapshots, generated conventions, framework fixtures, and
 archived evidence bytes. `VALIDATION.md` identifies historical artifacts and is
 not rewritten to imply that a renamed source tree was tested on a device. Layout
 changes also do not certify legacy code as fully modernized. Apply the existing
-[code standards](CODE_STANDARDS.md) incrementally when functionality is touched.
+[code standards](CODE_STANDARDS.md) incrementally as code is touched.

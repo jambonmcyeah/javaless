@@ -1772,8 +1772,8 @@
     },
     {
       "path": "SERVICES.md",
-      "sha256": "d826ee2e61287deea4b36a702bfad4f0f31da25969b190630af2386e0fa1e606",
-      "bytes": 5347
+      "sha256": "927e0fd0101ef7647e712a612dd0e0f1085de1db82c2b8c98237cfbd85205b37",
+      "bytes": 5522
     },
     {
       "path": "adapters/host_log.cpp",
