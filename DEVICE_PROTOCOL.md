@@ -127,6 +127,6 @@ before the platform Java application entry point and has no pre-exec Java
 context from which to capture this table. The device-derived path is the
 release NativeActivity handoff.
 
-Implementation: `src/platform/android17/bootstrap/bootstrap.cpp`,
-`src/platform/android17/common/framework_protocol.*`, `src/platform/android17/common/bootstrap_state.*`,
-`src/platform/android17/runtime/framework_calls.*`, and the native runtime/window dispatchers.
+Implementation: `src/backend/android17/app/bootstrap/bootstrap.cpp`,
+`src/backend/android17/os/protocol/framework_protocol.*`, `src/backend/android17/os/handoff/bootstrap_state.*`,
+`src/backend/android17/app/runtime/framework_calls.*`, and the native runtime/window dispatchers.

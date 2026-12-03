@@ -1,52 +1,60 @@
 # SDK architecture
 
-The additive [backend component contracts](BACKEND_CONTRACTS.md) define the new
-compile-time provider composition and exported value types. Their contract
-target is available before the component implementations migrate; the existing
-application dispatch described below retains its current behavior.
+The [backend component contracts](BACKEND_CONTRACTS.md) define compile-time
+provider composition and exported value types. The shared SDK provides
+Android-style C++26 APIs, ownership, configuration, and validation policy.
+Concrete backends provide native operations and their exact value types.
+[DIRECTORY_LAYOUT.md](DIRECTORY_LAYOUT.md) is the canonical path and namespace
+reference.
 
-The SDK has a shared frontend and compile-time-selected backends. The frontend
-provides Android-style C++26 APIs, common behavior, ownership, and policies.
-Stable NDK wrappers are reusable backend implementations; Android 17's private
-discovery, protocols, and adaptation remain version-specific backend code.
-JNI is another version-independent backend option, with further work remaining
-lower priority. Android 17 is the only implemented private framework integration.
+Stable NDK wrappers are reusable implementations. Android 17 supplies the
+version-specific private framework integration and Bundle codec. The JNI adapter
+under `tests/backends/jni/` is a test-only legacy implementation of the virtual
+Context/Window API; it is not a typed production provider or a post-exec JVM.
+The existing Android 17 application dispatch also retains its legacy virtual
+interfaces while typed components migrate incrementally.
 
-Application policy belongs to the example or SDK consumer. Portable frontend
-code consumes neutral contracts; the selected backend owns native dependencies.
-One provider composition is selected for each executable or library. Its
-components may export the public value and error types directly, while private
-types are adapted internally. Bootstrap and post-exec execution remain a
-separate dependency/lifetime constraint. Legacy callers migrate incrementally.
+One `backend::DefaultBackend` composition is selected for each executable or
+library. `backend::ndk::NdkBackend` supplies HardwareBuffer, Audio, and Parcel.
+`backend::android17::Android17Backend` composes those stable components with the
+Bundle value and Android 17 Parcel codec. Neither declares an unimplemented typed
+Context alias. Each frontend checks the component it consumes; provider structs
+add no runtime object or dispatch table.
 
 | Location | Responsibility | Allowed dependencies |
 | --- | --- | --- |
-| `include/javaless/` excluding `backend/` and legacy `ndk/` | Shared frontend and neutral core: public APIs, ownership and policies | C++26, neutral contracts and the single selected configuration boundary |
-| `include/javaless/backend/*.hpp`, `include/javaless/backend/<component>/contracts.hpp` | Neutral component and exported-value contracts | C++26 standard library and neutral core |
-| `src/sdk/` | Shared frontend: lifecycle sequencing, canvas operations and common policies | Portable public SDK and standard library |
-| Explicit concrete headers under `include/javaless/backend/<component>/`, such as `audio/audio.hpp`; `src/platform/ndk/` | Reusable backend: C++ views and ownership around stable native Android APIs | Neutral contracts, public NDK headers and native libraries |
-| `src/platform/android17/bootstrap/` | Android 17 backend: installed framework discovery and native Parcel reader compilation before exec | JNI, AOSP DEX, LLVM, LLD, owned Binder sample readers, backend common types |
-| `src/platform/android17/common/` | Existing private framework types, handoff and Parcel helpers | Backend-local contracts; select files are bootstrap-only |
-| `src/platform/android17/runtime/` | Framework/Binder integration, input transport, application dispatch, graphics adapter | Portable SDK, NDK wrappers, private Android 17 protocol |
-| `src/platform/android17/protocol/` | AIDL inputs, source snapshots, protocol IDs, locked platform evidence | Android 17 backend only |
-| `examples/demo/` | Application drawing, input response and Back policy | Portable SDK |
-| `third_party/aosp_binder/`, `third_party/android_support/` | Reusable selected AOSP Binder/libutils/libbase port, independent of the SDK frontend | Native Bazel, optional RPC/TLS; app usage limited to bootstrap and host tests |
-| `tests/backends/jni/` | Test-only reference backend calling Java Activity/Window/View APIs through the shared frontend contracts | JNI and a live JVM; excluded from production SDK/APK dependencies |
+| `include/core/` | Neutral ownership, legacy results, and reusable values in `core`/`core::semantic` | C++26 standard library |
+| `include/backend/contracts/` | Portable subsystem and exported-value contracts | C++26 and neutral core |
+| `include/sdk/<subsystem>/`, `src/sdk/<subsystem>/` | Frontend lifecycle, canvas, configuration, and policy | Neutral core, contracts, other SDK code, and selected configuration |
+| `include/backend/ndk/<subsystem>/`, `src/backend/ndk/<subsystem>/` | Thin stable native API wrappers | Portable contracts and public NDK APIs |
+| `include/backend/android17/<subsystem>/` | Public versioned component declarations | Neutral values/contracts and selected concrete operations |
+| `src/backend/android17/<subsystem>/bootstrap/` | Pre-exec discovery and native reader compilation | JNI, AOSP DEX, LLVM/LLD, owned Binder samples, private backend types |
+| `src/backend/android17/<subsystem>/runtime/` | Framework/Binder integration, application dispatch, input, and graphics | SDK, NDK wrappers, and private Android 17 protocol |
+| `src/backend/android17/os/handoff/`, `os/parcel/` | Versioned handoff and Parcel artifact/wire helpers | Private backend contracts; individual files retain their process-phase limits |
+| `src/backend/android17/os/protocol/` | AIDL inputs, source snapshots, generated protocol IDs, and locks | Android 17 implementation only |
+| `src/backend/common/os/` | Version-independent Parcel operation composition | Existing concrete Parcel operations; no versioned framework assumptions |
+| `examples/demo/` | Drawing, input response, and Back policy | SDK |
+| `third_party/aosp_binder/`, `third_party/android_support/` | Reusable selected Binder/libutils/libbase port | Native Bazel; optional RPC/TLS; app linkage limited to bootstrap and host tests |
+| `tests/backends/jni/` | Legacy reference adapter for Activity/Window/View calls | JNI and a live JVM; excluded from production SDK/APK dependencies |
 
-Neutral contracts and concrete wrappers share component folders without sharing
-permission to use platform APIs. The boundary guard identifies concrete headers
-explicitly; a neighboring `contracts.hpp` remains portable. Physical header
-organization does not change the implementation's C++ namespace or its native
-API provenance.
+Contracts have their own portable root. Concrete headers are selected from
+named backend roots, including `ndk/`; this supersedes the earlier shared
+component-folder organization. A native wrapper cannot import Android 17 private
+definitions, and SDK code cannot reach either implementation directly outside
+its configuration boundary.
 
-The `common/` directory remains inside the Android 17 boundary deliberately. Its
-existing structures still express framework wire and discovery assumptions.
-Reusable code can be promoted after its contract is independent of those
-assumptions; a directory rename alone does not establish portability.
-Move genuinely shared behavior out of the version backend as it is touched.
-Keep protocol snapshots and version-specific platform assumptions in the
-backend, and share reusable compiler/dependency machinery without making it a
-post-exec frontend dependency.
+Private Android 17 namespaces follow `backend::android17::<subsystem>::detail`.
+Renaming a directory does not make protocol data portable or certify legacy code
+as modernized. Shared operation composition under `src/backend/common/os/` has
+no provider composition of its own; it currently defines members belonging to
+`backend::ndk::os`. The ownership and process-phase rules still apply to each
+source and linked target.
+
+The project-owned compiler facades use `<aosp_dex/memory_loader.hpp>` in namespace
+`aosp_dex` and `<aosp_binder/android17/kernel_service_manager.hpp>` in namespace
+`aosp_binder::android17`. These names identify the existing dependency adapters;
+upstream declarations, source locks, and generated interfaces retain their own
+conventions. They do not become post-exec SDK dependencies.
 
 Frontend operations return `std::expected<T, E>` for recoverable errors. Use a
 domain error type, or `std::variant<...>` when several distinct error types are
@@ -97,9 +105,9 @@ performs the authoritative JNI and Parcel writer validation.
 
 ## Application dispatch
 
-An application implements `jl::app::Activity` and calls `app::run` with an
-owned instance. The linked backend supplies the entry point, `content::Context`,
-and `view::Window`. `ActivitySession` sequences lifecycle transitions and invokes
+An application implements `sdk::app::Activity` and calls `sdk::app::run` with an
+owned instance. The linked backend supplies the entry point and legacy implementations of
+`sdk::content::Context` and `sdk::view::Window`. `ActivitySession` sequences lifecycle transitions and invokes
 callbacks serially. It rejects callback re-entry and invalid transitions. Each
 completed transition updates state; an error retains the last completed state,
 including during multi-step stop or destroy operations.

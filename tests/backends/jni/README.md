@@ -1,10 +1,13 @@
 # JNI reference backend for frontend tests
 
-This optional backend implements the existing `jl::content::Context` and
-`jl::view::Window` contracts by calling Java methods through JNI. It lives
+This test-only adapter implements the legacy virtual `sdk::content::Context`
+and `sdk::view::Window` interfaces by calling Java methods through JNI. It lives
 entirely under `tests/`, has a Bazel `testonly` library, and is absent from the
 production SDK and APK dependency graph. It does not define the production
-`jl::app::run` entry point or change the application's execve boundary.
+`sdk::app::run` entry point or change the application's execve boundary.
+It does not satisfy the typed Context provider contract and has no production
+`backend::jni::JniBackend` composition. See
+[the canonical layout](../../../docs/DIRECTORY_LAYOUT.md) for the public namespaces.
 
 ## Implemented calls
 
@@ -39,7 +42,7 @@ frontend lifetime contract; do not race them with refresh or destruction.
 The factory and detailed operations return `std::expected<T, Failure>`, with
 distinct `std::variant` alternatives for invalid arguments, Java exceptions,
 JNI status failures, null Java results, wrong-thread use, and invalid extents.
-The existing frontend's `Status` receives a corresponding common SDK error.
+The legacy frontend's `core::Status` receives a corresponding common core error.
 Every JNI call that can raise an exception is checked before further work.
 An exception is cleared and reported with its operation name; the Throwable,
 Java message, and stack trace are not retained. An exception already pending

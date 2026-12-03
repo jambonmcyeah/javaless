@@ -1,44 +1,44 @@
 # Parcel frontend and backend contract
 
-`jl::os::Parcel<T>` is the SDK's public non-owning Parcel view. `T` is the same statically
+`sdk::os::Parcel<T>` is the SDK's public non-owning Parcel view. `T` is the same statically
 selected provider composition used throughout the SDK, with
-`jl::DefaultBackend` supplying the default. The frontend contains its selected
+`backend::DefaultBackend` supplying the default. The frontend contains its selected
 `T::Parcel` by value and exposes neither an `AParcel*` nor the implementation
 view. Its error and code aliases intentionally re-export the types declared by
 the selected component's public contract.
 
 ## Header and build boundaries
 
-Parcel headers are grouped by component, with portable contracts kept separate
-from the concrete native implementation:
+Parcel and Bundle follow the Android `os` subsystem. Their layers have separate
+paths and namespaces:
 
-| Header under `include/javaless/` | Role |
+| Header under `include/` | Role |
 | --- | --- |
-| `parcel/parcel.hpp`, `parcel/bundle.hpp` | Selected frontend APIs |
-| `parcel/bundle_data.hpp`, `parcel/semantics.hpp` | Portable snapshot and error values |
-| `backend/parcel/contracts.hpp` | Neutral Parcel component and error concepts |
-| `backend/parcel/codec.hpp` | Neutral typed codec and Bundle provider concepts |
-| `backend/parcel/parcel.hpp` | Concrete public-NDK implementation |
+| `sdk/os/parcel.hpp`, `sdk/os/bundle.hpp` | Selected frontend APIs in `sdk::os` |
+| `core/bundle_data.hpp`, `core/parcel_semantics.hpp` | Portable snapshot and reusable error values in `core`/`core::semantic` |
+| `backend/contracts/os/parcel.hpp` | Neutral Parcel component and error concepts |
+| `backend/contracts/os/parcel_codec.hpp` | Neutral typed codec and Bundle provider concepts |
+| `backend/ndk/os/parcel.hpp` | Concrete public-NDK implementation in `backend::ndk::os` |
+| `backend/android17/os/bundle_codec.hpp` | Versioned Bundle codec declaration in `backend::android17::os` |
 
-`//:parcel_values` exports the two portable value headers and depends only on
-`//:core`. `//:backend_contracts` consumes those values; `//:sdk_parcel` exports
-the frontend. Core has no Parcel dependency, and the generic SDK header target
-excludes this component's headers. The concrete header belongs only to the
-native implementation or selected application configuration; portable contracts
-cannot include it merely because they share its directory. Existing namespaces,
-including `jl::os`, `jl::core`, `jl::semantic` and `jl::backend::ndk`, are unchanged.
+`//:parcel_values` exports the portable Parcel value headers and depends only on
+`//:core`. The contract targets consume neutral values; `//:sdk_parcel` exports
+the frontend. Core has no dependency on SDK implementations. Concrete headers
+belong to backend targets and selected application configurations; portable
+contracts cannot import them. See [DIRECTORY_LAYOUT.md](DIRECTORY_LAYOUT.md) for
+the complete layout and selection rules.
 
 The component and codec contracts require the following operations:
 
 | Contract | Responsibility |
 | --- | --- |
-| `jl::backend::Parcel<View>` | Reference semantics, owning factories, one cursor, and all scalar/string/array reads and writes |
-| `jl::backend::ParcelProvider<T>` | The selected `T::Parcel` satisfies that complete contract |
-| `jl::backend::ParcelValue<Value>` | A complete, unqualified, non-array object value with nonthrowing destruction |
-| `jl::backend::ParcelCodec<Codec>` | A typed codec exports its own error payload class or variant |
-| `jl::backend::ParcelReadable<Value, T>` | The selected codec can read that value through this provider's Parcel |
-| `jl::backend::ParcelWritable<Value, T>` | The selected codec can write that value through the same Parcel type |
-| `jl::backend::BundleProvider<T>` | A complete Parcel provider also exports a valid Bundle value type |
+| `backend::contracts::os::Parcel<View>` | Reference semantics, owning factories, one cursor, and all scalar/string/array reads and writes |
+| `backend::contracts::os::ParcelProvider<T>` | The selected `T::Parcel` satisfies that complete contract |
+| `backend::contracts::os::ParcelValue<Value>` | A complete, unqualified, non-array object value with nonthrowing destruction |
+| `backend::contracts::os::ParcelCodec<Codec>` | A typed codec exports its own error payload class or variant |
+| `backend::contracts::os::ParcelReadable<Value, T>` | The selected codec can read that value through this provider's Parcel |
+| `backend::contracts::os::ParcelWritable<Value, T>` | The selected codec can write that value through the same Parcel type |
+| `backend::contracts::os::BundleProvider<T>` | A complete Parcel provider also exports a valid Bundle value type |
 
 All required operations are `noexcept` and return the specified
 `std::expected` result where failure is recoverable. An implementation with a
@@ -53,15 +53,15 @@ Parcel-only artifact, its configuration can be:
 
 ```cpp
 #pragma once
-#include <javaless/backend/parcel/parcel.hpp>
+#include <backend/ndk/os/parcel.hpp>
 
 namespace example {
 struct Provider {
-    using Parcel = jl::backend::ndk::Parcel;
+    using Parcel = backend::ndk::os::Parcel;
 };
 }
 
-namespace jl {
+namespace backend {
 using DefaultBackend = example::Provider;
 }
 ```
@@ -72,16 +72,16 @@ component; the Parcel frontend additionally requires `ParcelProvider<T>`, so it
 cannot instantiate without a complete Parcel component. An unrelated component
 is checked when its own frontend consumes it, without placeholder aliases.
 There are no separately selected reader or writer types. `Parcel<T>` spells
-`template<backend::ParcelProvider T = DefaultBackend>` directly, so the selected
-component requirement is visible at its declaration.
+`template<backend::contracts::os::ParcelProvider T = backend::DefaultBackend>`
+directly, so the selected component requirement is visible at its declaration.
 
 ## Using the frontend
 
 ```cpp
-#include <javaless/parcel/parcel.hpp>
+#include <sdk/os/parcel.hpp>
 
-using Parcel = jl::os::Parcel<>;
-using Error = jl::os::ParcelError<>;
+using Parcel = sdk::os::Parcel<>;
+using Error = sdk::os::ParcelError<>;
 
 std::expected<std::int32_t, Error> round_trip() noexcept {
     auto parcel = Parcel::obtain();
@@ -105,12 +105,12 @@ serialization through the byte-import interface.
 
 `Parcel<T>` is a trivially copyable view. Copying or destroying it does not
 create or destroy a native parcel. `obtain()` and `from_bytes()` return
-`std::expected<jl::owned<Parcel<T>>, ParcelError<T>>`; the owner must remain
+`std::expected<core::owned<Parcel<T>>, ParcelError<T>>`; the owner must remain
 alive for all operations through its views. An lvalue owner converts to the view
 by value, or supplies it through `get()`. Const views can change the referenced
 parcel's data and cursor; callers must serialize access.
 
-Both the frontend and NDK view satisfy `jl::Reference`, default-construct empty,
+Both the frontend and NDK view satisfy `core::Reference`, default-construct empty,
 and provide empty-safe `void release() noexcept`. Only an owner or the holder
 of a detached ownership obligation may call `release()`. To transfer ownership,
 use `owned<T>::detach()` and explicitly adopt its returned view. Calling
@@ -138,7 +138,7 @@ follow the backend's documented recovery behavior. Strings preserve the
 difference between null and empty, and accept an explicit maximum byte count
 to bound allocations. The default is one mebibyte, excluding the final NUL.
 
-`jl::os::ParcelError<T>` directly aliases `T::Parcel::Error`, and
+`sdk::os::ParcelError<T>` directly aliases `T::Parcel::Error`, and
 `ParcelErrorCode<T>` names the actual type of that error's `code` field, without
 requiring a redundant nested `Error::Code` alias. These are intentional exports
 of the backend contract, so the frontend forwards them without a second wrapper
@@ -190,10 +190,10 @@ cursor retain the backend's actual failure position. The frontend adds no
 rollback or extra native owner.
 
 Array calls implemented by the native API live in
-`src/platform/ndk/parcel/parcel_arrays.cpp`: numeric/byte array reads and writes,
+`src/backend/ndk/os/parcel_arrays.cpp`: numeric/byte array reads and writes,
 the native allocation callbacks, and string-array writes. Shared array-length
 preflight and string-array decoding live in
-`src/platform/common/parcel/parcel_arrays.cpp`. They compose checked Parcel
+`src/backend/common/os/parcel_arrays.cpp`. They compose checked Parcel
 operations without direct NDK calls or Android-version-specific layouts. In
 particular, reading each string through the checked scalar operation preserves
 the distinction between a malformed string and a valid null string.
@@ -223,7 +223,7 @@ The provider optionally adds an alias template:
 ```cpp
 struct Provider {
     using Parcel = SelectedParcelImplementation;
-    template<jl::backend::ParcelValue Value>
+    template<backend::contracts::os::ParcelValue Value>
     using ParcelCodec = SelectedVersionedCodec<Value>;
 };
 ```
@@ -261,8 +261,8 @@ references or pointers to its per-call view, and its returned value must not dep
 temporary view's lifetime. Signature constraints cannot prove that obligation.
 
 The typed declarations spell their requirements directly:
-`template<backend::ParcelReadable<T> Value>` and
-`template<backend::ParcelWritable<T> Value>`. Concept definitions themselves use
+`template<backend::contracts::os::ParcelReadable<T> Value>` and
+`template<backend::contracts::os::ParcelWritable<T> Value>`. Concept definitions themselves use
 unconstrained parameters, as required by C++; their requirements belong in the
 concept body. Genuinely generic standard-result aliases do not invent a Parcel
 component requirement for their stored values.
@@ -273,11 +273,11 @@ native statuses. It forwards the exact expected result, including move-only
 error payloads. Initial codecs use explicit safe internal limits; this hook
 does not add a generic options framework.
 
-`jl::os::Bundle<T>` in `os/bundle.hpp` directly aliases an optional provider
+`sdk::os::Bundle<T>` in `sdk/os/bundle.hpp` directly aliases an optional provider
 association, `T::Bundle`, constrained by the named `BundleProvider` concept.
 Providers without that association remain valid Parcel providers.
 For a codec whose actual value is a nullable Bundle, the public request is
-`parcel.read<std::optional<jl::os::Bundle<T>>>()`. Exporting the type alone does
+`parcel.read<std::optional<sdk::os::Bundle<T>>>()`. Exporting the type alone does
 not install a codec or claim that writing is supported.
 
 Version-specific Java Parcelable rules belong in the selected Android backend,

@@ -1,10 +1,11 @@
 # Backend component contracts
 
-The neutral contracts in `include/javaless/backend/` describe the operations
-and public types supplied by a component. They depend only on C++ and the core
-value/ownership types. They contain no concrete NDK, JNI, Android-version, or
-frontend implementation. They are additive prerequisites: the existing SDK and
-its legacy `jl::Error`, `jl::Result`, and `jl::Status` remain unchanged here.
+The neutral contracts in `include/backend/contracts/` describe the operations
+and public types supplied by a component. They depend only on C++ and neutral
+core values/ownership, with no concrete NDK, JNI, Android-version, or SDK
+implementation dependency. They use `backend::contracts::<subsystem>`;
+[DIRECTORY_LAYOUT.md](DIRECTORY_LAYOUT.md) defines the full mapping. The legacy
+`core::Error`, `core::Result`, and `core::Status` retain their existing behavior.
 
 ## Select the components that exist
 
@@ -12,49 +13,68 @@ A provider is a type-level composition with aliases for the components it
 supplies. It has no provider instance or runtime dispatch table:
 
 ```cpp
-struct GraphicsProvider {
-    using HardwareBuffer = platform::HardwareBuffer;
+#include <backend/contracts/backend.hpp>
+#include <backend/ndk/hardware/hardware_buffer.hpp>
+
+struct HardwareProvider {
+    using HardwareBuffer = backend::ndk::hardware::HardwareBuffer;
 };
-static_assert(jl::backend::Backend<GraphicsProvider>);
-static_assert(jl::backend::HardwareBufferProvider<GraphicsProvider>);
+static_assert(backend::contracts::Backend<HardwareProvider>);
+static_assert(backend::contracts::hardware::HardwareBufferProvider<HardwareProvider>);
 ```
 
-This is a composition excerpt; `platform::HardwareBuffer` denotes a real
-implementation satisfying that component contract. There are no placeholder
-aliases for absent components. `Backend<P>` means that at least one of
-`ContextProvider<P>`, `HardwareBufferProvider<P>`, or `ParcelProvider<P>` holds.
-An empty provider is invalid.
+The named `backend::ndk::NdkBackend` supplies HardwareBuffer, Audio, and Parcel.
+`backend::android17::Android17Backend` adds the Bundle value and Android17 codec
+association while reusing those stable native components. Their headers are
+`backend/ndk/ndk.h` and `backend/android17/android17.h`. A smaller composition such
+as the example is also valid; absent components need no placeholder aliases.
+
+`backend::contracts::Backend<P>` means at least one of the following holds:
+
+- `content::ContextProvider<P>`
+- `hardware::HardwareBufferProvider<P>`
+- `os::ParcelProvider<P>`
+- `media::Audio::Provider<P>`
+
+Those names are relative to `backend::contracts`. An empty provider is invalid;
+an Audio-only provider is valid. The existing Android17 runtime and test-only
+JNI adapter use legacy virtual Context/Window interfaces, so neither named
+composition declares a typed Context component and there is no production
+`JniBackend`.
 
 Each frontend still requires the component it consumes, for example:
 
 ```cpp
-template<jl::backend::HardwareBufferProvider T = jl::DefaultBackend>
+template<backend::contracts::hardware::HardwareBufferProvider T = backend::DefaultBackend>
 class HardwareBuffer;
 
-template<jl::backend::ParcelProvider T = jl::DefaultBackend>
+template<backend::contracts::os::ParcelProvider T = backend::DefaultBackend>
 class Parcel;
 ```
 
 A valid Context therefore does not certify a provider's HardwareBuffer alias.
 An unrelated missing or invalid alias does not disable a valid component; a
 frontend trying to consume that invalid component is rejected by its own
-constraint. This policy avoids coupling independent components.
+constraint. This avoids coupling independent components.
 
-The component concept belongs directly in the consuming template's parameter
-list. Use a broader `Backend` constraint only for code that actually works with
-any valid supplied component. Concept definitions themselves use unconstrained
-parameters and express their requirements in their definition.
+Name the actual component concept directly in the consuming template parameter
+list. Use the aggregate `Backend` only when an implementation works with any
+supplied component. C++ requires a concept definition's own parameters to remain
+unconstrained; express its prerequisite concepts after `=`.
 
 ## Associated types are public exports
 
+Contract names in this table are relative to `backend::contracts`.
+
 | Component | Public types and required operations |
 | --- | --- |
-| `Window<T>` | `Error`, `Extent`; const `extent()` and `redraw()` |
-| `Context<T>` | `Error`, `Window`, `Capabilities`; const `window()`, `finish()`, `package_name()`, `capabilities()`; Context and Window share the same Error |
-| `HardwareBuffer<T>` | `Error`, `Description`, `Usage`, `Mapping`, `Fence`; owned allocation, description and owned RGBA mapping |
-| `RgbaMapping<T>` | `Error`, `Fence`; borrowed bytes, stride and unlock returning an owned fence; buffer/mapping Error and Fence must agree |
-| `SyncFence<T>` | `has_fence()`; no error alias is needed for this infallible query |
-| `Parcel<T>` | `Error`; creation and data-only import returning `owned<T>`, one shared cursor, and all scalar/string/array reads and writes |
+| `view::Window<T>` | `Error`, `Extent`; const `extent()` and `redraw()` |
+| `content::Context<T>` | `Error`, `Window`, `Capabilities`; const `window()`, `finish()`, `package_name()`, `capabilities()`; Context and Window share the same Error |
+| `hardware::HardwareBuffer<T>` | `Error`, `Description`, `Usage`, `Mapping`, `Fence`; owned allocation, description and owned RGBA mapping |
+| `hardware::RgbaMapping<T>` | `Error`, `Fence`; borrowed bytes, stride and unlock returning an owned fence; buffer/mapping Error and Fence must agree |
+| `hardware::SyncFence<T>` | `has_fence()`; no error alias is needed for this infallible query |
+| `os::Parcel<T>` | `Error`; creation and data-only import returning `owned<T>`, one shared cursor, and all scalar/string/array reads and writes |
+| `media::Audio::Component<T>` | Closed categorical/status factories, `Stream`, `StreamBuilder`, and their native operation shapes; see [AUDIO.md](AUDIO.md) |
 
 Provider concepts check the whole consumed component, including Parcel's
 complete read/write contract and HardwareBuffer's Mapping/Fence. Parcel readers
@@ -75,12 +95,12 @@ and convert those to its exports internally.
 Structural concepts validate usable operations and associated types; they do
 not prove that a class was declared in a particular namespace.
 
-The concrete defaults under `semantic` are reusable values. `Error<CodeValue>` and
+The concrete defaults under `core::semantic` are reusable values. `Error<CodeValue>` and
 `HardwareBufferDescription<FormatValue, UsageValue>` parameterize the types
 actually stored in their fields. These are functional storage parameters,
 not tags. Description exports its Format/Usage; Usage exports its Flag; each
 legacy error exports its Code. The general error retains `message` and `native_code`.
-`semantic::ParcelError` stores `ParcelErrorCode` directly, without a nested
+`core::semantic::ParcelError` stores `ParcelErrorCode` directly, without a nested
 alias for that field's type. Parcel errors retain native status, cursor and static
 diagnostic text; that text must outlive every copied error, and `message()`
 returns a borrowed view.
@@ -102,7 +122,7 @@ by the default code classes.
 
 ## Views and lifetime
 
-Resource and context/window components satisfy `jl::Reference`. Ordinary copies
+Resource and context/window components satisfy `core::Reference`. Ordinary copies
 copy identity only; default values are empty and `release()` accepts an empty
 value. Factories that acquire ownership return `std::expected<owned<View>,
 Error>`. A borrowed result cannot substitute for an owning factory. All contract
@@ -117,23 +137,26 @@ view. See [OWNERSHIP.md](OWNERSHIP.md) for adoption and cleanup obligations.
 ## Configuration and build targets
 
 An artifact supplies one `JAVALESS_BACKEND_CONFIG` header declaring
-`jl::DefaultBackend`. Only `backend/selected.hpp` includes that configuration
+`backend::DefaultBackend`. Only `backend/selected.hpp` includes that configuration
 macro. It chooses no platform on its own and requires no Context globally.
 Every translation unit in an executable/library must use the same selection;
 mixing default aliases is not a supported composition mechanism.
 
-`//:core` exports generic values and ownership. `//:parcel_values` exports the
-portable Parcel error and Bundle snapshot headers from `include/javaless/parcel/`
-and depends only on core. `//:backend_contracts` exports the component/value
-concepts and selection header and depends on these portable value targets.
-Implementations and frontends consume the contracts separately; core does not
-depend on Parcel or its frontend.
+`//:core` exports generic values and ownership. `//:parcel_values` exports
+`core/parcel_semantics.hpp` and `core/bundle_data.hpp` and depends only on core.
+`//:backend_value_contracts` owns the shared code/error constraints;
+`//:audio_contracts` depends on that portable leaf and core.
+`//:backend_contracts` owns the aggregate and other subsystem contracts and
+consumes both leaves, so Audio participates in aggregate validity without a
+cyclic target dependency or mandatory native Audio linkage. Implementations and
+frontends consume these contracts separately; core has no SDK dependency.
 
-Component directories distinguish neutral `contracts.hpp` headers from concrete
-implementation headers such as `backend/parcel/parcel.hpp`. The boundary checker
-classifies concrete headers explicitly and prevents portable code from including
-them directly. Sharing a directory does not allow a neutral contract to import
-native APIs. Unmoved legacy native headers remain classified during migration.
+Concrete headers under `include/backend/ndk/` and
+`include/backend/android17/` remain outside the portable contract targets. The
+selected configuration is the only frontend include boundary for them. The old
+shared component folders and legacy public paths have no forwarding headers or
+migration exemptions. The canonical directory rule permits named backend roots;
+it does not permit native imports from `include/backend/contracts/` or the SDK.
 
 The contract test uses signature-only component fixtures, rejects invalid
 factory and associated-type combinations, and checks supplied-component
