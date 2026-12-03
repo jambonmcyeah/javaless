@@ -71,7 +71,7 @@ class Runtime final : public sdk::content::Context, public sdk::view::Window {
       return std::unexpected(core::Error{core::ErrorCode::invalid_state,
                                             "Window.redraw must run on the application thread"});
     }
-    if (!window_.exists() || activity_session_.state() == sdk::app::ActivityState::destroyed) {
+    if (!window_.exists() || activity_session_.state() == sdk::app::ActivityState::destroyed()) {
       return std::unexpected(core::Error{core::ErrorCode::invalid_state,
                                             "Window.redraw requires a live activity window"});
     }
@@ -375,7 +375,7 @@ class Runtime final : public sdk::content::Context, public sdk::view::Window {
   bool input(const backend::android17::view::detail::InputEvent& event) {
     // The framework may send focus/control notifications before resume. They
     // still receive transport ACKs, but inactive applications get no callbacks.
-    if (activity_session_.state() != sdk::app::ActivityState::resumed) return false;
+    if (activity_session_.state() != sdk::app::ActivityState::resumed()) return false;
     auto translated = backend::android17::view::detail::to_sdk_input(event);
     if (!translated) return false;
     auto handled = activity_session_.input(*translated);
@@ -391,7 +391,7 @@ class Runtime final : public sdk::content::Context, public sdk::view::Window {
   }
 
   bool dispatchBack() {
-    if (activity_session_.state() != sdk::app::ActivityState::resumed) return false;
+    if (activity_session_.state() != sdk::app::ActivityState::resumed()) return false;
     auto handled = activity_session_.back();
     if (!handled) throw backend::android17::os::detail::WireError("application back: " + handled.error().message);
     if (!*handled) require(finish(), "activity finish");
