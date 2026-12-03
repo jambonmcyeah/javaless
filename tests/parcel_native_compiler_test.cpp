@@ -7,6 +7,8 @@
 
 #include <llvm/ADT/SmallVector.h>
 #include <llvm/Config/llvm-config.h>
+#include <llvm/IR/Constants.h>
+#include <llvm/IR/GlobalVariable.h>
 #include <llvm/IR/IRBuilder.h>
 #include <llvm/IR/LegacyPassManager.h>
 #include <llvm/IR/Module.h>
@@ -15,13 +17,29 @@
 #include <llvm/Support/raw_ostream.h>
 #include <llvm/Target/TargetMachine.h>
 
+#include <algorithm>
+#include <array>
+#include <cerrno>
+#include <chrono>
+#include <csignal>
+#include <cstddef>
+#include <cstdint>
+#include <dirent.h>
+#include <expected>
+#include <fcntl.h>
 #include <iostream>
 #include <limits>
 #include <memory>
 #include <string>
+#include <string_view>
+#include <sys/resource.h>
+#include <sys/wait.h>
+#include <thread>
+#include <unistd.h>
 #include <vector>
 
 namespace pp = backend::android17::os::detail::parcel_program;
+namespace native = backend::android17::os::detail;
 namespace {
 int checks = 0;
 int failures = 0;
@@ -195,12 +213,167 @@ void BooleanMarkers() {
     Compare({"Boolean.markers", 1, {Ins(pp::Op::ReadBoolean), Ins(pp::Op::Halt)}}, inputs);
 }
 
-void ElfLinkBoundary() {
+constexpr std::size_t elf_payload_bytes = 256 * 1024;
+constexpr std::size_t elf_input_padding_bytes = 256 * 1024;
+constexpr std::uint8_t elf_payload_value = 0xa5;
+constexpr std::uint8_t malformed_object_value = 0;
+constexpr std::size_t link_reuse_iterations = 4;
+constexpr std::size_t child_descriptor_limit = 64;
+constexpr std::size_t pipe_descriptor_count = 2;
+constexpr unsigned child_timeout_seconds = 15;
+constexpr std::size_t single_process_thread = 1;
+constexpr auto resource_settle_timeout = std::chrono::milliseconds(250);
+constexpr auto resource_poll_interval = std::chrono::milliseconds(1);
+
+struct DirectoryCloser {
+    void operator()(DIR* directory) const noexcept { ::closedir(directory); }
+};
+
+[[nodiscard]] std::expected<std::size_t, int> proc_entry_count(const char* path) noexcept {
+    const std::unique_ptr<DIR, DirectoryCloser> directory(::opendir(path));
+    if (!directory) return std::unexpected(errno);
+    std::size_t count = 0;
+    errno = 0;
+    while (const auto* entry = ::readdir(directory.get())) {
+        const std::string_view name(entry->d_name);
+        if (name != "." && name != "..") ++count;
+        errno = 0;
+    }
+    if (errno != 0) return std::unexpected(errno);
+    return count;
+}
+
+struct ProcessResources {
+    std::size_t descriptors;
+    std::size_t threads;
+    bool operator==(const ProcessResources&) const noexcept = default;
+};
+
+[[nodiscard]] std::expected<ProcessResources, int> process_resources() noexcept {
+    const auto descriptors = proc_entry_count("/proc/self/fd");
+    if (!descriptors) return std::unexpected(descriptors.error());
+    const auto threads = proc_entry_count("/proc/self/task");
+    if (!threads) return std::unexpected(threads.error());
+    return ProcessResources{*descriptors, *threads};
+}
+
+[[nodiscard]] std::expected<ProcessResources, int> settled_resources(
+    const ProcessResources& expected) noexcept {
+    // A joined Linux thread can remain briefly visible in /proc during its
+    // final kernel teardown. Bound that grace period instead of accepting a leak.
+    const auto deadline = std::chrono::steady_clock::now() + resource_settle_timeout;
+    for (;;) {
+        auto observed = process_resources();
+        if (!observed || *observed == expected || std::chrono::steady_clock::now() >= deadline)
+            return observed;
+        std::this_thread::sleep_for(resource_poll_interval);
+    }
+}
+
+[[nodiscard]] native::NativeParcelProgram control_program() noexcept {
+    native::NativeParcelProgram program;
+    program.name = "Object.control";
+    program.register_count = 1;
+    program.fields = {"entry"};
+    return program;
+}
+
+enum class DescriptorChildStatus : int {
+    complete,
+    setup_failure,
+    missing_resource_error,
+    cleanup_failure,
+    reuse_failure,
+};
+
+[[nodiscard]] DescriptorChildStatus descriptor_exhaustion_child(
+    const std::vector<std::uint8_t>& object) noexcept {
+    // This child runs only after the parent has observed a single live thread.
+    // Default signals make a premature read-end close or a stuck join visible
+    // to waitpid; neither can kill or hang the rest of the suite.
+    struct sigaction action {};
+    action.sa_handler = SIG_DFL;
+    sigset_t unblocked;
+    if (::sigemptyset(&action.sa_mask) != 0 || ::sigemptyset(&unblocked) != 0 ||
+        ::sigaddset(&unblocked, SIGPIPE) != 0 || ::sigaddset(&unblocked, SIGALRM) != 0 ||
+        ::sigaction(SIGPIPE, &action, nullptr) != 0 ||
+        ::sigaction(SIGALRM, &action, nullptr) != 0 ||
+        ::sigprocmask(SIG_UNBLOCK, &unblocked, nullptr) != 0)
+        return DescriptorChildStatus::setup_failure;
+    ::alarm(child_timeout_seconds);
+
+    rlimit original{};
+    if (::getrlimit(RLIMIT_NOFILE, &original) != 0) return DescriptorChildStatus::setup_failure;
+    rlimit limited = original;
+    limited.rlim_cur = std::min(original.rlim_cur, static_cast<rlim_t>(child_descriptor_limit));
+    if (::setrlimit(RLIMIT_NOFILE, &limited) != 0) return DescriptorChildStatus::setup_failure;
+    std::array<int, child_descriptor_limit> fillers{};
+    std::size_t occupied = 0;
+    bool exhausted = false;
+    while (occupied < fillers.size()) {
+        const int descriptor = ::fcntl(STDERR_FILENO, F_DUPFD_CLOEXEC, 0);
+        if (descriptor >= 0) fillers[occupied++] = descriptor;
+        else if (errno != EINTR) {
+            exhausted = errno == EMFILE;
+            break;
+        }
+    }
+    if (!exhausted || occupied < pipe_descriptor_count) return DescriptorChildStatus::setup_failure;
+    for (std::size_t index = 0; index < pipe_descriptor_count; ++index)
+        if (::close(fillers[--occupied]) != 0) return DescriptorChildStatus::setup_failure;
+
+    const auto before = process_resources();
+    if (!before) return DescriptorChildStatus::setup_failure;
+    // Exactly one pipe can open. Its large input cannot drain before the next
+    // input is opened, so early resource failure must cancel and join a producer
+    // that may be waiting for space, without requiring a consumer to appear.
+    const auto failed = native::link_native_parcel_elf(object, native::CurrentNativeParcelArchitecture());
+    const auto after = settled_resources(*before);
+    bool closed = true;
+    while (occupied != 0) closed &= ::close(fillers[--occupied]) == 0;
+    if (::setrlimit(RLIMIT_NOFILE, &original) != 0) return DescriptorChildStatus::setup_failure;
+    if (failed || failed.error().empty()) return DescriptorChildStatus::missing_resource_error;
+    if (!closed || !after || *before != *after) return DescriptorChildStatus::cleanup_failure;
+
+    const auto recovered = native::link_native_parcel_elf(object, native::CurrentNativeParcelArchitecture());
+    if (!recovered || recovered->bytes.size() <= elf_payload_bytes)
+        return DescriptorChildStatus::reuse_failure;
+    ::alarm(0);
+    return DescriptorChildStatus::complete;
+}
+
+void descriptor_exhaustion(const std::vector<std::uint8_t>& object) noexcept {
+    const auto resources = process_resources();
+    Check(resources.has_value(), "can inspect resources before isolated descriptor exhaustion");
+    if (!resources) return;
+    if (resources->threads != single_process_thread) {
+        std::cerr << "SKIP isolated descriptor exhaustion: the process has " << resources->threads
+                  << " threads; forking a live LLVM worker pool is unsafe\n";
+        return;
+    }
+    const pid_t child = ::fork();
+    Check(child >= 0, "can isolate linker descriptor exhaustion");
+    if (child < 0) return;
+    if (child == 0) ::_exit(static_cast<int>(descriptor_exhaustion_child(object)));
+    int status = 0;
+    pid_t waited;
+    do { waited = ::waitpid(child, &status, 0); } while (waited < 0 && errno == EINTR);
+    Check(waited == child, "isolated descriptor exhaustion child was reaped");
+    if (waited != child) return;
+    Check(WIFEXITED(status) && WEXITSTATUS(status) == static_cast<int>(DescriptorChildStatus::complete),
+          "early resource failure cancels producers without a hang/SIGPIPE and permits reuse; child status=" +
+              std::to_string(status));
+}
+
+void elf_link_boundary() noexcept {
     // Independent object emission checks that arbitrary unresolved symbols are
     // rejected by the real linker. Direct NDK imports/PLT relocations are tested
-    // by every compiled scalar reader above. A constant function is a control.
-    Check(!llvm::InitializeNativeTarget() && !llvm::InitializeNativeTargetAsmPrinter(), "test LLVM target initialized");
-    const bool arm = backend::android17::os::detail::CurrentNativeParcelArchitecture() == backend::android17::os::detail::NativeParcelArchitecture::AArch64;
+    // by every compiled scalar reader above. A hidden initialized global keeps
+    // both the input object and the linked output larger than an ordinary pipe.
+    const bool initialized = !llvm::InitializeNativeTarget() && !llvm::InitializeNativeTargetAsmPrinter();
+    Check(initialized, "test LLVM target initialized");
+    if (!initialized) return;
+    const bool arm = native::CurrentNativeParcelArchitecture() == native::NativeParcelArchitecture::AArch64;
     const std::string triple = arm ? "aarch64-unknown-linux-android" : "x86_64-unknown-linux-android";
     std::string error;
     const auto* target = llvm::TargetRegistry::lookupTarget(triple, error);
@@ -208,6 +381,9 @@ void ElfLinkBoundary() {
     if (!target) return;
     std::unique_ptr<llvm::TargetMachine> machine(target->createTargetMachine(
         triple, "generic", arm ? "+reserve-x18" : "", {}, llvm::Reloc::PIC_));
+    Check(machine != nullptr, "fixture target machine created");
+    if (!machine) return;
+    std::vector<std::uint8_t> control_object;
     for (bool external_call : {false, true}) {
         llvm::LLVMContext context;
         llvm::Module module("relocation-regression", context);
@@ -226,7 +402,26 @@ void ElfLinkBoundary() {
             auto* external = llvm::Function::Create(external_signature, llvm::GlobalValue::ExternalLinkage,
                                                     "must_not_survive_exec", module);
             builder.CreateRet(builder.CreateCall(external));
-        } else builder.CreateRet(builder.getInt32(0));
+        } else {
+            const std::vector<std::uint8_t> payload(elf_payload_bytes, elf_payload_value);
+            auto* initializer = llvm::ConstantDataArray::get(context, payload);
+            // LLVM's module owns this global. Hidden visibility keeps the test
+            // data out of the dynamic export set, and initialized bytes avoid BSS.
+            auto* data = new llvm::GlobalVariable(module, initializer->getType(), true,
+                llvm::GlobalValue::ExternalLinkage, initializer, "link_boundary_payload");
+            data->setVisibility(llvm::GlobalValue::HiddenVisibility);
+            data->setSection(".rodata.link_boundary_payload");
+            const auto load_byte = [&](std::size_t index) noexcept {
+                auto* address = builder.CreateConstInBoundsGEP2_64(data->getValueType(), data, 0, index);
+                auto* value = builder.CreateLoad(builder.getInt8Ty(), address);
+                value->setVolatile(true);
+                return builder.CreateZExt(value, builder.getInt32Ty());
+            };
+            auto* first = load_byte(0);
+            auto* last = load_byte(elf_payload_bytes - 1);
+            auto* sum = builder.CreateAdd(first, last);
+            builder.CreateRet(builder.CreateSub(sum, builder.getInt32(elf_payload_value + elf_payload_value)));
+        }
         llvm::SmallVector<char, 0> object;
         llvm::raw_svector_ostream stream(object);
         llvm::legacy::PassManager passes;
@@ -240,38 +435,73 @@ void ElfLinkBoundary() {
         Check(!unsupported, "object fixture emission supported");
         if (unsupported) return;
         passes.run(module);
-        backend::android17::os::detail::NativeParcelProgram program;
-        program.name = "Object.control";
-        program.register_count = 1;
-        program.fields = {"entry"};
+        auto program = control_program();
         const std::vector<uint8_t> bytes(object.begin(), object.end());
-        const bool accepted = backend::android17::os::detail::LinkNativeParcelObject(bytes, &program, &error);
+        const bool accepted = native::LinkNativeParcelObject(bytes, &program, &error);
         if (external_call) {
             Check(!accepted && error.find("must_not_survive_exec") != std::string::npos,
                   "unknown external symbol rejected: " + error);
             Check(program.code.empty(), "failed native link publishes no partial ELF");
         } else {
+            control_object = bytes;
+            Check(control_object.size() > elf_payload_bytes, "real LLVM object retains the large initialized payload");
             Check(accepted && !program.code.empty(), "ordinary ELF control object linked: " + error);
             if (accepted) {
-                Check(backend::android17::os::detail::validate_native_parcel_elf(program.code, program.module_name,
+                Check(program.code.size() > elf_payload_bytes, "linked ELF output exceeds the initialized payload size");
+                Check(native::validate_native_parcel_elf(program.code, program.module_name,
                       program.architecture).has_value(), "linked ELF passes pre-load validation");
-                Check(!backend::android17::os::detail::validate_native_parcel_elf(program.code, "incorrect.so",
+                Check(!native::validate_native_parcel_elf(program.code, "incorrect.so",
                       program.architecture), "reject incorrect module identity");
-                backend::android17::os::detail::MappedNativeParcelProgram loaded;
-                Check(loaded.Load(program, &error),
-                      "small ELF protection ranges load on the current kernel: " + error);
+                native::MappedNativeParcelProgram loaded;
+                const bool loaded_ok = loaded.Load(program, &error);
+                Check(loaded_ok, "large ELF protection ranges load on the current kernel: " + error);
+                if (loaded_ok)
+                    Check(loaded.entry() && loaded.entry()(nullptr, nullptr, nullptr) ==
+                              static_cast<std::int32_t>(native::NativeParcelStatus::Complete),
+                          "loaded ELF executes and reads both ends of its initialized payload");
             }
         }
     }
     pp::Program recovery{"After.failed.link", 1, {Ins(pp::Op::Halt)}};
-    backend::android17::os::detail::NativeParcelProgram recovered;
-    Check(backend::android17::os::detail::CompileNativeParcel(recovery, &recovered, &error),
+    native::NativeParcelProgram recovered;
+    Check(native::CompileNativeParcel(recovery, &recovered, &error),
           "embedded linker remains usable after an ordinary unresolved-symbol error: " + error);
+
+    if (control_object.empty()) return;
+    auto padded_object = control_object;
+    padded_object.resize(padded_object.size() + elf_input_padding_bytes);
+    const std::vector<std::uint8_t> malformed_object(padded_object.size(), malformed_object_value);
+    const auto before = process_resources();
+    Check(before.has_value(), "can count descriptors and threads before repeated native links");
+    for (std::size_t iteration = 0; iteration < link_reuse_iterations; ++iteration) {
+        {
+            auto failed = control_program();
+            error.clear();
+            const bool accepted = native::LinkNativeParcelObject(malformed_object, &failed, &error);
+            Check(!accepted && !error.empty(), "large malformed input produces an ordinary linker diagnostic");
+            Check(failed.code.empty(), "large malformed input cannot publish a partial ELF");
+        }
+        {
+            auto program = control_program();
+            error.clear();
+            const bool accepted = native::LinkNativeParcelObject(padded_object, &program, &error);
+            Check(accepted, "linker accepts a padded real object after large malformed input: " + error);
+            Check(accepted && program.code.size() > elf_payload_bytes,
+                  "reused linker preserves the full large ELF output");
+        }
+        const auto after = before ? settled_resources(*before) : process_resources();
+        Check(after.has_value(), "can count descriptors and threads after repeated native links");
+        if (before && after) {
+            Check(after->descriptors == before->descriptors, "successful and failed native links leak no descriptors");
+            Check(after->threads == before->threads, "successful and failed native links leave no worker threads");
+        }
+    }
+    descriptor_exhaustion(padded_object);
 }
 }  // namespace
 
 int main() {
-    ConditionalLayout(); LoopAndBudget(); ArithmeticAndChecks(); WireHelpers(); BooleanMarkers(); ElfLinkBoundary();
+    ConditionalLayout(); LoopAndBudget(); ArithmeticAndChecks(); WireHelpers(); BooleanMarkers(); elf_link_boundary();
     backend::android17::os::detail::NativeParcelProgram unchanged;
     unchanged.name = "unchanged";
     std::string error;
