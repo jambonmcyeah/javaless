@@ -78,11 +78,11 @@ public:
         if (on_draw_hook) { on_draw_hook(); }
         return record("draw");
     }
-    [[nodiscard]] Result<bool> on_input(const view::InputEvent&) override {
+    [[nodiscard]] Result<bool> on_input(const view::InputEvent&) noexcept override {
         calls.emplace_back("input");
         return true;
     }
-    [[nodiscard]] Result<bool> on_back() override {
+    [[nodiscard]] Result<bool> on_back() noexcept override {
         calls.emplace_back("back");
         return true;
     }

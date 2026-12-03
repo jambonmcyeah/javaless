@@ -6,14 +6,14 @@
 namespace sdk::app {
 namespace {
 
-[[nodiscard]] std::unexpected<core::Error> invalid(std::string message) {
+[[nodiscard]] std::unexpected<core::Error> invalid(std::string message) noexcept {
     return std::unexpected(core::Error{core::ErrorCode::invalid_state, std::move(message)});
 }
 
 class CallbackScope {
 public:
     explicit CallbackScope(bool& active) noexcept : active_(active) { active_ = true; }
-    ~CallbackScope() { active_ = false; }
+    ~CallbackScope() noexcept { active_ = false; }
     CallbackScope(const CallbackScope&) = delete;
     CallbackScope& operator=(const CallbackScope&) = delete;
 
@@ -161,7 +161,7 @@ core::Status ActivitySession::draw(graphics::Canvas& canvas) {
     return activity_.on_draw(canvas);
 }
 
-core::Result<bool> ActivitySession::input(const view::InputEvent& event) {
+core::Result<bool> ActivitySession::input(const view::InputEvent& event) noexcept {
     if (active_ || state_ != ActivityState::resumed) {
         return invalid("Input requires a resumed activity without an active callback");
     }
@@ -169,7 +169,7 @@ core::Result<bool> ActivitySession::input(const view::InputEvent& event) {
     return activity_.on_input(event);
 }
 
-core::Result<bool> ActivitySession::back() {
+core::Result<bool> ActivitySession::back() noexcept {
     if (active_ || state_ != ActivityState::resumed) {
         return invalid("Back requires a resumed activity without an active callback");
     }

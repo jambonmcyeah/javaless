@@ -1,6 +1,7 @@
 #pragma once
 
 #include <backend/android17/os/bundle_codec.hpp>
+#include <backend/android17/view/input_channel.hpp>
 #include <backend/ndk/ndk.h>
 #include <core/bundle_data.hpp>
 
@@ -13,6 +14,7 @@ struct Android17Backend final {
     using Audio = ndk::media::Audio;
     using Parcel = ndk::os::Parcel;
     using Bundle = core::BundleData;
+    using InputChannel = view::InputChannel;
     template<contracts::os::ParcelValue Value>
     using ParcelCodec = os::ParcelCodec<Value>;
 };

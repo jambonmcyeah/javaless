@@ -185,8 +185,19 @@ def main() -> int:
             "-o", framework)
         run(framework)
         input_test = output / "input_channel_test"
-        run(*common, "src/backend/android17/view/runtime/input_channel.cpp", "tests/input_channel_test.cpp", "-o", input_test)
+        run(*common, "-I.", '-DJAVALESS_BACKEND_CONFIG="tests/backends/input/config.hpp"',
+            "src/backend/android17/view/runtime/input_channel.cpp", "tests/input_channel_test.cpp", "-o", input_test)
         run(input_test)
+        input_frontend = output / "sdk_input_channel_test"
+        run(*language_flags, "-Iinclude", "-I.", '-DJAVALESS_BACKEND_CONFIG="tests/backends/input_fake/config.hpp"',
+            "tests/sdk_input_channel_test.cpp", "-o", input_frontend)
+        run(input_frontend)
+        input_dispatch = output / "sdk_input_dispatch_test"
+        run(*common, "-I.", '-DJAVALESS_BACKEND_CONFIG="tests/backends/input/config.hpp"',
+            "src/backend/android17/view/runtime/input_channel.cpp",
+            "src/backend/android17/view/runtime/sdk_input.cpp", "src/sdk/app/activity_session.cpp",
+            "tests/sdk_input_dispatch_test.cpp", "-o", input_dispatch)
+        run(input_dispatch)
         input_parcel = output / "input_channel_parcel_test"
         run(*language_flags, "-D__ANDROID__", "-Iinclude", "-Isrc",
             "-Itests/input_channel_ndk", "-Itests/ndk_stub",

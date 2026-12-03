@@ -22,8 +22,10 @@ public:
     [[nodiscard]] virtual core::Status on_stop() { return {}; }
     [[nodiscard]] virtual core::Status on_destroy() { return {}; }
     [[nodiscard]] virtual core::Status on_draw(graphics::Canvas&) { return {}; }
-    [[nodiscard]] virtual core::Result<bool> on_input(const view::InputEvent&) { return false; }
-    [[nodiscard]] virtual core::Result<bool> on_back() { return false; }
+    // Input and Back callbacks return ordinary failures through expected. They
+    // must not throw across the transport's nonthrowing callback boundary.
+    [[nodiscard]] virtual core::Result<bool> on_input(const view::InputEvent&) noexcept { return false; }
+    [[nodiscard]] virtual core::Result<bool> on_back() noexcept { return false; }
 };
 
 // Platform entry point for an app linked with exactly one backend. Takes

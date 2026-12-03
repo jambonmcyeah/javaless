@@ -1,4 +1,4 @@
-#include "backend/android17/view/runtime/input_channel.hpp"
+#include <backend/android17/view/input_channel.hpp>
 
 #include <android/binder_parcel.h>
 
@@ -11,6 +11,8 @@
 #include <utility>
 
 namespace {
+
+using Native = backend::android17::view::InputChannel;
 
 int checks = 0;
 int failures = 0;
@@ -79,17 +81,19 @@ struct SocketPair {
 void rollback_failures() noexcept {
     SocketPair original;
     SocketPair incoming;
-    backend::android17::view::detail::InputChannel channel;
     const auto old_fd = std::exchange(original.fds[1], -1);
-    require(channel.adopt_socket(old_fd, "existing").has_value());
+    auto initial = Native::adopt_socket(old_fd, "existing");
+    require(initial.has_value());
+    auto channel = std::move(*initial);
     descriptor_to_duplicate = incoming.fds[1];
     AIBinder binder;
     const auto reject = [&](AParcel& parcel, const char* message) noexcept {
         last_duplicate = -1;
-        const auto result = channel.read_from_parcel(&parcel);
+        auto result = Native::from_parcel(&parcel);
+        if (result) channel = std::move(*result);
         check(!result, message);
         check(parcel.position == 4, "failed read restores original nonzero Parcel position");
-        check(channel.fd() == old_fd && channel.name() == "existing" && channel.token() == nullptr,
+        check(channel->descriptor() == old_fd && channel->name() == "existing" && channel->token() == nullptr,
               "failed replacement leaves old channel and token unchanged");
         check(binder.references == 1, "failed read releases any temporary Binder reference");
         if (last_duplicate >= 0) {
@@ -143,33 +147,36 @@ void successful_transfer() noexcept {
     descriptor_status = STATUS_OK;
     AIBinder binder;
     auto packet = fixture(&binder);
-    backend::android17::view::detail::InputChannel channel;
-    const auto result = channel.read_from_parcel(&packet);
+    auto result = Native::from_parcel(&packet);
     check(result.has_value(), "complete core creates channel");
-    check(channel.fd() == last_duplicate && channel.name() == "x" && channel.token() == &binder,
+    require(result.has_value());
+    auto channel = std::move(*result);
+    check(channel->descriptor() == last_duplicate && channel->name() == "x" && channel->token() == &binder,
           "successful channel adopts duplicated FD and Binder identity");
     check(packet.position == static_cast<std::int32_t>(packet.bytes.size()), "successful read leaves cursor after framed core");
     check(binder.references == 2, "channel owns exactly the reference returned by NDK");
-    const auto first_adopted = channel.fd();
+    const auto first_adopted = channel->descriptor();
     auto invalid_replacement = fixture(nullptr);
-    const auto failed = channel.read_from_parcel(&invalid_replacement);
-    check(!failed && channel.fd() == first_adopted && channel.token() == &binder &&
+    auto failed = Native::from_parcel(&invalid_replacement);
+    if (failed) channel = std::move(*failed);
+    check(!failed && channel->descriptor() == first_adopted && channel->token() == &binder &&
               binder.references == 2,
           "failed replacement preserves an existing owned Binder token");
     auto replacement = fixture(&binder);
-    const auto replaced = channel.read_from_parcel(&replacement);
-    check(replaced && channel.fd() != first_adopted && channel.token() == &binder &&
+    auto replaced = Native::from_parcel(&replacement);
+    if (replaced) channel = std::move(*replaced);
+    check(replaced && channel->descriptor() != first_adopted && channel->token() == &binder &&
               binder.references == 2,
           "replacement acquires the aliased token before releasing the old reference");
     check(fcntl(first_adopted, F_GETFD) == -1,
           "successful replacement closes the old descriptor after validating the new one");
-    const auto adopted = channel.fd();
+    const auto adopted = channel->descriptor();
     channel.reset();
-    check(binder.references == 1 && channel.token() == nullptr, "reset releases one Binder reference");
+    check(binder.references == 1 && channel->token() == nullptr, "reset releases one Binder reference");
     check(fcntl(adopted, F_GETFD) == -1 && fcntl(incoming.fds[1], F_GETFD) >= 0,
           "reset closes only adopted duplicate, not provider descriptor");
-    const auto null = channel.read_from_parcel(nullptr);
-    check(!null && null.error().code == backend::android17::view::detail::InputErrorCode::parcel_failure(), "null Parcel is typed failure");
+    const auto null = Native::from_parcel(nullptr);
+    check(!null && null.error().code == Native::Status::parcel_failure(), "null Parcel is typed failure");
 }
 
 } // namespace

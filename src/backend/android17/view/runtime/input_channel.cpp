@@ -1,4 +1,4 @@
-#include "backend/android17/view/runtime/input_channel.hpp"
+#include <backend/android17/view/input_channel.hpp>
 
 #if defined(__ANDROID__)
 #include <backend/ndk/os/parcel.hpp>
@@ -6,7 +6,9 @@
 #include <android/binder_parcel.h>
 #endif
 
+#include <array>
 #include <cerrno>
+#include <new>
 #include <cstddef>
 #include <cstring>
 #include <fcntl.h>
@@ -16,8 +18,13 @@
 #include <unistd.h>
 #include <utility>
 
-namespace backend::android17::view::detail {
+namespace backend::android17::view {
 namespace {
+
+using InputError = InputChannel::Error;
+using InputErrorCode = InputChannel::Status;
+template<class T> using InputResult = std::expected<T, InputError>;
+
 
 // Private protocol pinned to android-17.0.0_r1, not an NDK-stable API:
 // frameworks/native/include/input/InputTransport.h
@@ -32,7 +39,6 @@ constexpr std::size_t kMotionPointerSize = 144;
 constexpr uint32_t kMaxPointers = 16;
 constexpr uint32_t kMaxAxes = 30;
 constexpr std::size_t kMaxPacketSize = 2472;
-constexpr std::size_t kDrainBudget = 256;
 
 enum class WireType : uint32_t {
     Key = 0,
@@ -52,17 +58,6 @@ enum class WireType : uint32_t {
 
 [[nodiscard]] std::unexpected<InputError> malformed(std::string detail) noexcept {
     return fail(InputErrorCode::malformed_packet(), std::move(detail));
-}
-
-[[nodiscard]] bool compatible(InputResult<void> result, std::string* error) noexcept {
-    if (result) return true;
-    if (error != nullptr) {
-        *error = result.error().detail;
-        if (result.error().native_status != 0) {
-            *error += " (native status " + std::to_string(result.error().native_status) + ')';
-        }
-    }
-    return false;
 }
 
 uint32_t load32(const uint8_t* data) noexcept {
@@ -132,10 +127,10 @@ unsigned int count_bits(uint64_t bits) noexcept {
 
 } // namespace
 
-InputResult<InputEvent> decode_input_packet(std::span<const uint8_t> bytes) noexcept {
+std::expected<InputChannel::Event, InputChannel::Error> InputChannel::decode_packet(std::span<const uint8_t> bytes) noexcept {
     const auto* packet = bytes.data();
     const auto size = bytes.size();
-    InputEvent event;
+    Event event;
     if (size < kHeaderSize) return malformed("truncated InputTransport header");
     const uint32_t type_value = load32(packet);
     event.seq = load32(packet + 4);
@@ -145,7 +140,7 @@ InputResult<InputEvent> decode_input_packet(std::span<const uint8_t> bytes) noex
     switch (type) {
         case WireType::Key:
             if (auto result = size_is(size, kHeaderSize + 96); !result) return std::unexpected(result.error());
-            event.kind = InputEventKind::Key;
+            event.kind = Kind::key();
             event.event_id = load_signed32(body);
             event.event_time_ns = load_signed64(body + 8);
             event.action = load_signed32(body + 60);
@@ -164,7 +159,7 @@ InputResult<InputEvent> decode_input_packet(std::span<const uint8_t> bytes) noex
             if (auto result = size_is(size, kHeaderSize + kMotionPrefixSize + count * kMotionPointerSize); !result) {
                 return std::unexpected(result.error());
             }
-            event.kind = InputEventKind::Motion;
+            event.kind = Kind::motion();
             event.event_id = load_signed32(body);
             event.event_time_ns = load_signed64(body + 8);
             event.action = load_signed32(body + 60);
@@ -206,16 +201,16 @@ InputResult<InputEvent> decode_input_packet(std::span<const uint8_t> bytes) noex
         case WireType::TouchMode:
             if (auto result = size_is(size, kHeaderSize + 8); !result) return std::unexpected(result.error());
             if (body[4] > 1) return malformed("invalid InputTransport state boolean");
-            event.kind = type == WireType::Focus ? InputEventKind::Focus :
-                          type == WireType::Capture ? InputEventKind::Capture :
-                                                     InputEventKind::TouchMode;
+            event.kind = type == WireType::Focus ? Kind::focus() :
+                          type == WireType::Capture ? Kind::capture() :
+                                                     Kind::touch_mode();
             event.event_id = load_signed32(body);
             event.enabled = body[4] != 0;
             return event;
         case WireType::Drag:
             if (auto result = size_is(size, kHeaderSize + 16); !result) return std::unexpected(result.error());
             if (body[12] > 1) return malformed("invalid InputTransport drag boolean");
-            event.kind = InputEventKind::Drag;
+            event.kind = Kind::drag();
             event.event_id = load_signed32(body);
             event.x = load_float(body + 4);
             event.y = load_float(body + 8);
@@ -228,77 +223,65 @@ InputResult<InputEvent> decode_input_packet(std::span<const uint8_t> bytes) noex
     return fail(InputErrorCode::unsupported_message(), "unsupported InputTransport message type " + std::to_string(type_value));
 }
 
-const char* inputEventName(InputEventKind kind) noexcept {
-    switch (kind) {
-        case InputEventKind::Key: return "key";
-        case InputEventKind::Motion: return "motion";
-        case InputEventKind::Focus: return "focus";
-        case InputEventKind::Capture: return "capture";
-        case InputEventKind::Drag: return "drag";
-        case InputEventKind::TouchMode: return "touch_mode";
-    }
-    return "unknown";
-}
+struct InputChannel::State {
+    struct Delivery {
+        std::uint32_t sequence;
+        std::int64_t consume_time_ns;
+    };
+    int descriptor = -1;
+    AIBinder* token = nullptr;
+    std::string name;
+    std::optional<std::array<std::uint8_t, 24>> pending_ack;
+    std::optional<Delivery> delivery;
 
-InputChannel::~InputChannel() noexcept { reset(); }
-
-InputChannel::InputChannel(InputChannel&& other) noexcept {
-    *this = std::move(other);
-}
-
-InputChannel& InputChannel::operator=(InputChannel&& other) noexcept {
-    if (this != &other) {
-        reset();
-        fd_ = std::exchange(other.fd_, -1);
-        token_ = std::exchange(other.token_, nullptr);
-        name_ = std::move(other.name_);
-        pending_ack_ = std::exchange(other.pending_ack_, std::nullopt);
-    }
-    return *this;
-}
-
-void InputChannel::reset() noexcept {
-    if (auto fd = std::exchange(fd_, -1); fd >= 0) close(fd);
+    ~State() noexcept {
+        if (descriptor >= 0) close(descriptor);
 #if defined(__ANDROID__)
-    if (auto* token = std::exchange(token_, nullptr)) AIBinder_decStrong(token);
+        if (token != nullptr) AIBinder_decStrong(token);
 #endif
-    token_ = nullptr;
-    name_.clear();
-    pending_ack_.reset();
-}
+    }
+};
 
-InputResult<void> InputChannel::adopt_socket(int owned_fd, std::string name) noexcept {
-    if (owned_fd < 0) return fail(InputErrorCode::invalid_channel(), "InputChannel FD is negative");
+bool InputChannel::valid() const noexcept { return state_ != nullptr; }
+int InputChannel::descriptor() const noexcept { return state_ ? state_->descriptor : -1; }
+std::string_view InputChannel::name() const noexcept { return state_ ? std::string_view(state_->name) : std::string_view{}; }
+AIBinder* InputChannel::token() const noexcept { return state_ ? state_->token : nullptr; }
+void InputChannel::release() noexcept { delete std::exchange(state_, nullptr); }
+bool InputChannel::pending_acknowledgement() const noexcept { return state_ && state_->pending_ack.has_value(); }
+
+std::expected<core::owned<InputChannel>, InputChannel::Error> InputChannel::adopt_socket(
+        int owned_fd, std::string name) noexcept {
+    if (owned_fd < 0) return fail(Status::invalid_argument(), "InputChannel FD is negative");
+    struct DescriptorGuard {
+        int fd;
+        ~DescriptorGuard() noexcept { if (fd >= 0) close(fd); }
+    } guard{owned_fd};
     int type = 0;
     socklen_t type_size = sizeof(type);
     sockaddr_storage address{};
     socklen_t address_size = sizeof(address);
     if (getsockopt(owned_fd, SOL_SOCKET, SO_TYPE, &type, &type_size) != 0 ||
         getsockname(owned_fd, reinterpret_cast<sockaddr*>(&address), &address_size) != 0) {
-        const int status = errno;
-        close(owned_fd);
-        return fail(InputErrorCode::socket_failure(), "inspecting InputChannel socket", status);
+        return fail(Status::socket_failure(), "inspecting InputChannel socket", errno);
     }
     if (type != SOCK_SEQPACKET || address.ss_family != AF_UNIX) {
-        close(owned_fd);
-        return fail(InputErrorCode::invalid_channel(), "InputChannel requires AF_UNIX/SOCK_SEQPACKET");
+        return fail(Status::invalid_argument(), "InputChannel requires AF_UNIX/SOCK_SEQPACKET");
     }
     const int flags = fcntl(owned_fd, F_GETFL);
-    const int descriptor_flags = fcntl(owned_fd, F_GETFD);
-    if (flags < 0 || descriptor_flags < 0 ||
-        fcntl(owned_fd, F_SETFL, flags | O_NONBLOCK) != 0 ||
-        fcntl(owned_fd, F_SETFD, descriptor_flags | FD_CLOEXEC) != 0) {
-        const int status = errno;
-        close(owned_fd);
-        return fail(InputErrorCode::socket_failure(), "configuring InputChannel socket", status);
+    if (flags < 0 || fcntl(owned_fd, F_SETFL, flags | O_NONBLOCK) != 0) {
+        return fail(Status::socket_failure(), "configuring InputChannel socket flags", errno);
     }
-    reset();
-    fd_ = owned_fd;
-    name_ = std::move(name);
-    return {};
+    const int descriptor_flags = fcntl(owned_fd, F_GETFD);
+    if (descriptor_flags < 0 || fcntl(owned_fd, F_SETFD, descriptor_flags | FD_CLOEXEC) != 0) {
+        return fail(Status::socket_failure(), "configuring InputChannel socket", errno);
+    }
+    auto* state = new (std::nothrow) State{owned_fd, nullptr, std::move(name), std::nullopt, std::nullopt};
+    if (!state) return fail(Status::allocation_failure(), "allocating InputChannel state", ENOMEM);
+    guard.fd = -1;
+    return core::owned<InputChannel>::adopt(InputChannel{state});
 }
 
-InputResult<void> InputChannel::read_from_parcel(const AParcel* parcel) noexcept {
+std::expected<core::owned<InputChannel>, InputChannel::Error> InputChannel::from_parcel(const AParcel* parcel) noexcept {
 #if defined(__ANDROID__)
     // InputChannel JNI envelope + size-framed InputChannelCore, pinned alongside
     // the socket sources. Only public NDK functions interpret Parcel contents.
@@ -348,83 +331,80 @@ InputResult<void> InputChannel::read_from_parcel(const AParcel* parcel) noexcept
     }
     auto result = adopt_socket(std::exchange(guard.fd, -1), std::move(**channel_name));
     if (!result) return result;
-    token_ = std::exchange(guard.binder, nullptr);
+    result->get().state_->token = std::exchange(guard.binder, nullptr);
     guard.committed = true;
-    return {};
+    return result;
 #else
     (void)parcel;
     return fail(InputErrorCode::parcel_failure(), "InputChannel Parcel decoding requires Android's NDK Binder runtime");
 #endif
 }
 
-InputResult<void> InputChannel::flush_acknowledgement() noexcept {
-    if (!pending_ack_) return {};
+std::expected<bool, InputChannel::Error> InputChannel::flush_acknowledgement() const noexcept {
+    if (!state_) return fail(Status::invalid_state(), "InputChannel is empty");
+    if (!state_->pending_ack) return true;
     ssize_t sent;
     do {
-        sent = send(fd_, pending_ack_->data(), pending_ack_->size(), MSG_DONTWAIT | MSG_NOSIGNAL);
+        sent = send(state_->descriptor, state_->pending_ack->data(), state_->pending_ack->size(),
+                    MSG_DONTWAIT | MSG_NOSIGNAL);
     } while (sent < 0 && errno == EINTR);
     if (sent < 0) {
-        if (errno == EAGAIN || errno == EWOULDBLOCK) return {};
-        return fail(InputErrorCode::socket_failure(), "sending input FINISHED acknowledgement", errno);
+        if (errno == EAGAIN || errno == EWOULDBLOCK) return false;
+        return fail(Status::socket_failure(), "sending input FINISHED acknowledgement", errno);
     }
-    if (sent != static_cast<ssize_t>(pending_ack_->size())) {
-        return fail(InputErrorCode::socket_failure(), "short SOCK_SEQPACKET input acknowledgement");
+    if (sent != static_cast<ssize_t>(state_->pending_ack->size())) {
+        return fail(Status::socket_failure(), "short SOCK_SEQPACKET input acknowledgement");
     }
-    pending_ack_.reset();
+    state_->pending_ack.reset();
+    return true;
+}
+
+std::expected<void, InputChannel::Error> InputChannel::acknowledge(const Event& event, bool handled) const noexcept {
+    if (!state_ || state_->pending_ack || !state_->delivery) {
+        return fail(Status::invalid_state(), "InputChannel has no delivery available to acknowledge");
+    }
+    if (event.seq != state_->delivery->sequence || event.consume_time_ns != state_->delivery->consume_time_ns) {
+        return fail(Status::invalid_argument(), "Acknowledgement does not match the outstanding input delivery");
+    }
+    state_->pending_ack.emplace();
+    store32(state_->pending_ack->data(), static_cast<std::uint32_t>(WireType::Finished));
+    store32(state_->pending_ack->data() + 4, state_->delivery->sequence);
+    (*state_->pending_ack)[8] = handled ? 1 : 0;
+    store64(state_->pending_ack->data() + 16, static_cast<std::uint64_t>(state_->delivery->consume_time_ns));
+    state_->delivery.reset();
+    auto result = flush_acknowledgement();
+    if (!result) return std::unexpected(std::move(result.error()));
     return {};
 }
 
-InputResult<void> InputChannel::drain_events(const Callback& callback) noexcept {
-    if (fd_ < 0) return fail(InputErrorCode::invalid_channel(), "cannot drain an unopened InputChannel");
-    if (auto result = flush_acknowledgement(); !result) return result;
-    if (pending_ack_) return {};
-    for (std::size_t processed = 0; processed < kDrainBudget; ++processed) {
-        std::array<std::uint8_t, kMaxPacketSize> packet{};
-        iovec vector{packet.data(), packet.size()};
-        msghdr message{};
-        message.msg_iov = &vector;
-        message.msg_iovlen = 1;
-        ssize_t received;
-        do {
-            received = recvmsg(fd_, &message, MSG_DONTWAIT | MSG_TRUNC);
-        } while (received < 0 && errno == EINTR);
-        if (received < 0) {
-            if (errno == EAGAIN || errno == EWOULDBLOCK) return {};
-            return fail(InputErrorCode::socket_failure(), "receiving InputTransport message", errno);
-        }
-        if (received == 0) return fail(InputErrorCode::peer_closed(), "InputChannel peer closed the socket");
-        if ((message.msg_flags & (MSG_TRUNC | MSG_CTRUNC)) != 0 ||
+std::expected<std::optional<InputChannel::Event>, InputChannel::Error> InputChannel::receive() const noexcept {
+    if (!state_ || state_->pending_ack || state_->delivery) {
+        return fail(Status::invalid_state(), "InputChannel is empty or has an unacknowledged delivery");
+    }
+    std::array<std::uint8_t, kMaxPacketSize> packet{};
+    iovec vector{packet.data(), packet.size()};
+    msghdr message{};
+    message.msg_iov = &vector;
+    message.msg_iovlen = 1;
+    ssize_t received;
+    do { received = recvmsg(state_->descriptor, &message, MSG_DONTWAIT | MSG_TRUNC); }
+    while (received < 0 && errno == EINTR);
+    if (received < 0) {
+        if (errno == EAGAIN || errno == EWOULDBLOCK) return std::optional<Event>{};
+        return fail(Status::socket_failure(), "receiving InputTransport message", errno);
+    }
+    if (received == 0) return fail(Status::peer_closed(), "InputChannel peer closed the socket");
+    if ((message.msg_flags & (MSG_TRUNC | MSG_CTRUNC)) != 0 ||
             static_cast<std::size_t>(received) > packet.size()) {
-            return malformed("oversized InputTransport packet or unexpected ancillary data");
-        }
-        const auto consume_time = monotonic_time();
-        if (!consume_time) return std::unexpected(consume_time.error());
-        auto event = decode_input_packet({packet.data(), static_cast<std::size_t>(received)});
-        if (!event) return std::unexpected(event.error());
-        event->consume_time_ns = *consume_time;
-        const InputResult<bool> handled = callback ? callback(*event) : InputResult<bool>(false);
-        pending_ack_.emplace();
-        store32(pending_ack_->data(), static_cast<std::uint32_t>(WireType::Finished));
-        store32(pending_ack_->data() + 4, event->seq);
-        (*pending_ack_)[8] = handled && *handled ? 1 : 0;
-        store64(pending_ack_->data() + 16, static_cast<std::uint64_t>(event->consume_time_ns));
-        if (auto result = flush_acknowledgement(); !result) return result;
-        if (!handled) return std::unexpected(handled.error());
-        if (pending_ack_) return {};
+        return malformed("oversized InputTransport packet or unexpected ancillary data");
     }
-    return {};
+    auto consume_time = monotonic_time();
+    if (!consume_time) return std::unexpected(std::move(consume_time.error()));
+    auto event = decode_packet({packet.data(), static_cast<std::size_t>(received)});
+    if (!event) return std::unexpected(std::move(event.error()));
+    event->consume_time_ns = *consume_time;
+    state_->delivery = State::Delivery{event->seq, event->consume_time_ns};
+    return std::optional<Event>{std::move(*event)};
 }
 
-bool InputChannel::readFromParcel(const AParcel* parcel, std::string* error) noexcept {
-    return compatible(read_from_parcel(parcel), error);
-}
-
-bool InputChannel::adoptSocket(int fd, std::string name, std::string* error) noexcept {
-    return compatible(adopt_socket(fd, std::move(name)), error);
-}
-
-bool InputChannel::drain(const Callback& callback, std::string* error) noexcept {
-    return compatible(drain_events(callback), error);
-}
-
-} // namespace backend::android17::view::detail
+} // namespace backend::android17::view

@@ -1,90 +1,138 @@
-# Android 17 input transport
+# Input transport and dispatch
 
-`backend::android17::view::detail::InputChannel` is the private adapter for the
-pinned Android 17 InputTransport socket and InputChannel parcel layout. It uses
-the platform NDK Binder API to receive a socket and its strong Binder token,
-then reads `AF_UNIX` / `SOCK_SEQPACKET` messages without blocking.
+The input component has three separately reviewable layers:
 
-## Failure and ownership contract
+| Layer | Responsibility |
+| --- | --- |
+| `backend/contracts/view/input_channel.hpp` | Portable component, provider, and callback requirements. It declares the exact `Status`, `Error`, and opaque `Event` names and the native operation signatures consumed by the frontend. |
+| `backend/android17/view/input_channel.hpp` | Native Android 17 packet, descriptor, Binder-token, and acknowledgement operations. No application callbacks or SDK lifecycle policy. |
+| `sdk/view/input_channel.hpp` | Selected frontend: validation, dispatch budget, callback invocation, acknowledgement order, and exact multi-domain error propagation. |
 
-The `adopt_socket`, `read_from_parcel`, and `drain_events` operations return
-`std::expected<T, InputError>` and are `noexcept`. The closed `InputErrorCode`
-distinguishes malformed packets, unsupported message directions/types, invalid
-channels, socket failures, peer closure, clock failures, parcel failures, and
-recoverable callback failures. `native_status` preserves the original `errno`
-or NDK `binder_status_t` when one exists. The diagnostic string adds context.
-Unexpected allocation or callback exceptions terminate at the nonthrowing
-boundary; ordinary transport failures return errors.
+The component contract accepts independent providers. It does not infer a
+component's types from incidental fields, import an SDK type, or require an
+unrelated provider component. The frontend's template names that actual
+provider concept. The callback requirement is a nonthrowing invocation returning
+exactly `std::expected<bool, E>` with a nonthrowing movable error type. A plain
+`bool` callback, a potentially throwing callback, and an unspecified empty
+callback are not accepted. An explicit callback returning `false` leaves an
+event unhandled.
 
-`adopt_socket` takes a separate descriptor ownership obligation even if
-validation fails. Do not pass the channel's own borrowed `fd()` back to it.
-The method validates the socket family and type, enables nonblocking mode and
-close-on-exec, and only then replaces the existing channel.
+## Ownership and native operations
 
-`read_from_parcel` starts at the InputChannel's initialized marker; the caller
-consumes an enclosing typed-object marker, if present. The reader bounds the
-name to the size-framed core and requires the pinned layout to end exactly
-after the Binder token. The NDK's returned descriptor and strong Binder reference
-are owned temporarily until validation succeeds. On failure, both temporaries
-are released, the original parcel position is restored, and the old channel
-remains unchanged. This follows the ownership rules for
+Both native and frontend `InputChannel` values are trivial borrowed views.
+Ordinary copies copy identity and never acquire or release it. A
+`core::owned<InputChannel>` owns one release obligation; move and `detach()`
+transfer that obligation, and reset/destruction release it once. Explicit value
+construction wraps a native borrowed view without acquiring ownership.
+
+The Android implementation uses one private state allocation per channel,
+containing its descriptor, Binder token, name, outstanding delivery, and one
+optional acknowledgement. The hot receive/acknowledge path does not allocate on
+success. Callback dispatch is a constrained template call, with no
+`std::function` or backend virtual dispatch.
+
+`adopt_socket` returns an expected owner. It takes a separate descriptor
+ownership obligation even if validation fails; do not pass an existing owner's
+borrowed descriptor back to it. It checks `AF_UNIX` / `SOCK_SEQPACKET` and enables
+nonblocking mode and close-on-exec before returning ownership. State allocation
+failure is reported with the native component's allocation status. Error
+diagnostic strings can allocate; unexpected allocation exceptions terminate at
+the nonthrowing boundary.
+
+The native-only `from_parcel` factory starts at InputChannel's initialized
+marker. Its caller consumes an enclosing typed-object marker, if present. The
+reader bounds the name to the size-framed core and requires the pinned layout
+to end exactly after its Binder token. The NDK-returned descriptor and strong
+Binder reference have temporary owners until validation succeeds. Failure
+releases both and restores the entry cursor, including a nonzero entry
+position. This follows the ownership rules for
 [`AParcel_readParcelFileDescriptor` and `AParcel_readStrongBinder`](https://developer.android.com/ndk/reference/group/ndk-binder).
 
-The object exclusively owns its descriptor and token. Move transfers those
-obligations; reset and destruction release them. The `fd()`, `token()`, and
-`name()` accessors borrow from that ownership. Calls on a channel require
-external serialization. A callback must not destroy, move, reset, or replace
-the channel that is dispatching it.
+Replacement is a caller operation: obtain the new expected owner, check it,
+then move it into the existing owner. The old channel survives every failed
+factory call. Acquiring the new Binder reference before releasing the previous
+owner also handles an aliased token correctly.
 
-## Dispatch and acknowledgments
+Descriptor, token, and name accessors borrow from the owner. Every view and
+borrowed string must expire before its owner is released. Channel operations
+require external thread serialization. A callback must not release, reset,
+detach, or replace the owner that is dispatching it. This is an explicit
+lifetime precondition; a borrowed pointer cannot make use after release safe.
 
-`drain_events` processes at most 256 packets per call. A successful callback
-returns whether the application handled the event. A recoverable callback
-error returns `std::unexpected(InputError{...})`; the event is acknowledged as
-unhandled and the error is returned to the caller. An empty callback also
-leaves events unhandled. Callback arguments are borrowed for that call only.
+## Dispatch and acknowledgements
 
-Each accepted event creates one FINISHED acknowledgment containing its original
-sequence, handled state, and monotonic consumption timestamp. A single optional
-record holds an acknowledgment during socket backpressure. No more events are
-consumed while that record is pending. Poll `POLLOUT` alongside `POLLIN` while
-`wantsWrite()` is true, and call `drain_events` again to retry; this never repeats
-the application callback. A send failure preserves the pending acknowledgment
-and returns its native status. If both the callback and acknowledgment fail,
-the acknowledgment failure is returned because the channel needs attention.
+`drain(callback, max_events)` defaults to 256 events. The frontend rejects an
+empty channel or a zero budget before native I/O. It first retries a pending
+acknowledgement, then repeatedly receives one event, invokes the callback, and
+acknowledges that result. The callback borrows the event only for the invocation.
 
-Malformed and wrong-direction messages fail before application dispatch; they
+A receive returns one event or an empty optional for would-block. A successful
+receive creates one outstanding delivery. Another receive before its
+acknowledgement is rejected, including recursive dispatch from a callback.
+Android acknowledgements must match that delivery's sequence and consumption
+timestamp; a mismatched or repeated acknowledgement cannot retire it. The
+backend never calls application code.
+
+Each accepted event creates one FINISHED record containing its sequence,
+handled state, and monotonic consumption timestamp. A single optional record
+holds it during socket backpressure. No more events are received while it is
+pending. Poll `POLLOUT` alongside `POLLIN` while `pending_acknowledgement()` is
+true, then call `drain` again. This retries the record without repeating its
+callback. A send failure preserves the pending record and native status.
+
+The frontend result has error type `std::variant<Native::Error, E>`. Native
+failure uses index 0; a callback failure uses index 1. Both retain their exact
+types and payloads, even when those types are identical. A callback failure is
+acknowledged as unhandled before it is returned. If acknowledgement also fails,
+the native failure takes precedence. Backpressure itself is not a failure: the
+unhandled acknowledgement remains queued while the callback error is returned.
+
+Malformed and wrong-direction messages fail before application dispatch and
 do not receive a fabricated FINISHED response.
 
-## Compatibility and limits
+## Application integration
 
-The `readFromParcel`, `adoptSocket`, and `drain` wrappers preserve the older
-runtime's boolean/string diagnostic convention while calling the typed
-operations. Existing boolean-returning callbacks convert directly to a
-successful expected result. These wrappers are temporary migration surfaces;
-new adapter code uses the typed operations.
+Android action/flag translation remains in the versioned `sdk_input` adapter.
+Public key and motion actions are closed factory classes. Unsupported actions
+remain unhandled. The public key record preserves its diagnostic native flags
+and separately carries the translated cancellation state.
 
-The existing callback uses `std::function`: its construction may allocate and
-dispatch remains indirect. This compatibility cost is unchanged; a future
-callback-interface change should be coordinated with the runtime caller.
+Shared `sdk/view/input_dispatch.hpp` owns active-state gating and the default
+Back policy. It invokes application input first. An unhandled, uncanceled Back
+key-up invokes Back; unhandled Back calls Context.finish. Expected application
+and service failures are returned unchanged. The runtime consumes the selected
+input frontend and reports its exact native/callback alternatives directly;
+it does not wrap those failures in a new `WireError`.
 
-This change preserves the current event payload and SDK translation. It does
-not complete multi-pointer snapshots, source-dependent coordinate transforms,
-scroll/button delivery, batching, or resampling. Those limitations remain part
-of the input API review. Other legacy Binder/WindowSession/ClientTransaction
-paths still use `WireError` and require a coordinated conversion of their
-callers; this adapter no longer catches those project exceptions.
+The legacy Context.finish implementation still converts its old Binder
+exception path. Its complete replacement belongs to the coordinated static
+Context/lifecycle seam change. The input transport tests do not establish that
+legacy finish transaction's correctness. Other legacy Binder, WindowSession,
+and ClientTransaction paths also retain `WireError` debt outside this component.
 
-## Evidence
+## Evidence and current limits
 
-The socket fixture uses real host `SOCK_SEQPACKET` sockets and independently
-constructed source-pinned packets. It covers malformed and truncated packets,
-typed callback and socket failures, exact FINISHED records, ownership transfer,
-and nonblocking acknowledgment retries. The parcel fixture injects NDK-shaped
-descriptor reads and tracks Binder references to verify staged ownership,
-rollback, failed replacement, and aliased-token replacement. Its fake descriptor
-slot is deliberately not an Android ParcelFileDescriptor wire implementation.
+The independent fake provider exercises frontend validation, selected error
+identity, duplicate variant alternatives, native/callback ordering, budgets,
+pending acknowledgements, and acknowledgement-error precedence. Negative
+fixtures reject missing component types, potentially throwing operations,
+wrong result shapes, and potentially throwing callback-error moves.
 
-The host fixtures validate these adapter contracts. A compile check with genuine
-NDK headers checks the Android-facing declarations. APK integration runs in
-GitHub CI; these checks do not establish behavior on a new Android device.
+Real host `SOCK_SEQPACKET` fixtures independently construct source-pinned
+packets. They cover every truncated key/motion prefix, malformed events, native
+and application failures, exact FINISHED records, ownership transfer,
+backpressure, recursive receive, and mismatched/repeated acknowledgements.
+The Parcel fixture injects NDK-shaped descriptor reads and tracks Binder
+references to check rollback and owner replacement. Its fake descriptor slot
+is deliberately not an Android ParcelFileDescriptor wire implementation.
+The application fixture sends real socket events through the selected frontend,
+SDK session and default Back policy, including returned failures and retry.
+
+Genuine NDK compilation checks the Android declarations and runtime caller
+integration. APK builds run in GitHub CI. Host fixtures and compilation do not
+establish behavior on a new Android device.
+
+The payload remains limited to the current primary-pointer frontend. Complete
+pointer snapshots/history/device data, source-dependent coordinate transforms,
+scroll/button delivery, batching, and resampling are still required by the
+SDL3 port scope; this transport seam does not claim those APIs are implemented.

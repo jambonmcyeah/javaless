@@ -243,7 +243,9 @@ bool WindowSession::create(backend::android17::os::detail::PlatformBinder& platf
     const int32_t result = r.i32();
     if (result < 0) throw backend::android17::os::detail::WireError("addToDisplay rejected window, result=" + std::to_string(result));
     if (!r.boolean()) throw backend::android17::os::detail::WireError("addToDisplay returned null InputChannel");
-    if (!input_.readFromParcel(r.parcel(), error)) return false;
+    auto input = InputChannel::from_parcel(r.parcel());
+    if (!input) { *error = input.error().detail; return false; }
+    input_ = std::move(*input);
     if (!r.boolean()) throw backend::android17::os::detail::WireError("addToDisplay returned null WindowRelayoutResult");
     const Layout layout = readLayout(r);
     if (layout.frame.right > layout.frame.left && layout.frame.bottom > layout.frame.top) frame_ = layout.frame;
@@ -256,7 +258,7 @@ bool WindowSession::create(backend::android17::os::detail::PlatformBinder& platf
     backend::android17::os::detail::writeInt(back.input(), 0);  // isAnimationCallback=false.
     backend::android17::os::detail::writeInt(back.input(), 0);  // OVERRIDE_UNDEFINED.
     back.transact(backend::android17::os::detail::FrameworkCode(backend::android17::os::detail::FrameworkMethod::WindowSessionSetOnBackInvokedCallbackInfo), true);
-    EXECAPP_INFO("event=window_added display=%d result=%d input_fd=%d", launch.display_id, result, input_.fd());
+    EXECAPP_INFO("event=window_added display=%d result=%d input_fd=%d", launch.display_id, result, input_->descriptor());
     return relayout(true, error);
   } catch (const std::exception& e) { *error = e.what(); return false; }
 }

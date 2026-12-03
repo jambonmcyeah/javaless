@@ -268,6 +268,64 @@ cc_library(
 )
 
 cc_library(
+    name = "sdk_input_channel",
+    hdrs = ["include/sdk/view/input_channel.hpp"],
+    strip_include_prefix = "include",
+    deps = [":backend_contracts"],
+)
+
+cc_library(
+    name = "android17_input",
+    srcs = ["src/backend/android17/view/runtime/input_channel.cpp"],
+    hdrs = ["include/backend/android17/view/input_channel.hpp"],
+    strip_include_prefix = "include",
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
+    deps = [":backend_contracts", ":ndk_parcel"],
+    linkopts = ["-lbinder_ndk"],
+    target_compatible_with = ["@platforms//os:android"],
+)
+
+cc_test(
+    name = "sdk_input_channel_test",
+    srcs = ["tests/sdk_input_channel_test.cpp", "tests/backends/input_fake/config.hpp"],
+    local_defines = ['JAVALESS_BACKEND_CONFIG=\\"tests/backends/input_fake/config.hpp\\"'],
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
+    deps = [":sdk_input_channel"],
+)
+
+cc_test(
+    name = "input_channel_test",
+    srcs = [
+        "tests/input_channel_test.cpp",
+        "tests/backends/input/config.hpp",
+        "src/backend/android17/view/runtime/input_channel.cpp",
+        "include/backend/android17/view/input_channel.hpp",
+    ],
+    includes = ["include"],
+    local_defines = ['JAVALESS_BACKEND_CONFIG=\\"tests/backends/input/config.hpp\\"'],
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
+    deps = [":sdk_input_channel"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+cc_test(
+    name = "sdk_input_dispatch_test",
+    srcs = [
+        "tests/sdk_input_dispatch_test.cpp",
+        "tests/backends/input/config.hpp",
+        "src/backend/android17/view/runtime/input_channel.cpp",
+        "src/backend/android17/view/runtime/sdk_input.cpp",
+        "src/backend/android17/view/runtime/sdk_input.hpp",
+        "include/backend/android17/view/input_channel.hpp",
+    ],
+    includes = ["include", "src"],
+    local_defines = ['JAVALESS_BACKEND_CONFIG=\\"tests/backends/input/config.hpp\\"'],
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
+    deps = [":sdk", ":sdk_input_channel"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+cc_library(
     name = "sdk",
     srcs = glob(["src/sdk/**/*.cpp"]),
     hdrs = glob(["include/sdk/**/*.hpp"], exclude = [
@@ -275,6 +333,7 @@ cc_library(
         "include/sdk/os/bundle.hpp",
         "include/sdk/hardware/**",
         "include/sdk/media/audio.hpp",
+        "include/sdk/view/input_channel.hpp",
     ]),
     strip_include_prefix = "include",
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
@@ -349,7 +408,7 @@ cc_library(
     name = "android17_backend",
     hdrs = ["include/backend/android17/android17.h"],
     strip_include_prefix = "include",
-    deps = [":ndk_backend", ":android17_parcel_codecs"],
+    deps = [":ndk_backend", ":android17_parcel_codecs", ":android17_input"],
     target_compatible_with = ["@platforms//os:android"],
 )
 
@@ -385,6 +444,7 @@ cc_test(
         "include/backend/ndk/os/parcel.hpp",
         "include/backend/android17/android17.h",
         "include/backend/android17/os/bundle_codec.hpp",
+        "include/backend/android17/view/input_channel.hpp",
     ],
     includes = ["include", "tests/aaudio_stub", "tests/ndk_host", "tests/ndk_stub"],
     local_defines = ['JAVALESS_BACKEND_CONFIG=\\"tests/backends/composition/config.hpp\\"'],
@@ -604,7 +664,6 @@ cc_library(
         "src/backend/android17/app/runtime/client_transaction.cpp",
         "src/backend/android17/app/runtime/framework_calls.cpp",
         "src/backend/android17/graphics/runtime/graphics_bridge.cpp",
-        "src/backend/android17/view/runtime/input_channel.cpp",
         "src/backend/android17/app/runtime/main.cpp",
         "src/backend/android17/os/runtime/platform_binder.cpp",
         "src/backend/android17/view/runtime/sdk_input.cpp",
@@ -612,7 +671,8 @@ cc_library(
         "src/backend/android17/view/runtime/window_session.cpp",
     ],
     copts = _BACKEND_COPTS,
-    deps = [":android17_wire", ":android17_aidl", ":sdk", ":ndk", ":ndk_parcel"],
+    local_defines = ['JAVALESS_BACKEND_CONFIG=\\"backend/android17/app/runtime/backend_config.hpp\\"'],
+    deps = [":android17_wire", ":android17_aidl", ":android17_backend", ":sdk", ":sdk_input_channel"],
     visibility = ["//visibility:private"],
 )
 
