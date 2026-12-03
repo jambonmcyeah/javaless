@@ -58,17 +58,16 @@ def main() -> int:
         language_flags = [compiler, "-std=c++2c", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-pedantic",
                           "-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=3"]
         ndk_reader_sources = ["src/platform/ndk/parcel.cpp", "src/platform/ndk/parcel_arrays.cpp"]
-        ndk_reader_test = output / "ndk_parcel_test"
-        run(*language_flags, "-Iinclude", "-Itests/ndk_host", *binder_includes, *binder_defines,
-            *ndk_reader_sources, "tests/ndk_host/binder_parcel.cpp", "tests/ndk_parcel_test.cpp",
-            *binder_links, "-o", ndk_reader_test)
-        run(ndk_reader_test)
-        parcel_frontend_test = output / "parcel_frontend_test"
-        run(*language_flags, "-I.", '-DJAVALESS_BACKEND_CONFIG="tests/backends/parcel/config.hpp"',
-            "-Iinclude", "-Itests/ndk_host", *binder_includes, *binder_defines,
-            *ndk_reader_sources, "tests/ndk_host/binder_parcel.cpp", "tests/parcel_frontend_test.cpp",
-            *binder_links, "-o", parcel_frontend_test)
-        run(parcel_frontend_test)
+        for test in ("ndk_parcel_test", "ndk_parcel_arrays_test", "parcel_frontend_test", "parcel_codec_test",
+                     "android17_bundle_codec_test"):
+            selected = "android17_bundle" if test == "android17_bundle_codec_test" else "parcel"
+            codec_sources = [BACKEND + "/parcel/bundle_codec.cpp"] if selected == "android17_bundle" else []
+            executable = output / test
+            run(*language_flags, "-I.", f'-DJAVALESS_BACKEND_CONFIG="tests/backends/{selected}/config.hpp"',
+                "-Iinclude", "-I" + BACKEND, "-Itests/ndk_host", *binder_includes, *binder_defines,
+                *ndk_reader_sources, *codec_sources, "tests/ndk_host/binder_parcel.cpp", f"tests/{test}.cpp",
+                *binder_links, "-o", executable)
+            run(executable)
         # Portable and stable-NDK tests cannot include Android-version internals.
         owned_test = output / "owned_test"
         run(*language_flags, "-Iinclude", "tests/owned_test.cpp", "-o", owned_test)
