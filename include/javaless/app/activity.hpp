@@ -1,5 +1,6 @@
 #pragma once
 
+#include <javaless/backend/backend.hpp>
 #include <javaless/content/context.hpp>
 #include <javaless/graphics/extent.hpp>
 #include <javaless/view/input_event.hpp>
@@ -14,7 +15,8 @@ namespace jl::app {
 // All callbacks run serially on the application's thread. Pixel/input borrows
 // are valid until the callback returns. A failed callback leaves that lifecycle
 // step incomplete and must be reported instead of acknowledged as successful.
-template<backend::ContextBackend T = Backend>
+template<backend::Backend T = DefaultBackend>
+    requires backend::Context<T>
 class Activity {
 public:
     virtual ~Activity() noexcept = default;
@@ -35,7 +37,7 @@ public:
     [[nodiscard]] virtual Result<bool, Error<T>> on_back() noexcept { return false; }
 };
 
-// The executable supplies exactly one entry implementation for Backend.
+// The executable supplies exactly one entry implementation for DefaultBackend.
 [[nodiscard]] int run(int argc, char** argv, std::unique_ptr<Activity<>> activity) noexcept;
 
 } // namespace jl::app

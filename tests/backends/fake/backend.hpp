@@ -1,6 +1,6 @@
 #pragma once
 
-#include <javaless/backend/contracts.hpp>
+#include <javaless/backend/backend.hpp>
 
 #include <optional>
 #include <utility>
@@ -20,9 +20,10 @@ struct State final {
     std::optional<Types::Error> finish_error;
 };
 
-struct Backend : Types {
+struct Provider : Types {
     using State = fake::State;
-    inline static constexpr auto kind = backend::Kind::test;
+    using HardwareBuffer = void;
+    using Parcel = void;
 
     [[nodiscard]] static Extent extent(ref<const State> state) noexcept { return state->extent; }
     [[nodiscard]] static std::string_view package_name(ref<const State> state) noexcept {
@@ -51,6 +52,6 @@ struct Backend : Types {
     }
 };
 
-static_assert(backend::ContextBackend<Backend>);
+static_assert(backend::Backend<Provider>);
 
 } // namespace jl::testing::fake

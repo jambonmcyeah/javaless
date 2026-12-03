@@ -1,6 +1,7 @@
 #pragma once
 
 #include <javaless/core/build.hpp>
+#include <javaless/core/domain.hpp>
 
 #include <array>
 #include <cstdint>
@@ -11,17 +12,6 @@
 #include <utility>
 
 namespace jl::semantic {
-
-// Domain tags generate different C++ types from one semantic definition. The
-// implicit enum ordinals are an implementation detail, not a numeric SDK ABI.
-template<class Provider>
-struct FrontendDomain {};
-
-template<class Domain>
-inline constexpr bool is_frontend_domain = false;
-
-template<class Provider>
-inline constexpr bool is_frontend_domain<FrontendDomain<Provider>> = true;
 
 namespace detail {
 struct ErrorCodeAccess;

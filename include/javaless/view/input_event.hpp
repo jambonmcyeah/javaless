@@ -1,5 +1,6 @@
 #pragma once
 
+#include <javaless/backend/backend.hpp>
 #include <javaless/backend/selected.hpp>
 
 #include <cstdint>
@@ -7,20 +8,20 @@
 
 namespace jl::view {
 
-template<class T>
+template<backend::Backend T = DefaultBackend>
 struct InputActions {
     enum class Key { down, up };
     enum class Motion { down, up, move, cancel, pointer_down, pointer_up, hover };
 };
 
-template<class T = Backend>
+template<backend::Backend T = DefaultBackend>
 using KeyAction = typename InputActions<T>::Key;
-template<class T = Backend>
+template<backend::Backend T = DefaultBackend>
 using MotionAction = typename InputActions<T>::Motion;
 
 // Key codes currently retain Android's public key-code values. Timestamps are
 // nanoseconds on the platform's monotonic input-event clock, not wall time.
-template<class T = Backend>
+template<backend::Backend T = DefaultBackend>
 struct KeyEvent {
     KeyAction<T> action;
     std::int32_t key_code;
@@ -31,7 +32,7 @@ struct KeyEvent {
 
 // The software demo backend currently exposes the primary pointer only. Full
 // pointer/history/device data remains a requirement in docs/SDL3_PORT.md.
-template<class T = Backend>
+template<backend::Backend T = DefaultBackend>
 struct MotionEvent {
     MotionAction<T> action;
     float x;
@@ -40,20 +41,20 @@ struct MotionEvent {
     std::int64_t event_time_ns;
 };
 
-template<class T = Backend>
+template<backend::Backend T = DefaultBackend>
 struct FocusEvent { bool focused; };
-template<class T = Backend>
+template<backend::Backend T = DefaultBackend>
 struct TouchModeEvent { bool enabled; };
-template<class T = Backend>
+template<backend::Backend T = DefaultBackend>
 struct CaptureEvent { bool enabled; };
-template<class T = Backend>
+template<backend::Backend T = DefaultBackend>
 struct DragEvent {
     float x;
     float y;
     bool exiting;
 };
 
-template<class T = Backend>
+template<backend::Backend T = DefaultBackend>
 using InputEvent = std::variant<KeyEvent<T>, MotionEvent<T>, FocusEvent<T>, TouchModeEvent<T>,
                                 CaptureEvent<T>, DragEvent<T>>;
 

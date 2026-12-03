@@ -1,19 +1,21 @@
 #pragma once
 
+#include <javaless/backend/backend.hpp>
 #include <javaless/app/activity.hpp>
 
 namespace jl::app {
 
-template<class T>
+template<backend::Backend T = DefaultBackend>
 struct ActivityStates {
     enum class State { constructed, created, started, resumed, paused, stopped, destroyed };
 };
-template<class T = Backend>
+template<backend::Backend T = DefaultBackend>
 using ActivityState = typename ActivityStates<T>::State;
 
 // Platform-independent lifecycle sequencing. Activity and Context must outlive
 // the session. Callers serialize access; callback re-entry is rejected.
-template<backend::ContextBackend T = Backend>
+template<backend::Backend T = DefaultBackend>
+    requires backend::Context<T>
 class ActivitySession {
 public:
     ActivitySession(ref<Activity<T>> activity, ref<content::Context<T>> context) noexcept
@@ -48,7 +50,7 @@ private:
 
 namespace detail {
 
-template<class T>
+template<backend::Backend T>
 [[nodiscard]] inline std::unexpected<Error<T>> invalid(std::string message) noexcept {
     return std::unexpected(Error<T>{ErrorCode<T>::invalid_state(), std::move(message)});
 }
@@ -66,7 +68,8 @@ private:
 
 } // namespace detail
 
-template<backend::ContextBackend T>
+template<backend::Backend T>
+    requires backend::Context<T>
 Status<T> ActivitySession<T>::create() noexcept {
     if (active_ || state_ != ActivityState<T>::constructed) {
         return detail::invalid<T>("Activity creation requires a new session without an active callback");
@@ -79,7 +82,8 @@ Status<T> ActivitySession<T>::create() noexcept {
     return {};
 }
 
-template<backend::ContextBackend T>
+template<backend::Backend T>
+    requires backend::Context<T>
 Status<T> ActivitySession<T>::start_impl() noexcept {
     if (state_ == ActivityState<T>::started) {
         return {};
@@ -94,7 +98,8 @@ Status<T> ActivitySession<T>::start_impl() noexcept {
     return {};
 }
 
-template<backend::ContextBackend T>
+template<backend::Backend T>
+    requires backend::Context<T>
 Status<T> ActivitySession<T>::start() noexcept {
     if (active_) {
         return detail::invalid<T>("Lifecycle callback re-entry is not allowed");
@@ -103,7 +108,8 @@ Status<T> ActivitySession<T>::start() noexcept {
     return start_impl();
 }
 
-template<backend::ContextBackend T>
+template<backend::Backend T>
+    requires backend::Context<T>
 Status<T> ActivitySession<T>::resume() noexcept {
     if (active_) {
         return detail::invalid<T>("Lifecycle callback re-entry is not allowed");
@@ -127,7 +133,8 @@ Status<T> ActivitySession<T>::resume() noexcept {
     return {};
 }
 
-template<backend::ContextBackend T>
+template<backend::Backend T>
+    requires backend::Context<T>
 Status<T> ActivitySession<T>::pause_impl() noexcept {
     if (state_ == ActivityState<T>::paused) {
         return {};
@@ -142,7 +149,8 @@ Status<T> ActivitySession<T>::pause_impl() noexcept {
     return {};
 }
 
-template<backend::ContextBackend T>
+template<backend::Backend T>
+    requires backend::Context<T>
 Status<T> ActivitySession<T>::pause() noexcept {
     if (active_) {
         return detail::invalid<T>("Lifecycle callback re-entry is not allowed");
@@ -151,7 +159,8 @@ Status<T> ActivitySession<T>::pause() noexcept {
     return pause_impl();
 }
 
-template<backend::ContextBackend T>
+template<backend::Backend T>
+    requires backend::Context<T>
 Status<T> ActivitySession<T>::stop_impl() noexcept {
     if (state_ == ActivityState<T>::stopped) {
         return {};
@@ -171,7 +180,8 @@ Status<T> ActivitySession<T>::stop_impl() noexcept {
     return {};
 }
 
-template<backend::ContextBackend T>
+template<backend::Backend T>
+    requires backend::Context<T>
 Status<T> ActivitySession<T>::stop() noexcept {
     if (active_) {
         return detail::invalid<T>("Lifecycle callback re-entry is not allowed");
@@ -180,7 +190,8 @@ Status<T> ActivitySession<T>::stop() noexcept {
     return stop_impl();
 }
 
-template<backend::ContextBackend T>
+template<backend::Backend T>
+    requires backend::Context<T>
 Status<T> ActivitySession<T>::destroy() noexcept {
     if (active_) {
         return detail::invalid<T>("Lifecycle callback re-entry is not allowed");
@@ -204,7 +215,8 @@ Status<T> ActivitySession<T>::destroy() noexcept {
     return {};
 }
 
-template<backend::ContextBackend T>
+template<backend::Backend T>
+    requires backend::Context<T>
 Status<T> ActivitySession<T>::draw(std::span<std::byte> pixels, graphics::Extent<T> extent,
                                      std::size_t stride_bytes) noexcept {
     if (active_ || state_ == ActivityState<T>::constructed || state_ == ActivityState<T>::stopped ||
@@ -215,7 +227,8 @@ Status<T> ActivitySession<T>::draw(std::span<std::byte> pixels, graphics::Extent
     return activity_->on_draw(pixels, extent, stride_bytes);
 }
 
-template<backend::ContextBackend T>
+template<backend::Backend T>
+    requires backend::Context<T>
 Result<bool, Error<T>> ActivitySession<T>::input(ref<const view::InputEvent<T>> event) noexcept {
     if (active_ || state_ != ActivityState<T>::resumed) {
         return detail::invalid<T>("Input requires a resumed activity without an active callback");
@@ -224,7 +237,8 @@ Result<bool, Error<T>> ActivitySession<T>::input(ref<const view::InputEvent<T>> 
     return activity_->on_input(event);
 }
 
-template<backend::ContextBackend T>
+template<backend::Backend T>
+    requires backend::Context<T>
 Result<bool, Error<T>> ActivitySession<T>::back() noexcept {
     if (active_ || state_ != ActivityState<T>::resumed) {
         return detail::invalid<T>("Back requires a resumed activity without an active callback");

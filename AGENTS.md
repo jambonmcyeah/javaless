@@ -33,12 +33,16 @@
   **backend code**. Private framework protocols, discovery, and adaptation are
   Android-version-specific backend code. Implement Android 17 only for now;
   later versions must reuse the frontend through the same documented concepts.
-- Public frontend types are templates with a default `T = Backend`. Select the
-  single provider composition for an executable/library through `using Backend
-  = ...` in its shared configuration. `T` means that same composition throughout
-  the API, including resource facades; it must not secretly mean a different
-  component in each namespace. Use compile-time dispatch and inline forwarding,
-  not a runtime backend selector, virtual backend interface, or function table.
+- Public frontend types use `template<backend::Backend T = DefaultBackend>`.
+  Select the single provider composition for an executable/library through
+  `using DefaultBackend = ...` in its shared configuration. `T` means that same
+  composition throughout the API, including resource facades. The aggregate
+  `backend::Backend` concept checks every provided component; a `void` component
+  is explicitly unsupported. Each frontend also requires the component it uses.
+  Name component concepts `backend::Context`, `backend::HardwareBuffer`,
+  `backend::Parcel`, and so on; place implementations in their own namespaces.
+  Use compile-time dispatch and inline forwarding, not a runtime backend
+  selector, virtual backend interface, or function table.
 - Frontend and backend domain types, including errors, must be distinct. Share
   neutral semantic definitions and derive corresponding values with templates,
   `constexpr`, or `consteval`; do not assign fixed numeric error identities.

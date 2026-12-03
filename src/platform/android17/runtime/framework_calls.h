@@ -23,7 +23,7 @@ void activityTopResumedStateLost(const ndk::SpAIBinder& controller,
 void activityPaused(const ndk::SpAIBinder& controller, const ndk::SpAIBinder& token);
 void activityStopped(const ndk::SpAIBinder& controller, const ndk::SpAIBinder& token);
 void activityDestroyed(const ndk::SpAIBinder& controller, const ndk::SpAIBinder& token);
-[[nodiscard]] Android17Backend::Result<bool> finishActivity(
+[[nodiscard]] jl::backend::android17::Provider::Result<bool> finishActivity(
     const ndk::SpAIBinder& controller, const ndk::SpAIBinder& token,
     int32_t result_code, int32_t finish_task) noexcept;
 ndk::SpAIBinder openWindowSession(const ndk::SpAIBinder& window_manager,

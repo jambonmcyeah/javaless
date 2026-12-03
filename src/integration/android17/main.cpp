@@ -37,6 +37,7 @@
 #include <vector>
 
 namespace execapp {
+namespace android17 = jl::backend::android17;
 namespace {
 
 struct Message {
@@ -57,34 +58,34 @@ class Runtime final {
   Runtime(const LaunchOptions& options, std::unique_ptr<jl::app::Activity<>> activity) noexcept
       : options_(options), wake_fd_(eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)),
         backend_state_(*this, "dev.execapp", {
-            Android17Backend::Capability::activity_lifecycle(),
-            Android17Backend::Capability::software_window(),
-            Android17Backend::Capability::primary_pointer(),
-            Android17Backend::Capability::keyboard()}),
+            android17::Provider::Capability::activity_lifecycle(),
+            android17::Provider::Capability::software_window(),
+            android17::Provider::Capability::primary_pointer(),
+            android17::Provider::Capability::keyboard()}),
         context_(jl::integration::ContextAccess::create<>(backend_state_)),
         activity_(std::move(activity)), activity_session_(*activity_, context_),
         window_([this](ClientEvent event) noexcept {
           Message message{Message::Kind::Window, {}, {}};
           message.events.push_back(std::move(event)); post(std::move(message));
-        }, [this](jl::ref<RgbaFrame> frame) noexcept -> Android17Backend::Status {
+        }, [this](jl::ref<RgbaFrame> frame) noexcept -> android17::Provider::Status {
           redraw_requested_ = false;
           backend_state_.extent = frame->extent;
           // The NDK mapping validates the allocated buffer's bounds and stride.
           // Rendering belongs to the application; this callback only forwards
           // the live mapped storage and translates the two domains' metadata.
-          return jl::semantic::map_status<Android17Domain>(activity_session_.draw(
+          return jl::semantic::map_status<android17::Domain>(activity_session_.draw(
               frame->storage,
-              jl::semantic::map_extent<jl::semantic::FrontendDomain<jl::Backend>>(frame->extent),
+              jl::semantic::map_extent<jl::semantic::FrontendDomain<jl::DefaultBackend>>(frame->extent),
               frame->stride_bytes));
         }) {}
 
-  Android17Backend::Status redraw() noexcept {
+  android17::Provider::Status redraw() noexcept {
     if (std::this_thread::get_id() != application_thread_) {
-      return std::unexpected(Android17Backend::Error{Android17Backend::ErrorCode::invalid_state(),
+      return std::unexpected(android17::Provider::Error{android17::Provider::ErrorCode::invalid_state(),
                                             "Window.redraw must run on the application thread"});
     }
     if (!window_.exists() || activity_session_.state() == jl::app::ActivityState<>::destroyed) {
-      return std::unexpected(Android17Backend::Error{Android17Backend::ErrorCode::invalid_state(),
+      return std::unexpected(android17::Provider::Error{android17::Provider::ErrorCode::invalid_state(),
                                             "Window.redraw requires a live activity window"});
     }
     redraw_requested_ = true;
@@ -92,17 +93,17 @@ class Runtime final {
     return {};
   }
 
-  Android17Backend::Status finish() noexcept {
+  android17::Provider::Status finish() noexcept {
     if (std::this_thread::get_id() != application_thread_ ||
         !controller_.get() || !activity_token_.get()) {
-      return std::unexpected(Android17Backend::Error{Android17Backend::ErrorCode::invalid_state(),
+      return std::unexpected(android17::Provider::Error{android17::Provider::ErrorCode::invalid_state(),
           "Context.finish requires a launched activity on the application thread"});
     }
     auto accepted = framework::finishActivity(controller_, activity_token_, 0, 0);
     if (!accepted) return std::unexpected(std::move(accepted.error()));
     EXECAPP_INFO("event=back_finish accepted=%d", *accepted);
     if (!*accepted) {
-      return std::unexpected(Android17Backend::Error{Android17Backend::ErrorCode::invalid_state(),
+      return std::unexpected(android17::Provider::Error{android17::Provider::ErrorCode::invalid_state(),
                                                     "The framework rejected finishActivity"});
     }
     return {};
@@ -413,7 +414,7 @@ class Runtime final {
   ndk::SpAIBinder manager_;
   ndk::SpAIBinder controller_;
   ndk::SpAIBinder activity_token_;
-  SdkBackendState backend_state_;
+  android17::State backend_state_;
   jl::content::Context<> context_;
   std::unique_ptr<jl::app::Activity<>> activity_;
   jl::app::ActivitySession<> activity_session_;
@@ -430,15 +431,19 @@ class Runtime final {
   bool redraw_requested_ = false;
 };
 
-Android17Backend::Status Android17Backend::redraw(jl::ref<State> state) noexcept {
+}  // namespace execapp
+
+namespace jl::backend::android17 {
+
+Provider::Status Provider::redraw(ref<State> state) noexcept {
   return state->runtime->redraw();
 }
 
-Android17Backend::Status Android17Backend::finish(jl::ref<State> state) noexcept {
+Provider::Status Provider::finish(ref<State> state) noexcept {
   return state->runtime->finish();
 }
 
-}  // namespace execapp
+}  // namespace jl::backend::android17
 
 int jl::app::run(int argc, char** argv, std::unique_ptr<Activity<>> activity) noexcept {
   using namespace execapp;

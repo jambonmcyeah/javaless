@@ -104,13 +104,13 @@ void activityDestroyed(const ndk::SpAIBinder& controller, const ndk::SpAIBinder&
   sendToken(controller, token, FrameworkMethod::ActivityClientControllerActivityDestroyed, true);
 }
 
-Android17Backend::Result<bool> finishActivity(
+jl::backend::android17::Provider::Result<bool> finishActivity(
     const ndk::SpAIBinder& controller, const ndk::SpAIBinder& token,
     int32_t result_code, int32_t finish_task) noexcept {
   const auto failed = [](std::string message, int native_code = 0) noexcept
-      -> Android17Backend::Result<bool> {
-    return std::unexpected(Android17Backend::Error{
-        Android17Backend::ErrorCode::platform_error(), std::move(message), native_code});
+      -> jl::backend::android17::Provider::Result<bool> {
+    return std::unexpected(jl::backend::android17::Provider::Error{
+        jl::backend::android17::Provider::ErrorCode::platform_error(), std::move(message), native_code});
   };
   std::string association_error;
   if (!associateRemote(controller, kActivityClientController, &association_error))
@@ -138,9 +138,9 @@ Android17Backend::Result<bool> finishActivity(
   if (status != STATUS_OK) return failed("finishActivity: reading status failed", status);
   if (!remote.isOk()) {
     const auto code = remote.getExceptionCode() == EX_SECURITY
-        ? Android17Backend::ErrorCode::permission_denied()
-        : Android17Backend::ErrorCode::platform_error();
-    return std::unexpected(Android17Backend::Error{
+        ? jl::backend::android17::Provider::ErrorCode::permission_denied()
+        : jl::backend::android17::Provider::ErrorCode::platform_error();
+    return std::unexpected(jl::backend::android17::Provider::Error{
         code, remote.getDescription(), remote.getExceptionCode()});
   }
   jl::backend::ndk::ParcelReader reply(output.get());

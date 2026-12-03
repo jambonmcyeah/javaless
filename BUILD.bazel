@@ -52,7 +52,7 @@ cc_test(
 )
 
 # Generic templates contain frontend policy. Concrete composition targets below
-# supply one configuration header with the artifact's `using Backend = ...`.
+# supply one configuration header with the artifact's `using DefaultBackend = ...`.
 cc_library(
     name = "sdk",
     srcs = glob(["src/sdk/**/*.cpp"], allow_empty = True),
@@ -84,7 +84,7 @@ cc_library(
     name = "android17_backend",
     hdrs = ["include/javaless/backend/android17/backend.hpp"],
     strip_include_prefix = "include",
-    deps = [":backend_contracts", ":ndk"],
+    deps = [":backend_contracts", ":ndk", ":ndk_parcel"],
     target_compatible_with = ["@platforms//os:android"],
 )
 

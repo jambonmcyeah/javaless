@@ -57,38 +57,83 @@ void check(bool condition, std::string_view description) noexcept {
 
 using TestContext = content::Context<>;
 
-struct MissingFinish : testing::fake::Backend {
+struct MissingFinish : testing::fake::Provider {
     using WrongSignature = void() noexcept;
     [[maybe_unused]] inline static WrongSignature* finish = nullptr;
 };
-struct WrongResult : testing::fake::Backend {
+struct WrongResult : testing::fake::Provider {
     using WrongSignature = bool(ref<State>) noexcept;
     [[maybe_unused]] inline static WrongSignature* redraw = nullptr;
 };
-struct ThrowingOperation : testing::fake::Backend {
+struct ThrowingOperation : testing::fake::Provider {
     // A type-only negative fixture; no project throwing function is implemented.
     using ThrowingSignature = Status(ref<State>);
     [[maybe_unused]] inline static ThrowingSignature* redraw = nullptr;
 };
-struct FrontendDomainBackend : testing::fake::Backend {
-    using Domain = semantic::FrontendDomain<testing::fake::Backend>;
+struct FrontendDomainBackend : testing::fake::Provider {
+    using Domain = semantic::FrontendDomain<testing::fake::Provider>;
 };
-struct OtherProvider : testing::fake::Backend {};
+struct OtherProvider : testing::fake::Provider {};
 
-static_assert(backend::ContextBackend<testing::fake::Backend>);
-static_assert(!backend::ContextBackend<MissingFinish>);
-static_assert(!backend::WindowBackend<WrongResult>);
-static_assert(!backend::WindowBackend<ThrowingOperation>);
-static_assert(!backend::ContextBackend<FrontendDomainBackend>);
-static_assert(!backend::ContextBackend<int>);
+// Aggregate validation must not instantiate a Context for an explicitly
+// unavailable State, and must validate every provided component completely.
+struct UnsupportedComponents {
+    using State = void;
+    using HardwareBuffer = void;
+    using Parcel = void;
+};
+struct MissingComponents { using State = void; };
+struct BadState : UnsupportedComponents { using State = int; };
+struct BadHardwareBuffer : UnsupportedComponents { using HardwareBuffer = int; };
+struct BadParcel : UnsupportedComponents { using Parcel = int; };
+struct ParcelWithoutAdapters final {
+    using Domain = testing::fake::Domain;
+    using Reader = void;
+    using Writer = void;
+    ParcelWithoutAdapters() noexcept = default;
+    ~ParcelWithoutAdapters() noexcept = default;
+    ParcelWithoutAdapters(const ParcelWithoutAdapters&) = delete;
+    ParcelWithoutAdapters& operator=(const ParcelWithoutAdapters&) = delete;
+    ParcelWithoutAdapters(ParcelWithoutAdapters&&) noexcept = default;
+    ParcelWithoutAdapters& operator=(ParcelWithoutAdapters&&) noexcept = default;
+    // Type-only declarations: these fixtures never implement a fake transport.
+    static std::expected<ParcelWithoutAdapters, semantic::ParcelError<Domain>> create() noexcept;
+    static std::expected<ParcelWithoutAdapters, semantic::ParcelError<Domain>> from_bytes(
+        std::span<const std::uint8_t>) noexcept;
+};
+struct IncompleteParcelProvider : UnsupportedComponents { using Parcel = ParcelWithoutAdapters; };
+
+template<class T>
+concept HasFrontendContext = requires { typename content::Context<T>; };
+template<class T>
+concept HasFrontendWindow = requires { typename view::Window<T>; };
+
+static_assert(backend::Backend<testing::fake::Provider>);
+static_assert(backend::Backend<UnsupportedComponents>);
+static_assert(!backend::Backend<MissingComponents>);
+static_assert(!backend::Backend<BadState>);
+static_assert(!backend::Backend<BadHardwareBuffer>);
+static_assert(!backend::Backend<BadParcel>);
+static_assert(backend::Parcel<ParcelWithoutAdapters>);
+static_assert(!backend::ParcelProvider<IncompleteParcelProvider>);
+static_assert(!backend::Backend<IncompleteParcelProvider>);
+static_assert(!HasFrontendContext<UnsupportedComponents>);
+static_assert(!HasFrontendWindow<UnsupportedComponents>);
+
+static_assert(backend::Context<testing::fake::Provider>);
+static_assert(!backend::Context<MissingFinish>);
+static_assert(!backend::Window<WrongResult>);
+static_assert(!backend::Window<ThrowingOperation>);
+static_assert(!backend::Context<FrontendDomainBackend>);
+static_assert(!backend::Context<int>);
 static_assert(!semantic::error_codes_correspond<semantic_test::SwappedErrorDomain,
-                                               semantic::FrontendDomain<Backend>>());
+                                               semantic::FrontendDomain<DefaultBackend>>());
 static_assert(semantic::error_codes_correspond<testing::fake::Domain,
-                                              semantic::FrontendDomain<Backend>>());
+                                              semantic::FrontendDomain<DefaultBackend>>());
 static_assert(semantic::capabilities_correspond<testing::fake::Domain,
-                                               semantic::FrontendDomain<Backend>>());
-static_assert(!std::same_as<Error<>, testing::fake::Backend::Error>);
-static_assert(!std::same_as<ErrorCode<>, testing::fake::Backend::ErrorCode>);
+                                               semantic::FrontendDomain<DefaultBackend>>());
+static_assert(!std::same_as<Error<>, testing::fake::Provider::Error>);
+static_assert(!std::same_as<ErrorCode<>, testing::fake::Provider::ErrorCode>);
 template<class T>
 concept IntegerCastable = requires(T code) { static_cast<int>(code); };
 static_assert(!std::is_enum_v<ErrorCode<>>);
@@ -104,10 +149,10 @@ static_assert(std::is_trivially_copyable_v<os::Capability<>>);
 static_assert(ErrorCode<>::invalid_state() == ErrorCode<>::invalid_state());
 static_assert(ErrorCode<>::invalid_state() != ErrorCode<>::platform_error());
 static_assert(os::Capability<>::vulkan() != os::Capability<>::software_window());
-static_assert(semantic::map_error_code<semantic::FrontendDomain<Backend>, testing::fake::Domain>(
-                  testing::fake::Backend::ErrorCode::platform_error()) == ErrorCode<>::platform_error());
-static_assert(!std::same_as<graphics::Extent<>, testing::fake::Backend::Extent>);
-static_assert(!std::same_as<os::Capabilities<>, testing::fake::Backend::Capabilities>);
+static_assert(semantic::map_error_code<semantic::FrontendDomain<DefaultBackend>, testing::fake::Domain>(
+                  testing::fake::Provider::ErrorCode::platform_error()) == ErrorCode<>::platform_error());
+static_assert(!std::same_as<graphics::Extent<>, testing::fake::Provider::Extent>);
+static_assert(!std::same_as<os::Capabilities<>, testing::fake::Provider::Capabilities>);
 static_assert(!std::same_as<Error<>, Error<OtherProvider>>);
 static_assert(!std::same_as<graphics::Extent<>, graphics::Extent<OtherProvider>>);
 static_assert(!std::same_as<app::Activity<>, app::Activity<OtherProvider>>);
@@ -136,7 +181,7 @@ void static_backend_tests() noexcept {
     check(context.window()->redraw().has_value() && context.finish().has_value() &&
           state.redraw_calls == 1 && state.finish_calls == 1,
           "frontend invokes the selected backend operations directly");
-    using BackendCode = testing::fake::Backend::ErrorCode;
+    using BackendCode = testing::fake::Provider::ErrorCode;
     constexpr std::array pairs{
         std::pair{BackendCode::invalid_argument(), ErrorCode<>::invalid_argument()},
         std::pair{BackendCode::invalid_state(), ErrorCode<>::invalid_state()},
@@ -145,7 +190,7 @@ void static_backend_tests() noexcept {
         std::pair{BackendCode::platform_error(), ErrorCode<>::platform_error()},
     };
     for (const auto& [backend_code, frontend_code] : pairs) {
-        state.redraw_error.emplace(testing::fake::Backend::Error{
+        state.redraw_error.emplace(testing::fake::Provider::Error{
             backend_code, "a backend diagnostic retained across the typed boundary", 73});
         const auto failed = context.window()->redraw();
         check(!failed && failed.error().code == frontend_code &&
@@ -158,7 +203,7 @@ void static_backend_tests() noexcept {
     check(caps.supports(os::Capability<>::vulkan()) &&
           !context.capabilities().supports(os::Capability<>::vulkan()),
           "frontend capability values never alias backend-domain storage");
-    state.capabilities.set(testing::fake::Backend::Capability::software_window());
+    state.capabilities.set(testing::fake::Provider::Capability::software_window());
     check(context.capabilities().supports(os::Capability<>::software_window()),
           "backend capability updates cross the typed boundary");
     auto explicit_context = integration::ContextAccess::create<OtherProvider>(state);

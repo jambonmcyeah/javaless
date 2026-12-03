@@ -1,17 +1,9 @@
 #pragma once
 
-// The artifact selects one composition header. That header includes a provider
-// and declares `namespace jl { using Backend = ...; }`. Generic frontend
-// code never names a concrete implementation or includes its platform headers.
+// This header is the single artifact configuration boundary. Each frontend
+// consumes its own concept, so a Parcel-only provider need not implement Context.
 #ifndef JAVALESS_BACKEND_CONFIG
-#error "Define JAVALESS_BACKEND_CONFIG to the artifact's single backend composition header"
+#error "Define JAVALESS_BACKEND_CONFIG to a header declaring jl::DefaultBackend"
 #else
 #include JAVALESS_BACKEND_CONFIG
-
-#include <javaless/backend/contracts.hpp>
-
-namespace jl {
-static_assert(backend::ContextBackend<Backend>,
-              "The selected Backend does not satisfy the context contract");
-} // namespace jl
 #endif

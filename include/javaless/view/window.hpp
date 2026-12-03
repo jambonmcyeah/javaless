@@ -1,12 +1,13 @@
 #pragma once
 
-#include <javaless/backend/contracts.hpp>
+#include <javaless/backend/backend.hpp>
 #include <javaless/core/error.hpp>
 #include <javaless/core/ref.hpp>
 #include <javaless/graphics/extent.hpp>
 
 namespace jl::content {
-template<backend::ContextBackend T>
+template<backend::Backend T>
+    requires backend::Context<T>
 class Context;
 }
 
@@ -14,7 +15,8 @@ namespace jl::view {
 
 // A borrowed facade. The selected backend state must outlive every copy.
 // Assignment is deleted because ref assignment writes through its binding.
-template<backend::WindowBackend T = Backend>
+template<backend::Backend T = DefaultBackend>
+    requires backend::Window<T>
 class Window final {
 public:
     Window(const Window&) noexcept = default;
@@ -32,7 +34,8 @@ public:
 
 private:
     explicit Window(ref<typename T::State> state) noexcept : state_(state) {}
-    template<backend::ContextBackend U>
+    template<backend::Backend U>
+        requires backend::Context<U>
     friend class content::Context;
     ref<typename T::State> state_;
 };

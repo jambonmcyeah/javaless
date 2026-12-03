@@ -5,10 +5,9 @@
 
 #include <concepts>
 #include <string_view>
+#include <type_traits>
 
 namespace jl::backend {
-
-enum class Kind { android17, jni, test };
 
 template<class DomainTag>
 struct ContextTypes {
@@ -25,26 +24,27 @@ struct ContextTypes {
 
 // State may be incomplete. The exact backend-domain result types and noexcept
 // operations are consumed by the frontend templates, without any vtable.
-template<class Backend>
-concept WindowBackend = requires(ref<typename Backend::State> state,
-                                 ref<const typename Backend::State> constant) {
-    typename Backend::Domain;
-    requires (!semantic::is_frontend_domain<typename Backend::Domain>);
-    { Backend::extent(constant) } noexcept ->
-        std::same_as<semantic::Extent<typename Backend::Domain>>;
-    { Backend::redraw(state) } noexcept ->
-        std::same_as<semantic::Status<typename Backend::Domain>>;
+template<class T>
+concept Window = requires {
+    typename T::State;
+    typename T::Domain;
+    requires (!std::is_void_v<typename T::State>);
+    requires (!semantic::is_frontend_domain<typename T::Domain>);
+} && requires(ref<typename T::State> state, ref<const typename T::State> constant) {
+    { T::extent(constant) } noexcept ->
+        std::same_as<semantic::Extent<typename T::Domain>>;
+    { T::redraw(state) } noexcept ->
+        std::same_as<semantic::Status<typename T::Domain>>;
 };
 
-template<class Backend>
-concept ContextBackend = WindowBackend<Backend> &&
-    requires(ref<typename Backend::State> state,
-             ref<const typename Backend::State> constant) {
-        { Backend::finish(state) } noexcept ->
-            std::same_as<semantic::Status<typename Backend::Domain>>;
-        { Backend::package_name(constant) } noexcept -> std::same_as<std::string_view>;
-        { Backend::capabilities(constant) } noexcept ->
-            std::same_as<semantic::Capabilities<typename Backend::Domain>>;
+template<class T>
+concept Context = Window<T> &&
+    requires(ref<typename T::State> state, ref<const typename T::State> constant) {
+        { T::finish(state) } noexcept ->
+            std::same_as<semantic::Status<typename T::Domain>>;
+        { T::package_name(constant) } noexcept -> std::same_as<std::string_view>;
+        { T::capabilities(constant) } noexcept ->
+            std::same_as<semantic::Capabilities<typename T::Domain>>;
     };
 
 } // namespace jl::backend

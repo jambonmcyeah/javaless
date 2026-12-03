@@ -38,22 +38,23 @@ Bootstrap and post-exec linkage restrictions remain separate requirements in [AR
 
 ## One provider composition per artifact
 
-Every public frontend type uses the same provider parameter, normally written
-`T = Backend`. The artifact selects one C++ configuration header. That header
+Every public frontend type uses the same constrained provider parameter,
+`template<backend::Backend T = DefaultBackend>`. The artifact selects one C++ configuration header. That header
 includes the concrete provider and defines one alias, for example:
 
 ```cpp
 #include <javaless/backend/android17/backend.hpp>
 
 namespace jl {
-using Backend = execapp::Android17Backend;
+using DefaultBackend = backend::android17::Provider;
 }
 ```
 
 The build supplies that header through `JAVALESS_BACKEND_CONFIG`. The generic
 [selection header](../include/javaless/backend/selected.hpp) is the only place
-with an injected include. It validates `ContextBackend<Backend>` before frontend
-templates use the alias. The Android 17 and JNI configuration headers live beside
+with an injected include; it only includes the configuration and imposes no
+context requirement on a resource-only provider. Frontend template constraints
+validate the chosen composition. The Android 17 and JNI configuration headers live beside
 their respective providers. Tests can supply their own explicit configuration.
 
 The build must propagate one configuration consistently to every frontend,
@@ -66,8 +67,11 @@ configuration equality.
 
 `Context<T>`, `Window<T>`, `Activity<T>`, `ActivitySession<T>` and `Extent<T>`
 all take the **provider composition** as `T`. There is no provider object
-stored by a frontend facade. The native hardware-resource contract uses
-the associated `T::HardwareBuffer`, `T::RgbaMapping` and `T::SyncFence` types.
+stored by a frontend facade. The composition declares `State`, `HardwareBuffer`
+and `Parcel`; `void` explicitly means a component is unsupported. Mapping and
+fence types come from `T::HardwareBuffer::Mapping` and
+`T::HardwareBuffer::Fence`. Parcel reader/writer types come from
+`T::Parcel::Reader` and `T::Parcel::Writer`.
 Public frontend resource facades are a separate follow-up; they will use
 this same composition parameter rather than redefine its meaning.
 
@@ -92,10 +96,23 @@ create a local application alias for the complete type.
 
 ## Consumed provider concepts
 
-The declarations in
+The aggregate `backend::Backend<T>` in
+[backend/backend.hpp](../include/javaless/backend/backend.hpp) checks every
+non-void component. Context/window operations are checked when `State` is
+provided; a hardware owner is checked through `HardwareBufferProvider<T>`;
+a Parcel owner and both cursor adapters are checked through `ParcelProvider<T>`.
+An invalid provided component cannot pass because a different component happens
+to work. Each frontend additionally requires the specific component it consumes.
+A provider with `State = void` needs no context methods, and cannot instantiate
+`Context<T>` or `Window<T>`.
+
+The component concepts have names such as `backend::Context`,
+`backend::HardwareBuffer`, and `backend::Parcel`. Concrete implementations live
+in separate namespaces: for example, `backend::ndk::HardwareBuffer` and
+`backend::android17::Provider`. The declarations in
 [backend/contracts.hpp](../include/javaless/backend/contracts.hpp) constrain the
-frontend templates themselves. A provider cannot satisfy them merely by having
-a backend name, kind tag or similarly named methods.
+context and window frontends themselves. Similarly named methods alone do not
+satisfy a contract with different types or exception specifications.
 
 For a provider `P`, let `State = P::State` and `D = P::Domain`. `D` must not be a
 frontend domain. The actual context/window requirements are:
@@ -108,24 +125,27 @@ frontend domain. The actual context/window requirements are:
 | `P::package_name` | `ref<const State>` | `std::string_view` |
 | `P::capabilities` | `ref<const State>` | `semantic::Capabilities<D>` |
 
-Every operation must be `noexcept`. `WindowBackend<P>` checks the window subset;
-`ContextBackend<P>` includes the remaining context operations. The exact result
+Every operation must be `noexcept`. `backend::Window<P>` checks the window subset;
+`backend::Context<P>` includes the remaining context operations. The exact result
 checks reject an accidentally returned frontend `Status<P>` or extent even when
 its fields happen to look the same. State may be incomplete where a declaration
 alone is sufficient; the concept does not require an unnecessary provider
 instance, state allocation or default constructor.
 
-The Android composition separately checks its resource requirements through
+The aggregate checks the Android composition's resource requirements through
 [HardwareBufferProvider](../include/javaless/backend/hardware_buffer_types.hpp).
 They verify the associated owner, mapping and fence types, their compatible
 domains, move/destruction requirements, and the actual allocation, description,
-locking and unlocking signatures. A JNI provider with no hardware component
-does not satisfy this concept. It cannot advertise a nominal hardware component
-that silently returns success.
+locking and unlocking signatures. The JNI composition declares both resource
+components `void`: it satisfies the aggregate and its context contract, while
+hardware and Parcel frontends remain unavailable. Unsupported operations do not
+gain a success-returning implementation merely to satisfy a concept.
 
 Negative compile-time checks in the SDK tests cover missing methods, incorrect
-results, frontend domains in a backend contract and potentially throwing
-operations. Runtime tests exercise the real frontend forwarding as well as the
+results, frontend domains in a backend contract, potentially throwing operations,
+missing composition aliases and malformed non-void components. A Parcel owner
+without its cursor adapters is rejected even when the owner contract alone
+passes. Runtime tests exercise the real frontend forwarding as well as the
 concept declarations.
 
 ## Different domain types, one semantic definition

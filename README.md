@@ -21,8 +21,9 @@ EGL/Vulkan-capable `ANativeWindow` producer.
 
 The repository's required standards are in [AGENTS.md](AGENTS.md) and
 [docs/CODE_STANDARDS.md](docs/CODE_STANDARDS.md). The portable SDK uses
-`jl::*` templates under `include/javaless/`. One `using Backend = ...` selects
-their default provider. Stable NDK wrappers are backend implementations in
+`jl::*` templates under `include/javaless/`. One `using DefaultBackend = ...`
+selects their default provider composition, validated by `jl::backend::Backend`.
+Stable NDK wrappers are backend implementations in
 `include/javaless/backend/ndk/` and `src/platform/ndk/`; Android 17 private framework code
 and source snapshots are isolated under `src/platform/android17/`.
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for dependency and process boundaries.

@@ -86,13 +86,13 @@ using NativeFlag = jl::semantic::HardwareBufferUsageFlag<NativeDomain>;
 template<class T>
 concept IntegerCastable = requires(T value) { static_cast<int>(value); };
 
-static_assert(jl::backend::ContextBackend<Provider>);
-static_assert(!jl::backend::ContextBackend<MissingFinish>);
-static_assert(!jl::backend::WindowBackend<WrongResult>);
-static_assert(!jl::backend::WindowBackend<ThrowingOperation>);
-static_assert(!jl::backend::WindowBackend<WrongErrorDomain>);
-static_assert(!jl::backend::ContextBackend<FrontendDomainBackend>);
-static_assert(!jl::backend::ContextBackend<int>);
+static_assert(jl::backend::Context<Provider>);
+static_assert(!jl::backend::Context<MissingFinish>);
+static_assert(!jl::backend::Window<WrongResult>);
+static_assert(!jl::backend::Window<ThrowingOperation>);
+static_assert(!jl::backend::Window<WrongErrorDomain>);
+static_assert(!jl::backend::Context<FrontendDomainBackend>);
+static_assert(!jl::backend::Context<int>);
 static_assert(!jl::semantic::error_codes_correspond<SwappedErrorDomain, FrontDomain>());
 static_assert(jl::semantic::error_codes_correspond<NativeDomain, FrontDomain>());
 static_assert(jl::semantic::capabilities_correspond<NativeDomain, FrontDomain>());

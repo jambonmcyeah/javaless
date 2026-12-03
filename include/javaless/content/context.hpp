@@ -1,6 +1,6 @@
 #pragma once
 
-#include <javaless/backend/contracts.hpp>
+#include <javaless/backend/backend.hpp>
 #include <javaless/core/error.hpp>
 #include <javaless/core/ref.hpp>
 #include <javaless/os/capabilities.hpp>
@@ -15,7 +15,8 @@ namespace jl::content {
 // Runtime owns the backend state. This facade stores one state borrow inside
 // its window. Returned references and string views must not outlive that state;
 // the window reference must also not outlive this facade.
-template<backend::ContextBackend T = Backend>
+template<backend::Backend T = DefaultBackend>
+    requires backend::Context<T>
 class Context final {
 public:
     Context(const Context&) noexcept = default;

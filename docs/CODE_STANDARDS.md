@@ -27,12 +27,22 @@ exists, expose the native buffer/mapping path and keep any software drawing
 algorithms in application code, outside the SDK.
 
 Frontend domain types are templates with a default provider parameter,
-`template<class T = Backend>`. One common `using Backend = ...` declaration
-selects the provider composition for each executable or library. The meaning of
+`template<backend::Backend T = DefaultBackend>`. One common
+`using DefaultBackend = ...` declaration selects the provider composition for
+each executable or library. The meaning of
 `T` is consistent across `Activity`, `Context`, `Window`, resource facades, and
 their domain values and errors. A resource facade selects its implementation
 through an associated type of that provider. Neutral utilities such as `ref<T>`
 and `Result<Value, ErrorType>` do not acquire an unrelated backend parameter.
+
+The aggregate `backend::Backend` concept validates every provided component.
+Declare `State`, `HardwareBuffer`, and `Parcel` aliases; `void` explicitly marks
+an unsupported component. A frontend additionally requires the component it
+uses. Resource-only providers need no context operations. Derive a mapping and
+fence from the hardware owner, and a reader and writer from the Parcel owner,
+instead of duplicating those aliases on the composition. Component concepts
+have names such as `backend::Context` and `backend::HardwareBuffer`; concrete
+classes live in implementation namespaces such as `backend::ndk`.
 
 Defaults permit `HardwareBuffer<>` without spelling the provider. Class template
 argument deduction may also permit ordinary declarations without `<>`, but

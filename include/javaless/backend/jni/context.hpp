@@ -1,6 +1,6 @@
 #pragma once
 
-#include <javaless/backend/contracts.hpp>
+#include <javaless/backend/backend.hpp>
 
 #include <jni.h>
 
@@ -82,7 +82,8 @@ private:
 // Cached getters inline. JNI work remains in direct out-of-line leaf calls.
 struct Provider : Types {
     using State = jni::State;
-    inline static constexpr auto kind = backend::Kind::jni;
+    using HardwareBuffer = void;
+    using Parcel = void;
 
     [[nodiscard]] [[clang::always_inline]] static inline Extent extent(ref<const State> state) noexcept { return state->extent_; }
     [[nodiscard]] [[clang::always_inline]] static inline std::string_view package_name(ref<const State> state) noexcept {
@@ -96,6 +97,6 @@ struct Provider : Types {
     [[nodiscard]] static Status finish(ref<State> state) noexcept;
 };
 
-static_assert(backend::ContextBackend<Provider>);
+static_assert(backend::Backend<Provider>);
 
 } // namespace jl::backend::jni

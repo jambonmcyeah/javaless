@@ -10,7 +10,7 @@ select this JNI implementation or retain a JVM after execve.
 
 ```cpp
 namespace jl {
-using Backend = backend::jni::Provider;
+using DefaultBackend = backend::jni::Provider;
 }
 ```
 
@@ -20,6 +20,9 @@ and `ActivitySession<>` consume the same provider. Integration creates a
 frontend context with `integration::ContextAccess::create(state)`; applications
 receive `ref<Context<>>` through their activity callback. There is no backend
 vtable, runtime backend selection, or public frontend accessor for backend state.
+The provider satisfies `backend::Backend` and the consumed `backend::Context`
+contract. Its `HardwareBuffer` and `Parcel` aliases are `void`, so frontend
+resource operations are unavailable at compile time through this composition.
 
 ## Implemented calls
 
@@ -65,7 +68,7 @@ provider maps these to its backend `Error`; the inline frontend maps that
 result to the different frontend `Error<T>` type. The neutral semantic code
 factory defines both domains, and a consteval named correspondence check
 permits the direct representation conversion. Code values are made only by
-named `static consteval` factories; their private ordinals are not numeric SDK
+named `static constexpr` factories; their private ordinals are not numeric SDK
 identifiers. Error strings move across the frontend boundary.
 
 Every JNI call that can raise an exception is checked before further work.

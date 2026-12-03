@@ -18,7 +18,7 @@ namespace execapp {
 // owning transfer crosses this contract.
 struct RgbaFrame {
     std::span<std::byte> storage;
-    Android17Backend::Extent extent;
+    jl::backend::android17::Provider::Extent extent;
     std::size_t stride_bytes;
 };
 
@@ -27,7 +27,7 @@ struct RgbaFrame {
 // The caller consumes the outer AIDL typed-object presence marker first.
 class GraphicsBridge {
 public:
-    using DrawFrame = std::function<Android17Backend::Status(jl::ref<RgbaFrame>)>;
+    using DrawFrame = std::function<jl::backend::android17::Provider::Status(jl::ref<RgbaFrame>)>;
 
     GraphicsBridge();
     ~GraphicsBridge();
