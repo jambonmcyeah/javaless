@@ -21,6 +21,7 @@ inline constexpr std::array codec_bridge_symbols{
     std::string_view{"javaless_codec_v1_position"},
     std::string_view{"javaless_codec_v1_seek"},
     std::string_view{"javaless_codec_v1_remaining"},
+    std::string_view{"javaless_codec_v1_step"},
     std::string_view{"javaless_codec_v1_enter"},
     std::string_view{"javaless_codec_v1_leave"},
     std::string_view{"javaless_codec_v1_allocate"},
@@ -57,8 +58,8 @@ inline constexpr std::array codec_bridge_symbols{
     std::string_view{"javaless_codec_v1_write_string_array"},
     std::string_view{"javaless_codec_v1_read_binder"},
     std::string_view{"javaless_codec_v1_write_binder"},
-    std::string_view{"javaless_codec_v1_read_fd"},
-    std::string_view{"javaless_codec_v1_write_fd"},
+    std::string_view{"javaless_codec_v1_read_parcel_fd"},
+    std::string_view{"javaless_codec_v1_write_parcel_fd"},
     std::string_view{"javaless_codec_v1_read_status"},
     std::string_view{"javaless_codec_v1_write_status"},
 };

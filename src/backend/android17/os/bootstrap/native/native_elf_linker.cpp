@@ -318,6 +318,8 @@ std::expected<void, std::string> validate_elf(
     std::span<const std::uint8_t> image, std::string_view expected_name,
     NativeParcelArchitecture architecture, const ElfPolicy& policy) noexcept {
     using namespace llvm::ELF;
+    if (architecture != NativeParcelArchitecture::AArch64 && architecture != NativeParcelArchitecture::X86_64)
+        return failure("unsupported native ELF architecture");
     if (image.empty() || image.size() > kMaxNativeCodeBytes)
         return failure("empty or oversized native ELF image");
     auto object = llvm::object::ELF64LEFile::create(
