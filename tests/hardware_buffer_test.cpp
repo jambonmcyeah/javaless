@@ -140,7 +140,9 @@ Native::Usage cpu_write_usage() noexcept {
     return usage;
 }
 std::expected<core::owned<Native::Buffer>, Native::Status> native_allocation() noexcept {
-    return Native::Buffer::allocate(3, 2, 1, Native::Format::rgba8_unorm(), cpu_write_usage());
+    auto usage = cpu_write_usage();
+    usage.set_cpu_read(Native::CpuAccess::often());
+    return Native::Buffer::allocate(3, 2, 1, Native::Format::rgba8_unorm(), usage);
 }
 int descriptor() noexcept {
     const int result = open("/dev/null", O_RDONLY | O_CLOEXEC);
@@ -158,7 +160,7 @@ auto native_buffer() noexcept -> core::owned<Native::Buffer> {
     return std::move(*result);
 }
 auto native_mapping(Native::Buffer buffer) noexcept -> core::owned<Native::Mapping> {
-    auto result = buffer.lock(Native::CpuAccess::none(), Native::CpuAccess::often(), std::nullopt);
+    auto result = buffer.lock(Native::CpuAccess::often(), Native::CpuAccess::often(), std::nullopt);
     check(result.has_value(), "native mapping failed");
     return std::move(*result);
 }
@@ -391,8 +393,10 @@ void owning_copy_and_assignment() noexcept {
 }
 
 hardware_test::Buffer::Configuration frontend_configuration() noexcept {
+    auto usage = cpu_write_usage();
+    usage.set_cpu_read(Native::CpuAccess::often());
     return {.width = 3, .height = 2, .layers = 1,
-        .format = hardware_test::Format::rgba8_unorm(), .usage = cpu_write_usage()};
+        .format = hardware_test::Format::rgba8_unorm(), .usage = usage};
 }
 void frontend_views_and_lifetimes() noexcept {
     reset();
@@ -421,7 +425,7 @@ void frontend_views_and_lifetimes() noexcept {
     copy.reset();
     const auto snapshot = owner.get();
     {
-        auto result_mapping = snapshot.lock_rgba8888();
+        auto result_mapping = snapshot.lock_rgba8888({.read = Native::CpuAccess::often()});
         check(result_mapping.has_value(), "frontend mapping failed");
         auto mapping = std::move(*result_mapping);
         check(mapping->stride_bytes() == 20 && mapping->bytes().size() == 40,
@@ -550,6 +554,93 @@ void exported_value_types() noexcept {
           "usage mutation damaged an unrelated backend flag");
 }
 
+void frontend_validation_precedes_backend_calls() noexcept {
+    using H = hardware_fixture::HardwareBuffer;
+    using Buffer = hardware_test::FixtureBuffer;
+    auto& counts = H::counts;
+    check(counts.live_storage == 0, "validation fixture retained previous storage");
+    counts = {};
+    Buffer::Configuration configuration{.width = 3, .height = 2};
+    configuration.usage.set_cpu_write(H::CpuAccess::rarely());
+    for (const auto field : {&Buffer::Configuration::width, &Buffer::Configuration::height,
+                             &Buffer::Configuration::layers}) {
+        auto invalid = configuration;
+        invalid.*field = 0;
+        const auto before = H::status_factory_calls;
+        const auto result = Buffer::allocate(invalid);
+        const auto after = H::status_factory_calls;
+        check(!result && result.error().code == H::Status::invalid_argument() && counts.allocations == 0 &&
+              result.error().operation == "validate buffer dimensions", "invalid dimensions reached the native allocator");
+        check(after == before + 1, "dimension validation did not call the selected runtime status factory");
+    }
+    auto larger = configuration;
+    larger.width = 9;
+    counts.allocation_failure = H::Status::fixture_failure();
+    auto platform_limit = Buffer::allocate(larger);
+    check(!platform_limit && platform_limit.error().code == *counts.allocation_failure && counts.allocations == 1,
+          "frontend imposed an invented maximum or replaced backend-specific allocation status");
+    counts.allocation_failure.reset();
+    auto allocated = Buffer::allocate(configuration);
+    check(allocated.has_value(), "validation fixture allocation failed");
+    auto owner = std::move(*allocated);
+    auto read_only = owner->lock_rgba8888({.read = H::CpuAccess::rarely(), .write = H::CpuAccess::none()});
+    check(!read_only && read_only.error().code == H::Status::invalid_argument() && counts.locks == 0,
+          "read-only request produced a writable span or reached native lock");
+    auto unallocated_read = owner->lock_rgba8888({.read = H::CpuAccess::often()});
+    check(!unallocated_read && unallocated_read.error().code == H::Status::invalid_argument() && counts.locks == 0,
+          "CPU read access missing from allocation reached native lock");
+    auto valid = owner->lock_rgba8888();
+    check(valid && counts.locks == 1, "rarely allocated write access rejected an often access hint");
+    valid->reset();
+    configuration.usage.set_cpu_write(H::CpuAccess::none());
+    configuration.usage.set_cpu_read(H::CpuAccess::often());
+    auto gpu_only = Buffer::allocate(configuration);
+    auto unwritable = gpu_only->get().lock_rgba8888();
+    check(!unwritable && unwritable.error().code == H::Status::invalid_argument() && counts.locks == 1,
+          "allocation without CPU write access reached writable native lock");
+    configuration.usage.set_cpu_write(H::CpuAccess::often());
+    auto read_write = Buffer::allocate(configuration);
+    auto both = read_write->get().lock_rgba8888({.read = H::CpuAccess::rarely(), .write = H::CpuAccess::rarely()});
+    check(both && counts.locks == 2 && counts.last_read == H::CpuAccess::rarely() &&
+          counts.last_write == H::CpuAccess::rarely(), "frontend changed the selected CPU access values");
+}
+
+void native_allocation_retains_native_validation() noexcept {
+    reset();
+    fake.allocate_error = -12345;
+    const auto native = Native::Buffer::allocate(0, 2, 1, Native::Format::rgba8_unorm(), cpu_write_usage());
+    check(!native && native.error().native_code() == -12345 && fake.allocate_calls == 1,
+          "native primitive replaced platform validation or unknown failure");
+    auto configuration = frontend_configuration();
+    configuration.width = 0;
+    const auto rejected = hardware_test::Buffer::allocate(configuration);
+    check(!rejected && rejected.error().code == Native::Status::invalid_argument() && fake.allocate_calls == 1 &&
+          rejected.error().operation == "validate buffer dimensions", "frontend preflight reached native allocation");
+    fake.allocate_error = 0;
+    auto buffer = hardware_test::Buffer::allocate(frontend_configuration());
+    fake.described_override = AHardwareBuffer_Desc{.width = 3, .height = 2, .layers = 1,
+        .format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, .usage = std::uint64_t{1} << 4,
+        .stride = 5, .rfu0 = 0, .rfu1 = 0};
+    auto unknown_write = buffer->get().description();
+    check(unknown_write && unknown_write->usage.cpu_write() != Native::CpuAccess::none() &&
+          unknown_write->usage.cpu_write() != Native::CpuAccess::rarely() &&
+          unknown_write->usage.cpu_write() != Native::CpuAccess::often(), "unknown native CPU category was remapped");
+    auto unsupported = buffer->get().lock_rgba8888();
+    check(!unsupported && unsupported.error().code == Native::Status::invalid_argument() && fake.lock_calls == 0,
+          "unknown CPU category was guessed to permit a writable span");
+    auto requested = buffer->get().lock_rgba8888({.write = unknown_write->usage.cpu_write()});
+    check(!requested && requested.error().code == Native::Status::invalid_argument() && fake.lock_calls == 0,
+          "unknown requested CPU category reached native lock");
+    fake.described_override.reset();
+    auto native_usage = cpu_write_usage();
+    native_usage.set_cpu_read(Native::CpuAccess::often());
+    auto native_buffer = Native::Buffer::allocate(3, 2, 1, Native::Format::rgba8_unorm(), native_usage);
+    auto native_mapping = native_buffer->get().lock(Native::CpuAccess::rarely(), Native::CpuAccess::often(), std::nullopt);
+    check(native_mapping && fake.last_lock_usage ==
+          (AHARDWAREBUFFER_USAGE_CPU_READ_RARELY | AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN),
+          "native lock changed the requested read/write frequency masks");
+}
+
 void composite_backend_views() noexcept {
     using H = hardware_fixture::HardwareBuffer;
     using Buffer = hardware_test::FixtureBuffer;
@@ -559,6 +650,7 @@ void composite_backend_views() noexcept {
     {
         Buffer::Configuration configuration{.width = 3, .height = 2};
         configuration.usage.set_cpu_write(H::CpuAccess::often());
+        configuration.usage.set_cpu_read(H::CpuAccess::often());
         auto allocation = Buffer::allocate(configuration);
         check(allocation.has_value(), "composite backend allocation failed");
         auto owner = std::move(*allocation);
@@ -573,7 +665,7 @@ void composite_backend_views() noexcept {
                   "ordinary view copies introduced ownership operations");
         }
         check(counts.releases == 0, "ordinary view destruction released storage");
-        auto result = view.lock_rgba8888();
+        auto result = view.lock_rgba8888({.read = H::CpuAccess::often()});
         check(result.has_value(), "composite backend mapping failed");
         auto mapping = std::move(*result);
         auto alias = mapping.get();
@@ -658,6 +750,12 @@ int AHardwareBuffer_lock(AHardwareBuffer* buffer, std::uint64_t usage, std::int3
     fake.last_lock_usage = usage;
     fake.last_acquire_fence = fence;
     if (fake.lock_error != 0) return fake.lock_error;
+    constexpr auto cpu_mask = AHARDWAREBUFFER_USAGE_CPU_READ_MASK | AHARDWAREBUFFER_USAGE_CPU_WRITE_MASK;
+    if (buffer->description.layers != 1 || (usage & ~cpu_mask) != 0 || usage == 0) return -EINVAL;
+    if ((usage & AHARDWAREBUFFER_USAGE_CPU_READ_MASK) != 0 &&
+        (buffer->description.usage & AHARDWAREBUFFER_USAGE_CPU_READ_MASK) == 0) return -EINVAL;
+    if ((usage & AHARDWAREBUFFER_USAGE_CPU_WRITE_MASK) != 0 &&
+        (buffer->description.usage & AHARDWAREBUFFER_USAGE_CPU_WRITE_MASK) == 0) return -EINVAL;
     check(!buffer->mapped, "double lock reached fake NDK");
     buffer->mapped = true;
     *address = fake.null_mapping ? nullptr : buffer->storage.data();
@@ -688,6 +786,8 @@ int main() noexcept {
     frontend_views_and_lifetimes();
     frontend_fences_and_errors();
     exported_value_types();
+    frontend_validation_precedes_backend_calls();
+    native_allocation_retains_native_validation();
     composite_backend_views();
     std::printf("Hardware views and explicit owners: %d checks passed\n", checks);
     return 0;

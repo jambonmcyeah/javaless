@@ -139,9 +139,24 @@ auto mapping = std::move(*mapped);
 `lock_rgba8888` rejects read-only requests, non-RGBA formats, multiple layers,
 zero dimensions, a stride narrower than the width, and size multiplication
 that cannot fit `size_t`, before native lock. It never constructs an unchecked
-span. The caller must serialize overlapping writable mappings and keep borrowed
-views/fences alive. The mapping retains its own buffer reference and may outlive
+span. The caller must serialize overlapping writable mappings, keep borrowed
+views/fences alive, and request read access before reading mapped bytes. A mutable
+C++ span cannot enforce write-only access in its type. The mapping retains its own buffer reference and may outlive
 the original buffer owner.
+
+Allocation rejects zero width, height or layers before calling the selected
+allocator. It imposes no invented maximum dimension: nonzero platform-specific
+limits remain native results. Writable RGBA mapping validates known CPU access
+frequencies and checks that allocation usage allows the requested read/write
+access before the selected lock. Rarely/often are access hints, not permission
+levels; either allocated frequency permits either requested frequency. An
+unknown reported CPU category remains intact in `description()` but is not
+guessed to permit a writable span.
+
+Direct native allocation continues to forward dimensions and preserve native
+validation/status. A locally produced Status has the same identity as the
+selected factory's value; its diagnostic native code does not imply a native
+call occurred. The frontend operation name identifies the validation step.
 
 The frontend `Error` adds a static operation name and diagnostic `message()`
 to the exact `H::Status code`. It does not classify a native error into a second

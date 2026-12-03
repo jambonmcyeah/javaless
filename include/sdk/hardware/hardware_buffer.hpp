@@ -111,6 +111,8 @@ public:
 
     [[nodiscard]] static std::expected<core::owned<HardwareBuffer>, Error> allocate(
             const Configuration& configuration) noexcept {
+        if (configuration.width == 0 || configuration.height == 0 || configuration.layers == 0)
+            return std::unexpected(failure(Native::Status::invalid_argument(), "validate buffer dimensions"));
         auto result = Implementation::allocate(configuration.width, configuration.height,
             configuration.layers, configuration.format, configuration.usage);
         if (!result) return std::unexpected(failure(result.error(), "allocate buffer"));
@@ -129,10 +131,14 @@ public:
     [[nodiscard]] std::expected<core::owned<Mapping>, Error> lock_rgba8888(
             const MappingConfiguration& configuration = {},
             std::optional<Fence> acquire_fence = std::nullopt) const noexcept {
-        if (configuration.write == Native::CpuAccess::none())
-            return std::unexpected(failure(Native::Status::invalid_argument(), "lock RGBA buffer"));
+        if (!has_cpu_access(configuration.write) ||
+                (configuration.read != Native::CpuAccess::none() && !has_cpu_access(configuration.read)))
+            return std::unexpected(failure(Native::Status::invalid_argument(), "validate RGBA access"));
         auto description = backend_.description();
         if (!description) return std::unexpected(failure(description.error(), "describe RGBA buffer"));
+        if (!has_cpu_access(description->usage.cpu_write()) ||
+                (configuration.read != Native::CpuAccess::none() && !has_cpu_access(description->usage.cpu_read())))
+            return std::unexpected(failure(Native::Status::invalid_argument(), "validate RGBA allocation usage"));
         if (description->layers != 1 || description->format != Native::Format::rgba8_unorm())
             return std::unexpected(failure(Native::Status::not_supported(), "lock RGBA buffer"));
         constexpr std::size_t pixel_bytes = 4;
@@ -158,6 +164,9 @@ public:
     }
 
 private:
+    [[nodiscard, clang::always_inline]] static bool has_cpu_access(typename Native::CpuAccess access) noexcept {
+        return access == Native::CpuAccess::rarely() || access == Native::CpuAccess::often();
+    }
     [[nodiscard, clang::always_inline]] static Error failure(typename Native::Status code,
                                                            std::string_view operation) noexcept {
         return {code, operation};

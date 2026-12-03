@@ -111,6 +111,8 @@ struct HardwareBuffer {
         int unmaps = 0;
         int closed_fences = 0;
         bool observed_acquire_fence = false;
+        std::optional<CpuAccess> last_read;
+        std::optional<CpuAccess> last_write;
         std::optional<Status> allocation_failure;
         std::optional<Status> mapping_failure;
         bool null_mapping = false;
@@ -193,9 +195,11 @@ public:
             if (!storage_) return std::unexpected(Status::invalid_handle());
             return storage_->description;
         }
-        [[nodiscard]] std::expected<core::owned<Mapping>, Status> lock(CpuAccess, CpuAccess,
+        [[nodiscard]] std::expected<core::owned<Mapping>, Status> lock(CpuAccess read, CpuAccess write,
                 std::optional<Fence> fence) const noexcept {
             ++counts.locks;
+            counts.last_read = read;
+            counts.last_write = write;
             if (counts.mapping_failure) return std::unexpected(*counts.mapping_failure);
             if (!storage_ || storage_->mapped) return std::unexpected(Status::invalid_handle());
             counts.observed_acquire_fence = fence && fence->has_fence();
