@@ -13,8 +13,7 @@ The frontend stores the corresponding backend view by value and uses only its
 checked component contract. Native pointers and file descriptors remain in the
 explicit NDK backend API.
 
-The public headers are `<sdk/hardware/hardware_buffer.hpp>` and
-`<sdk/hardware/hardware_buffer_types.hpp>`. The portable contract is
+The public frontend header is `<sdk/hardware/hardware_buffer.hpp>`. The portable contract is
 `<backend/contracts/hardware/hardware_buffer.hpp>`; its concrete NDK implementation
 is `<backend/ndk/hardware/hardware_buffer.hpp>`. HardwareBuffer follows
 `android.hardware`, while Canvas and geometry APIs remain in `sdk::graphics`.
@@ -100,16 +99,21 @@ it is not a transfer operation.
 
 ## Scope and validation
 
-Frontend value names select the component's actual exported types:
-`HardwareBufferError<T>`, `HardwareBufferDescription<T>`,
-`HardwareBufferFormat<T>`, `HardwareBufferUsage<T>`, and
-`HardwareBufferUsageFlag<T>`. There are no domain tags or value conversion tables.
+Frontend signatures use the selected component's actual `Error`, `Description`,
+and `Usage` types directly. Use `T::HardwareBuffer::Description` and
+`T::HardwareBuffer::Usage` in application records, and obtain their code values
+from the backend's canonical classes. The frontend does not re-export these
+values through a second set of `sdk::hardware` aliases. A description's format
+and an error's code are identified by their actual stored field types:
+`decltype(T::HardwareBuffer::Description::format)` and
+`decltype(T::HardwareBuffer::Error::code)`. There are no domain tags or value
+conversion tables.
 A backend can map its private errors or native formats before exposing these
 public values. The error, format, and flag code classes retain their closed
 named-factory interfaces, and those factories can be called at runtime.
 
-Resource views still contain their selected backend view by value. This
-addition does not change the legacy SDK's unrelated global error aliases.
+Resource views contain their selected backend view by value. This API cleanup
+does not change their layout, retention, or cleanup obligations.
 
 The focused host tests substitute the NDK hardware-buffer functions and use
 real host file descriptors. They verify reference counts, view copies, owning

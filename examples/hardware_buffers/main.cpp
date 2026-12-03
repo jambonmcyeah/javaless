@@ -17,10 +17,11 @@ void clear_pixels(sdk::hardware::RgbaMapping<> mapping) noexcept {
 
 int main() noexcept {
     using Buffer = sdk::hardware::HardwareBuffer<>;
-    using Flag = sdk::hardware::HardwareBufferUsageFlag<>;
-    const sdk::hardware::HardwareBufferDescription<> description{
+    using Component = backend::DefaultBackend::HardwareBuffer;
+    using Flag = Component::Usage::Flag;
+    const Component::Description description{
         .width = 64, .height = 64, .layers = 1,
-        .format = sdk::hardware::HardwareBufferFormat<>::rgba8_unorm(),
+        .format = decltype(Component::Description::format)::rgba8_unorm(),
         .usage = {Flag::cpu_write()}, .stride_pixels = 0,
     };
     auto allocated = Buffer::allocate(description);

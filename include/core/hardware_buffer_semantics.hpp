@@ -66,13 +66,11 @@ private:
 // export this type directly with the canonical or their own compatible values.
 template<class FormatValue = HardwareBufferFormat, class UsageValue = HardwareBufferUsage>
 struct HardwareBufferDescription {
-    using Format = FormatValue;
-    using Usage = UsageValue;
     std::uint32_t width = 0;
     std::uint32_t height = 0;
     std::uint32_t layers = 1;
-    Format format = Format::rgba8_unorm();
-    Usage usage{};
+    FormatValue format = FormatValue::rgba8_unorm();
+    UsageValue usage{};
     // Reported row pitch in pixels; allocation ignores this output-only field.
     std::uint32_t stride_pixels = 0;
 };

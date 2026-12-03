@@ -300,7 +300,6 @@ cc_library(
     name = "hardware_buffers",
     hdrs = [
         "include/sdk/hardware/hardware_buffer.hpp",
-        "include/sdk/hardware/hardware_buffer_types.hpp",
     ],
     strip_include_prefix = "include",
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],

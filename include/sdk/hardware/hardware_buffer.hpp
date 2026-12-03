@@ -1,7 +1,7 @@
 #pragma once
 
 #include <backend/contracts/hardware/hardware_buffer.hpp>
-#include <sdk/hardware/hardware_buffer_types.hpp>
+#include <backend/selected.hpp>
 
 #include <expected>
 #include <optional>
@@ -63,7 +63,7 @@ public:
     // Returned spans remain valid until explicit unlock or owner cleanup.
     [[nodiscard]] [[clang::always_inline]] inline std::span<std::byte> bytes() const noexcept { return backend_.bytes(); }
     [[nodiscard]] [[clang::always_inline]] inline std::size_t stride_bytes() const noexcept { return backend_.stride_bytes(); }
-    [[nodiscard]] std::expected<core::owned<SyncFence<T>>, HardwareBufferError<T>> unlock() noexcept {
+    [[nodiscard]] std::expected<core::owned<SyncFence<T>>, typename T::HardwareBuffer::Error> unlock() noexcept {
         auto fence = backend_.unlock();
         if (!fence) {
             return std::unexpected(std::move(fence.error()));
@@ -103,8 +103,8 @@ public:
         backend_.copy_assign(source.backend_);
     }
 
-    [[nodiscard]] static std::expected<core::owned<HardwareBuffer>, HardwareBufferError<T>> allocate(
-        const HardwareBufferDescription<T>& description) noexcept {
+    [[nodiscard]] static std::expected<core::owned<HardwareBuffer>, typename Implementation::Error> allocate(
+        const typename Implementation::Description& description) noexcept {
         auto buffer = Implementation::allocate(description);
         if (!buffer) {
             return std::unexpected(std::move(buffer.error()));
@@ -112,13 +112,13 @@ public:
         return core::owned<HardwareBuffer>::adopt(HardwareBuffer{buffer->detach()});
     }
 
-    [[nodiscard]] [[clang::always_inline]] inline std::expected<HardwareBufferDescription<T>, HardwareBufferError<T>> description() const noexcept {
+    [[nodiscard]] [[clang::always_inline]] inline std::expected<typename Implementation::Description, typename Implementation::Error> description() const noexcept {
         return backend_.describe();
     }
 
     // Only CPU access flags are valid here; a writable mapping needs cpu_write.
     // The optional acquire fence is borrowed, never consumed by this operation.
-    [[nodiscard]] std::expected<core::owned<RgbaMapping<T>>, HardwareBufferError<T>> lock_rgba8888(HardwareBufferUsage<T> usage,
+    [[nodiscard]] std::expected<core::owned<RgbaMapping<T>>, typename Implementation::Error> lock_rgba8888(typename Implementation::Usage usage,
         std::optional<SyncFence<T>> acquire_fence = std::nullopt) const noexcept {
         std::optional<typename Implementation::Fence> native_fence;
         if (acquire_fence) native_fence.emplace(acquire_fence->backend_);

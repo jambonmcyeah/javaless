@@ -98,7 +98,9 @@ not prove that a class was declared in a particular namespace.
 The concrete defaults under `core::semantic` are reusable values. `Error<CodeValue>` and
 `HardwareBufferDescription<FormatValue, UsageValue>` parameterize the types
 actually stored in their fields. These are functional storage parameters,
-not tags. Description exports its Format/Usage; Usage exports its Flag. Error
+not tags. Description contracts inspect their stored `format` and `usage`
+types directly; descriptions do not repeat those types as aliases. Usage exports
+its Flag. Error
 contracts validate the type of the stored `code` field directly, so a payload
 does not need a redundant `Code` alias. The general error retains `message` and
 `native_code`. Default-initialized extents have zero width and height, making

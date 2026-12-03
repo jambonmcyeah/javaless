@@ -1,3 +1,4 @@
+#include <backend/contracts/backend.hpp>
 #include <backend/ndk/hardware/hardware_buffer.hpp>
 #include <sdk/hardware/hardware_buffer.hpp>
 
@@ -16,8 +17,10 @@
 #include <vector>
 
 namespace hardware_test {
-template<class Provider> using FrontError = sdk::hardware::HardwareBufferError<Provider>;
-template<class Provider> using FrontCode = sdk::hardware::HardwareBufferErrorCode<Provider>;
+template<backend::contracts::hardware::HardwareBufferProvider Provider>
+using FrontError = typename Provider::HardwareBuffer::Error;
+template<backend::contracts::hardware::HardwareBufferProvider Provider>
+using FrontCode = decltype(Provider::HardwareBuffer::Error::code);
 struct Provider : backend::DefaultBackend {
     using HardwareBuffer = backend::ndk::hardware::HardwareBuffer;
 };
@@ -28,10 +31,10 @@ struct HardwareOnlyProvider {
 using Buffer = sdk::hardware::HardwareBuffer<Provider>;
 using Mapping = sdk::hardware::RgbaMapping<Provider>;
 using Fence = sdk::hardware::SyncFence<Provider>;
-using Description = sdk::hardware::HardwareBufferDescription<Provider>;
-using Format = sdk::hardware::HardwareBufferFormat<Provider>;
-using Usage = sdk::hardware::HardwareBufferUsage<Provider>;
-using Flag = sdk::hardware::HardwareBufferUsageFlag<Provider>;
+using Description = Provider::HardwareBuffer::Description;
+using Format = decltype(Provider::HardwareBuffer::Description::format);
+using Usage = Provider::HardwareBuffer::Usage;
+using Flag = Provider::HardwareBuffer::Usage::Flag;
 
 struct MissingUnlock : backend::ndk::hardware::RgbaMapping {
     backend::ndk::hardware::Result<core::owned<backend::ndk::hardware::SyncFence>> unlock() noexcept = delete;
@@ -317,12 +320,16 @@ static_assert(std::is_same_v<typename decltype(std::declval<const hardware_test:
     hardware_test::FrontError<hardware_test::Provider>>);
 static_assert(std::is_same_v<typename decltype(std::declval<hardware_test::Mapping>().unlock())::value_type,
     core::owned<hardware_test::Fence>>);
-static_assert(std::is_same_v<sdk::hardware::HardwareBufferError<metadata_backend::Provider>, metadata_backend::Error>);
-static_assert(std::is_same_v<sdk::hardware::HardwareBufferErrorCode<metadata_backend::Provider>, metadata_backend::Code>);
-static_assert(std::is_same_v<sdk::hardware::HardwareBufferDescription<metadata_backend::Provider>, metadata_backend::Description>);
-static_assert(std::is_same_v<sdk::hardware::HardwareBufferFormat<metadata_backend::Provider>, metadata_backend::Format>);
-static_assert(std::is_same_v<sdk::hardware::HardwareBufferUsage<metadata_backend::Provider>, metadata_backend::Usage>);
-static_assert(std::is_same_v<sdk::hardware::HardwareBufferUsageFlag<metadata_backend::Provider>, metadata_backend::Flag>);
+static_assert(std::is_same_v<typename decltype(std::declval<const metadata_backend::FrontBuffer&>().description())::value_type,
+    metadata_backend::Description>);
+static_assert(std::is_same_v<typename decltype(std::declval<const metadata_backend::FrontBuffer&>().description())::error_type,
+    metadata_backend::Error>);
+static_assert(std::is_same_v<metadata_backend::Provider::HardwareBuffer::Error, metadata_backend::Error>);
+static_assert(std::is_same_v<decltype(metadata_backend::Provider::HardwareBuffer::Error::code), metadata_backend::Code>);
+static_assert(std::is_same_v<metadata_backend::Provider::HardwareBuffer::Description, metadata_backend::Description>);
+static_assert(std::is_same_v<decltype(metadata_backend::Provider::HardwareBuffer::Description::format), metadata_backend::Format>);
+static_assert(std::is_same_v<metadata_backend::Provider::HardwareBuffer::Usage, metadata_backend::Usage>);
+static_assert(std::is_same_v<metadata_backend::Provider::HardwareBuffer::Usage::Flag, metadata_backend::Flag>);
 static_assert(sizeof(metadata_backend::Format) > sizeof(hardware_test::Format));
 static_assert(sizeof(metadata_backend::Usage) > sizeof(hardware_test::Usage));
 
@@ -702,16 +709,16 @@ void frontend_fences_and_errors() noexcept {
 
 void exported_value_types() noexcept {
     using Provider = metadata_backend::Provider;
-    using Code = sdk::hardware::HardwareBufferErrorCode<Provider>;
-    using Usage = sdk::hardware::HardwareBufferUsage<Provider>;
-    using Flag = sdk::hardware::HardwareBufferUsageFlag<Provider>;
+    using Code = decltype(Provider::HardwareBuffer::Error::code);
+    using Usage = Provider::HardwareBuffer::Usage;
+    using Flag = Provider::HardwareBuffer::Usage::Flag;
     const auto before = metadata_backend::code_factory_calls;
     constexpr auto factory = &Code::permission_denied;
     const auto value = factory();
     check(metadata_backend::code_factory_calls == before + 1,
         "exported code factory was not callable at runtime");
     check(value == metadata_backend::Code::permission_denied(),
-        "frontend code alias changed the selected factory result");
+        "selected factory result changed its backend code identity");
     Usage flags{Flag::cpu_read()};
     flags = flags | Usage{Flag::gpu_sampled()};
     check(flags.supports(Flag::cpu_read()) && flags.supports(Flag::gpu_sampled()) &&
@@ -724,14 +731,14 @@ void exported_value_types() noexcept {
 void composite_backend_views() noexcept {
     using Provider = metadata_backend::Provider;
     using Buffer = metadata_backend::FrontBuffer;
-    using Flag = sdk::hardware::HardwareBufferUsageFlag<Provider>;
+    using Flag = Provider::HardwareBuffer::Usage::Flag;
     auto& counts = metadata_backend::counts;
     check(counts.live_storage == 0, "fixture retained prior storage");
     counts = {};
     {
-        const sdk::hardware::HardwareBufferDescription<Provider> description{
+        const Provider::HardwareBuffer::Description description{
             .width = 3, .height = 2, .layers = 1,
-            .format = sdk::hardware::HardwareBufferFormat<Provider>::rgba8_unorm(),
+            .format = decltype(Provider::HardwareBuffer::Description::format)::rgba8_unorm(),
             .usage = {Flag::cpu_write()}, .stride_pixels = 0};
         auto allocation = Buffer::allocate(description);
         check(allocation.has_value(), "composite backend allocation failed");

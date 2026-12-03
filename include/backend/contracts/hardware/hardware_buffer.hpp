@@ -41,16 +41,13 @@ concept HardwareBufferUsage = std::is_nothrow_default_constructible_v<Usage> &&
 template<class Description>
 concept HardwareBufferDescription = std::is_nothrow_default_constructible_v<Description> &&
     requires(Description& description) {
-        typename Description::Format;
-        typename Description::Usage;
-        requires HardwareBufferFormat<typename Description::Format>;
-        requires HardwareBufferUsage<typename Description::Usage>;
-        { Description::Format::rgba8_unorm() } noexcept -> std::same_as<typename Description::Format>;
+        requires HardwareBufferFormat<decltype(Description::format)>;
+        requires HardwareBufferUsage<decltype(Description::usage)>;
         { description.width } -> std::same_as<std::uint32_t&>;
         { description.height } -> std::same_as<std::uint32_t&>;
         { description.layers } -> std::same_as<std::uint32_t&>;
-        { description.format } -> std::same_as<typename Description::Format&>;
-        { description.usage } -> std::same_as<typename Description::Usage&>;
+        { description.format } -> std::same_as<decltype(Description::format)&>;
+        { description.usage } -> std::same_as<decltype(Description::usage)&>;
         { description.stride_pixels } -> std::same_as<std::uint32_t&>;
     };
 
@@ -79,7 +76,7 @@ concept HardwareBuffer = core::Reference<Buffer> && requires {
     typename Buffer::Mapping;
     typename Buffer::Fence;
     requires HardwareBufferDescription<typename Buffer::Description>;
-    requires std::same_as<typename Buffer::Usage, typename Buffer::Description::Usage>;
+    requires std::same_as<typename Buffer::Usage, decltype(Buffer::Description::usage)>;
     requires RgbaMapping<typename Buffer::Mapping>;
     requires std::same_as<typename Buffer::Error, typename Buffer::Mapping::Error>;
     requires std::same_as<typename Buffer::Fence, typename Buffer::Mapping::Fence>;

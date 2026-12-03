@@ -126,7 +126,7 @@ template<class ErrorValue = DefaultError, class MappingType = MappingView<ErrorV
 struct BufferView {
     using Error = ErrorValue;
     using Description = DescriptionType;
-    using Usage = typename Description::Usage;
+    using Usage = decltype(Description::usage);
     using Mapping = MappingType;
     using Fence = typename Mapping::Fence;
     void release() noexcept;
@@ -138,6 +138,10 @@ struct BorrowedAllocation : BufferView<> {
     static std::expected<BorrowedAllocation, Error> allocate(const Description&) noexcept;
 };
 struct WrongDescriptionFields : core::semantic::HardwareBufferDescription<> { std::int64_t width = 0; };
+struct WrongDescriptionFormat : core::semantic::HardwareBufferDescription<> {
+    using Format = core::semantic::HardwareBufferFormat;
+    int format = 0;
+};
 struct WrongUsageAssociation : BufferView<> { using Usage = int; };
 
 class BadFormat {
@@ -214,23 +218,13 @@ struct InvalidParcel { using Parcel = int; };
 struct MissingReader { using Parcel = ParcelView<DefaultParcelError, false>; };
 struct MissingWriter { using Parcel = ParcelView<DefaultParcelError, true, false>; };
 
-// Probe the actual public declarations and exports, not only the underlying
+// Probe the actual public declarations, not only the underlying
 // provider concept. A valid unrelated component must not satisfy these APIs.
 template<class Provider>
 concept HasHardwareViews = requires {
     typename sdk::hardware::HardwareBuffer<Provider>;
     typename sdk::hardware::RgbaMapping<Provider>;
     typename sdk::hardware::SyncFence<Provider>;
-};
-
-template<class Provider>
-concept HasHardwareValues = requires {
-    typename sdk::hardware::HardwareBufferError<Provider>;
-    typename sdk::hardware::HardwareBufferErrorCode<Provider>;
-    typename sdk::hardware::HardwareBufferDescription<Provider>;
-    typename sdk::hardware::HardwareBufferFormat<Provider>;
-    typename sdk::hardware::HardwareBufferUsage<Provider>;
-    typename sdk::hardware::HardwareBufferUsageFlag<Provider>;
 };
 
 static_assert(backend::contracts::ClosedCode<core::semantic::ErrorCode>);
@@ -271,6 +265,7 @@ static_assert(!backend::contracts::hardware::HardwareBuffer<BorrowedAllocation>)
 static_assert(!backend::contracts::hardware::HardwareBuffer<WrongUsageAssociation>);
 static_assert(!backend::contracts::hardware::HardwareBuffer<BufferView<DefaultError, MappingView<AlternateError>>>);
 static_assert(!backend::contracts::hardware::HardwareBufferDescription<WrongDescriptionFields>);
+static_assert(!backend::contracts::hardware::HardwareBufferDescription<WrongDescriptionFormat>);
 static_assert(backend::contracts::os::Parcel<ParcelView<>>);
 static_assert(!backend::contracts::os::Parcel<ParcelView<DefaultError>>);
 static_assert(backend::contracts::Backend<CompleteProvider>);
@@ -287,15 +282,17 @@ static_assert(!backend::contracts::Backend<InvalidParcel>);
 static_assert(!backend::contracts::Backend<MissingReader> && !backend::contracts::Backend<MissingWriter>);
 static_assert(backend::contracts::Backend<PartlyInvalid> && backend::contracts::content::ContextProvider<PartlyInvalid>);
 static_assert(!backend::contracts::hardware::HardwareBufferProvider<PartlyInvalid>);
-static_assert(HasHardwareViews<CompleteProvider> && HasHardwareValues<CompleteProvider>);
-static_assert(HasHardwareViews<HardwareOnly> && HasHardwareValues<HardwareOnly>);
-static_assert(!HasHardwareViews<ContextOnly> && !HasHardwareValues<ContextOnly>);
-static_assert(!HasHardwareViews<ParcelOnly> && !HasHardwareValues<ParcelOnly>);
-static_assert(!HasHardwareViews<PartlyInvalid> && !HasHardwareValues<PartlyInvalid>);
-static_assert(!HasHardwareViews<InvalidHardware> && !HasHardwareValues<InvalidHardware>);
-static_assert(!HasHardwareViews<EmptyProvider> && !HasHardwareValues<EmptyProvider>);
-static_assert(!HasHardwareViews<int> && !HasHardwareValues<int>);
-static_assert(std::same_as<sdk::hardware::HardwareBufferError<HardwareOnly>, DefaultError>);
+static_assert(HasHardwareViews<CompleteProvider>);
+static_assert(HasHardwareViews<HardwareOnly>);
+static_assert(!HasHardwareViews<ContextOnly>);
+static_assert(!HasHardwareViews<ParcelOnly>);
+static_assert(!HasHardwareViews<PartlyInvalid>);
+static_assert(!HasHardwareViews<InvalidHardware>);
+static_assert(!HasHardwareViews<EmptyProvider>);
+static_assert(!HasHardwareViews<int>);
+static_assert(std::same_as<decltype(sdk::hardware::HardwareBuffer<HardwareOnly>::allocate(
+    std::declval<const HardwareOnly::HardwareBuffer::Description&>())),
+    std::expected<core::owned<sdk::hardware::HardwareBuffer<HardwareOnly>>, DefaultError>>);
 static_assert(std::same_as<backend::DefaultBackend, contract_selection::Provider>);
 static_assert(backend::contracts::Backend<backend::DefaultBackend> && backend::contracts::content::ContextProvider<backend::DefaultBackend>);
 static_assert(!backend::contracts::hardware::HardwareBufferProvider<backend::DefaultBackend>);
