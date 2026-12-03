@@ -9,6 +9,7 @@
 #include <exception>
 #include <limits>
 #include <mutex>
+#include <set>
 #include <utility>
 
 namespace jl::tools::aidl {
@@ -83,12 +84,30 @@ std::expected<Schema, LoadError> load_schema(
 
     auto types = std::make_unique<android::aidl::AidlTypenames>();
     const android::aidl::IoDelegate io;
-    for (const auto& input : input_files) {
+    std::set<std::string> validated_inputs;
+    const auto validate = [&](const std::string& input) noexcept -> std::expected<void, LoadError> {
+        if (!validated_inputs.insert(android::aidl::IoDelegate::CleanPath(input)).second) return {};
         if (android::aidl::internals::load_and_validate_aidl(input, options, io, types.get(), nullptr) !=
             android::aidl::AidlError::OK) {
             return std::unexpected(LoadError{LoadErrorCode::invalid_source(), input,
                 "AOSP AIDL validation failed; see the source diagnostics"});
         }
+        return {};
+    };
+    for (const auto& input : input_files) {
+        auto result = validate(input);
+        if (!result) return std::unexpected(std::move(result.error()));
+    }
+    // Upstream loads imported documents but only resolves and validates the
+    // selected input's full contents. A model of the complete import closure
+    // must also validate unused nested declarations, defaults and union tags.
+    // Validation can discover further imports, so inspect the growing list.
+    for (std::size_t index = 0; index < types->AllDocuments().size(); ++index) {
+        const auto& document = types->AllDocuments()[index];
+        if (document->IsPreprocessed()) continue;
+        const auto input = document->GetLocation().GetFile();
+        auto result = validate(input);
+        if (!result) return std::unexpected(std::move(result.error()));
     }
 
     std::vector<const AidlDocument*> roots;

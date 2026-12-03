@@ -153,6 +153,27 @@ void multiple_roots() noexcept {
           "root and import views refer to the same AST object");
 }
 
+void complete_import_closure() noexcept {
+    const auto invalid = load("tests/aidl/fixtures/import_validation", "jl/imports/IImports.aidl");
+    check(!invalid && invalid.error().code == jl::tools::aidl::LoadErrorCode::invalid_source() &&
+          invalid.error().input.ends_with("jl/imports/Broken.aidl"),
+          "an unused imported declaration is fully validated with its own source diagnostic");
+    const auto valid = load("tests/aidl/android16", "android/os/IServiceManager.aidl");
+    if (!check(valid.has_value(), "valid import closure loads after an invalid import")) return;
+    const auto* tag = valid->types().TryGetDefinedType("android.os.Service.Tag");
+    if (!check(tag && tag->AsEnumDeclaration(), "imported union retains its synthesized tag enum")) return;
+    const auto& enumerators = tag->AsEnumDeclaration()->GetEnumerators();
+    if (!check(enumerators.size() == 2, "tag enum has both imported union alternatives")) return;
+    for (std::size_t index = 0; index < enumerators.size(); ++index) {
+        const auto* value = enumerators[index]->GetValue();
+        check(value && value->Evaluate() && value->EvaluatedValue<std::int64_t>() ==
+                  static_cast<std::int64_t>(index),
+              "imported synthesized enum expressions are resolved before AST consumption");
+    }
+    check(valid->roots().size() == 1 && valid->types().AllDocuments().size() == 7,
+          "validating the import closure preserves caller roots and document ownership");
+}
+
 static_assert(!std::default_initializable<jl::tools::aidl::LoadErrorCode>);
 static_assert(!std::constructible_from<jl::tools::aidl::LoadErrorCode, int>);
 static_assert(!std::copy_constructible<jl::tools::aidl::Schema>);
@@ -166,6 +187,7 @@ int main() noexcept {
     resolved_syntax();
     invalid_inputs();
     multiple_roots();
+    complete_import_closure();
     std::printf("AIDL frontend: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }
