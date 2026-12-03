@@ -1,12 +1,18 @@
 #include "backend/android17/os/handoff/bootstrap_state.hpp"
 #include "backend/android17/os/protocol/framework_protocol.hpp"
 #include "backend/android17/os/bootstrap/framework/framework_discovery.hpp"
+#include "backend/android17/os/bootstrap/framework/framework_snapshot.hpp"
+#include "backend/android17/os/bootstrap/dex/dex_catalog.hpp"
+#include "backend/android17/os/bootstrap/native/codec_compiler.hpp"
+#include "backend/android17/os/bootstrap/parcel/codec_dex_binding.hpp"
+#include "android17_rect_bindings_llvm.hpp"
 
 #include <android/log.h>
 #include <android/native_activity.h>
 #include <jni.h>
 
 #include <algorithm>
+#include <array>
 #include <cerrno>
 #include <climits>
 #include <cstdlib>
@@ -14,6 +20,7 @@
 #include <dirent.h>
 #include <dlfcn.h>
 #include <fcntl.h>
+#include <expected>
 #include <string>
 #include <sys/stat.h>
 #include <sys/system_properties.h>
@@ -498,6 +505,59 @@ std::string BuildFingerprint() {
     return fingerprint;
 }
 
+[[nodiscard]] std::expected<backend::android17::os::detail::CodecArtifact, std::string>
+CompileRectCodec(JNIEnv* env, jobject context,
+                 const backend::android17::os::detail::DiscoveryObserver& observer) noexcept {
+    namespace codec = backend::android17::os::detail;
+    namespace generated_rect = backend::android17::os::generated::nandroid17_5frect;
+    constexpr std::string_view owner = "Landroid/graphics/Rect;";
+    codec::DiscoveryStage stage(observer, "generated_rect_codec");
+    codec::FrameworkSnapshot snapshot(env, observer);
+    std::string reason;
+    if (!snapshot.Initialize(context, &reason))
+        return std::unexpected("Rect snapshot: " + reason);
+    codec::BootClasspath boot;
+    if (!snapshot.DiscoverBootClasspath(&boot, &reason))
+        return std::unexpected("Rect boot classpath: " + reason);
+    codec::DexCatalog catalog;
+    bool found = false;
+    for (const auto& archive : boot.entries) {
+        const bool scanned = snapshot.VisitDexEntries(archive,
+            [&](const codec::DexImage& image, std::string* error) noexcept {
+                const auto added = catalog.add_image(image, owner);
+                if (!added) {
+                    if (error) *error = added.error();
+                    return codec::DexVisitResult::Error;
+                }
+                found = *added;
+                return found ? codec::DexVisitResult::Stop : codec::DexVisitResult::Continue;
+            }, &reason, owner);
+        if (!scanned) return std::unexpected("Rect DEX discovery: " + reason);
+        if (found) break;
+    }
+    if (!found) return std::unexpected("installed boot classpath has no readable android.graphics.Rect DEX definition");
+    const auto& schema = generated_rect::schema;
+    const auto semantic_type = std::ranges::find(schema.types, owner, &codec::CodecTypeBinding::java_descriptor);
+    if (semantic_type == schema.types.end())
+        return std::unexpected("generated Rect schema has no exact Java owner");
+    const auto type = static_cast<std::uint32_t>(semantic_type - schema.types.begin());
+    const std::array methods{
+        codec::SnapshotMethod{std::string{owner}, "readFromParcel", "(Landroid/os/Parcel;)V"},
+        codec::SnapshotMethod{std::string{owner}, "writeToParcel", "(Landroid/os/Parcel;I)V"}};
+    constexpr std::array roles{codec::CodecOperationRole::read_value, codec::CodecOperationRole::write_value};
+    std::vector<codec::CodecRecordPlan> plans;
+    plans.reserve(methods.size());
+    for (std::size_t index = 0; index < methods.size(); ++index) {
+        auto plan = codec::bind_codec_record(schema, type, roles[index], methods[index], catalog);
+        if (!plan) return std::unexpected("Rect " + methods[index].name + " DEX binding: " + plan.error().message);
+        plans.push_back(std::move(*plan));
+    }
+    auto artifact = codec::compile_native_codecs(schema, plans);
+    if (!artifact) return std::unexpected("Rect native compilation: " + artifact.error().message);
+    stage.Finish(" schema=" + artifact->schema_id + " image_bytes=" + std::to_string(artifact->image.size()));
+    return std::move(*artifact);
+}
+
 [[noreturn]] void StopBootstrap(const std::string& reason) {
     __android_log_print(ANDROID_LOG_ERROR, kLogTag, "BOOTSTRAP_FAILED: %s", reason.c_str());
     _exit(78);
@@ -539,6 +599,12 @@ void ANativeActivity_onCreate(ANativeActivity* activity, void* saved_state, size
     const bool layouts_ready = backend::android17::os::detail::DiscoverFrameworkLayouts(
         activity->env, activity->clazz, &state.framework_layouts, &layout_diagnostics, &error, observer);
     if (!layouts_ready) StopBootstrap(error);
+    auto rect_codec = CompileRectCodec(activity->env, activity->clazz, observer);
+    if (!rect_codec) StopBootstrap(rect_codec.error());
+    auto rect_file = backend::android17::os::detail::seal_codec_artifact(*rect_codec);
+    if (!rect_file) StopBootstrap("sealing generated Rect codec: " + rect_file.error().message);
+    state.rect_codec = std::move(*rect_codec);
+    state.rect_codec_file = std::move(*rect_file);
     backend::android17::os::detail::DiscoveryStage keepalive_stage(observer, "binder_keepalive");
     if (!RetainFrameworkBinderFds(&state.binder_keepalive_fds, &error)) StopBootstrap(error);
     keepalive_stage.Finish();

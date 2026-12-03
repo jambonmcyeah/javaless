@@ -2,6 +2,7 @@
 
 #include "backend/android17/os/protocol/framework_protocol.hpp"
 #include "backend/android17/app/runtime/framework_calls.hpp"
+#include "backend/android17/os/parcel/rect_codec.hpp"
 #include "backend/android17/util/log.hpp"
 
 #include <cstdlib>
@@ -13,6 +14,9 @@
 
 namespace backend::android17::view::detail {
 namespace {
+
+constexpr int32_t insets_word_count = 4;
+constexpr int32_t rounded_corner_word_count = 4;
 
 // Every unframed field follows the source snapshots in protocol/window-sources.
 // Do not scan for plausible Binder objects or skip unknown bytes.
@@ -26,7 +30,8 @@ void skipDisplayCutout(backend::android17::os::detail::ParcelReader& r) {
   const int32_t variant = r.i32();
   if (variant == -1 || variant == 0) return;
   if (variant != 1) r.fail("unknown DisplayCutout variant");
-  typedRect(r); rectArray(r); typedRect(r);  // safe/bounds/waterfall Insets (four ints).
+  typedRect(r); rectArray(r);  // safeInsets and bounds are actual Rect values.
+  if (r.boolean()) r.words(insets_word_count);  // waterfallInsets is android.graphics.Insets.
   r.words(5); r.skipString16(); r.words(3);
   const int32_t n = r.count("cutout side overrides");
   if (n > 0) r.words(n);
@@ -36,7 +41,10 @@ void skipInsetsState(backend::android17::os::detail::ParcelReader& r) {
   (void)r.rect(); skipDisplayCutout(r);
   if (r.boolean()) {  // RoundedCorners.
     const int32_t variant = r.i32();
-    if (variant == 1) rectArray(r);  // RoundedCorner is four ints as well.
+    if (variant == 1) {
+      const auto corners = r.count("RoundedCorner array");
+      for (int32_t index = 0; index < corners; ++index) if (r.boolean()) r.words(rounded_corner_word_count);
+    }
     else if (variant != 0) r.fail("unknown RoundedCorners variant");
   }
   (void)r.rect();
@@ -53,7 +61,7 @@ void skipInsetsState(backend::android17::os::detail::ParcelReader& r) {
     rectArray(r);
     const int32_t bounds = r.count("InsetsBoundingRect array");
     for (int32_t j = 0; j < bounds; ++j) if (r.boolean()) r.words(5);
-    typedRect(r);  // Attached Insets.
+    if (r.boolean()) r.words(insets_word_count);  // Attached android.graphics.Insets.
   }
 }
 
@@ -68,7 +76,7 @@ void skipInsetsControls(backend::android17::os::detail::ParcelReader& r) {
     }
     (void)r.boolean();
     if (r.boolean()) r.words(2);  // Point.
-    typedRect(r);  // Insets hint.
+    if (r.boolean()) r.words(insets_word_count);  // android.graphics.Insets hint.
     (void)r.boolean();
     if (r.boolean()) { (void)r.i64(); r.skipString8(); }  // ImeTracker.Token.
   }
@@ -98,7 +106,7 @@ void writePlainCharSequence(AParcel* p, const char* text = nullptr) {
   backend::android17::os::detail::writeInt(p, 1); backend::android17::os::detail::writeAsciiString8(p, text);
 }
 
-void writeLayoutParams(AParcel* p, const ::ndk::SpAIBinder& token) {
+bool writeLayoutParams(AParcel* p, const ::ndk::SpAIBinder& token, std::string* error) {
   backend::android17::os::detail::writeInt(p, 1);  // typed LayoutParams present.
   backend::android17::os::detail::writeInt(p, -1); backend::android17::os::detail::writeInt(p, -1);  // MATCH_PARENT.
   backend::android17::os::detail::writeInt(p, 0); backend::android17::os::detail::writeInt(p, 0);   // x/y.
@@ -115,7 +123,13 @@ void writeLayoutParams(AParcel* p, const ::ndk::SpAIBinder& token) {
   backend::android17::os::detail::writeInt(p, -1); backend::android17::os::detail::writeFloat(p, 0); backend::android17::os::detail::writeInt(p, 0); backend::android17::os::detail::writeFloat(p, 0); backend::android17::os::detail::writeFloat(p, 0);
   backend::android17::os::detail::writeInt(p, 0); backend::android17::os::detail::writeInt(p, 0); backend::android17::os::detail::writeInt(p, 0); backend::android17::os::detail::writeInt(p, 0);
   backend::android17::os::detail::writeLong(p, -1);
-  for (int i = 0; i < 4; ++i) backend::android17::os::detail::writeInt(p, 0);  // surfaceInsets.
+  const auto surface_insets = backend::android17::os::detail::write_rect_codec(p, {});
+  if (!surface_insets) {
+    if (error) *error = "LayoutParams.surfaceInsets: " +
+        std::string{surface_insets.error().operation()} + " status=" +
+        std::to_string(surface_insets.error().code.diagnostic_code());
+    return false;
+  }
   backend::android17::os::detail::writeInt(p, 0); backend::android17::os::detail::writeInt(p, 0); backend::android17::os::detail::writeInt(p, 1);
   backend::android17::os::detail::writeLong(p, -1); writePlainCharSequence(p); backend::android17::os::detail::writeInt(p, 0); backend::android17::os::detail::writeLong(p, -1);
   backend::android17::os::detail::writeInt(p, 0); backend::android17::os::detail::writeInt(p, 0);  // insets appearance/behavior.
@@ -132,6 +146,7 @@ void writeLayoutParams(AParcel* p, const ::ndk::SpAIBinder& token) {
   backend::android17::os::detail::writeInt(p, 1); backend::android17::os::detail::writeInt(p, 1);
 #endif
   backend::android17::os::detail::writeInt(p, 0);  // renderingHints.
+  return true;
 }
 
 }  // namespace
@@ -236,7 +251,8 @@ bool WindowSession::create(backend::android17::os::detail::PlatformBinder& platf
     if (!backend::android17::os::detail::associateRemote(session_, "android.view.IWindowSession", error)) return false;
 
     backend::android17::os::detail::BinderCall add(session_);
-    backend::android17::os::detail::writeBinder(add.input(), window_); writeLayoutParams(add.input(), activity_token_);
+    backend::android17::os::detail::writeBinder(add.input(), window_);
+    if (!writeLayoutParams(add.input(), activity_token_, error)) return false;
     backend::android17::os::detail::writeInt(add.input(), 0); backend::android17::os::detail::writeInt(add.input(), launch.display_id); backend::android17::os::detail::writeInt(add.input(), 7);
     add.transact(backend::android17::os::detail::FrameworkCode(backend::android17::os::detail::FrameworkMethod::WindowSessionAddToDisplay));
     backend::android17::os::detail::ParcelReader r(add.reply());

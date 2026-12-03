@@ -1,6 +1,7 @@
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("//tools/aidl_codegen:defs.bzl", "aidl_bindings")
+load("@rules_python//python:defs.bzl", "py_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -104,4 +105,20 @@ cc_test(
     linkstatic = True,
     target_compatible_with = ["@platforms//os:linux"],
     deps = [":generated_llvm_bindings", "@execapp_system_llvm//:llvm"],
+)
+
+py_test(
+    name = "projection_test",
+    srcs = ["projection_test.py"],
+    main = "projection_test.py",
+    deps = ["//tools/aidl_codegen:projection_validation"],
+)
+
+py_test(
+    name = "projection_cli_test",
+    srcs = ["projection_cli_test.py"],
+    main = "projection_cli_test.py",
+    args = ["--generator", "$(location //tools/aidl_codegen:generate)"],
+    data = ["//:android17_rect_source_inputs", "//tools/aidl_codegen:generate"],
+    deps = ["//tools/aidl_codegen:projection_validation"],
 )

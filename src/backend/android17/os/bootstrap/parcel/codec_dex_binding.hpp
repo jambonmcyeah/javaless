@@ -88,6 +88,12 @@ struct CodecDexSource {
     std::expected<SnapshotField, std::string> (*field_reference)(void*, std::uint32_t, std::uint32_t) noexcept = nullptr;
 };
 
+// Recheck the complete semantic/wire binding before native lowering. This is a
+// structural validation of owned compiler IR, not a substitute for obtaining
+// source methods from the verified production DexCatalog. It uses no LLVM API.
+[[nodiscard]] std::expected<void, CodecBindError> validate_codec_record_plan(
+    const CodecSchemaBinding& schema, const CodecRecordPlan& plan) noexcept;
+
 // Bind read and write capabilities independently. Every requested semantic field
 // must have an unambiguous, descriptor-compatible dataflow to its actual Parcel
 // operation. Unsupported control flow and unknown vendor writes are errors.

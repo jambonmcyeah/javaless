@@ -86,6 +86,8 @@ int main(int argc, char** argv) noexcept {
     std::vector<std::string> semantic_includes;
     std::vector<std::string> sized_semantic_records;
     std::vector<std::string> semantic_evidence;
+    std::map<std::string, std::string> expected_java;
+    std::map<std::string, std::vector<std::pair<std::string, std::string>>> expected_fields;
     std::string c_path;
     std::string cpp_path;
     std::string llvm_path;
@@ -116,6 +118,24 @@ int main(int argc, char** argv) noexcept {
         else if (argument == "--semantic-platform") semantic_sources.platform = value;
         else if (argument == "--semantic-evidence") semantic_evidence.push_back(value);
         else if (argument == "--sized-semantic-record") sized_semantic_records.push_back(value);
+        else if (argument == "--semantic-expect-java") {
+            const auto separator = value.find(':');
+            if (separator == std::string::npos || separator == 0 || separator + 1 == value.size() ||
+                !expected_java.emplace(value.substr(0, separator), value.substr(separator + 1)).second) {
+                std::fputs("aidl_codegen: invalid or duplicate semantic Java identity\n", stderr);
+                return 2;
+            }
+        } else if (argument == "--semantic-expect-field") {
+            const auto separator = value.find(':');
+            const auto member = separator == std::string::npos ? std::string::npos : value.rfind('.', separator);
+            if (separator == std::string::npos || member == std::string::npos || member == 0 ||
+                member + 1 == separator || separator + 1 == value.size()) {
+                std::fputs("aidl_codegen: invalid semantic field identity\n", stderr);
+                return 2;
+            }
+            expected_fields[value.substr(0, member)].emplace_back(
+                value.substr(member + 1, separator - member - 1), value.substr(separator + 1));
+        }
         else {
             std::fprintf(stderr, "aidl_codegen: unknown option %.*s\n", static_cast<int>(argument.size()), argument.data());
             return 2;
@@ -155,6 +175,25 @@ int main(int argc, char** argv) noexcept {
                 declaration.canonical_name, declaration.java_class_descriptor,
                 declaration.fields, semantic->sources,
                 std::ranges::find(sized_semantic_records, declaration.canonical_name) != sized_semantic_records.end()};
+            if (!expected_java.empty() || !expected_fields.empty()) {
+                const auto identity = expected_java.find(declaration.canonical_name);
+                const auto fields = expected_fields.find(declaration.canonical_name);
+                if (identity == expected_java.end() || identity->second != declaration.java_class_descriptor ||
+                    fields == expected_fields.end() || fields->second.size() != declaration.fields.size()) {
+                    std::fprintf(stderr, "aidl_codegen: semantic projection identity/field count disagrees with its manifest: %s\n",
+                                 declaration.canonical_name.c_str());
+                    return 1;
+                }
+                for (std::size_t index = 0; index < declaration.fields.size(); ++index) {
+                    const auto& field = declaration.fields[index];
+                    if (fields->second[index].first != field.name ||
+                        fields->second[index].second != field.type.java_descriptor) {
+                        std::fprintf(stderr, "aidl_codegen: semantic projection field disagrees with its manifest: %s.%s\n",
+                                     declaration.canonical_name.c_str(), field.name.c_str());
+                        return 1;
+                    }
+                }
+            }
             for (auto& field : projection.fields) {
                 if (!remap_type(field.type, *model)) {
                     std::fprintf(stderr, "aidl_codegen: semantic field %s.%s refers to an undeclared API type\n",
@@ -164,6 +203,14 @@ int main(int argc, char** argv) noexcept {
             }
             options.semantic_records.push_back(std::move(projection));
         }
+        if ((!expected_java.empty() && expected_java.size() != options.semantic_records.size()) ||
+            (!expected_fields.empty() && expected_fields.size() != options.semantic_records.size())) {
+            std::fputs("aidl_codegen: manifest contains unresolved semantic record requirements\n", stderr);
+            return 1;
+        }
+    } else if (!expected_java.empty() || !expected_fields.empty()) {
+        std::fputs("aidl_codegen: semantic identity requirements need semantic source inputs\n", stderr);
+        return 2;
     }
     const auto result = codegen::emit(*model, options);
     if (!result) {

@@ -83,10 +83,11 @@ def verify_runtime_engine(path: Path, tools: dict, env: dict, *, runner=run) -> 
                   capture=True, display_output=False)
     if ".symtab" not in symbols:
         raise ValueError("Post-exec audit requires the full unstripped symbol table")
-    forbidden = re.compile(r"(?:\b(?:llvm|LLVM|lld|art|LIEF|aosp_dex)::|\bLLVM[A-Z_][A-Za-z_0-9]*|\blief_|"
+    forbidden = re.compile(r"(?:\b(?:llvm|LLVM|lld|art|LIEF|aosp_dex)::|\btools::aidl::|\bLLVM[A-Z_][A-Za-z_0-9]*|\blief_|"
                            r"\b(?:wasm_runtime_|wasmtime_|wasmer_|m3_))|"
                            r"\bbackend::android17::os::detail::(?:DexCatalog::|parcel_program::RunProgram|CompileNativeParcel|"
-                           r"(?:link|validate)_native_parcel_elf|embedded_binder_link_stub|"
+                           r"(?:link|validate)_native_(?:parcel|codec)_elf|embedded_binder_link_stub|"
+                           r"compile_native_codecs|build_codec_llvm_bindings|bind_codec_record|validate_codec_record_plan|"
                            r"(?:[A-Za-z_][A-Za-z_0-9]*::)*CompileNativeParcel(?:Layouts)?)\b")
     matches = [line.strip() for line in symbols.splitlines() if forbidden.search(line)]
     if matches:
