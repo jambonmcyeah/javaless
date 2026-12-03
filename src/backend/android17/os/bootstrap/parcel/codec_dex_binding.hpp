@@ -30,6 +30,8 @@ struct CodecWireStep {
     std::uint32_t dex_pc = 0;
     std::uint32_t source_method = 0; // Index into source_methods/source_identities.
     SnapshotField field;
+    // Java register representation: floating-point literals retain IEEE bits.
+    // The encoding determines the width and interpretation, not a C++ cast.
     std::optional<std::uint64_t> literal_bits;
 };
 

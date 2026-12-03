@@ -187,6 +187,32 @@ private:
         return {};
     }
 
+    [[nodiscard]] bool compatible_java_type(std::uint32_t type, std::string_view descriptor) const noexcept {
+        for (std::size_t count = 0; count < schema_.types.size(); ++count) {
+            if (type >= schema_.types.size()) return false;
+            const auto& value = schema_.types[type];
+            if (value.kind == CodecTypeKind::enumeration) { type = value.element_type; continue; }
+            if (value.kind == CodecTypeKind::dynamic_array || value.kind == CodecTypeKind::fixed_array) {
+                if (!descriptor.starts_with('[')) return false;
+                descriptor.remove_prefix(1);
+                type = value.element_type;
+                continue;
+            }
+            switch (value.kind) {
+            case CodecTypeKind::boolean: return descriptor == "Z";
+            case CodecTypeKind::byte: return descriptor == "B";
+            case CodecTypeKind::character: return descriptor == "C";
+            case CodecTypeKind::integer: return descriptor == "I";
+            case CodecTypeKind::long_integer: return descriptor == "J";
+            case CodecTypeKind::floating: return descriptor == "F";
+            case CodecTypeKind::double_precision: return descriptor == "D";
+            case CodecTypeKind::string: return descriptor == "Ljava/lang/String;";
+            default: return false;
+            }
+        }
+        return false;
+    }
+
     [[nodiscard]] bool compatible_type(std::uint32_t type, CodecWireEncoding encoding) const noexcept {
         const auto kind = effective_kind(type);
         if (!kind) return false;
@@ -258,7 +284,8 @@ private:
             return fail(CodecBindErrorCode::duplicate_field(), method, pc, field.name,
                         "Semantic field participates in multiple Parcel operations");
         }
-        if (!compatible_type(expected.type, step.encoding)) {
+        if (!compatible_type(expected.type, step.encoding) ||
+            !compatible_java_type(expected.type, field.descriptor)) {
             return fail(CodecBindErrorCode::incompatible_field(), method, pc, field.name,
                         "Generated C type is incompatible with the actual Java Parcel operation");
         }
