@@ -116,7 +116,7 @@ void test_scalar_wire() noexcept {
     check(javaless_codec_v1_read_i32(call, &integer) == JAVALESS_CODEC_PARCEL_ERROR && integer == 42, "truncated read preserves output sentinel");
     const auto error = backend::android17::os::detail::check_call_status(call, JAVALESS_CODEC_OK, "fixture.IFoo.method");
     check(!error && error.error().code == CodecStatus::parcel_error(), "sticky original error overrides success result");
-    check(!error && error.error().source_location == 19 && error.error().operation == "fixture.IFoo.method", "error retains operation and source identity");
+    check(!error && error.error().source_location == 19 && error.error().operation() == "fixture.IFoo.method", "error retains operation and source identity");
     check(!error && error.error().parcel_error && error.error().parcel_error->code == core::semantic::ParcelErrorCode::out_of_bounds(), "exact Parcel error retained");
     check(javaless_codec_v1_write_i32(call, 7) == JAVALESS_CODEC_PARCEL_ERROR, "failure blocks subsequent writes");
     check(bool(owner.get().reset()), "explicit reset clears failure");
@@ -222,6 +222,15 @@ void test_limits_and_unknown_errors() noexcept {
     check(javaless_codec_v1_fail(call, future_status, 7) == future_status, "future ABI failure remains unchanged");
     const auto error = backend::android17::os::detail::check_call_status(call, future_status, "future operation");
     check(!error && error.error().code.diagnostic_code() == future_status && error.error().source_location == 7, "unknown code retained by closed backend status");
+    std::array<char, CodecError::max_operation_bytes + 1> long_name{};
+    long_name.fill('a');
+    const auto bounded = backend::android17::os::detail::check_call_status(call, future_status,
+        std::string_view(long_name.data(), long_name.size()));
+    long_name.fill('b');
+    check(!bounded && bounded.error().operation().size() == CodecError::max_operation_bytes &&
+        bounded.error().operation_truncated() && bounded.error().operation().front() == 'a',
+        "bounded diagnostic owns operation bytes and explicitly reports truncation");
+    static_assert(std::is_nothrow_copy_constructible_v<CodecError>);
     limits.max_steps = 2;
     auto limited = context(data.get().native_handle(), limits);
     check(javaless_codec_v1_step(limited.get().native_handle()) == JAVALESS_CODEC_OK &&

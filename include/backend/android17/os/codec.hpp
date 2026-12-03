@@ -4,11 +4,11 @@
 #include <core/owned.hpp>
 #include <core/parcel_semantics.hpp>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <optional>
-#include <string>
 #include <string_view>
 
 struct AParcel;
@@ -38,14 +38,40 @@ private:
 };
 
 struct CodecError {
+    static constexpr std::size_t max_operation_bytes = 256;
+
+    CodecError(CodecStatus code_value, std::string_view operation_name,
+               std::uint32_t location = 0, std::int32_t byte_position = -1,
+               std::optional<core::semantic::ParcelError> parcel = std::nullopt,
+               std::int32_t exception = 0, std::int32_t service_error = 0,
+               std::int32_t native = 0) noexcept
+        : code(code_value), source_location(location), position(byte_position),
+          parcel_error(parcel), exception_code(exception), service_specific_error(service_error),
+          native_status(native) {
+        operation_size_ = operation_name.size() < max_operation_bytes ? operation_name.size() : max_operation_bytes;
+        for (std::size_t index = 0; index < operation_size_; ++index) operation_[index] = operation_name[index];
+        operation_truncated_ = operation_name.size() > max_operation_bytes;
+    }
+
+    // The diagnostic owns its bounded operation name, including when reporting
+    // resource exhaustion. Neither constructing nor copying it allocates.
+    [[nodiscard, clang::always_inline]] std::string_view operation() const noexcept {
+        return {operation_.data(), operation_size_};
+    }
+    [[nodiscard, clang::always_inline]] bool operation_truncated() const noexcept { return operation_truncated_; }
+
     CodecStatus code;
-    std::string operation;
     std::uint32_t source_location = 0;
     std::int32_t position = -1;
     std::optional<core::semantic::ParcelError> parcel_error = std::nullopt;
     std::int32_t exception_code = 0;
     std::int32_t service_specific_error = 0;
     std::int32_t native_status = 0;
+
+private:
+    std::array<char, max_operation_bytes> operation_{};
+    std::size_t operation_size_ = 0;
+    bool operation_truncated_ = false;
 };
 
 struct CodecLimits {
