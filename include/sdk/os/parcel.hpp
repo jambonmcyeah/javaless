@@ -16,6 +16,9 @@
 
 namespace sdk::os {
 
+template<backend::contracts::os::Codec::Provider T>
+class Codec;
+
 template<backend::contracts::os::ParcelProvider T = backend::DefaultBackend>
 using ParcelError = typename T::Parcel::Error;
 template<backend::contracts::os::ParcelProvider T = backend::DefaultBackend>
@@ -168,6 +171,9 @@ public:
     }
 
 private:
+    // Codec's fallible factory borrows this selected view without exposing a
+    // native handle or acquiring an additional Parcel ownership obligation.
+    template<backend::contracts::os::Codec::Provider> friend class Codec;
     explicit Parcel(Implementation view) noexcept : view_(view) {}
     Implementation view_;
 };
