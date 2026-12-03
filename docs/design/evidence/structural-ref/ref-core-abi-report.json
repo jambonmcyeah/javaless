@@ -1,0 +1,460 @@
+{
+  "compiler": "Android Clang 21.0.0 r574158c, llvm 9f872551d3c681d06fd303b36f16ed5c274735eb",
+  "flags": "-std=c++2c -O2 -Wall -Wextra -Werror -Wignored-attributes -pedantic",
+  "source_sha256": "a64856c18669a29602efa2648fa643dfa2aa3178fd93fb8da4e55bc300307a96",
+  "header_sha256": {
+    "include/javaless/core/ref.hpp": "3938a78265276176e55b50cff2a3f1c9faec88a9e4bf98757a0df7ae33e4f521",
+    "include/javaless/core/detail/field_inspection.hpp": "62b5eb845fcb58dd9e8a36c4b2fdaa393a176aac56b33ced56cc723d7dbc08bb"
+  },
+  "comparisons": [
+    {
+      "target": "aarch64-linux-android37",
+      "wrapper": "pointer_read",
+      "direct": "raw_pointer_read",
+      "match": true,
+      "instructions": [
+        "ldr\tw0, [x0]",
+        "ret"
+      ],
+      "direct_instructions": [
+        "ldr\tw0, [x0]",
+        "ret"
+      ]
+    },
+    {
+      "target": "aarch64-linux-android37",
+      "wrapper": "pointer_borrow",
+      "direct": "raw_pointer_borrow",
+      "match": true,
+      "instructions": [
+        "ldr\tx0, [x0]",
+        "b\traw_pointer_read"
+      ],
+      "direct_instructions": [
+        "ldr\tx0, [x0]",
+        "b\traw_pointer_read"
+      ]
+    },
+    {
+      "target": "aarch64-linux-android37",
+      "wrapper": "pointer_copy",
+      "direct": "raw_pointer_copy",
+      "match": true,
+      "instructions": [
+        "b\traw_pointer_read"
+      ],
+      "direct_instructions": [
+        "b\traw_pointer_read"
+      ]
+    },
+    {
+      "target": "aarch64-linux-android37",
+      "wrapper": "integer_read",
+      "direct": "raw_integer_read",
+      "match": true,
+      "instructions": [
+        "ret"
+      ],
+      "direct_instructions": [
+        "ret"
+      ]
+    },
+    {
+      "target": "aarch64-linux-android37",
+      "wrapper": "integer_borrow",
+      "direct": "raw_integer_borrow",
+      "match": false,
+      "instructions": [
+        "ldr\tw0, [x0]",
+        "b\traw_integer_read"
+      ],
+      "direct_instructions": [
+        "ldr\tw0, [x0]",
+        "ret"
+      ]
+    },
+    {
+      "target": "aarch64-linux-android37",
+      "wrapper": "integer_copy",
+      "direct": "raw_integer_copy",
+      "match": false,
+      "instructions": [
+        "mov\tw0, w0",
+        "b\traw_integer_read"
+      ],
+      "direct_instructions": [
+        "ret"
+      ]
+    },
+    {
+      "target": "aarch64-linux-android37",
+      "wrapper": "nested_read",
+      "direct": "raw_pointer_read",
+      "match": true,
+      "instructions": [
+        "ldr\tw0, [x0]",
+        "ret"
+      ],
+      "direct_instructions": [
+        "ldr\tw0, [x0]",
+        "ret"
+      ]
+    },
+    {
+      "target": "aarch64-linux-android37",
+      "wrapper": "nested_borrow",
+      "direct": "raw_pointer_borrow",
+      "match": true,
+      "instructions": [
+        "ldr\tx0, [x0]",
+        "b\traw_pointer_read"
+      ],
+      "direct_instructions": [
+        "ldr\tx0, [x0]",
+        "b\traw_pointer_read"
+      ]
+    },
+    {
+      "target": "aarch64-linux-android37",
+      "wrapper": "nested_copy",
+      "direct": "raw_pointer_copy",
+      "match": true,
+      "instructions": [
+        "b\traw_pointer_read"
+      ],
+      "direct_instructions": [
+        "b\traw_pointer_read"
+      ]
+    },
+    {
+      "target": "aarch64-linux-android37",
+      "wrapper": "small_read",
+      "direct": "direct_small_read",
+      "match": true,
+      "instructions": [
+        "ldr\tw0, [x0]",
+        "ret"
+      ],
+      "direct_instructions": [
+        "ldr\tw0, [x0]",
+        "ret"
+      ]
+    },
+    {
+      "target": "aarch64-linux-android37",
+      "wrapper": "small_borrow",
+      "direct": "direct_small_borrow",
+      "match": true,
+      "instructions": [
+        "b\tdirect_small_read"
+      ],
+      "direct_instructions": [
+        "b\tdirect_small_read"
+      ]
+    },
+    {
+      "target": "aarch64-linux-android37",
+      "wrapper": "small_copy",
+      "direct": "direct_small_copy",
+      "match": true,
+      "instructions": [
+        "b\tdirect_small_read"
+      ],
+      "direct_instructions": [
+        "b\tdirect_small_read"
+      ]
+    },
+    {
+      "target": "aarch64-linux-android37",
+      "wrapper": "data_read",
+      "direct": "direct_data_read",
+      "match": true,
+      "instructions": [
+        "ldr\tx8, [x0]",
+        "ldr\tw0, [x8]",
+        "ret"
+      ],
+      "direct_instructions": [
+        "ldr\tx8, [x0]",
+        "ldr\tw0, [x8]",
+        "ret"
+      ]
+    },
+    {
+      "target": "aarch64-linux-android37",
+      "wrapper": "data_borrow",
+      "direct": "direct_data_borrow",
+      "match": true,
+      "instructions": [
+        "b\tdirect_data_read"
+      ],
+      "direct_instructions": [
+        "b\tdirect_data_read"
+      ]
+    },
+    {
+      "target": "aarch64-linux-android37",
+      "wrapper": "data_copy",
+      "direct": "direct_data_copy",
+      "match": true,
+      "instructions": [
+        "b\tdirect_data_read"
+      ],
+      "direct_instructions": [
+        "b\tdirect_data_read"
+      ]
+    },
+    {
+      "target": "aarch64-linux-android37",
+      "wrapper": "identity_read",
+      "direct": "raw_identity_read",
+      "match": true,
+      "instructions": [
+        "ret"
+      ],
+      "direct_instructions": [
+        "ret"
+      ]
+    },
+    {
+      "target": "aarch64-linux-android37",
+      "wrapper": "identity_copy",
+      "direct": "raw_identity_copy",
+      "match": false,
+      "instructions": [
+        "b\traw_identity_read"
+      ],
+      "direct_instructions": [
+        "ret"
+      ]
+    },
+    {
+      "target": "x86_64-linux-android37",
+      "wrapper": "pointer_read",
+      "direct": "raw_pointer_read",
+      "match": true,
+      "instructions": [
+        "movl\t(%rdi), %eax",
+        "retq"
+      ],
+      "direct_instructions": [
+        "movl\t(%rdi), %eax",
+        "retq"
+      ]
+    },
+    {
+      "target": "x86_64-linux-android37",
+      "wrapper": "pointer_borrow",
+      "direct": "raw_pointer_borrow",
+      "match": true,
+      "instructions": [
+        "movq\t(%rdi), %rdi",
+        "jmp\traw_pointer_read"
+      ],
+      "direct_instructions": [
+        "movq\t(%rdi), %rdi",
+        "jmp\traw_pointer_read"
+      ]
+    },
+    {
+      "target": "x86_64-linux-android37",
+      "wrapper": "pointer_copy",
+      "direct": "raw_pointer_copy",
+      "match": true,
+      "instructions": [
+        "jmp\traw_pointer_read"
+      ],
+      "direct_instructions": [
+        "jmp\traw_pointer_read"
+      ]
+    },
+    {
+      "target": "x86_64-linux-android37",
+      "wrapper": "integer_read",
+      "direct": "raw_integer_read",
+      "match": true,
+      "instructions": [
+        "movl\t%edi, %eax",
+        "retq"
+      ],
+      "direct_instructions": [
+        "movl\t%edi, %eax",
+        "retq"
+      ]
+    },
+    {
+      "target": "x86_64-linux-android37",
+      "wrapper": "integer_borrow",
+      "direct": "raw_integer_borrow",
+      "match": true,
+      "instructions": [
+        "movl\t(%rdi), %eax",
+        "retq"
+      ],
+      "direct_instructions": [
+        "movl\t(%rdi), %eax",
+        "retq"
+      ]
+    },
+    {
+      "target": "x86_64-linux-android37",
+      "wrapper": "integer_copy",
+      "direct": "raw_integer_copy",
+      "match": true,
+      "instructions": [
+        "movl\t%edi, %eax",
+        "retq"
+      ],
+      "direct_instructions": [
+        "movl\t%edi, %eax",
+        "retq"
+      ]
+    },
+    {
+      "target": "x86_64-linux-android37",
+      "wrapper": "nested_read",
+      "direct": "raw_pointer_read",
+      "match": true,
+      "instructions": [
+        "movl\t(%rdi), %eax",
+        "retq"
+      ],
+      "direct_instructions": [
+        "movl\t(%rdi), %eax",
+        "retq"
+      ]
+    },
+    {
+      "target": "x86_64-linux-android37",
+      "wrapper": "nested_borrow",
+      "direct": "raw_pointer_borrow",
+      "match": true,
+      "instructions": [
+        "movq\t(%rdi), %rdi",
+        "jmp\traw_pointer_read"
+      ],
+      "direct_instructions": [
+        "movq\t(%rdi), %rdi",
+        "jmp\traw_pointer_read"
+      ]
+    },
+    {
+      "target": "x86_64-linux-android37",
+      "wrapper": "nested_copy",
+      "direct": "raw_pointer_copy",
+      "match": true,
+      "instructions": [
+        "jmp\traw_pointer_read"
+      ],
+      "direct_instructions": [
+        "jmp\traw_pointer_read"
+      ]
+    },
+    {
+      "target": "x86_64-linux-android37",
+      "wrapper": "small_read",
+      "direct": "direct_small_read",
+      "match": true,
+      "instructions": [
+        "movl\t(%rdi), %eax",
+        "retq"
+      ],
+      "direct_instructions": [
+        "movl\t(%rdi), %eax",
+        "retq"
+      ]
+    },
+    {
+      "target": "x86_64-linux-android37",
+      "wrapper": "small_borrow",
+      "direct": "direct_small_borrow",
+      "match": true,
+      "instructions": [
+        "jmp\tdirect_small_read"
+      ],
+      "direct_instructions": [
+        "jmp\tdirect_small_read"
+      ]
+    },
+    {
+      "target": "x86_64-linux-android37",
+      "wrapper": "small_copy",
+      "direct": "direct_small_copy",
+      "match": true,
+      "instructions": [
+        "jmp\tdirect_small_read"
+      ],
+      "direct_instructions": [
+        "jmp\tdirect_small_read"
+      ]
+    },
+    {
+      "target": "x86_64-linux-android37",
+      "wrapper": "data_read",
+      "direct": "direct_data_read",
+      "match": true,
+      "instructions": [
+        "movq\t(%rdi), %rax",
+        "movl\t(%rax), %eax",
+        "retq"
+      ],
+      "direct_instructions": [
+        "movq\t(%rdi), %rax",
+        "movl\t(%rax), %eax",
+        "retq"
+      ]
+    },
+    {
+      "target": "x86_64-linux-android37",
+      "wrapper": "data_borrow",
+      "direct": "direct_data_borrow",
+      "match": true,
+      "instructions": [
+        "jmp\tdirect_data_read"
+      ],
+      "direct_instructions": [
+        "jmp\tdirect_data_read"
+      ]
+    },
+    {
+      "target": "x86_64-linux-android37",
+      "wrapper": "data_copy",
+      "direct": "direct_data_copy",
+      "match": true,
+      "instructions": [
+        "jmp\tdirect_data_read"
+      ],
+      "direct_instructions": [
+        "jmp\tdirect_data_read"
+      ]
+    },
+    {
+      "target": "x86_64-linux-android37",
+      "wrapper": "identity_read",
+      "direct": "raw_identity_read",
+      "match": true,
+      "instructions": [
+        "movq\t%rdi, %rax",
+        "retq"
+      ],
+      "direct_instructions": [
+        "movq\t%rdi, %rax",
+        "retq"
+      ]
+    },
+    {
+      "target": "x86_64-linux-android37",
+      "wrapper": "identity_copy",
+      "direct": "raw_identity_copy",
+      "match": true,
+      "instructions": [
+        "movq\t%rdi, %rax",
+        "retq"
+      ],
+      "direct_instructions": [
+        "movq\t%rdi, %rax",
+        "retq"
+      ]
+    }
+  ]
+}

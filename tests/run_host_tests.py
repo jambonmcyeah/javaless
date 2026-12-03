@@ -60,6 +60,9 @@ def main() -> int:
         reference_test = output / "ref_test"
         run(*language_flags, "-Iinclude", "tests/ref_test.cpp", "-o", reference_test)
         run(reference_test)
+        field_inspection_test = output / "field_inspection_test"
+        run(*language_flags, "-Iinclude", "tests/field_inspection_test.cpp", "-o", field_inspection_test)
+        run(field_inspection_test)
         # Portable and stable-NDK tests cannot include Android-version internals.
         sdk_test = output / "sdk_core_test"
         run(*language_flags, "-Iinclude", "src/sdk/graphics/canvas.cpp", "src/sdk/app/activity_session.cpp",

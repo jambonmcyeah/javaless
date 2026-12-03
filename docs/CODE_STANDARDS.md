@@ -115,25 +115,27 @@ contains a backend owner by value. Annotate all required owner and borrow levels
 with `[[clang::trivial_abi]]` and inspect generated code for supported Clang ABIs;
 pointer-sized storage by itself does not establish a native-pointer call ABI.
 
-An eligible owner opts in with a public
-`static constexpr bool enable_resource_ref = true` and an explicit, nonthrowing
-constructor taking `borrowed<Owner>`. Initialize its native member with
-`source(&Owner::native_)`. Only `ref` can issue the token. Selecting an eligible
-nested owner returns another construction token, never a naked owning value;
-the nested owner's own constructor initializes its identity. Do not store or
-export construction tokens. This protocol needs neither frontend/backend
-friendship nor an external trait specialization. Existing private tag
-constructors remain supported while their owners migrate.
+A native identity owner declares `using is_resource_type = std::true_type`.
+`ResourceType<T>` recognizes that semantic marker; `ResourceReferenceOwner<T>`
+checks the supported structure and recursively infers transparent wrappers.
+Frontends need no borrowing marker, constructor, friendship, storage base, or
+external member registration. A same-sized ordinary backend remains an ordinary
+reference. See [Reference types](REFERENCE_TYPES.md) for the complete contract.
 
-A generic frontend computes its opt-in as
-`ResourceReferenceOwner<BackendOwner>` and constrains its token constructor by
-the same concept. Initialize the backend with
-`backend_(source(&Frontend::backend_))`. A small ordinary backend does not become
-a resource owner merely because it fits in one word. When a backend has ordinary
-owning state or does not opt in, the same frontend declaration uses actual
-reference storage and its real owner's destructor still runs normally. Opt-in
-remains a semantic audit promise: C++23 cannot prove that an arbitrary private
-member is just a resource identity or that a constructor has no ownership effects.
+Every owner in a resource-reference chain must default-construct empty without
+acquiring or retaining a resource, allocating, or performing other side effects.
+This requirement applies to automatically inferred frontend wrappers as well as
+marked native leaves. The facade is a genuine default-constructed object; only
+its scalar identity is subsequently assigned. Do not copy object bytes, skip
+object construction, or move a resource out of the original owner. Layout and
+`noexcept` checks cannot prove this semantic promise.
+
+Owners in that chain must use ordinary unary-address semantics. The temporary
+Clang inspection adapter can encounter overloaded member-address expressions;
+those must never redirect an address or introduce side effects. Keep all
+compiler-specific inspection in `core/detail/field_inspection.hpp`. Ownership
+policy may use only its type-predicate and lvalue-visitor operations, so standard
+reflection can replace the adapter without redesigning the public API.
 
 Resource borrows expose const owner access so ownership cannot be released or
 moved out. They still permit resource operations declared const by the owner.

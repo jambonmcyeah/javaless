@@ -50,6 +50,12 @@
   this property through both layers. Use effective `[[clang::trivial_abi]]`
   annotations and verify the generated ABI; size assertions alone are not proof.
   A borrowed facade must not release, move out, or take ownership of its resource.
+  Mark only native identity leaves with `using is_resource_type = std::true_type`;
+  infer single-owner frontend wrappers structurally. Every participating owner,
+  including inferred wrappers, must default-construct empty without acquisition,
+  allocation, retain, or other side effects and use ordinary unary-address
+  semantics. Keep compiler-specific inspection behind the two operations in
+  `core/detail/field_inspection.hpp`; see [docs/REFERENCE_TYPES.md](docs/REFERENCE_TYPES.md).
 - Shape SDK responsibilities and operations roughly after Android's Java APIs,
   using idiomatic C++ ownership and value types. Recoverable API failures use
   `std::expected<T, E>`; when an operation has several distinct error types,
