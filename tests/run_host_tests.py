@@ -58,6 +58,9 @@ def main() -> int:
         language_flags = [compiler, "-std=c++2c", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-pedantic",
                           "-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=3"]
         # Portable and stable-NDK tests cannot include Android-version internals.
+        owned_test = output / "owned_test"
+        run(*language_flags, "-Iinclude", "tests/owned_test.cpp", "-o", owned_test)
+        run(owned_test)
         sdk_test = output / "sdk_core_test"
         run(*language_flags, "-Iinclude", "src/sdk/graphics/canvas.cpp", "src/sdk/app/activity_session.cpp",
             "tests/sdk_core_test.cpp", "-o", sdk_test)
