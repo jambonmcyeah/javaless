@@ -67,7 +67,7 @@ integer as a successful count.
 Contracts check code factory call shape, not the `constexpr` spelling of a
 declaration or every semantic property of a private representation. Write
 constrained template parameters with their actual concept in the parameter list,
-such as `template<backend::media::AudioProvider T = DefaultBackend>` or
+such as `template<backend::media::Audio::Provider T = DefaultBackend>` or
 `template<backend::ClosedCode Value, std::size_t N>`. Do not hide an available
 constraint behind a bare `class` parameter or introduce a fake catch-all
 concept. This applies to consuming class, function and alias templates. Keep

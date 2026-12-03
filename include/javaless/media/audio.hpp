@@ -16,7 +16,7 @@ namespace jl::media {
 
 // The selected backend owns the categorical values and statuses used directly
 // by this frontend. Audio owns configuration, validation and convenience policy.
-template<backend::media::AudioProvider T = DefaultBackend>
+template<backend::media::Audio::Provider T = DefaultBackend>
 class Audio final {
     using Native = typename T::Audio;
 
