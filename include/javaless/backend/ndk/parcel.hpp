@@ -67,6 +67,11 @@ public:
     [[nodiscard]] std::int32_t position() const noexcept;
     [[nodiscard]] [[clang::always_inline]] inline std::int32_t size() const noexcept { return limit_; }
 
+    // Shares the native cursor, with a tighter upper read bound. This is not an
+    // independent cursor or a lower-bound slice; seeking still uses absolute
+    // positions. Native-size invalidation remains tied to the original parcel.
+    [[nodiscard]] ParcelResult<ParcelReader> bounded(std::int32_t end_position) const noexcept;
+
     [[nodiscard]] ParcelResult<void> set_position(std::int32_t position) noexcept;
     [[nodiscard]] ParcelResult<void> skip_bytes(std::int64_t bytes) noexcept;
     [[nodiscard]] ParcelResult<std::int32_t> read_i32() noexcept;
@@ -87,6 +92,7 @@ private:
 
     const AParcel* parcel_;
     std::int32_t limit_;
+    std::int32_t original_size_;
 };
 
 // Borrows an AParcel without owning it. Writes may grow it, but seeking may only

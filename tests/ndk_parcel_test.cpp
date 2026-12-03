@@ -509,6 +509,35 @@ void test_shim_matches_ndk_edges() noexcept {
           "native null-string refusal remains distinct from allocation failure");
 }
 
+void test_bounded_subframes() noexcept {
+    static_assert(sizeof(ParcelReader) == 2 * sizeof(void*));
+    auto owner = create_parcel();
+    ParcelWriter writer{owner};
+    require_ok(writer.write_i32(17));
+    require_ok(writer.write_string("outside"));
+    require_ok(writer.set_position(0));
+    ParcelReader parent{owner};
+    auto child = require_value(parent.bounded(4));
+    check(child.size() == 4 && parent.size() > 4, "subframe only narrows its own upper bound");
+    check(require_value(child.read_i32()) == 17, "subframe uses the genuine native cursor");
+    check(parent.position() == 4, "parent and subframe share one cursor");
+    expect_error(child.read_string(), ParcelErrorCode::out_of_bounds(), 4);
+    expect_error(child.set_position(8), ParcelErrorCode::out_of_bounds(), 4);
+    expect_error(child.bounded(8), ParcelErrorCode::out_of_bounds(), 4);
+    expect_error(parent.bounded(3), ParcelErrorCode::out_of_bounds(), 4);
+    check(require_value(parent.read_string()) == "outside", "parent can continue after a subframe");
+    require_ok(parent.set_position(0));
+    auto zero = require_value(parent.bounded(0));
+    expect_error(zero.read_i32(), ParcelErrorCode::out_of_bounds(), 0);
+    require_ok(writer.set_position(writer.size()));
+    require_ok(writer.write_i32(29));
+    expect_error(parent.read_i32(), ParcelErrorCode::data_changed());
+    expect_error(child.read_i32(), ParcelErrorCode::data_changed());
+    expect_error(child.bounded(4), ParcelErrorCode::data_changed());
+    ParcelReader empty{nullptr};
+    expect_error(empty.bounded(0), ParcelErrorCode::null_parcel(), -1);
+}
+
 } // namespace
 
 int main() noexcept {
@@ -520,6 +549,7 @@ int main() noexcept {
     test_nullable_and_unicode_strings();
     test_string_failures_and_budgets();
     test_shim_matches_ndk_edges();
+    test_bounded_subframes();
     check(live_parcels() == 0, "complete suite releases every host Parcel owner");
     std::printf("Shared NDK Parcel wrapper: %d checks, %d failures (genuine AOSP host Parcel; no device Binder test)\n",
                 checks, failures);
