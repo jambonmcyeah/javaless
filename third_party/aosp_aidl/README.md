@@ -53,3 +53,8 @@ closures and synthetic valid/invalid inputs against this library. The loader
 serializes upstream global getopt/diagnostic state; a Schema's const AST may
 then be consumed independently. Host parsing is not Android Binder or device
 execution validation.
+
+Pass one consistent path spelling for each include root and input. Upstream
+path cleanup removes leading `./` but does not resolve symlink aliases or
+canonicalize arbitrary absolute/relative mixtures; such aliases can produce
+ordinary duplicate-definition or filename diagnostics.
