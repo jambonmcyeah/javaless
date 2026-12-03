@@ -13,8 +13,6 @@
 namespace {
 
 using Native = jl::backend::ndk::Parcel;
-using Reader = Native::Reader;
-using Writer = Native::Writer;
 using TransportError = Native::Error;
 using PrimitiveProvider = jl::DefaultBackend;
 
@@ -38,9 +36,9 @@ struct FormatError {
 };
 using PairError = std::variant<TransportError, FormatError>;
 
-template<class Value> struct Codec;
+template<jl::backend::ParcelValue Value> struct Codec;
 struct Provider : PrimitiveProvider {
-    template<class Value> using ParcelCodec = Codec<Value>;
+    template<jl::backend::ParcelValue Value> using ParcelCodec = Codec<Value>;
 };
 using Parcel = jl::os::Parcel<Provider>;
 struct ExportProvider : Provider { using Bundle = Pair; };
@@ -49,9 +47,8 @@ static_assert(std::same_as<jl::os::Bundle<ExportProvider>, Pair>);
 // An intentionally small test-only format, not an Android Parcelable. It
 // exercises the public provider hook over genuine AOSP-backed scalar I/O.
 template<> struct Codec<Pair> {
-    using Value = Pair;
     using Error = PairError;
-    [[nodiscard]] static std::expected<Value, Error> read(Reader& reader) noexcept {
+    [[nodiscard]] static std::expected<Pair, Error> read(Native& reader) noexcept {
         const auto first = reader.read_i32();
         if (!first) return std::unexpected(Error{first.error()});
         const auto second = reader.read_i32();
@@ -59,7 +56,7 @@ template<> struct Codec<Pair> {
         if (*first < 0) return std::unexpected(Error{FormatError{FormatCode::invalid_pair(), *first}});
         return Pair{*first, *second};
     }
-    [[nodiscard]] static std::expected<void, Error> write(Writer& writer, const Value& value) noexcept {
+    [[nodiscard]] static std::expected<void, Error> write(Native& writer, const Pair& value) noexcept {
         if (value.first < 0) return std::unexpected(Error{FormatError{FormatCode::invalid_pair(), value.first}});
         if (auto result = writer.write_i32(value.first); !result) return std::unexpected(Error{result.error()});
         if (auto result = writer.write_i32(value.second); !result) return std::unexpected(Error{result.error()});
@@ -71,7 +68,7 @@ struct ReadOnly { std::int32_t number; };
 template<> struct Codec<ReadOnly> {
     using Value = ReadOnly;
     using Error = TransportError;
-    [[nodiscard]] static std::expected<Value, Error> read(Reader& reader) noexcept {
+    [[nodiscard]] static std::expected<Value, Error> read(Native& reader) noexcept {
         auto value = reader.read_i32();
         if (!value) return std::unexpected(std::move(value.error()));
         return Value{*value};
@@ -81,7 +78,7 @@ struct WriteOnly { std::int32_t number; };
 template<> struct Codec<WriteOnly> {
     using Value = WriteOnly;
     using Error = TransportError;
-    [[nodiscard]] static std::expected<void, Error> write(Writer& writer, const Value& value) noexcept {
+    [[nodiscard]] static std::expected<void, Error> write(Native& writer, const Value& value) noexcept {
         return writer.write_i32(value.number);
     }
 };
@@ -89,22 +86,21 @@ template<> struct Codec<WriteOnly> {
 struct FailingValue {};
 class MoveOnlyFailure final {
 public:
-    using Code = FormatCode;
-    Code code = Code::invalid_pair();
+    FormatCode code = FormatCode::invalid_pair();
     std::unique_ptr<std::int32_t> payload;
     explicit MoveOnlyFailure(std::int32_t value) noexcept : payload(std::make_unique<std::int32_t>(value)) {}
     MoveOnlyFailure(MoveOnlyFailure&&) noexcept = default;
     MoveOnlyFailure& operator=(MoveOnlyFailure&&) noexcept = default;
-    MoveOnlyFailure(const MoveOnlyFailure&) = delete;
-    MoveOnlyFailure& operator=(const MoveOnlyFailure&) = delete;
+    MoveOnlyFailure(const MoveOnlyFailure&) noexcept = delete;
+    MoveOnlyFailure& operator=(const MoveOnlyFailure&) noexcept = delete;
 };
 template<> struct Codec<FailingValue> {
     using Value = FailingValue;
     using Error = MoveOnlyFailure;
-    [[nodiscard]] static std::expected<Value, Error> read(Reader&) noexcept {
+    [[nodiscard]] static std::expected<Value, Error> read(Native&) noexcept {
         return std::unexpected(Error{91});
     }
-    [[nodiscard]] static std::expected<void, Error> write(Writer&, const Value&) noexcept {
+    [[nodiscard]] static std::expected<void, Error> write(Native&, const Value&) noexcept {
         return std::unexpected(Error{37});
     }
 };
@@ -116,15 +112,22 @@ struct WrongResult {};
 template<> struct Codec<WrongResult> {
     using Value = WrongResult;
     using Error = PairError;
-    static std::expected<Value, TransportError> read(Reader&) noexcept;
-    static std::expected<void, TransportError> write(Writer&, const Value&) noexcept;
+    static std::expected<std::int32_t, Error> read(Native&) noexcept;
+    static std::expected<Value, Error> write(Native&, const Value&) noexcept;
+};
+struct WrongError {};
+template<> struct Codec<WrongError> {
+    using Value = WrongError;
+    using Error = PairError;
+    static std::expected<Value, TransportError> read(Native&) noexcept;
+    static std::expected<void, TransportError> write(Native&, const Value&) noexcept;
 };
 struct Throwing {};
 template<> struct Codec<Throwing> {
     using Value = Throwing;
     using Error = PairError;
-    using ReadSignature = std::expected<Value, Error>(Reader&);
-    using WriteSignature = std::expected<void, Error>(Writer&, const Value&);
+    using ReadSignature = std::expected<Value, Error>(Native&);
+    using WriteSignature = std::expected<void, Error>(Native&, const Value&);
     [[maybe_unused]] inline static ReadSignature* read = nullptr;
     [[maybe_unused]] inline static WriteSignature* write = nullptr;
 };
@@ -132,28 +135,29 @@ struct WrongTransport {};
 template<> struct Codec<WrongTransport> {
     using Value = WrongTransport;
     using Error = PairError;
-    static std::expected<Value, Error> read(Writer&) noexcept;
-    static std::expected<void, Error> write(Reader&, const Value&) noexcept;
+    struct OtherParcel {};
+    static std::expected<Value, Error> read(OtherParcel&) noexcept;
+    static std::expected<void, Error> write(OtherParcel&, const Value&) noexcept;
 };
 struct MutableInput {};
 template<> struct Codec<MutableInput> {
     using Value = MutableInput;
     using Error = PairError;
-    static std::expected<void, Error> write(Writer&, Value&) noexcept;
+    static std::expected<void, Error> write(Native&, Value&) noexcept;
 };
 struct NumericError {};
 template<> struct Codec<NumericError> {
     using Value = NumericError;
     using Error = int;
-    static std::expected<Value, Error> read(Reader&) noexcept;
-    static std::expected<void, Error> write(Writer&, const Value&) noexcept;
+    static std::expected<Value, Error> read(Native&) noexcept;
+    static std::expected<void, Error> write(Native&, const Value&) noexcept;
 };
 struct InstanceOnly {};
 template<> struct Codec<InstanceOnly> {
     using Value = InstanceOnly;
     using Error = PairError;
-    std::expected<Value, Error> read(Reader&) noexcept;
-    std::expected<void, Error> write(Writer&, const Value&) noexcept;
+    std::expected<Value, Error> read(Native&) noexcept;
+    std::expected<void, Error> write(Native&, const Value&) noexcept;
 };
 
 template<class View, class Value>
@@ -162,18 +166,19 @@ template<class View, class Value>
 concept CanWrite = requires(const View& parcel, const Value& value) { parcel.write(value); };
 
 static_assert(jl::backend::ParcelProvider<PrimitiveProvider>);
-static_assert(!jl::backend::ParcelReadable<PrimitiveProvider, Pair>);
-static_assert(!jl::backend::ParcelWritable<PrimitiveProvider, Pair>);
+static_assert(!jl::backend::ParcelReadable<Pair, PrimitiveProvider>);
+static_assert(!jl::backend::ParcelWritable<Pair, PrimitiveProvider>);
 static_assert(!CanRead<jl::os::Parcel<PrimitiveProvider>, Pair>);
 static_assert(!CanWrite<jl::os::Parcel<PrimitiveProvider>, Pair>);
 static_assert(jl::backend::ParcelProvider<Provider>);
-static_assert(jl::backend::ParcelReadable<Provider, Pair> && jl::backend::ParcelWritable<Provider, Pair>);
+static_assert(jl::backend::ParcelReadable<Pair, Provider> && jl::backend::ParcelWritable<Pair, Provider>);
 static_assert(CanRead<Parcel, Pair> && CanWrite<Parcel, Pair>);
 static_assert(CanRead<Parcel, ReadOnly> && !CanWrite<Parcel, ReadOnly>);
 static_assert(!CanRead<Parcel, WriteOnly> && CanWrite<Parcel, WriteOnly>);
 static_assert(!CanRead<Parcel, Unknown> && !CanWrite<Parcel, Unknown>);
 static_assert(!CanRead<Parcel, WrongValue> && !CanWrite<Parcel, WrongValue>);
 static_assert(!CanRead<Parcel, WrongResult> && !CanWrite<Parcel, WrongResult>);
+static_assert(!CanRead<Parcel, WrongError> && !CanWrite<Parcel, WrongError>);
 static_assert(!CanRead<Parcel, Throwing> && !CanWrite<Parcel, Throwing>);
 static_assert(!CanRead<Parcel, WrongTransport> && !CanWrite<Parcel, WrongTransport>);
 static_assert(!CanWrite<Parcel, MutableInput>);
@@ -214,7 +219,7 @@ void round_trip() noexcept {
         check(copy.data_position() == copy.data_size(), "typed codec advances the shared cursor");
         check(copy.write(Pair{3, 5}).has_value(), "a later write may grow the same parcel");
         check(copy.set_data_position(16).has_value() && parcel.read<Pair>() == Pair{3, 5},
-              "a new codec call obtains a fresh read bound after growth");
+              "typed reads observe the current parcel size after growth");
     }
     check(jl::testing::ndk_host::live_parcels() == live_before, "typed calls preserve exactly-one-owner cleanup");
 }
@@ -226,7 +231,7 @@ void failures() noexcept {
     check(parcel.write_int(7).has_value() && parcel.set_data_position(0).has_value(), "prepare truncated pair");
     const auto truncated = parcel.read<Pair>();
     const auto* transport = truncated ? nullptr : std::get_if<TransportError>(&truncated.error());
-    check(transport && transport->code == TransportError::Code::out_of_bounds() && transport->position == 4,
+    check(transport && transport->code == jl::backend::ndk::ParcelErrorCode::out_of_bounds() && transport->position == 4,
           "codec transport failure preserves its exact typed error and cursor");
     check(parcel.data_position() == 4, "frontend does not invent codec cursor rollback");
     const auto rejected_write = parcel.write(Pair{-9, 0});

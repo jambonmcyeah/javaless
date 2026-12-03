@@ -5,6 +5,7 @@
 
 #include <android/binder_parcel.h>
 
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -18,10 +19,20 @@
 
 namespace jl::backend::ndk {
 
+namespace detail {
+template<class T>
+concept ParcelScalar = std::same_as<T, std::int32_t> || std::same_as<T, std::int64_t> ||
+    std::same_as<T, bool> || std::same_as<T, float> || std::same_as<T, double>;
+
+template<class T>
+concept ParcelArrayElement = std::same_as<T, std::int8_t> || std::same_as<T, std::int32_t> ||
+    std::same_as<T, std::int64_t> || std::same_as<T, float> || std::same_as<T, double>;
+} // namespace detail
+
 class ParcelReader;
 class ParcelWriter;
 using ParcelErrorCode = semantic::ParcelErrorCode;
-using ParcelError = semantic::ParcelError<>;
+using ParcelError = semantic::ParcelError;
 
 template<class T>
 using ParcelResult = std::expected<T, ParcelError>;
@@ -34,9 +45,39 @@ inline constexpr std::size_t default_max_parcel_array_elements = 4096;
 class [[clang::trivial_abi]] Parcel final {
 public:
     using Error = ParcelError;
-    using Reader = ParcelReader;
-    using Writer = ParcelWriter;
     constexpr Parcel() noexcept = default;
+
+    // One borrowed identity exposes the whole read/write contract. The checked
+    // cursor helpers below remain implementation tools for bounded decoders;
+    // providers and frontend codecs select this Parcel type only.
+    [[nodiscard, clang::always_inline]] inline std::int32_t position() const noexcept;
+    [[nodiscard, clang::always_inline]] inline std::int32_t size() const noexcept;
+    [[nodiscard, clang::always_inline]] inline ParcelResult<void> set_position(std::int32_t position) const noexcept;
+    [[nodiscard, clang::always_inline]] inline ParcelResult<void> skip_bytes(std::int64_t bytes) const noexcept;
+    [[nodiscard, clang::always_inline]] inline ParcelResult<std::int32_t> read_i32() const noexcept;
+    [[nodiscard, clang::always_inline]] inline ParcelResult<void> write_i32(std::int32_t value) const noexcept;
+    [[nodiscard, clang::always_inline]] inline ParcelResult<std::int64_t> read_i64() const noexcept;
+    [[nodiscard, clang::always_inline]] inline ParcelResult<void> write_i64(std::int64_t value) const noexcept;
+    [[nodiscard, clang::always_inline]] inline ParcelResult<bool> read_bool() const noexcept;
+    [[nodiscard, clang::always_inline]] inline ParcelResult<void> write_bool(bool value) const noexcept;
+    [[nodiscard, clang::always_inline]] inline ParcelResult<float> read_float() const noexcept;
+    [[nodiscard, clang::always_inline]] inline ParcelResult<void> write_float(float value) const noexcept;
+    [[nodiscard, clang::always_inline]] inline ParcelResult<double> read_double() const noexcept;
+    [[nodiscard, clang::always_inline]] inline ParcelResult<void> write_double(double value) const noexcept;
+    [[nodiscard, clang::always_inline]] inline ParcelResult<std::optional<std::string>> read_string(std::size_t max_bytes = default_max_parcel_string_bytes) const noexcept;
+    [[nodiscard, clang::always_inline]] inline ParcelResult<void> write_string(std::optional<std::string_view> value, std::size_t max_bytes = default_max_parcel_string_bytes) const noexcept;
+    [[nodiscard, clang::always_inline]] inline ParcelResult<std::optional<std::vector<std::int32_t>>> read_i32_array(std::size_t max_elements = default_max_parcel_array_elements) const noexcept;
+    [[nodiscard, clang::always_inline]] inline ParcelResult<void> write_i32_array(std::optional<std::span<const std::int32_t>> value, std::size_t max_elements = default_max_parcel_array_elements) const noexcept;
+    [[nodiscard, clang::always_inline]] inline ParcelResult<std::optional<std::vector<std::int64_t>>> read_i64_array(std::size_t max_elements = default_max_parcel_array_elements) const noexcept;
+    [[nodiscard, clang::always_inline]] inline ParcelResult<void> write_i64_array(std::optional<std::span<const std::int64_t>> value, std::size_t max_elements = default_max_parcel_array_elements) const noexcept;
+    [[nodiscard, clang::always_inline]] inline ParcelResult<std::optional<std::vector<float>>> read_float_array(std::size_t max_elements = default_max_parcel_array_elements) const noexcept;
+    [[nodiscard, clang::always_inline]] inline ParcelResult<void> write_float_array(std::optional<std::span<const float>> value, std::size_t max_elements = default_max_parcel_array_elements) const noexcept;
+    [[nodiscard, clang::always_inline]] inline ParcelResult<std::optional<std::vector<double>>> read_double_array(std::size_t max_elements = default_max_parcel_array_elements) const noexcept;
+    [[nodiscard, clang::always_inline]] inline ParcelResult<void> write_double_array(std::optional<std::span<const double>> value, std::size_t max_elements = default_max_parcel_array_elements) const noexcept;
+    [[nodiscard, clang::always_inline]] inline ParcelResult<std::optional<std::vector<std::int8_t>>> read_byte_array(std::size_t max_elements = default_max_parcel_array_elements) const noexcept;
+    [[nodiscard, clang::always_inline]] inline ParcelResult<void> write_byte_array(std::optional<std::span<const std::int8_t>> value, std::size_t max_elements = default_max_parcel_array_elements) const noexcept;
+    [[nodiscard, clang::always_inline]] inline ParcelResult<std::optional<std::vector<std::optional<std::string>>>> read_string_array(std::size_t max_elements = default_max_parcel_array_elements, std::size_t max_string_bytes = default_max_parcel_string_bytes, std::size_t max_total_bytes = default_max_parcel_string_bytes) const noexcept;
+    [[nodiscard, clang::always_inline]] inline ParcelResult<void> write_string_array(std::optional<std::span<const std::optional<std::string_view>>> value, std::size_t max_elements = default_max_parcel_array_elements, std::size_t max_string_bytes = default_max_parcel_string_bytes, std::size_t max_total_bytes = default_max_parcel_string_bytes) const noexcept;
 
     [[nodiscard]] static ParcelResult<owned<Parcel>> create() noexcept;
     // Object-free, in-memory Parcel bytes only. Rejects unaligned lengths:
@@ -62,7 +103,6 @@ static_assert(!std::is_copy_constructible_v<owned<Parcel>>);
 // parcel's size invalidates this view. Construct a new view after any writes.
 class ParcelReader final {
 public:
-    using Error = ParcelError;
     explicit ParcelReader(const AParcel* parcel) noexcept;
     explicit ParcelReader(Parcel parcel) noexcept : ParcelReader(parcel.native_handle()) {}
     [[nodiscard]] [[clang::always_inline]] inline const AParcel* native_handle() const noexcept { return parcel_; }
@@ -105,11 +145,11 @@ public:
 
 private:
     [[nodiscard]] ParcelResult<std::int32_t> require_bytes(std::int64_t bytes) const noexcept;
-    template<class T, auto Read>
+    template<detail::ParcelScalar T, auto Read>
     [[nodiscard]] ParcelResult<T> read_value(std::int32_t bytes) noexcept;
     [[nodiscard]] ParcelResult<std::int32_t> array_length(
         std::size_t max_elements, std::int32_t minimum_element_bytes) noexcept;
-    template<class T, auto Read>
+    template<detail::ParcelArrayElement T, auto Read>
     [[nodiscard]] ParcelResult<std::optional<std::vector<T>>> read_array(std::size_t max_elements) noexcept;
 
     const AParcel* parcel_;
@@ -122,7 +162,6 @@ private:
 // never overwrite Binder or file-descriptor objects through this interface.
 class ParcelWriter final {
 public:
-    using Error = ParcelError;
     explicit ParcelWriter(AParcel* parcel) noexcept : parcel_(parcel) {}
     explicit ParcelWriter(Parcel parcel) noexcept : ParcelWriter(parcel.native_handle()) {}
     [[nodiscard]] [[clang::always_inline]] inline AParcel* native_handle() const noexcept { return parcel_; }
@@ -156,19 +195,127 @@ public:
 
 private:
     [[nodiscard]] ParcelResult<std::int32_t> require_space(std::int64_t bytes) const noexcept;
-    template<class T, auto Write>
+    template<detail::ParcelScalar T, auto Write>
     [[nodiscard]] ParcelResult<void> write_value(T value, std::int32_t bytes) noexcept;
-    template<class T, auto Write>
+    template<detail::ParcelArrayElement T, auto Write>
     [[nodiscard]] ParcelResult<void> write_array(std::optional<std::span<const T>> value,
         std::size_t max_elements) noexcept;
 
     AParcel* parcel_;
 };
 
+[[nodiscard, clang::always_inline]] inline std::int32_t Parcel::position() const noexcept {
+    return parcel_ ? AParcel_getDataPosition(parcel_) : -1;
+}
+
+[[nodiscard, clang::always_inline]] inline std::int32_t Parcel::size() const noexcept {
+    return parcel_ ? AParcel_getDataSize(parcel_) : -1;
+}
+
+[[nodiscard, clang::always_inline]] inline ParcelResult<void> Parcel::set_position(std::int32_t position) const noexcept {
+    return ParcelWriter{*this}.set_position(position);
+}
+
+[[nodiscard, clang::always_inline]] inline ParcelResult<void> Parcel::skip_bytes(std::int64_t bytes) const noexcept {
+    return ParcelReader{*this}.skip_bytes(bytes);
+}
+
+[[nodiscard, clang::always_inline]] inline ParcelResult<std::int32_t> Parcel::read_i32() const noexcept {
+    return ParcelReader{*this}.read_i32();
+}
+
+[[nodiscard, clang::always_inline]] inline ParcelResult<void> Parcel::write_i32(std::int32_t value) const noexcept {
+    return ParcelWriter{*this}.write_i32(value);
+}
+
+[[nodiscard, clang::always_inline]] inline ParcelResult<std::int64_t> Parcel::read_i64() const noexcept {
+    return ParcelReader{*this}.read_i64();
+}
+
+[[nodiscard, clang::always_inline]] inline ParcelResult<void> Parcel::write_i64(std::int64_t value) const noexcept {
+    return ParcelWriter{*this}.write_i64(value);
+}
+
+[[nodiscard, clang::always_inline]] inline ParcelResult<bool> Parcel::read_bool() const noexcept {
+    return ParcelReader{*this}.read_bool();
+}
+
+[[nodiscard, clang::always_inline]] inline ParcelResult<void> Parcel::write_bool(bool value) const noexcept {
+    return ParcelWriter{*this}.write_bool(value);
+}
+
+[[nodiscard, clang::always_inline]] inline ParcelResult<float> Parcel::read_float() const noexcept {
+    return ParcelReader{*this}.read_float();
+}
+
+[[nodiscard, clang::always_inline]] inline ParcelResult<void> Parcel::write_float(float value) const noexcept {
+    return ParcelWriter{*this}.write_float(value);
+}
+
+[[nodiscard, clang::always_inline]] inline ParcelResult<double> Parcel::read_double() const noexcept {
+    return ParcelReader{*this}.read_double();
+}
+
+[[nodiscard, clang::always_inline]] inline ParcelResult<void> Parcel::write_double(double value) const noexcept {
+    return ParcelWriter{*this}.write_double(value);
+}
+
+[[nodiscard, clang::always_inline]] inline ParcelResult<std::optional<std::string>> Parcel::read_string(std::size_t max_bytes) const noexcept {
+    return ParcelReader{*this}.read_string(max_bytes);
+}
+
+[[nodiscard, clang::always_inline]] inline ParcelResult<void> Parcel::write_string(std::optional<std::string_view> value, std::size_t max_bytes) const noexcept {
+    return ParcelWriter{*this}.write_string(value, max_bytes);
+}
+
+[[nodiscard, clang::always_inline]] inline ParcelResult<std::optional<std::vector<std::int32_t>>> Parcel::read_i32_array(std::size_t max_elements) const noexcept {
+    return ParcelReader{*this}.read_i32_array(max_elements);
+}
+
+[[nodiscard, clang::always_inline]] inline ParcelResult<void> Parcel::write_i32_array(std::optional<std::span<const std::int32_t>> value, std::size_t max_elements) const noexcept {
+    return ParcelWriter{*this}.write_i32_array(value, max_elements);
+}
+
+[[nodiscard, clang::always_inline]] inline ParcelResult<std::optional<std::vector<std::int64_t>>> Parcel::read_i64_array(std::size_t max_elements) const noexcept {
+    return ParcelReader{*this}.read_i64_array(max_elements);
+}
+
+[[nodiscard, clang::always_inline]] inline ParcelResult<void> Parcel::write_i64_array(std::optional<std::span<const std::int64_t>> value, std::size_t max_elements) const noexcept {
+    return ParcelWriter{*this}.write_i64_array(value, max_elements);
+}
+
+[[nodiscard, clang::always_inline]] inline ParcelResult<std::optional<std::vector<float>>> Parcel::read_float_array(std::size_t max_elements) const noexcept {
+    return ParcelReader{*this}.read_float_array(max_elements);
+}
+
+[[nodiscard, clang::always_inline]] inline ParcelResult<void> Parcel::write_float_array(std::optional<std::span<const float>> value, std::size_t max_elements) const noexcept {
+    return ParcelWriter{*this}.write_float_array(value, max_elements);
+}
+
+[[nodiscard, clang::always_inline]] inline ParcelResult<std::optional<std::vector<double>>> Parcel::read_double_array(std::size_t max_elements) const noexcept {
+    return ParcelReader{*this}.read_double_array(max_elements);
+}
+
+[[nodiscard, clang::always_inline]] inline ParcelResult<void> Parcel::write_double_array(std::optional<std::span<const double>> value, std::size_t max_elements) const noexcept {
+    return ParcelWriter{*this}.write_double_array(value, max_elements);
+}
+
+[[nodiscard, clang::always_inline]] inline ParcelResult<std::optional<std::vector<std::int8_t>>> Parcel::read_byte_array(std::size_t max_elements) const noexcept {
+    return ParcelReader{*this}.read_byte_array(max_elements);
+}
+
+[[nodiscard, clang::always_inline]] inline ParcelResult<void> Parcel::write_byte_array(std::optional<std::span<const std::int8_t>> value, std::size_t max_elements) const noexcept {
+    return ParcelWriter{*this}.write_byte_array(value, max_elements);
+}
+
+[[nodiscard, clang::always_inline]] inline ParcelResult<std::optional<std::vector<std::optional<std::string>>>> Parcel::read_string_array(std::size_t max_elements, std::size_t max_string_bytes, std::size_t max_total_bytes) const noexcept {
+    return ParcelReader{*this}.read_string_array(max_elements, max_string_bytes, max_total_bytes);
+}
+
+[[nodiscard, clang::always_inline]] inline ParcelResult<void> Parcel::write_string_array(std::optional<std::span<const std::optional<std::string_view>>> value, std::size_t max_elements, std::size_t max_string_bytes, std::size_t max_total_bytes) const noexcept {
+    return ParcelWriter{*this}.write_string_array(value, max_elements, max_string_bytes, max_total_bytes);
+}
+
 static_assert(backend::Parcel<Parcel>);
-static_assert(backend::ParcelReader<ParcelReader, Parcel>);
-static_assert(backend::ParcelWriter<ParcelWriter, Parcel>);
-static_assert(backend::ParcelArrayReader<ParcelReader, Parcel>);
-static_assert(backend::ParcelArrayWriter<ParcelWriter, Parcel>);
 
 } // namespace jl::backend::ndk

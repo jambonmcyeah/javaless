@@ -247,7 +247,8 @@ struct DecodeState {
 
 } // namespace
 
-std::expected<Codec::Value, Codec::Error> Codec::read(ndk::ParcelReader& reader) noexcept {
+std::expected<std::optional<core::BundleData>, Codec::Error> Codec::read(ndk::Parcel& parcel) noexcept {
+    ndk::ParcelReader reader{parcel};
     const auto start = reader.position();
     DecodeState state;
     auto result = read_bundle(reader, state, 0);

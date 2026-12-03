@@ -160,7 +160,7 @@ ParcelResult<void> ParcelReader::skip_bytes(std::int64_t bytes) noexcept {
     return set_position(static_cast<std::int32_t>(*current + bytes));
 }
 
-template<class T, auto Read>
+template<detail::ParcelScalar T, auto Read>
 ParcelResult<T> ParcelReader::read_value(std::int32_t bytes) noexcept {
     const auto current = require_bytes(bytes);
     if (!current) {
@@ -296,7 +296,7 @@ ParcelResult<void> ParcelWriter::set_position(std::int32_t target) noexcept {
     return {};
 }
 
-template<class T, auto Write>
+template<detail::ParcelScalar T, auto Write>
 ParcelResult<void> ParcelWriter::write_value(T value, std::int32_t bytes) noexcept {
     const auto current = require_space(bytes);
     if (!current) {

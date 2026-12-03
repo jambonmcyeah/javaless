@@ -14,7 +14,7 @@ constexpr auto max_position = std::numeric_limits<std::int32_t>::max();
     return std::unexpected(ParcelError{code, status, position, detail});
 }
 
-template<class T>
+template<detail::ParcelArrayElement T>
 struct ArrayAllocation {
     std::optional<std::vector<T>> value;
     std::int32_t expected_length;
@@ -22,7 +22,7 @@ struct ArrayAllocation {
     bool invalid = false;
 };
 
-template<class T>
+template<detail::ParcelArrayElement T>
 bool allocate_array(void* context, std::int32_t length, T** buffer) noexcept {
     auto& allocation = *static_cast<ArrayAllocation<T>*>(context);
     if (allocation.called || length != allocation.expected_length || buffer == nullptr) {
@@ -72,7 +72,7 @@ ParcelResult<std::int32_t> ParcelReader::array_length(
     return *length;
 }
 
-template<class T, auto Read>
+template<detail::ParcelArrayElement T, auto Read>
 ParcelResult<std::optional<std::vector<T>>> ParcelReader::read_array(std::size_t max_elements) noexcept {
     const auto length = array_length(max_elements, sizeof(T));
     if (!length) return std::unexpected(length.error());
@@ -126,7 +126,7 @@ ParcelResult<std::optional<std::vector<std::optional<std::string>>>> ParcelReade
     return std::optional{std::move(values)};
 }
 
-template<class T, auto Write>
+template<detail::ParcelArrayElement T, auto Write>
 ParcelResult<void> ParcelWriter::write_array(std::optional<std::span<const T>> value,
     std::size_t max_elements) noexcept {
     const auto start = require_space(4);

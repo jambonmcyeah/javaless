@@ -11,7 +11,7 @@
 namespace contract_test {
 
 using DefaultError = jl::semantic::Error<>;
-using DefaultParcelError = jl::semantic::ParcelError<>;
+using DefaultParcelError = jl::semantic::ParcelError;
 
 // An alternative real value representation, with factories that intentionally
 // run at runtime. No domain marker or ordinal correspondence is involved.
@@ -142,45 +142,45 @@ private:
     explicit ThrowingFlag(int) noexcept;
 };
 
-// Keep the factories' owned<Self> return declarations valid while Self is
-// incomplete, and require the reader/writer to expose that same actual Error.
-template<class View>
-struct ReaderView {
-    using Error = typename View::Error;
-    explicit ReaderView(View) noexcept;
-    std::int32_t position() const noexcept;
-    std::int32_t size() const noexcept;
-    std::expected<void, Error> set_position(std::int32_t) noexcept;
-    std::expected<void, Error> skip_bytes(std::int64_t) noexcept;
-    std::expected<std::int32_t, Error> read_i32() noexcept;
-    std::expected<std::int64_t, Error> read_i64() noexcept;
-    std::expected<bool, Error> read_bool() noexcept;
-    std::expected<float, Error> read_float() noexcept;
-    std::expected<double, Error> read_double() noexcept;
-    std::expected<std::optional<std::string>, Error> read_string(std::size_t) noexcept;
-};
-template<class View>
-struct WriterView {
-    using Error = typename View::Error;
-    explicit WriterView(View) noexcept;
-    std::int32_t position() const noexcept;
-    std::int32_t size() const noexcept;
-    std::expected<void, Error> set_position(std::int32_t) noexcept;
-    std::expected<void, Error> write_i32(std::int32_t) noexcept;
-    std::expected<void, Error> write_i64(std::int64_t) noexcept;
-    std::expected<void, Error> write_bool(bool) noexcept;
-    std::expected<void, Error> write_float(float) noexcept;
-    std::expected<void, Error> write_double(double) noexcept;
-    std::expected<void, Error> write_string(std::optional<std::string_view>, std::size_t) noexcept;
-};
+// Factories may return owned<Self> while Self is incomplete. All operations
+// belong to this single view; missing either direction rejects the provider.
 template<class ErrorValue = DefaultParcelError, bool HasReader = true, bool HasWriter = true>
 struct ParcelView {
     using Error = ErrorValue;
-    using Reader = std::conditional_t<HasReader, ReaderView<ParcelView>, int>;
-    using Writer = std::conditional_t<HasWriter, WriterView<ParcelView>, int>;
+    template<class V> using Result = std::expected<V, Error>;
     void release() noexcept;
-    static std::expected<jl::owned<ParcelView>, Error> create() noexcept;
-    static std::expected<jl::owned<ParcelView>, Error> from_bytes(std::span<const std::uint8_t>) noexcept;
+    static Result<jl::owned<ParcelView>> create() noexcept;
+    static Result<jl::owned<ParcelView>> from_bytes(std::span<const std::uint8_t>) noexcept;
+    std::int32_t position() const noexcept;
+    std::int32_t size() const noexcept;
+    Result<void> set_position(std::int32_t) const noexcept;
+    Result<void> skip_bytes(std::int64_t) const noexcept;
+    Result<std::int32_t> read_i32() const noexcept requires HasReader;
+    Result<std::int64_t> read_i64() const noexcept;
+    Result<bool> read_bool() const noexcept;
+    Result<float> read_float() const noexcept;
+    Result<double> read_double() const noexcept;
+    Result<std::optional<std::string>> read_string(std::size_t) const noexcept;
+    Result<void> write_i32(std::int32_t) const noexcept requires HasWriter;
+    Result<void> write_i64(std::int64_t) const noexcept;
+    Result<void> write_bool(bool) const noexcept;
+    Result<void> write_float(float) const noexcept;
+    Result<void> write_double(double) const noexcept;
+    Result<void> write_string(std::optional<std::string_view>, std::size_t) const noexcept;
+    Result<std::optional<std::vector<std::int32_t>>> read_i32_array(std::size_t) const noexcept;
+    Result<std::optional<std::vector<std::int64_t>>> read_i64_array(std::size_t) const noexcept;
+    Result<std::optional<std::vector<float>>> read_float_array(std::size_t) const noexcept;
+    Result<std::optional<std::vector<double>>> read_double_array(std::size_t) const noexcept;
+    Result<std::optional<std::vector<std::int8_t>>> read_byte_array(std::size_t) const noexcept;
+    Result<std::optional<std::vector<std::optional<std::string>>>> read_string_array(
+        std::size_t, std::size_t, std::size_t) const noexcept;
+    Result<void> write_i32_array(std::optional<std::span<const std::int32_t>>, std::size_t) const noexcept;
+    Result<void> write_i64_array(std::optional<std::span<const std::int64_t>>, std::size_t) const noexcept;
+    Result<void> write_float_array(std::optional<std::span<const float>>, std::size_t) const noexcept;
+    Result<void> write_double_array(std::optional<std::span<const double>>, std::size_t) const noexcept;
+    Result<void> write_byte_array(std::optional<std::span<const std::int8_t>>, std::size_t) const noexcept;
+    Result<void> write_string_array(std::optional<std::span<const std::optional<std::string_view>>>,
+        std::size_t, std::size_t, std::size_t) const noexcept;
 };
 
 struct CompleteProvider {

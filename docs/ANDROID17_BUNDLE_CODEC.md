@@ -14,7 +14,7 @@ struct Android17BundleProvider {
     using Parcel = jl::backend::ndk::Parcel;
     using Bundle = jl::core::BundleData;
 
-    template<class Value>
+    template<jl::backend::ParcelValue Value>
     using ParcelCodec = jl::backend::android17::ParcelCodec<Value>;
 };
 

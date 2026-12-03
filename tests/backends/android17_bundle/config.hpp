@@ -7,7 +7,7 @@ namespace jl::testing {
 struct BundleProvider {
     using Parcel = backend::ndk::Parcel;
     using Bundle = core::BundleData;
-    template<class Value>
+    template<backend::ParcelValue Value>
     using ParcelCodec = backend::android17::ParcelCodec<Value>;
 };
 
