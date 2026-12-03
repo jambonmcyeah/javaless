@@ -1,7 +1,6 @@
 #pragma once
 
 #include <backend/contracts/value_types.hpp>
-#include <core/hardware_buffer_semantics.hpp>
 #include <core/owned.hpp>
 
 #include <concepts>
@@ -10,91 +9,132 @@
 #include <expected>
 #include <initializer_list>
 #include <optional>
-#include <span>
 #include <type_traits>
-#include <utility>
 
-namespace backend::contracts::hardware {
+namespace backend::contracts::hardware::HardwareBuffer {
 
-template<class Format>
-concept HardwareBufferFormat = ClosedCode<Format> && requires {
-    { Format::rgba8_unorm() } noexcept -> std::same_as<Format>;
+// The component specification is docs/HARDWARE_BUFFERS.md. Every dependent
+// type below is named by that specification; records never discover a type
+// from their fields, and views do not re-export the component's value types.
+template<class T>
+concept Format = ClosedCode<T> && requires {
+    { T::rgba8_unorm() } noexcept -> std::same_as<T>;
 };
 
-template<class Flag>
-concept HardwareBufferUsageFlag = ClosedCode<Flag> && requires {
-    { Flag::cpu_read() } noexcept -> std::same_as<Flag>;
-    { Flag::cpu_write() } noexcept -> std::same_as<Flag>;
-    { Flag::gpu_sampled() } noexcept -> std::same_as<Flag>;
+template<class T>
+concept CpuAccess = ClosedCode<T> && requires {
+    { T::none() } noexcept -> std::same_as<T>;
+    { T::rarely() } noexcept -> std::same_as<T>;
+    { T::often() } noexcept -> std::same_as<T>;
 };
 
-template<class Usage>
-concept HardwareBufferUsage = std::is_nothrow_default_constructible_v<Usage> &&
-    requires { typename Usage::Flag; requires HardwareBufferUsageFlag<typename Usage::Flag>; } &&
-    std::is_nothrow_constructible_v<Usage, std::initializer_list<typename Usage::Flag>> &&
-    requires(Usage& usage, const Usage& constant, typename Usage::Flag flag) {
-        { constant.supports(flag) } noexcept -> std::same_as<bool>;
-        { usage.set(flag, true) } noexcept -> std::same_as<void>;
-        { constant | constant } noexcept -> std::same_as<Usage>;
+template<class T>
+concept UsageFlag = ClosedCode<T> && requires {
+    { T::gpu_sampled() } noexcept -> std::same_as<T>;
+    { T::composer_overlay() } noexcept -> std::same_as<T>;
+};
+
+template<class T>
+concept Status = ClosedCode<T> && requires(const T& value) {
+    { T::ok() } noexcept -> std::same_as<T>;
+    { T::invalid_argument() } noexcept -> std::same_as<T>;
+    { T::invalid_handle() } noexcept -> std::same_as<T>;
+    { T::not_supported() } noexcept -> std::same_as<T>;
+    { T::bad_address() } noexcept -> std::same_as<T>;
+    { T::overflow() } noexcept -> std::same_as<T>;
+    { T::no_memory() } noexcept -> std::same_as<T>;
+    { value.native_code() } noexcept -> std::same_as<int>;
+};
+
+template<class H>
+concept Codes = requires {
+    typename H::Format;
+    typename H::CpuAccess;
+    typename H::UsageFlag;
+    typename H::Status;
+    requires Format<typename H::Format>;
+    requires CpuAccess<typename H::CpuAccess>;
+    requires UsageFlag<typename H::UsageFlag>;
+    requires Status<typename H::Status>;
+};
+
+template<class T, class H>
+concept Usage = Codes<H> && std::is_nothrow_default_constructible_v<T> &&
+    std::is_nothrow_copy_constructible_v<T> &&
+    std::is_nothrow_constructible_v<T, std::initializer_list<typename H::UsageFlag>> &&
+    requires(T& value, const T& view, typename H::UsageFlag flag, typename H::CpuAccess access) {
+        { view.cpu_read() } noexcept -> std::same_as<typename H::CpuAccess>;
+        { view.cpu_write() } noexcept -> std::same_as<typename H::CpuAccess>;
+        { value.set_cpu_read(access) } noexcept -> std::same_as<void>;
+        { value.set_cpu_write(access) } noexcept -> std::same_as<void>;
+        { view.supports(flag) } noexcept -> std::same_as<bool>;
+        { value.set(flag, true) } noexcept -> std::same_as<void>;
+        { view | view } noexcept -> std::same_as<T>;
+        { view == view } noexcept -> std::same_as<bool>;
     };
 
-template<class Description>
-concept HardwareBufferDescription = std::is_nothrow_default_constructible_v<Description> &&
-    requires(Description& description) {
-        typename Description::Format;
-        typename Description::Usage;
-        requires HardwareBufferFormat<typename Description::Format>;
-        requires HardwareBufferUsage<typename Description::Usage>;
-        { Description::Format::rgba8_unorm() } noexcept -> std::same_as<typename Description::Format>;
-        { description.width } -> std::same_as<std::uint32_t&>;
-        { description.height } -> std::same_as<std::uint32_t&>;
-        { description.layers } -> std::same_as<std::uint32_t&>;
-        { description.format } -> std::same_as<typename Description::Format&>;
-        { description.usage } -> std::same_as<typename Description::Usage&>;
-        { description.stride_pixels } -> std::same_as<std::uint32_t&>;
+template<class H>
+concept Values = Codes<H> && requires {
+    typename H::Usage;
+    requires Usage<typename H::Usage, H>;
+};
+
+template<class T, class H>
+concept Description = Values<H> && std::is_nothrow_copy_constructible_v<T> &&
+    requires(T& value) {
+        { value.width } -> std::same_as<std::uint32_t&>;
+        { value.height } -> std::same_as<std::uint32_t&>;
+        { value.layers } -> std::same_as<std::uint32_t&>;
+        { value.format } -> std::same_as<typename H::Format&>;
+        { value.usage } -> std::same_as<typename H::Usage&>;
+        { value.stride_pixels } -> std::same_as<std::uint32_t&>;
     };
 
-template<class Fence>
-concept SyncFence = core::Reference<Fence> && requires(const Fence& fence) {
-    { fence.has_fence() } noexcept -> std::same_as<bool>;
+template<class T>
+concept Fence = core::Reference<T> && requires(const T& value) {
+    { value.has_fence() } noexcept -> std::same_as<bool>;
 };
 
-template<class Mapping>
-concept RgbaMapping = core::Reference<Mapping> && requires(Mapping& mapping, const Mapping& view) {
-    typename Mapping::Error;
-    requires Error<typename Mapping::Error>;
-    typename Mapping::Fence;
-    requires SyncFence<typename Mapping::Fence>;
-    { view.bytes() } noexcept -> std::same_as<std::span<std::byte>>;
-    { view.stride_bytes() } noexcept -> std::same_as<std::size_t>;
-    { mapping.unlock() } noexcept -> std::same_as<std::expected<core::owned<typename Mapping::Fence>, typename Mapping::Error>>;
+template<class T, class H>
+concept Mapping = core::Reference<T> && Codes<H> && requires {
+    typename H::Fence;
+    requires Fence<typename H::Fence>;
+} && requires(T& mapping, const T& view) {
+    { view.valid() } noexcept -> std::same_as<bool>;
+    { view.address() } noexcept -> std::same_as<void*>;
+    { mapping.unlock() } noexcept ->
+        std::same_as<std::expected<core::owned<typename H::Fence>, typename H::Status>>;
 };
 
-template<class Buffer>
-concept HardwareBuffer = core::Reference<Buffer> && requires {
-    typename Buffer::Error;
-    requires Error<typename Buffer::Error>;
-    typename Buffer::Description;
-    typename Buffer::Usage;
-    typename Buffer::Mapping;
-    typename Buffer::Fence;
-    requires HardwareBufferDescription<typename Buffer::Description>;
-    requires std::same_as<typename Buffer::Usage, typename Buffer::Description::Usage>;
-    requires RgbaMapping<typename Buffer::Mapping>;
-    requires std::same_as<typename Buffer::Error, typename Buffer::Mapping::Error>;
-    requires std::same_as<typename Buffer::Fence, typename Buffer::Mapping::Fence>;
-} && requires(const Buffer& buffer, const typename Buffer::Description& description,
-              typename Buffer::Usage usage, std::optional<typename Buffer::Fence> fence) {
-    { Buffer::allocate(description) } noexcept -> std::same_as<std::expected<core::owned<Buffer>, typename Buffer::Error>>;
-    { buffer.describe() } noexcept -> std::same_as<std::expected<typename Buffer::Description, typename Buffer::Error>>;
-    { buffer.lock_rgba8888(usage, std::move(fence)) } noexcept ->
-        std::same_as<std::expected<core::owned<typename Buffer::Mapping>, typename Buffer::Error>>;
+template<class T, class H>
+concept Buffer = core::Reference<T> && Values<H> && requires {
+    typename H::Description;
+    typename H::Mapping;
+    typename H::Fence;
+    requires Description<typename H::Description, H>;
+    requires Mapping<typename H::Mapping, H>;
+} && requires(const T& view, std::uint32_t width, std::uint32_t height, std::uint32_t layers,
+              typename H::Format format, typename H::Usage usage,
+              typename H::CpuAccess read, typename H::CpuAccess write,
+              std::optional<typename H::Fence> fence) {
+    { T::allocate(width, height, layers, format, usage) } noexcept ->
+        std::same_as<std::expected<core::owned<T>, typename H::Status>>;
+    { view.valid() } noexcept -> std::same_as<bool>;
+    { view.description() } noexcept -> std::same_as<std::expected<typename H::Description, typename H::Status>>;
+    { view.lock(read, write, fence) } noexcept ->
+        std::same_as<std::expected<core::owned<typename H::Mapping>, typename H::Status>>;
 };
 
-template<class Provider>
-concept HardwareBufferProvider = requires {
-    typename Provider::HardwareBuffer;
-    requires HardwareBuffer<typename Provider::HardwareBuffer>;
+template<class H>
+concept Component = Values<H> && requires {
+    typename H::Buffer;
+    requires Buffer<typename H::Buffer, H>;
 };
 
-} // namespace backend::contracts::hardware
+template<class T>
+concept Provider = requires {
+    typename T::HardwareBuffer;
+    requires Component<typename T::HardwareBuffer>;
+};
+
+} // namespace backend::contracts::hardware::HardwareBuffer

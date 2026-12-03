@@ -11,6 +11,8 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
+#include <span>
 #include <type_traits>
 #include <utility>
 
@@ -328,28 +330,44 @@ bool GraphicsBridge::draw(int32_t width, int32_t height, const DrawFrame& draw_f
     if (width <= 0 || height <= 0 || width > 4096 || height > 4096) {
         return fail(error, "Refusing invalid or oversized frame dimensions");
     }
-    AHardwareBuffer_Desc description{};
-    description.width = static_cast<uint32_t>(width);
-    description.height = static_cast<uint32_t>(height);
-    description.layers = 1;
-    description.format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
-    description.usage = AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN |
-                        AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE |
-                        AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY;
-    auto allocated = backend::ndk::hardware::HardwareBuffer::allocate(description);
-    if (!allocated) return fail(error, allocated.error().message);
+    using Hardware = backend::ndk::hardware::HardwareBuffer;
+    Hardware::Usage usage{Hardware::UsageFlag::gpu_sampled(), Hardware::UsageFlag::composer_overlay()};
+    usage.set_cpu_write(Hardware::CpuAccess::often());
+    auto allocated = Hardware::Buffer::allocate(static_cast<std::uint32_t>(width),
+        static_cast<std::uint32_t>(height), 1, Hardware::Format::rgba8_unorm(), usage);
+    if (!allocated) return fail(error, "AHardwareBuffer_allocate failed: " +
+        std::to_string(allocated.error().native_code()));
     auto buffer = std::move(*allocated);
-    auto mapped = buffer->lock_rgba8888(AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN);
-    if (!mapped) return fail(error, mapped.error().message);
+    auto description = buffer->description();
+    if (!description) return fail(error, "AHardwareBuffer_describe failed: " +
+        std::to_string(description.error().native_code()));
+    // This private renderer still owns its legacy Canvas policy. Check the
+    // native pitch before forming its span; the NDK wrapper no longer guesses
+    // an RGBA interpretation for every native CPU lock.
+    constexpr auto maximum = std::numeric_limits<std::size_t>::max();
+    const auto stride_pixels = static_cast<std::size_t>(description->stride_pixels);
+    if (description->width != static_cast<std::uint32_t>(width) ||
+        description->height != static_cast<std::uint32_t>(height) || description->layers != 1 ||
+        description->format != Hardware::Format::rgba8_unorm() ||
+        description->stride_pixels < description->width || stride_pixels > maximum / 4)
+        return fail(error, "Unexpected hardware buffer image layout");
+    const auto stride_bytes = stride_pixels * 4;
+    if (description->height > maximum / stride_bytes)
+        return fail(error, "Hardware buffer mapping is too large");
+    auto mapped = buffer->lock(Hardware::CpuAccess::none(), Hardware::CpuAccess::often(), std::nullopt);
+    if (!mapped) return fail(error, "AHardwareBuffer_lock failed: " +
+        std::to_string(mapped.error().native_code()));
     auto mapping = std::move(*mapped);
-    auto canvas = sdk::graphics::Canvas::from_rgba8888(
-        mapping->bytes(), {width, height}, mapping->stride_bytes());
+    const auto bytes = std::span<std::byte>{static_cast<std::byte*>(mapping->address()),
+                                           stride_bytes * description->height};
+    auto canvas = sdk::graphics::Canvas::from_rgba8888(bytes, {width, height}, stride_bytes);
     if (!canvas) return fail(error, canvas.error().message);
     if (const auto drawn = draw_frame(*canvas); !drawn) {
         return fail(error, drawn.error().message);
     }
     auto unlocked = mapping.detach().unlock();
-    if (!unlocked) return fail(error, unlocked.error().message);
+    if (!unlocked) return fail(error, "AHardwareBuffer_unlock failed: " +
+        std::to_string(unlocked.error().native_code()));
     auto fence = std::move(*unlocked);
 
     using Transaction = std::unique_ptr<ASurfaceTransaction, decltype(&ASurfaceTransaction_delete)>;

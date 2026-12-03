@@ -1,124 +1,68 @@
 #include <backend/ndk/hardware/hardware_buffer.hpp>
 
-#include <limits>
-#include <string>
-#include <utility>
-
 namespace backend::ndk::hardware {
-namespace {
 
-Error platform_error(std::string operation, int status) noexcept {
-    return {ErrorCode::platform_error(),
-            std::move(operation) + " failed: " + std::to_string(status), status};
-}
-
-} // namespace
-
-core::owned<SyncFence> SyncFence::adopt(int owned_descriptor) noexcept {
-    return core::owned<SyncFence>::adopt(SyncFence{owned_descriptor});
-}
-
-RgbaMapping::RgbaMapping(HardwareBuffer buffer, std::span<std::byte> bytes,
-                         std::size_t stride_bytes) noexcept
-    : buffer_(buffer), bytes_(bytes), stride_bytes_(stride_bytes) {}
-
-void RgbaMapping::release_mapped() noexcept {
-    auto retained_buffer = std::exchange(buffer_, {});
-    bytes_ = {};
-    stride_bytes_ = 0;
-    if (retained_buffer.native_handle()) {
-        // NDK contract: a null fence output makes unlock wait for completion.
-        // Cleanup cannot report platform failures; explicit unlock can.
-        static_cast<void>(AHardwareBuffer_unlock(retained_buffer.native_handle(), nullptr));
-        retained_buffer.release();
+void HardwareBuffer::Mapping::release() noexcept {
+    auto retained = std::exchange(buffer_, {});
+    address_ = nullptr;
+    if (retained.valid()) {
+        // NDK contract: null fence output waits for completion. Cleanup cannot
+        // report a failure; explicit unlock preserves the exact native status.
+        static_cast<void>(AHardwareBuffer_unlock(retained.native_handle(), nullptr));
+        retained.release();
     }
 }
 
-Result<core::owned<SyncFence>> RgbaMapping::unlock() noexcept {
-    if (!buffer_.native_handle()) {
-        return std::unexpected(Error{ErrorCode::invalid_state(), "Hardware buffer is not mapped"});
-    }
-    auto retained_buffer = core::owned<HardwareBuffer>::adopt(std::exchange(buffer_, {}));
-    bytes_ = {};
-    stride_bytes_ = 0;
+std::expected<core::owned<HardwareBuffer::Fence>, HardwareBuffer::Status>
+HardwareBuffer::Mapping::unlock() noexcept {
+    if (!buffer_.valid()) return std::unexpected(Status::invalid_handle());
+    auto retained = core::owned<Buffer>::adopt(std::exchange(buffer_, {}));
+    address_ = nullptr;
     int descriptor = -1;
-    const int status = AHardwareBuffer_unlock(retained_buffer->native_handle(), &descriptor);
-    auto fence = SyncFence::adopt(descriptor);
-    if (status != 0) {
-        return std::unexpected(platform_error("AHardwareBuffer_unlock", status));
-    }
+    const auto status = Status{AHardwareBuffer_unlock(retained->native_handle(), &descriptor)};
+    auto fence = Fence::adopt(descriptor);
+    if (status != Status::ok()) return std::unexpected(status);
     return fence;
 }
 
-HardwareBuffer::HardwareBuffer(AHardwareBuffer* buffer) noexcept : buffer_(buffer) {}
-
-Result<core::owned<HardwareBuffer>> HardwareBuffer::allocate(const AHardwareBuffer_Desc& description) noexcept {
+std::expected<core::owned<HardwareBuffer::Buffer>, HardwareBuffer::Status>
+HardwareBuffer::Buffer::allocate(std::uint32_t width, std::uint32_t height, std::uint32_t layers,
+                                Format format, Usage usage) noexcept {
+    const AHardwareBuffer_Desc description{
+        .width = width, .height = height, .layers = layers, .format = format.value_,
+        .usage = usage.bits_, .stride = 0, .rfu0 = 0, .rfu1 = 0,
+    };
     AHardwareBuffer* pointer = nullptr;
-    const int status = AHardwareBuffer_allocate(&description, &pointer);
-    auto buffer = core::owned<HardwareBuffer>::adopt(HardwareBuffer{pointer});
-    if (status != 0) {
-        return std::unexpected(platform_error("AHardwareBuffer_allocate", status));
-    }
-    if (!buffer->native_handle()) {
-        return std::unexpected(Error{ErrorCode::platform_error(),
-                                     "AHardwareBuffer_allocate returned a null buffer"});
-    }
+    const auto status = Status{AHardwareBuffer_allocate(&description, &pointer)};
+    auto buffer = core::owned<Buffer>::adopt(Buffer{pointer});
+    if (status != Status::ok()) return std::unexpected(status);
+    if (!buffer->valid()) return std::unexpected(Status::bad_address());
     return buffer;
 }
 
-Result<AHardwareBuffer_Desc> HardwareBuffer::description() const noexcept {
-    if (!buffer_) {
-        return std::unexpected(Error{ErrorCode::invalid_state(), "Hardware buffer is empty"});
-    }
-    AHardwareBuffer_Desc result{};
-    AHardwareBuffer_describe(buffer_, &result);
-    return result;
+std::expected<HardwareBuffer::Description, HardwareBuffer::Status>
+HardwareBuffer::Buffer::description() const noexcept {
+    if (!valid()) return std::unexpected(Status::invalid_handle());
+    AHardwareBuffer_Desc value{};
+    AHardwareBuffer_describe(buffer_, &value);
+    return Description{value.width, value.height, value.layers, Format{value.format},
+                       Usage{value.usage}, value.stride};
 }
 
-Result<core::owned<RgbaMapping>> HardwareBuffer::lock_rgba8888(std::uint64_t usage, int acquire_fence) const noexcept {
-    auto descriptor = description();
-    if (!descriptor) {
-        return std::unexpected(descriptor.error());
-    }
-    if (descriptor->layers != 1 || descriptor->format != AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM) {
-        return std::unexpected(Error{ErrorCode::not_supported(),
-                                     "RGBA mapping requires a single-layer RGBA8888 buffer"});
-    }
-    constexpr std::uint64_t cpu_usage = AHARDWAREBUFFER_USAGE_CPU_READ_MASK |
-                                       AHARDWAREBUFFER_USAGE_CPU_WRITE_MASK;
-    if ((usage & ~cpu_usage) != 0 || (usage & AHARDWAREBUFFER_USAGE_CPU_WRITE_MASK) == 0) {
-        return std::unexpected(Error{ErrorCode::invalid_argument(),
-                                     "Writable RGBA mapping requires CPU write usage and only CPU flags"});
-    }
-    constexpr std::size_t pixel_bytes = 4;
-    const auto max_size = std::numeric_limits<std::size_t>::max();
-    const auto stride_pixels = static_cast<std::size_t>(descriptor->stride);
-    if (descriptor->width == 0 || descriptor->height == 0 ||
-        descriptor->stride < descriptor->width || stride_pixels > max_size / pixel_bytes) {
-        return std::unexpected(Error{ErrorCode::platform_error(), "Invalid hardware buffer dimensions"});
-    }
-    const auto stride_bytes = stride_pixels * pixel_bytes;
-    if (descriptor->height > max_size / stride_bytes) {
-        return std::unexpected(Error{ErrorCode::platform_error(), "Hardware buffer mapping is too large"});
-    }
+std::expected<core::owned<HardwareBuffer::Mapping>, HardwareBuffer::Status>
+HardwareBuffer::Buffer::lock(CpuAccess read, CpuAccess write, std::optional<Fence> acquire_fence) const noexcept {
+    if (!valid()) return std::unexpected(Status::invalid_handle());
     AHardwareBuffer_acquire(buffer_);
-    auto retained_buffer = core::owned<HardwareBuffer>::adopt(*this);
+    auto retained = core::owned<Buffer>::adopt(*this);
     void* address = nullptr;
-    const int status = AHardwareBuffer_lock(buffer_, usage, acquire_fence, nullptr, &address);
-    if (status != 0) {
-        return std::unexpected(platform_error("AHardwareBuffer_lock", status));
-    }
-    if (!address) {
-        static_cast<void>(AHardwareBuffer_unlock(buffer_, nullptr));
-        return std::unexpected(Error{ErrorCode::platform_error(),
-                                     "AHardwareBuffer_lock returned a null mapping"});
-    }
-    return core::owned<RgbaMapping>::adopt(RgbaMapping{retained_buffer.detach(),
-                       {static_cast<std::byte*>(address), stride_bytes * descriptor->height},
-                       stride_bytes});
+    const auto status = Status{AHardwareBuffer_lock(buffer_, read.value_ | (write.value_ << 4),
+        acquire_fence ? acquire_fence->native_handle() : -1, nullptr, &address)};
+    if (status != Status::ok()) return std::unexpected(status);
+    auto mapping = core::owned<Mapping>::adopt(Mapping{retained.detach(), address});
+    if (!address) return std::unexpected(Status::bad_address());
+    return mapping;
 }
 
-// Ownership and fence semantics follow the stable NDK contract:
-// https://developer.android.com/ndk/reference/group/a-hardware-buffer
+// Stable ownership/fence contract: https://developer.android.com/ndk/reference/group/a-hardware-buffer
 
 } // namespace backend::ndk::hardware

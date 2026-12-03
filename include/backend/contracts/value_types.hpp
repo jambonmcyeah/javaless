@@ -46,9 +46,8 @@ concept ErrorCode = ClosedCode<Code> && requires {
 
 template<class Value>
 concept Error = requires(const Value& error) {
-    typename Value::Code;
-    requires ErrorCode<typename Value::Code>;
-    { error.code } -> std::same_as<const typename Value::Code&>;
+    requires ErrorCode<decltype(Value::code)>;
+    { error.code } -> std::same_as<const decltype(Value::code)&>;
     { error.message } -> std::same_as<const std::string&>;
     { error.native_code } -> std::same_as<const int&>;
 };
