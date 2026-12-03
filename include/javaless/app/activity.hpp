@@ -1,33 +1,41 @@
 #pragma once
 
 #include <javaless/content/context.hpp>
-#include <javaless/graphics/canvas.hpp>
+#include <javaless/graphics/rgba_frame.hpp>
 #include <javaless/view/input_event.hpp>
 
+#include <expected>
 #include <memory>
 
 namespace jl::app {
 
-// All callbacks run serially on the platform's application thread. Canvas and
-// input references are valid only until their callbacks return. Returning an
-// error leaves the failed lifecycle transition incomplete; the backend must
-// report it rather than acknowledging successful work to the system.
+// Application callbacks run serially on the application thread. The callback
+// interface is polymorphic; Context and Window operations are statically bound
+// to T. Frame bytes and input references expire when their callbacks return.
+template<backend::Backend T = DefaultBackend>
+    requires backend::ContextProvider<T>
 class Activity {
 public:
-    virtual ~Activity() = default;
-    [[nodiscard]] virtual Status on_create(content::Context&) { return {}; }
-    [[nodiscard]] virtual Status on_start() { return {}; }
-    [[nodiscard]] virtual Status on_resume() { return {}; }
-    [[nodiscard]] virtual Status on_pause() { return {}; }
-    [[nodiscard]] virtual Status on_stop() { return {}; }
-    [[nodiscard]] virtual Status on_destroy() { return {}; }
-    [[nodiscard]] virtual Status on_draw(graphics::Canvas&) { return {}; }
-    [[nodiscard]] virtual Result<bool> on_input(const view::InputEvent&) { return false; }
-    [[nodiscard]] virtual Result<bool> on_back() { return false; }
+    using Error = typename content::Context<T>::Error;
+    template<class Value> using Result = std::expected<Value, Error>;
+    using Status = Result<void>;
+
+    virtual ~Activity() noexcept = default;
+    [[nodiscard]] virtual Status on_create(content::Context<T>) noexcept { return {}; }
+    [[nodiscard]] virtual Status on_start() noexcept { return {}; }
+    [[nodiscard]] virtual Status on_resume() noexcept { return {}; }
+    [[nodiscard]] virtual Status on_pause() noexcept { return {}; }
+    [[nodiscard]] virtual Status on_stop() noexcept { return {}; }
+    [[nodiscard]] virtual Status on_destroy() noexcept { return {}; }
+    [[nodiscard]] virtual Status on_draw(graphics::RgbaFrame<T>) noexcept { return {}; }
+    [[nodiscard]] virtual Result<bool> on_input(const view::InputEvent&) noexcept { return false; }
+    [[nodiscard]] virtual Result<bool> on_back() noexcept { return false; }
 };
 
-// Platform entry point for an app linked with exactly one backend. Takes
-// ownership of the activity and returns a process exit status.
-[[nodiscard]] int run(int argc, char** argv, std::unique_ptr<Activity> activity);
+// The selected platform integration supplies run<DefaultBackend>. This takes
+// ownership of the application callback object, not of its borrowed Context.
+template<backend::Backend T = DefaultBackend>
+    requires backend::ContextProvider<T>
+[[nodiscard]] int run(int argc, char** argv, std::unique_ptr<Activity<T>> activity) noexcept;
 
 } // namespace jl::app
