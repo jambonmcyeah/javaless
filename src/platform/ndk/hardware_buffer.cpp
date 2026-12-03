@@ -16,73 +16,44 @@ Error platform_error(std::string operation, int status) noexcept {
 
 } // namespace
 
-SyncFence::~SyncFence() noexcept {
-    if (descriptor_ >= 0) {
-        close(descriptor_);
-    }
+void SyncFence::release() noexcept {
+    const int descriptor = std::exchange(descriptor_, -1);
+    if (descriptor >= 0) static_cast<void>(close(descriptor));
 }
 
-SyncFence::SyncFence(SyncFence&& other) noexcept
-    : descriptor_(other.release()) {}
-
-SyncFence& SyncFence::operator=(SyncFence&& other) noexcept {
-    if (this != &other) {
-        if (descriptor_ >= 0) {
-            close(descriptor_);
-        }
-        descriptor_ = other.release();
-    }
-    return *this;
+owned<SyncFence> SyncFence::adopt(int owned_descriptor) noexcept {
+    return owned<SyncFence>::adopt(SyncFence{owned_descriptor});
 }
 
-SyncFence SyncFence::adopt(int owned_descriptor) noexcept {
-    return SyncFence{owned_descriptor};
-}
-
-int SyncFence::release() noexcept {
+int SyncFence::detach_native_handle() noexcept {
     return std::exchange(descriptor_, -1);
 }
 
 RgbaMapping::RgbaMapping(HardwareBuffer buffer, std::span<std::byte> bytes,
                          std::size_t stride_bytes) noexcept
-    : buffer_(std::move(buffer)), bytes_(bytes), stride_bytes_(stride_bytes) {}
+    : buffer_(buffer), bytes_(bytes), stride_bytes_(stride_bytes) {}
 
-RgbaMapping::~RgbaMapping() noexcept { reset(); }
-
-RgbaMapping::RgbaMapping(RgbaMapping&& other) noexcept
-    : buffer_(std::move(other.buffer_)), bytes_(std::exchange(other.bytes_, {})),
-      stride_bytes_(std::exchange(other.stride_bytes_, 0)) {}
-
-RgbaMapping& RgbaMapping::operator=(RgbaMapping&& other) noexcept {
-    if (this != &other) {
-        reset();
-        buffer_ = std::move(other.buffer_);
-        bytes_ = std::exchange(other.bytes_, {});
-        stride_bytes_ = std::exchange(other.stride_bytes_, 0);
-    }
-    return *this;
-}
-
-void RgbaMapping::reset() noexcept {
-    if (buffer_.native_handle()) {
-        // NDK contract: a null fence output makes unlock wait for completion.
-        // Destructors cannot report platform failures; explicit unlock can.
-        static_cast<void>(AHardwareBuffer_unlock(buffer_.native_handle(), nullptr));
-        buffer_ = HardwareBuffer{};
-    }
+void RgbaMapping::release() noexcept {
+    auto retained_buffer = std::exchange(buffer_, {});
     bytes_ = {};
     stride_bytes_ = 0;
+    if (retained_buffer.native_handle()) {
+        // NDK contract: a null fence output makes unlock wait for completion.
+        // Cleanup cannot report platform failures; explicit unlock can.
+        static_cast<void>(AHardwareBuffer_unlock(retained_buffer.native_handle(), nullptr));
+        retained_buffer.release();
+    }
 }
 
-Result<SyncFence> RgbaMapping::unlock() noexcept {
+Result<owned<SyncFence>> RgbaMapping::unlock() noexcept {
     if (!buffer_.native_handle()) {
         return std::unexpected(Error{ErrorCode::invalid_state(), "Hardware buffer is not mapped"});
     }
-    auto retained_buffer = std::move(buffer_);
+    auto retained_buffer = owned<HardwareBuffer>::adopt(std::exchange(buffer_, {}));
     bytes_ = {};
     stride_bytes_ = 0;
     int descriptor = -1;
-    const int status = AHardwareBuffer_unlock(retained_buffer.native_handle(), &descriptor);
+    const int status = AHardwareBuffer_unlock(retained_buffer->native_handle(), &descriptor);
     auto fence = SyncFence::adopt(descriptor);
     if (status != 0) {
         return std::unexpected(platform_error("AHardwareBuffer_unlock", status));
@@ -90,32 +61,33 @@ Result<SyncFence> RgbaMapping::unlock() noexcept {
     return fence;
 }
 
-HardwareBuffer::HardwareBuffer(AHardwareBuffer* owned_buffer) noexcept
-    : buffer_(owned_buffer) {}
+HardwareBuffer::HardwareBuffer(AHardwareBuffer* buffer) noexcept : buffer_(buffer) {}
 
-HardwareBuffer::HardwareBuffer(HardwareBuffer&& other) noexcept
-    : buffer_(std::exchange(other.buffer_, nullptr)) {}
-
-HardwareBuffer& HardwareBuffer::operator=(HardwareBuffer&& other) noexcept {
-    if (this != &other) {
-        if (buffer_) AHardwareBuffer_release(buffer_);
-        buffer_ = std::exchange(other.buffer_, nullptr);
-    }
-    return *this;
+void HardwareBuffer::release() noexcept {
+    auto* buffer = std::exchange(buffer_, nullptr);
+    if (buffer) AHardwareBuffer_release(buffer);
 }
 
-HardwareBuffer::~HardwareBuffer() noexcept {
-    if (buffer_) AHardwareBuffer_release(buffer_);
+void HardwareBuffer::copy(HardwareBuffer& source) noexcept {
+    buffer_ = source.buffer_;
+    if (buffer_) AHardwareBuffer_acquire(buffer_);
 }
 
-Result<HardwareBuffer> HardwareBuffer::allocate(const AHardwareBuffer_Desc& description) noexcept {
+void HardwareBuffer::copy_assign(HardwareBuffer& source) noexcept {
+    auto* next = source.buffer_;
+    if (next) AHardwareBuffer_acquire(next);
+    release();
+    buffer_ = next;
+}
+
+Result<owned<HardwareBuffer>> HardwareBuffer::allocate(const AHardwareBuffer_Desc& description) noexcept {
     AHardwareBuffer* pointer = nullptr;
     const int status = AHardwareBuffer_allocate(&description, &pointer);
-    HardwareBuffer buffer{pointer};
+    auto buffer = owned<HardwareBuffer>::adopt(HardwareBuffer{pointer});
     if (status != 0) {
         return std::unexpected(platform_error("AHardwareBuffer_allocate", status));
     }
-    if (!buffer.native_handle()) {
+    if (!buffer->native_handle()) {
         return std::unexpected(Error{ErrorCode::platform_error(),
                                      "AHardwareBuffer_allocate returned a null buffer"});
     }
@@ -131,7 +103,7 @@ Result<AHardwareBuffer_Desc> HardwareBuffer::description() const noexcept {
     return result;
 }
 
-Result<RgbaMapping> HardwareBuffer::lock_rgba8888(std::uint64_t usage, int acquire_fence) const noexcept {
+Result<owned<RgbaMapping>> HardwareBuffer::lock_rgba8888(std::uint64_t usage, int acquire_fence) const noexcept {
     auto descriptor = description();
     if (!descriptor) {
         return std::unexpected(descriptor.error());
@@ -158,7 +130,7 @@ Result<RgbaMapping> HardwareBuffer::lock_rgba8888(std::uint64_t usage, int acqui
         return std::unexpected(Error{ErrorCode::platform_error(), "Hardware buffer mapping is too large"});
     }
     AHardwareBuffer_acquire(buffer_);
-    HardwareBuffer retained_buffer{buffer_};
+    auto retained_buffer = owned<HardwareBuffer>::adopt(*this);
     void* address = nullptr;
     const int status = AHardwareBuffer_lock(buffer_, usage, acquire_fence, nullptr, &address);
     if (status != 0) {
@@ -169,9 +141,9 @@ Result<RgbaMapping> HardwareBuffer::lock_rgba8888(std::uint64_t usage, int acqui
         return std::unexpected(Error{ErrorCode::platform_error(),
                                      "AHardwareBuffer_lock returned a null mapping"});
     }
-    return RgbaMapping{std::move(retained_buffer),
+    return owned<RgbaMapping>::adopt(RgbaMapping{retained_buffer.detach(),
                        {static_cast<std::byte*>(address), stride_bytes * descriptor->height},
-                       stride_bytes};
+                       stride_bytes});
 }
 
 // Ownership and fence semantics follow the stable NDK contract:

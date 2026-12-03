@@ -2,7 +2,7 @@
 
 #include <javaless/backend/hardware_buffer_types.hpp>
 #include <javaless/core/semantic.hpp>
-#include <javaless/core/ref.hpp>
+#include <javaless/core/owned.hpp>
 
 #include <android/hardware_buffer.h>
 
@@ -24,23 +24,28 @@ using HardwareBufferFormat = semantic::HardwareBufferFormat<NdkDomain>;
 using HardwareBufferUsage = semantic::HardwareBufferUsage<NdkDomain>;
 using HardwareBufferUsageFlag = semantic::HardwareBufferUsageFlag<NdkDomain>;
 
-// Owns an Android sync-fence descriptor. A negative handle means that the work
-// is already complete. release() transfers ownership to a consuming NDK API.
+// Borrows an Android sync-fence descriptor. A negative descriptor means that
+// the work is already complete. Copying a view neither duplicates nor closes
+// the descriptor; owned<SyncFence> is responsible for closing it exactly once.
 class [[clang::trivial_abi]] SyncFence {
 public:
     using Domain = NdkDomain;
-    using is_resource_type = std::true_type;
     SyncFence() noexcept = default;
-    ~SyncFence() noexcept;
-    SyncFence(const SyncFence&) = delete;
-    SyncFence& operator=(const SyncFence&) = delete;
-    SyncFence(SyncFence&& other) noexcept;
-    SyncFence& operator=(SyncFence&& other) noexcept;
+    ~SyncFence() noexcept = default;
+    SyncFence(const SyncFence&) noexcept = default;
+    SyncFence& operator=(const SyncFence&) noexcept = default;
+    SyncFence(SyncFence&&) noexcept = default;
+    SyncFence& operator=(SyncFence&&) noexcept = default;
 
-    [[nodiscard]] static SyncFence adopt(int owned_descriptor) noexcept;
+    // Ends this reference and closes its descriptor. Use through the sole owner;
+    // releasing a copied borrow does not invalidate other aliases.
+    void release() noexcept;
+
+    [[nodiscard]] static owned<SyncFence> adopt(int owned_descriptor) noexcept;
     [[nodiscard]] [[clang::always_inline]] inline int native_handle() const noexcept { return descriptor_; }
     [[nodiscard]] [[clang::always_inline]] inline bool has_fence() const noexcept { return descriptor_ >= 0; }
-    [[nodiscard]] int release() noexcept;
+    // Transfers the descriptor to a consuming native API without closing it.
+    [[nodiscard]] int detach_native_handle() noexcept;
 
 private:
     explicit SyncFence(int descriptor) noexcept : descriptor_(descriptor) {}
@@ -49,7 +54,8 @@ private:
 
 class RgbaMapping;
 
-// Owns one NDK hardware-buffer reference. native_handle() borrows that reference.
+// Borrows one NDK hardware-buffer reference. Copying a view does not acquire
+// another reference. Allocation returns its sole owned<HardwareBuffer> owner.
 // Allocation supports the NDK's formats; the mapping API below is limited to
 // single-layer RGBA8888 images, not producer windows or graphics swapchains.
 class [[clang::trivial_abi]] HardwareBuffer {
@@ -57,18 +63,22 @@ public:
     using Domain = NdkDomain;
     using Mapping = RgbaMapping;
     using Fence = SyncFence;
-    using is_resource_type = std::true_type;
     HardwareBuffer() noexcept = default;
-    HardwareBuffer(const HardwareBuffer&) = delete;
-    HardwareBuffer& operator=(const HardwareBuffer&) = delete;
-    HardwareBuffer(HardwareBuffer&& other) noexcept;
-    HardwareBuffer& operator=(HardwareBuffer&& other) noexcept;
-    ~HardwareBuffer() noexcept;
+    HardwareBuffer(const HardwareBuffer&) noexcept = default;
+    HardwareBuffer& operator=(const HardwareBuffer&) noexcept = default;
+    HardwareBuffer(HardwareBuffer&&) noexcept = default;
+    HardwareBuffer& operator=(HardwareBuffer&&) noexcept = default;
+    ~HardwareBuffer() noexcept = default;
+    void release() noexcept;
+    // Owning-copy hooks used by owned<T>. Ordinary C++ view copies stay shallow.
+    // copy() receives an empty destination; assignment retains before releasing.
+    void copy(HardwareBuffer& source) noexcept;
+    void copy_assign(HardwareBuffer& source) noexcept;
 
-    [[nodiscard]] static Result<HardwareBuffer> allocate(
+    [[nodiscard]] static Result<owned<HardwareBuffer>> allocate(
         const AHardwareBuffer_Desc& description) noexcept;
-    [[nodiscard]] static Result<HardwareBuffer> allocate(
-        ref<const HardwareBufferDescription> description) noexcept;
+    [[nodiscard]] static Result<owned<HardwareBuffer>> allocate(
+        const HardwareBufferDescription& description) noexcept;
     [[nodiscard]] [[clang::always_inline]] inline AHardwareBuffer* native_handle() const noexcept { return buffer_; }
     [[nodiscard]] Result<AHardwareBuffer_Desc> description() const noexcept;
     [[nodiscard]] Result<HardwareBufferDescription> describe() const noexcept;
@@ -76,41 +86,41 @@ public:
     // The fence is borrowed. The caller synchronizes access and must not request
     // overlapping write mappings. Only CPU flags, including write usage, are
     // accepted. The returned mapping retains its own HardwareBuffer reference.
-    [[nodiscard]] Result<RgbaMapping> lock_rgba8888(
+    [[nodiscard]] Result<owned<RgbaMapping>> lock_rgba8888(
         std::uint64_t usage, int acquire_fence = -1) const noexcept;
-    [[nodiscard]] Result<RgbaMapping> lock_rgba8888(HardwareBufferUsage usage,
-        std::optional<ref<const SyncFence>> acquire_fence = std::nullopt) const noexcept;
+    [[nodiscard]] Result<owned<RgbaMapping>> lock_rgba8888(HardwareBufferUsage usage,
+        std::optional<SyncFence> acquire_fence = std::nullopt) const noexcept;
 
 private:
     explicit HardwareBuffer(AHardwareBuffer* owned_buffer) noexcept;
     AHardwareBuffer* buffer_ = nullptr;
 };
 
-// Owns one CPU mapping and a retained buffer reference. The buffer may outlive
-// its original HardwareBuffer owner. Destruction unlocks synchronously; use
-// unlock() to obtain an asynchronous release fence instead. Spans are borrowed
-// until unlock(), destruction, or move assignment. They must never be retained
-// by an application callback beyond that callback's frame.
+// Borrows one CPU mapping and its retained buffer reference. A returned
+// owned<RgbaMapping> unlocks synchronously and releases that reference. Use
+// owner.detach().unlock() to receive an asynchronous release fence instead.
+// Copies do not extend the mapping lifetime; spans expire when the mapping ends.
 class [[clang::trivial_abi]] RgbaMapping {
 public:
     using Domain = NdkDomain;
     using Fence = SyncFence;
-    ~RgbaMapping() noexcept;
-    RgbaMapping(const RgbaMapping&) = delete;
-    RgbaMapping& operator=(const RgbaMapping&) = delete;
-    RgbaMapping(RgbaMapping&& other) noexcept;
-    RgbaMapping& operator=(RgbaMapping&& other) noexcept;
+    RgbaMapping() noexcept = default;
+    ~RgbaMapping() noexcept = default;
+    RgbaMapping(const RgbaMapping&) noexcept = default;
+    RgbaMapping& operator=(const RgbaMapping&) noexcept = default;
+    RgbaMapping(RgbaMapping&&) noexcept = default;
+    RgbaMapping& operator=(RgbaMapping&&) noexcept = default;
+    void release() noexcept;
 
     [[nodiscard]] [[clang::always_inline]] inline std::span<std::byte> bytes() const noexcept { return bytes_; }
     [[nodiscard]] [[clang::always_inline]] inline std::size_t stride_bytes() const noexcept { return stride_bytes_; }
     // Ends this mapping even if the platform reports an unlock error.
-    [[nodiscard]] Result<SyncFence> unlock() noexcept;
+    [[nodiscard]] Result<owned<SyncFence>> unlock() noexcept;
 
 private:
     friend class HardwareBuffer;
     RgbaMapping(HardwareBuffer buffer, std::span<std::byte> bytes,
                 std::size_t stride_bytes) noexcept;
-    void reset() noexcept;
 
     HardwareBuffer buffer_;
     std::span<std::byte> bytes_;
@@ -129,17 +139,17 @@ namespace detail {
 
 } // namespace detail
 
-inline Result<HardwareBuffer> HardwareBuffer::allocate(
-    ref<const HardwareBufferDescription> description) noexcept {
-    if (description->width == 0 || description->height == 0 || description->layers == 0) {
+inline Result<owned<HardwareBuffer>> HardwareBuffer::allocate(
+    const HardwareBufferDescription& description) noexcept {
+    if (description.width == 0 || description.height == 0 || description.layers == 0) {
         return std::unexpected(Error{ErrorCode::invalid_argument(), "Hardware buffer dimensions must be nonzero"});
     }
-    if (description->format != HardwareBufferFormat::rgba8_unorm()) {
+    if (description.format != HardwareBufferFormat::rgba8_unorm()) {
         return std::unexpected(Error{ErrorCode::not_supported(), "Unsupported hardware buffer format"});
     }
-    const auto usage = detail::hardware_buffer_usage(description->usage);
+    const auto usage = detail::hardware_buffer_usage(description.usage);
     const AHardwareBuffer_Desc native{
-        .width = description->width, .height = description->height, .layers = description->layers,
+        .width = description.width, .height = description.height, .layers = description.layers,
         .format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, .usage = usage,
         .stride = 0, .rfu0 = 0, .rfu1 = 0,
     };
@@ -165,12 +175,15 @@ inline Result<HardwareBufferDescription> HardwareBuffer::describe() const noexce
         HardwareBufferFormat::rgba8_unorm(), usage, native->stride};
 }
 
-inline Result<RgbaMapping> HardwareBuffer::lock_rgba8888(HardwareBufferUsage usage,
-    std::optional<ref<const SyncFence>> acquire_fence) const noexcept {
+inline Result<owned<RgbaMapping>> HardwareBuffer::lock_rgba8888(HardwareBufferUsage usage,
+    std::optional<SyncFence> acquire_fence) const noexcept {
     const auto native_usage = detail::hardware_buffer_usage(usage);
-    return lock_rgba8888(native_usage, acquire_fence ? acquire_fence->get().native_handle() : -1);
+    return lock_rgba8888(native_usage, acquire_fence ? acquire_fence->native_handle() : -1);
 }
 
+static_assert(std::is_trivially_copyable_v<HardwareBuffer>);
+static_assert(std::is_trivially_copyable_v<SyncFence>);
+static_assert(std::is_trivially_copyable_v<RgbaMapping>);
 static_assert(sizeof(HardwareBuffer) == sizeof(AHardwareBuffer*));
 static_assert(sizeof(SyncFence) == sizeof(int));
 static_assert(backend::HardwareBuffer<HardwareBuffer>);
