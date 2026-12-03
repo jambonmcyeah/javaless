@@ -61,8 +61,12 @@ permission denial from a generic unavailable/internal status or grant permission
 State-control calls request asynchronous transitions. Success does not mean the
 stream has reached the final state. `wait_for_state_change(input, timeout)` waits
 for a state different from `input`, not for a target state; a timeout remains an
-error and the caller can query state again. Timestamps use either the monotonic
-or boot-time clock and may be unavailable until after startup. Pause/flush on
+error and the caller can query state again. `state()` reads AAudio's cached
+client state. To refresh service-driven state while polling, call
+`wait_for_state_change(AudioState::unknown(), 0ns)` using the selected state
+type; it asks AAudio to process the server state without waiting. Timestamps
+use either the monotonic or boot-time clock and may be unavailable until after
+startup. Pause/flush on
 capture streams return the native unsupported result. A disconnected stream
 must be closed and reopened; the new stream can have different properties.
 

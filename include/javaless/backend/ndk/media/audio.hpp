@@ -37,6 +37,8 @@ public:
         std::int32_t frames, std::chrono::nanoseconds timeout) const noexcept;
     [[nodiscard]] std::expected<std::int32_t, Error> write(std::span<const std::byte> buffer,
         std::int32_t frames, std::chrono::nanoseconds timeout) const noexcept;
+    // Cached client state; wait_for_state_change(State::unknown(), 0ns)
+    // asks AAudio to refresh service-driven state without blocking.
     [[nodiscard]] std::expected<State, Error> state() const noexcept;
     [[nodiscard]] std::expected<State, Error> wait_for_state_change(State input,
         std::chrono::nanoseconds timeout) const noexcept;
