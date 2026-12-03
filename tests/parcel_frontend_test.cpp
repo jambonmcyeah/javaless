@@ -40,7 +40,7 @@ struct WrongDomain : ReaderShape {
 struct ThrowingReader : ReaderShape {
     using ReaderShape::ReaderShape;
     using Signature = Result<std::int32_t>();
-    inline static Signature* read_i32 = nullptr;
+    [[maybe_unused]] inline static Signature* read_i32 = nullptr;
 };
 struct NoParcel : Provider { using Parcel = void; };
 struct InvalidParcel : Provider { using Parcel = int; };

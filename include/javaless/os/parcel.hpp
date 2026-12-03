@@ -29,8 +29,8 @@ public:
 
     Parcel() noexcept = default;
     ~Parcel() noexcept = default;
-    Parcel(const Parcel&) = delete;
-    Parcel& operator=(const Parcel&) = delete;
+    Parcel(const Parcel&) noexcept = delete;
+    Parcel& operator=(const Parcel&) noexcept = delete;
     Parcel(Parcel&&) noexcept = default;
     Parcel& operator=(Parcel&&) noexcept = default;
     explicit Parcel(borrowed<Parcel> source) noexcept requires ResourceReferenceOwner<Owner>

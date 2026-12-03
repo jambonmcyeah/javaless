@@ -4,6 +4,7 @@
 #include <javaless/core/domain.hpp>
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <string_view>

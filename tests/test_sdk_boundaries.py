@@ -62,6 +62,16 @@ class SdkBoundaryTests(unittest.TestCase):
         self.write("src/runtime/main.cpp", "// misplaced old backend\n")
         self.assertTrue(CHECKER.check(self.root))
 
+    def test_only_the_selected_configuration_header_accepts_its_include_macro(self):
+        path = "include/javaless/backend/selected.hpp"
+        self.write(path, "#include JAVALESS_BACKEND_CONFIG\n")
+        self.assertEqual(CHECKER.check(self.root), [])
+        self.write(path, "#include ANOTHER_BACKEND_CONFIG\n")
+        self.assertTrue(CHECKER.check(self.root))
+        self.write(path, "#include JAVALESS_BACKEND_CONFIG\n")
+        self.write("include/javaless/os/parcel.hpp", "#include JAVALESS_BACKEND_CONFIG\n")
+        self.assertTrue(CHECKER.check(self.root))
+
     def test_repository_respects_its_dependency_boundaries(self):
         self.assertEqual(CHECKER.check(ROOT), [])
 
