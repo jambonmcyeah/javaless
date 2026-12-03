@@ -34,12 +34,12 @@ public:
         return {};
     }
 
-    [[nodiscard]] core::Result<bool> on_input(const sdk::view::InputEvent& event) override {
+    [[nodiscard]] core::Result<bool> on_input(const sdk::view::InputEvent& event) noexcept override {
         const auto* motion = std::get_if<sdk::view::MotionEvent>(&event);
         if (motion == nullptr) {
             return false;
         }
-        if (motion->action != sdk::view::MotionAction::down) {
+        if (motion->action != sdk::view::MotionAction::down()) {
             return true;
         }
         toggled_ = !toggled_;
@@ -49,7 +49,7 @@ public:
         return true;
     }
 
-    [[nodiscard]] core::Result<bool> on_back() override {
+    [[nodiscard]] core::Result<bool> on_back() noexcept override {
         if (auto result = context_->finish(); !result) {
             return std::unexpected(result.error());
         }
