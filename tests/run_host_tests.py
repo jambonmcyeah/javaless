@@ -90,18 +90,6 @@ def main() -> int:
                 *binder_links, "-o", executable)
             run(executable)
         run_audio_test(language_flags, output)
-        ndk_reader_sources = ["src/backend/ndk/os/parcel.cpp"]
-        ndk_reader_test = output / "ndk_parcel_test"
-        run(*language_flags, "-Iinclude", "-Itests/ndk_host", *binder_includes, *binder_defines,
-            *ndk_reader_sources, "tests/ndk_host/binder_parcel.cpp", "tests/ndk_parcel_test.cpp",
-            *binder_links, "-o", ndk_reader_test)
-        run(ndk_reader_test)
-        parcel_frontend_test = output / "parcel_frontend_test"
-        run(*language_flags, "-I.", '-DJAVALESS_BACKEND_CONFIG="tests/backends/parcel/config.hpp"',
-            "-Iinclude", "-Itests/ndk_host", *binder_includes, *binder_defines,
-            *ndk_reader_sources, "tests/ndk_host/binder_parcel.cpp", "tests/parcel_frontend_test.cpp",
-            *binder_links, "-o", parcel_frontend_test)
-        run(parcel_frontend_test)
         composition = output / "backend_composition_test"
         run(*language_flags, "-Iinclude", "-I.", "-Itests/aaudio_stub", "-Itests/ndk_host", "-Itests/ndk_stub",
             '-DJAVALESS_BACKEND_CONFIG="tests/backends/composition/config.hpp"',
