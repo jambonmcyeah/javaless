@@ -1,4 +1,5 @@
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -10,4 +11,23 @@ cc_library(
     linkstatic = True,
     target_compatible_with = ["@platforms//os:linux"],
     deps = ["//tools/aidl_frontend:frontend"],
+)
+
+cc_library(
+    name = "emitter",
+    srcs = ["emitter.cpp"],
+    hdrs = ["emitter.hpp"],
+    copts = ["-std=c++2c"],
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [":model", "@execapp_system_llvm//:llvm"],
+)
+
+cc_binary(
+    name = "generate",
+    srcs = ["main.cpp"],
+    copts = ["-std=c++2c"],
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [":emitter", "//tools/aidl_frontend:frontend"],
 )
