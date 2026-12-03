@@ -59,7 +59,7 @@
   policy. Do not move frontend policy into a backend and then alias the complete
   backend as the frontend.
 - Name the actual concept in a constrained template parameter list, for example
-  `template<backend::media::AudioProvider T = DefaultBackend>`. Use the concept
+  `template<backend::media::Audio::Provider T = DefaultBackend>`. Use the concept
   required by the implementation, not an invented catch-all constraint.
   This applies to consuming class, function and alias templates. C++ prohibits
   associated constraints on every concept definition, so a concept's own

@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <expected>
 
-namespace jl::backend::media {
+namespace jl::backend::media::Audio {
 
 // Native enums remain closed factory classes at this seam. Factory call shape
 // is checked without requiring constant evaluation; runtime factories are valid.
@@ -112,7 +112,7 @@ concept Status = ClosedCode<T> && requires(const T& value) {
 };
 
 template<class T>
-concept AudioCodes = requires {
+concept Codes = requires {
     typename T::Direction;
     requires Direction<typename T::Direction>;
     typename T::Format;
@@ -137,7 +137,7 @@ concept AudioCodes = requires {
 };
 
 template<class T, class A>
-concept Stream = Reference<T> && AudioCodes<A> && requires(T& stream, const T& view, void* input,
+concept Stream = Reference<T> && Codes<A> && requires(T& stream, const T& view, void* input,
         const void* output, std::int32_t value, typename A::State state, typename A::State& next,
         typename A::Clock clock, std::int64_t timeout, std::int64_t& position, std::int64_t& time) {
     { view.valid() } noexcept -> std::same_as<bool>;
@@ -168,7 +168,7 @@ concept Stream = Reference<T> && AudioCodes<A> && requires(T& stream, const T& v
 };
 
 template<class T, class A>
-concept StreamBuilder = Reference<T> && AudioCodes<A> && requires {
+concept StreamBuilder = Reference<T> && Codes<A> && requires {
     typename A::Stream;
     requires Stream<typename A::Stream, A>;
 } && requires(const T& builder, std::int32_t value,
@@ -192,16 +192,16 @@ concept StreamBuilder = Reference<T> && AudioCodes<A> && requires {
 };
 
 template<class T>
-concept Audio = AudioCodes<T> && requires {
+concept Component = Codes<T> && requires {
     typename T::Stream;
     typename T::StreamBuilder;
     requires StreamBuilder<typename T::StreamBuilder, T>;
 };
 
 template<class T>
-concept AudioProvider = requires {
+concept Provider = requires {
     typename T::Audio;
-    requires Audio<typename T::Audio>;
+    requires Component<typename T::Audio>;
 };
 
-} // namespace jl::backend::media
+} // namespace jl::backend::media::Audio

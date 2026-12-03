@@ -20,9 +20,13 @@ classes directly. `Format::unspecified()` represents the native categorical
 default; the named numeric `unspecified` sentinel remains available for rates,
 counts and IDs. The backend has no public `Configuration` record or `configure`
 operation.
-`backend::media::Audio` checks this native operation shape, and `AudioProvider`
-selects the module. These contracts remain module-local until audio is
-integrated into the whole-provider contract.
+All audio-specific contracts live in the `jl::backend::media::Audio` namespace:
+value concepts such as `Direction` and `Format`, the aggregate `Codes`, and
+`Stream`, `StreamBuilder`, `Component`, and `Provider`. `Component` checks the
+native operation shape, and `Provider` selects the module. This leaves the wider
+`media` namespace available for other components. The frontend declares
+`template<backend::media::Audio::Provider T = DefaultBackend>`; these contracts
+remain audio-specific until audio is integrated into the whole-provider contract.
 
 Use `using Audio = jl::media::Audio<>;` for the frontend and
 `using Values = jl::DefaultBackend::Audio;` for the selected component's
