@@ -1,0 +1,414 @@
+--- a/aidl.cpp
++++ b/aidl.cpp
+@@ -14,6 +14,7 @@
+  * limitations under the License.
+  */
+ 
++// Selected frontend-only build. See patches/frontend-only.patch and README.md.
+ #include "aidl.h"
+ 
+ #include <stdio.h>
+@@ -32,20 +33,11 @@
+ 
+ #include <android-base/strings.h>
+ 
+-#include "aidl_checkapi.h"
+-#include "aidl_dumpapi.h"
+ #include "aidl_language.h"
+-#include "aidl_to_cpp_common.h"
+ #include "aidl_typenames.h"
+ #include "check_valid.h"
+ #include "code_writer.h"
+ #include "diagnostics.h"
+-#include "generate_aidl_mappings.h"
+-#include "generate_cpp.h"
+-#include "generate_cpp_analyzer.h"
+-#include "generate_java.h"
+-#include "generate_ndk.h"
+-#include "generate_rust.h"
+ #include "import_resolver.h"
+ #include "include/aidl/transaction_ids.h"
+ #include "io_delegate.h"
+@@ -54,7 +46,6 @@
+ #include "options.h"
+ #include "os.h"
+ #include "parser.h"
+-#include "preprocess.h"
+ 
+ #ifndef O_BINARY
+ #  define O_BINARY  0
+@@ -160,103 +151,6 @@
+ 
+     // All checks passed
+     return true;
+-}
+-
+-bool write_dep_file(const Options& options, const AidlDefinedType& defined_type,
+-                    const vector<string>& imports, const IoDelegate& io_delegate,
+-                    const string& input_file, const string& output_file) {
+-  string dep_file_name = options.DependencyFile();
+-  if (dep_file_name.empty() && options.AutoDepFile()) {
+-    dep_file_name = output_file + ".d";
+-  }
+-
+-  if (dep_file_name.empty()) {
+-    return true;  // nothing to do
+-  }
+-
+-  CodeWriterPtr writer = io_delegate.GetCodeWriter(dep_file_name);
+-  if (!writer) {
+-    AIDL_ERROR(dep_file_name) << "Could not open dependency file.";
+-    return false;
+-  }
+-
+-  vector<string> source_aidl = {input_file};
+-  for (const auto& import : imports) {
+-    source_aidl.push_back(import);
+-  }
+-
+-  // Encode that the output file depends on aidl input files.
+-  if (defined_type.AsUnstructuredParcelable() != nullptr &&
+-      options.TargetLanguage() == Options::Language::JAVA) {
+-    // Legacy behavior. For parcelable declarations in Java, don't emit output file as
+-    // the dependency target. b/141372861
+-    writer->Write(" : \\\n");
+-  } else {
+-    writer->Write("%s : \\\n", output_file.c_str());
+-  }
+-  writer->Write("  %s", Join(source_aidl, " \\\n  ").c_str());
+-  writer->Write("\n");
+-
+-  if (!options.DependencyFileNinja()) {
+-    writer->Write("\n");
+-    // Output "<input_aidl_file>: " so make won't fail if the input .aidl file
+-    // has been deleted, moved or renamed in incremental build.
+-    for (const auto& src : source_aidl) {
+-      writer->Write("%s :\n", src.c_str());
+-    }
+-  }
+-
+-  if (options.IsCppOutput()) {
+-    if (!options.DependencyFileNinja()) {
+-      using ::android::aidl::cpp::ClassNames;
+-      using ::android::aidl::cpp::HeaderFile;
+-      vector<string> headers;
+-      for (ClassNames c : {ClassNames::CLIENT, ClassNames::SERVER, ClassNames::RAW}) {
+-        headers.push_back(options.OutputHeaderDir() +
+-                          HeaderFile(defined_type, c, false /* use_os_sep */));
+-      }
+-
+-      writer->Write("\n");
+-
+-      // Generated headers also depend on the source aidl files.
+-      writer->Write("%s : \\\n    %s\n", Join(headers, " \\\n    ").c_str(),
+-                    Join(source_aidl, " \\\n    ").c_str());
+-    }
+-  }
+-
+-  return true;
+-}
+-
+-// Returns the path to the destination file of `defined_type`.
+-string GetOutputFilePath(const Options& options, const AidlDefinedType& defined_type) {
+-  string result = options.OutputDir();
+-
+-  // add the package
+-  string package = defined_type.GetPackage();
+-  if (!package.empty()) {
+-    for (auto& c : package) {
+-      if (c == '.') {
+-        c = OS_PATH_SEPARATOR;
+-      }
+-    }
+-    result += package;
+-    result += OS_PATH_SEPARATOR;
+-  }
+-
+-  // add the filename
+-  result += defined_type.GetName();
+-  if (options.TargetLanguage() == Options::Language::JAVA) {
+-    result += ".java";
+-  } else if (options.IsCppOutput()) {
+-    result += ".cpp";
+-  } else if (options.TargetLanguage() == Options::Language::RUST) {
+-    result += ".rs";
+-  } else {
+-    AIDL_FATAL("Unknown target language");
+-    return "";
+-  }
+-
+-  return result;
+ }
+ 
+ bool CheckAndAssignMethodIDs(const std::vector<std::unique_ptr<AidlMethod>>& items) {
+@@ -741,233 +635,7 @@
+   return AidlError::OK;
+ }
+ 
+-void markNewAdditions(AidlTypenames& typenames, const AidlTypenames& previous_typenames) {
+-  for (const AidlDefinedType* type : typenames.AllDefinedTypes()) {
+-    const AidlDefinedType* previous_type = nullptr;
+-    for (const AidlDefinedType* previous : previous_typenames.AllDefinedTypes()) {
+-      if (type->GetCanonicalName() == previous->GetCanonicalName()) {
+-        previous_type = previous;
+-      }
+-    }
+-    if (previous_type == nullptr) {
+-      // This is a new type for this version.
+-      continue;
+-    }
+-    if (type->AsInterface()) {
+-      for (const std::unique_ptr<AidlMethod>& member : type->AsInterface()->GetMethods()) {
+-        if (!member->IsUserDefined()) continue;
+-        bool found = false;
+-        for (const std::unique_ptr<AidlMethod>& previous_member : previous_type->GetMethods()) {
+-          if (previous_member->GetName() == member->GetName()) {
+-            found = true;
+-          }
+-        }
+-        if (!found) member->MarkNew();
+-      }
+-    } else if (type->AsStructuredParcelable() || type->AsUnionDeclaration()) {
+-      for (const std::unique_ptr<AidlVariableDeclaration>& member : type->GetFields()) {
+-        if (!member->IsUserDefined()) continue;
+-        bool found = false;
+-        for (const std::unique_ptr<AidlVariableDeclaration>& previous_member :
+-             previous_type->GetFields()) {
+-          if (previous_member->GetName() == member->GetName()) {
+-            found = true;
+-          }
+-        }
+-        if (!found) member->MarkNew();
+-      }
+-    } else if (type->AsEnumDeclaration() || type->AsUnstructuredParcelable()) {
+-      // We have nothing to do for these types
+-    } else {
+-      AIDL_FATAL(type) << "Unexpected type when looking for new members";
+-    }
+-  }
+-}
+-
+-} // namespace internals
+-
+-bool compile_aidl(const Options& options, const IoDelegate& io_delegate) {
+-  const Options::Language lang = options.TargetLanguage();
+-
+-  // load the previously frozen version if it exists
+-  Result<AidlTypenames> previous_typenames_result;
+-  if (options.IsLatestUnfrozenVersion()) {
+-    // TODO(b/292005937) Once LoadApiDump can handle the OS_PATH_SEPARATOR at
+-    // the end of PreviousApiDir, we can stop passing in a substr without it.
+-    AIDL_FATAL_IF(options.PreviousApiDir().back() != OS_PATH_SEPARATOR, "Expecting a separator");
+-    previous_typenames_result =
+-        LoadApiDump(options.WithNoWarnings().WithoutVersion().AsPreviousVersion(), io_delegate,
+-                    options.PreviousApiDir().substr(0, options.PreviousApiDir().size() - 1));
+-    if (!previous_typenames_result.ok()) {
+-      AIDL_ERROR(options.PreviousApiDir())
+-          << "Failed to load api dump for '" << options.PreviousApiDir()
+-          << "'. Error: " << previous_typenames_result.error().message();
+-      return false;
+-    }
+-  }
+-  AidlTypenames typenames;
+-  vector<string> imported_files;
+-
+-  // Load and validate all input files before doing any additional checks
+-  // and generating output files.
+-  // Some checks like SizeOfDefinedType and error messages rely on valid and
+-  // resolved types and constant expressions that may be dependencies from the
+-  // other input files.
+-  for (const string& input_file : options.InputFiles()) {
+-    AidlError aidl_err = internals::load_and_validate_aidl(input_file, options, io_delegate,
+-                                                           &typenames, &imported_files);
+-    if (aidl_err != AidlError::OK) {
+-      return false;
+-    }
+-  }
+-  for (const string& input_file : options.InputFiles()) {
+-    if (options.IsLatestUnfrozenVersion()) {
+-      internals::markNewAdditions(typenames, previous_typenames_result.value());
+-    }
+-
+-    AidlDocument const* document;
+-    auto clean_path = android::aidl::IoDelegate::CleanPath(input_file);
+-    for (const auto& doc : typenames.AllDocuments()) {
+-      if (doc->GetLocation().GetFile() == clean_path) {
+-        document = doc.get();
+-      }
+-    }
+-    AIDL_FATAL_IF(document == nullptr, input_file)
+-        << "Failed to find a document for input file: " << input_file;
+-
+-    for (const auto& defined_type : document->DefinedTypes()) {
+-      AIDL_FATAL_IF(defined_type == nullptr, input_file);
+-
+-      string output_file_name = options.OutputFile();
+-      // if needed, generate the output file name from the base folder
+-      if (output_file_name.empty() && !options.OutputDir().empty()) {
+-        output_file_name = GetOutputFilePath(options, *defined_type);
+-        if (output_file_name.empty()) {
+-          return false;
+-        }
+-      }
+-
+-      if (!write_dep_file(options, *defined_type, imported_files, io_delegate, input_file,
+-                          output_file_name)) {
+-        return false;
+-      }
+-
+-      bool success = false;
+-      if (lang == Options::Language::CPP) {
+-        success =
+-            cpp::GenerateCpp(output_file_name, options, typenames, *defined_type, io_delegate);
+-      } else if (lang == Options::Language::NDK) {
+-        ndk::GenerateNdk(output_file_name, options, typenames, *defined_type, io_delegate);
+-        success = true;
+-      } else if (lang == Options::Language::JAVA) {
+-        if (defined_type->AsUnstructuredParcelable() != nullptr) {
+-          // Legacy behavior. For parcelable declarations in Java, don't generate code.
+-          success = true;
+-          // If the output directory is set, we're not going to be dropping a file right
+-          // next to the .aidl code, so we shouldn't be clobbering an existing
+-          // implementation unless someone has set their output dir to be their source
+-          // dir explicitly.
+-          // The build system expects us to produce an output file, so produce an empty one.
+-          if (!options.OutputDir().empty()) {
+-            io_delegate.GetCodeWriter(output_file_name)->Close();
+-          }
+-        } else {
+-          java::GenerateJava(output_file_name, options, typenames, *defined_type, io_delegate);
+-          success = true;
+-        }
+-      } else if (lang == Options::Language::RUST) {
+-        rust::GenerateRust(output_file_name, options, typenames, *defined_type, io_delegate);
+-        success = true;
+-      } else if (lang == Options::Language::CPP_ANALYZER) {
+-        success = cpp::GenerateCppAnalyzer(output_file_name, options, typenames, *defined_type,
+-                                           io_delegate);
+-      } else {
+-        AIDL_FATAL(input_file) << "Should not reach here.";
+-      }
+-      if (!success) {
+-        return false;
+-      }
+-    }
+-  }
+-  return true;
+-}
+-
+-bool dump_mappings(const Options& options, const IoDelegate& io_delegate) {
+-  android::aidl::mappings::SignatureMap all_mappings;
+-  for (const string& input_file : options.InputFiles()) {
+-    AidlTypenames typenames;
+-    vector<string> imported_files;
+-
+-    AidlError aidl_err = internals::load_and_validate_aidl(input_file, options, io_delegate,
+-                                                           &typenames, &imported_files);
+-    if (aidl_err != AidlError::OK) {
+-      return false;
+-    }
+-    for (const auto& defined_type : typenames.MainDocument().DefinedTypes()) {
+-      auto mappings = mappings::generate_mappings(defined_type.get());
+-      all_mappings.insert(mappings.begin(), mappings.end());
+-    }
+-  }
+-  std::stringstream mappings_str;
+-  for (const auto& mapping : all_mappings) {
+-    mappings_str << mapping.first << "\n" << mapping.second << "\n";
+-  }
+-  auto code_writer = io_delegate.GetCodeWriter(options.OutputFile());
+-  code_writer->Write("%s", mappings_str.str().c_str());
+-  return true;
+-}
+-
+-int aidl_entry(const Options& options, const IoDelegate& io_delegate) {
+-  AidlErrorLog::clearError();
+-  AidlNode::ClearUnvisitedNodes();
+-
+-  bool success = false;
+-  if (options.Ok()) {
+-    switch (options.GetTask()) {
+-      case Options::Task::HELP:
+-        success = true;
+-        break;
+-      case Options::Task::COMPILE:
+-        success = android::aidl::compile_aidl(options, io_delegate);
+-        break;
+-      case Options::Task::PREPROCESS:
+-        success = android::aidl::Preprocess(options, io_delegate);
+-        break;
+-      case Options::Task::DUMP_API:
+-        success = android::aidl::dump_api(options, io_delegate);
+-        break;
+-      case Options::Task::CHECK_API:
+-        success = android::aidl::check_api(options, io_delegate);
+-        break;
+-      case Options::Task::DUMP_MAPPINGS:
+-        success = android::aidl::dump_mappings(options, io_delegate);
+-        break;
+-      default:
+-        AIDL_FATAL(AIDL_LOCATION_HERE)
+-            << "Unrecognized task: " << static_cast<size_t>(options.GetTask());
+-    }
+-  } else {
+-    AIDL_ERROR(options.GetErrorMessage()) << options.GetUsage();
+-  }
+-
+-  const bool reportedError = AidlErrorLog::hadError();
+-  AIDL_FATAL_IF(success == reportedError, AIDL_LOCATION_HERE)
+-      << "Compiler returned success " << success << " but did" << (reportedError ? "" : " not")
+-      << " emit error logs";
+-
+-  if (success) {
+-    auto locations = AidlNode::GetLocationsOfUnvisitedNodes();
+-    if (!locations.empty()) {
+-      for (const auto& location : locations) {
+-        AIDL_ERROR(location) << "AidlNode at location was not visited!";
+-      }
+-      AIDL_FATAL(AIDL_LOCATION_HERE)
+-          << "The AIDL AST was not processed fully. Please report an issue.";
+-    }
+-  }
+-
+-  return success ? 0 : 1;
+-}
++}  // namespace internals
+ 
+ }  // namespace aidl
+ }  // namespace android
+--- a/aidl.h
++++ b/aidl.h
+@@ -46,33 +46,6 @@
+   OK = 0,
+ };
+ 
+-bool compile_aidl(const Options& options, const IoDelegate& io_delegate);
+-bool dump_mappings(const Options& options, const IoDelegate& io_delegate);
+-
+-// main entry point to AIDL
+-int aidl_entry(const Options& options, const IoDelegate& io_delegate);
+-
+-const char kPreamble[] =
+-    R"(///////////////////////////////////////////////////////////////////////////////
+-// THIS FILE IS IMMUTABLE. DO NOT EDIT IN ANY CASE.                          //
+-///////////////////////////////////////////////////////////////////////////////
+-
+-// This file is a snapshot of an AIDL file. Do not edit it manually. There are
+-// two cases:
+-// 1). this is a frozen version file - do not edit this in any case.
+-// 2). this is a 'current' file. If you make a backwards compatible change to
+-//     the interface (from the latest frozen version), the build system will
+-//     prompt you to update this file with `m <name>-update-api`.
+-//
+-// You must not make a backward incompatible change to any AIDL file built
+-// with the aidl_interface module type with versions property set. The module
+-// type is used to build AIDL files in a way that they can be used across
+-// independently updatable components of the system. If a device is shipped
+-// with such a backward incompatible change, it has a high risk of breaking
+-// later when a module using the interface is updated, e.g., Mainline modules.
+-
+-)";
+-
+ const string kGetInterfaceVersion("getInterfaceVersion");
+ const string kGetInterfaceHash("getInterfaceHash");
+ 
