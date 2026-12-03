@@ -70,6 +70,35 @@ binder_status_t AParcel_marshal(const AParcel* parcel, uint8_t* buffer, size_t s
 binder_status_t AParcel_unmarshal(AParcel* parcel, const uint8_t* buffer, size_t len)
     JAVALESS_NDK_HOST_NOEXCEPT;
 
+typedef bool (*AParcel_int32ArrayAllocator)(void*, int32_t, int32_t**);
+binder_status_t AParcel_readInt32Array(const AParcel*, void*, AParcel_int32ArrayAllocator)
+    JAVALESS_NDK_HOST_NOEXCEPT;
+binder_status_t AParcel_writeInt32Array(AParcel*, const int32_t*, int32_t)
+    JAVALESS_NDK_HOST_NOEXCEPT;
+typedef bool (*AParcel_int64ArrayAllocator)(void*, int32_t, int64_t**);
+binder_status_t AParcel_readInt64Array(const AParcel*, void*, AParcel_int64ArrayAllocator)
+    JAVALESS_NDK_HOST_NOEXCEPT;
+binder_status_t AParcel_writeInt64Array(AParcel*, const int64_t*, int32_t)
+    JAVALESS_NDK_HOST_NOEXCEPT;
+typedef bool (*AParcel_floatArrayAllocator)(void*, int32_t, float**);
+binder_status_t AParcel_readFloatArray(const AParcel*, void*, AParcel_floatArrayAllocator)
+    JAVALESS_NDK_HOST_NOEXCEPT;
+binder_status_t AParcel_writeFloatArray(AParcel*, const float*, int32_t)
+    JAVALESS_NDK_HOST_NOEXCEPT;
+typedef bool (*AParcel_doubleArrayAllocator)(void*, int32_t, double**);
+binder_status_t AParcel_readDoubleArray(const AParcel*, void*, AParcel_doubleArrayAllocator)
+    JAVALESS_NDK_HOST_NOEXCEPT;
+binder_status_t AParcel_writeDoubleArray(AParcel*, const double*, int32_t)
+    JAVALESS_NDK_HOST_NOEXCEPT;
+typedef bool (*AParcel_byteArrayAllocator)(void*, int32_t, int8_t**);
+binder_status_t AParcel_readByteArray(const AParcel*, void*, AParcel_byteArrayAllocator)
+    JAVALESS_NDK_HOST_NOEXCEPT;
+binder_status_t AParcel_writeByteArray(AParcel*, const int8_t*, int32_t)
+    JAVALESS_NDK_HOST_NOEXCEPT;
+typedef const char* (*AParcel_stringArrayElementGetter)(const void*, size_t, int32_t*);
+binder_status_t AParcel_writeStringArray(AParcel*, const void*, int32_t, AParcel_stringArrayElementGetter)
+    JAVALESS_NDK_HOST_NOEXCEPT;
+
 #ifdef __cplusplus
 }
 #endif

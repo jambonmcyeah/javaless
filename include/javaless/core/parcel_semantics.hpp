@@ -24,10 +24,8 @@ private:
     Value value_;
 };
 
-template<class CodeValue = ParcelErrorCode>
 struct ParcelError {
-    using Code = CodeValue;
-    Code code;
+    ParcelErrorCode code;
     std::int32_t native_status;
     std::int32_t position;
     const char* detail; // Implementation-owned static text; outlives every copied error.

@@ -30,6 +30,9 @@ Each frontend still requires the component it consumes, for example:
 ```cpp
 template<jl::backend::HardwareBufferProvider T = jl::DefaultBackend>
 class HardwareBuffer;
+
+template<jl::backend::ParcelProvider T = jl::DefaultBackend>
+class Parcel;
 ```
 
 A valid Context therefore does not certify a provider's HardwareBuffer alias.
@@ -51,12 +54,11 @@ parameters and express their requirements in their definition.
 | `HardwareBuffer<T>` | `Error`, `Description`, `Usage`, `Mapping`, `Fence`; owned allocation, description and owned RGBA mapping |
 | `RgbaMapping<T>` | `Error`, `Fence`; borrowed bytes, stride and unlock returning an owned fence; buffer/mapping Error and Fence must agree |
 | `SyncFence<T>` | `has_fence()`; no error alias is needed for this infallible query |
-| `Parcel<T>` | `Error`; creation and data-only import returning `owned<T>` |
-| `ParcelReader<Reader, Parcel>` | Matching `Error`, construction from a Parcel view, bounded cursor operations and typed scalar/string reads |
-| `ParcelWriter<Writer, Parcel>` | Matching `Error`, construction from a Parcel view, cursor operations and typed scalar/string writes |
+| `Parcel<T>` | `Error`; creation and data-only import returning `owned<T>`, one shared cursor, and all scalar/string/array reads and writes |
 
 Provider concepts check the whole consumed component, including Parcel's
-associated Reader/Writer and HardwareBuffer's Mapping/Fence. Window is derived
+complete read/write contract and HardwareBuffer's Mapping/Fence. Parcel readers
+and writers are not independent associated types. Window is derived
 from `Context::Window`. There is no provider State alias or repeated provider
 Window/Mapping/Fence alias.
 
@@ -73,14 +75,15 @@ and convert those to its exports internally.
 Structural concepts validate usable operations and associated types; they do
 not prove that a class was declared in a particular namespace.
 
-The concrete defaults under `semantic` are reusable values. `Error<CodeValue>`,
-`ParcelError<CodeValue>` and
+The concrete defaults under `semantic` are reusable values. `Error<CodeValue>` and
 `HardwareBufferDescription<FormatValue, UsageValue>` parameterize the types
 actually stored in their fields. These are functional storage parameters,
 not tags. Description exports its Format/Usage; Usage exports its Flag; each
-error exports its Code. The general error retains `message` and `native_code`.
-Parcel errors retain native status, cursor and static diagnostic text; that
-text must outlive every copied error, and `message()` returns a borrowed view.
+legacy error exports its Code. The general error retains `message` and `native_code`.
+`semantic::ParcelError` stores `ParcelErrorCode` directly, without a nested
+alias for that field's type. Parcel errors retain native status, cursor and static
+diagnostic text; that text must outlive every copied error, and `message()`
+returns a borrowed view.
 
 ## Factory-class code values
 

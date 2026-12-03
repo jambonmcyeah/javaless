@@ -7,6 +7,9 @@ namespace jl::backend::ndk {
 namespace {
 
 constexpr auto max_position = std::numeric_limits<std::int32_t>::max();
+// Parcel booleans and floats occupy a 32-bit word; doubles occupy 64 bits.
+constexpr std::int32_t int32_wire_bytes = sizeof(std::int32_t);
+constexpr std::int32_t int64_wire_bytes = sizeof(std::int64_t);
 
 [[nodiscard]] std::unexpected<ParcelError> error(ParcelErrorCode code,
     binder_status_t status, std::int32_t position, const char* detail) noexcept {
@@ -91,7 +94,8 @@ ParcelResult<owned<Parcel>> Parcel::from_bytes(std::span<const std::uint8_t> byt
 }
 
 ParcelReader::ParcelReader(const AParcel* parcel) noexcept
-    : parcel_(parcel), limit_(parcel ? AParcel_getDataSize(parcel) : -1) {}
+    : parcel_(parcel), limit_(parcel ? AParcel_getDataSize(parcel) : -1),
+      original_size_(limit_) {}
 
 std::int32_t ParcelReader::position() const noexcept {
     return parcel_ ? AParcel_getDataPosition(parcel_) : -1;
@@ -103,7 +107,7 @@ ParcelResult<std::int32_t> ParcelReader::require_bytes(std::int64_t bytes) const
                      "Parcel reader has no parcel");
     }
     const auto current = position();
-    if (limit_ < 0 || AParcel_getDataSize(parcel_) != limit_) {
+    if (limit_ < 0 || AParcel_getDataSize(parcel_) != original_size_) {
         return error(ParcelErrorCode::data_changed(), STATUS_INVALID_OPERATION, current,
                      "Parcel size changed after the reader was created");
     }
@@ -120,6 +124,18 @@ ParcelResult<std::int32_t> ParcelReader::require_bytes(std::int64_t bytes) const
                      "Parcel read exceeds the initial read extent");
     }
     return current;
+}
+
+ParcelResult<ParcelReader> ParcelReader::bounded(std::int32_t end_position) const noexcept {
+    const auto current = require_bytes(0);
+    if (!current) return std::unexpected(current.error());
+    if (end_position < *current || end_position > limit_) {
+        return error(ParcelErrorCode::out_of_bounds(), STATUS_BAD_VALUE, *current,
+                     "Parcel subframe exceeds its parent's read extent");
+    }
+    auto result = *this;
+    result.limit_ = end_position;
+    return result;
 }
 
 ParcelResult<void> ParcelReader::set_position(std::int32_t target) noexcept {
@@ -147,7 +163,7 @@ ParcelResult<void> ParcelReader::skip_bytes(std::int64_t bytes) noexcept {
     return set_position(static_cast<std::int32_t>(*current + bytes));
 }
 
-template<class T, auto Read>
+template<detail::ParcelScalar T, auto Read>
 ParcelResult<T> ParcelReader::read_value(std::int32_t bytes) noexcept {
     const auto current = require_bytes(bytes);
     if (!current) {
@@ -163,23 +179,23 @@ ParcelResult<T> ParcelReader::read_value(std::int32_t bytes) noexcept {
 }
 
 ParcelResult<std::int32_t> ParcelReader::read_i32() noexcept {
-    return read_value<std::int32_t, AParcel_readInt32>(4);
+    return read_value<std::int32_t, AParcel_readInt32>(int32_wire_bytes);
 }
 
 ParcelResult<std::int64_t> ParcelReader::read_i64() noexcept {
-    return read_value<std::int64_t, AParcel_readInt64>(8);
+    return read_value<std::int64_t, AParcel_readInt64>(int64_wire_bytes);
 }
 
 ParcelResult<bool> ParcelReader::read_bool() noexcept {
-    return read_value<bool, AParcel_readBool>(4);
+    return read_value<bool, AParcel_readBool>(int32_wire_bytes);
 }
 
 ParcelResult<float> ParcelReader::read_float() noexcept {
-    return read_value<float, AParcel_readFloat>(4);
+    return read_value<float, AParcel_readFloat>(int32_wire_bytes);
 }
 
 ParcelResult<double> ParcelReader::read_double() noexcept {
-    return read_value<double, AParcel_readDouble>(8);
+    return read_value<double, AParcel_readDouble>(int64_wire_bytes);
 }
 
 ParcelResult<std::optional<std::string>> ParcelReader::read_string(std::size_t max_bytes) noexcept {
@@ -283,7 +299,7 @@ ParcelResult<void> ParcelWriter::set_position(std::int32_t target) noexcept {
     return {};
 }
 
-template<class T, auto Write>
+template<detail::ParcelScalar T, auto Write>
 ParcelResult<void> ParcelWriter::write_value(T value, std::int32_t bytes) noexcept {
     const auto current = require_space(bytes);
     if (!current) {
@@ -298,23 +314,23 @@ ParcelResult<void> ParcelWriter::write_value(T value, std::int32_t bytes) noexce
 }
 
 ParcelResult<void> ParcelWriter::write_i32(std::int32_t value) noexcept {
-    return write_value<std::int32_t, AParcel_writeInt32>(value, 4);
+    return write_value<std::int32_t, AParcel_writeInt32>(value, int32_wire_bytes);
 }
 
 ParcelResult<void> ParcelWriter::write_i64(std::int64_t value) noexcept {
-    return write_value<std::int64_t, AParcel_writeInt64>(value, 8);
+    return write_value<std::int64_t, AParcel_writeInt64>(value, int64_wire_bytes);
 }
 
 ParcelResult<void> ParcelWriter::write_bool(bool value) noexcept {
-    return write_value<bool, AParcel_writeBool>(value, 4);
+    return write_value<bool, AParcel_writeBool>(value, int32_wire_bytes);
 }
 
 ParcelResult<void> ParcelWriter::write_float(float value) noexcept {
-    return write_value<float, AParcel_writeFloat>(value, 4);
+    return write_value<float, AParcel_writeFloat>(value, int32_wire_bytes);
 }
 
 ParcelResult<void> ParcelWriter::write_double(double value) noexcept {
-    return write_value<double, AParcel_writeDouble>(value, 8);
+    return write_value<double, AParcel_writeDouble>(value, int64_wire_bytes);
 }
 
 ParcelResult<void> ParcelWriter::write_string(std::optional<std::string_view> value,
