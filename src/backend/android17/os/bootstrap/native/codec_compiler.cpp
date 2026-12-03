@@ -658,6 +658,9 @@ Lowered Lowering::bound_record(const CodecRecordPlan& plan, bool read) noexcept 
                     const auto kind = schema_.types[field->type].kind;
                     if (kind != CodecTypeKind::string && kind != CodecTypeKind::dynamic_array)
                         return invalid(plan.type, "DEX view writer is incompatible with the generated member");
+                    if (!schema_.types[field->type].nullable)
+                        require(builder_.CreateICmpSGE(builder_.CreateLoad(i32_,
+                            address(member(data_, *field), sizeof(void*))), number(0)));
                     check(bridge("write_" + std::string{suffix}, {call_, member(data_, *field)}));
                 } else {
                     if (step.literal_bits != 0) return unsupported(plan.type, "Only a proven null vendor view can be written");
@@ -739,14 +742,16 @@ Lowered Lowering::record(std::uint32_t type, bool read) noexcept {
         if (!child) return child;
         if (field.role == CodecFieldRole::output_array_length) {
             auto* count = builder_.CreateLoad(i32_, member(data_, field));
-            // Java's generated proxy sends the caller's output array length;
-            // a negative count is not an absent in-value array.
-            require(builder_.CreateICmpSGE(count, number(0)));
-            std::size_t element_size = 1;
-            if (field.source_type < schema_.types.size()) {
-                const auto& source = schema_.types[field.source_type];
-                if (source.element_type < schema_.types.size()) element_size = schema_.types[source.element_type].size;
-            }
+            if (field.source_type >= schema_.types.size())
+                return invalid(type, "Output array length has no source array metadata");
+            const auto& source = schema_.types[field.source_type];
+            if (source.kind != CodecTypeKind::dynamic_array || source.element_type >= schema_.types.size())
+                return invalid(type, "Output array length refers to an incompatible type");
+            // The Java proxy reads the caller's output array length directly.
+            // A nullable stub input may decode the canonical null count, but
+            // the generated writer still requires a real caller array length.
+            if (!read || !source.nullable) require(builder_.CreateICmpSGE(count, number(0)));
+            const auto element_size = schema_.types[source.element_type].size;
             check(bridge("check_count", {call_, count, number(static_cast<std::int32_t>(element_size))}));
         }
         if (read && framed) require(builder_.CreateICmpSLE(position(), end_position));

@@ -1,7 +1,9 @@
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("@rules_python//python:defs.bzl", "py_test")
 load("//build_defs:android_apks.bzl", "local_host_test")
+load("//build_defs:android17_codecs.bzl", "android17_rect_codec_bindings")
 load("//build_defs:android_sdk.bzl", "native_apks", "ndk_aidl")
 load("//build_defs:llvm_native.bzl", "native_llvm_dependency")
 load("//build_defs:aosp_dex.bzl", "aosp_dex_dependency")
@@ -100,6 +102,8 @@ cc_library(
     srcs = ["src/backend/android17/os/runtime/codec.cpp"],
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
     deps = [":android17_codec_abi", ":ndk_parcel"],
+    # Generated DSOs resolve the complete, named C bridge after exec.
+    alwayslink = True,
     target_compatible_with = ["@platforms//os:android"],
 )
 
@@ -506,11 +510,15 @@ config_setting(
 
 config_setting(name = "target_arm64", constraint_values = ["@platforms//cpu:arm64"])
 config_setting(name = "target_x86_64", constraint_values = ["@platforms//cpu:x86_64"])
+config_setting(name = "target_android", constraint_values = ["@platforms//os:android"])
 
 _BACKEND_COPTS = ["-std=c++2c", "-O1", "-g", "-fno-omit-frame-pointer", "-Wall", "-Wextra", "-Werror=return-type"]
 _NATIVE_LINKOPTS = [
     "-static-libstdc++", "-Wl,--no-undefined", "-Wl,--build-id=sha1",
     "-Wl,--gc-sections", "-Wl,--exclude-libs,ALL", "-Wl,-z,max-page-size=16384",
+]
+_RUNTIME_LINKOPTS = [option for option in _NATIVE_LINKOPTS if option != "-Wl,--exclude-libs,ALL"] + [
+    "-Wl,--export-dynamic-symbol=javaless_codec_v1_*",
 ]
 _WIRE_DEFINES = select({
     ":toolkit_frame_rate_fields_disabled": ["EXECAPP_TOOLKIT_FRAME_RATE_FIELDS=0"],
@@ -556,6 +564,159 @@ native_llvm_dependency(
 
 alias(name = "llvm_android", actual = ":llvm_cc")
 embedded_native_link_stub(name = "embedded_binder_link_stub")
+
+# The typed compiler shares a generated schema with its C/C++ declarations.
+# Only these bootstrap targets can reach LLVM, LLD, or the AOSP DEX library.
+_CODEC_COPTS = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"]
+_CODEC_LLVM_DEPS = select({
+    ":target_android": [":llvm_native_components"],
+    "//conditions:default": ["@execapp_system_llvm//:llvm", "@execapp_system_llvm//:lld_elf"],
+})
+_CODEC_LLVM_COPTS = _CODEC_COPTS + select({
+    ":target_android": ["-fno-rtti"],
+    "//conditions:default": [],
+})
+
+cc_library(
+    name = "android17_codec_schema_headers",
+    hdrs = ["src/backend/android17/os/bootstrap/native/codec_schema.hpp"],
+    includes = ["src"],
+)
+
+cc_library(
+    name = "android17_codec_schema",
+    srcs = ["src/backend/android17/os/bootstrap/native/codec_schema.cpp"],
+    copts = _CODEC_LLVM_COPTS,
+    deps = [":android17_codec_schema_headers"] + _CODEC_LLVM_DEPS,
+)
+
+cc_library(
+    name = "android17_dex_catalog",
+    srcs = [
+        "src/backend/android17/os/bootstrap/dex/dex_catalog.cpp",
+        "src/backend/android17/os/bootstrap/dex/dex_instruction_decoder.cpp",
+    ],
+    hdrs = [
+        "src/backend/android17/os/bootstrap/dex/dex_catalog.hpp",
+        "src/backend/android17/os/bootstrap/dex/dex_instruction_decoder.hpp",
+        "src/backend/android17/os/bootstrap/framework/framework_snapshot_types.hpp",
+    ],
+    includes = ["src"],
+    copts = _CODEC_COPTS,
+    deps = ["//third_party/aosp_dex:dexfile"],
+)
+
+cc_library(
+    name = "android17_codec_dex",
+    srcs = ["src/backend/android17/os/bootstrap/parcel/codec_dex_binding.cpp"],
+    hdrs = ["src/backend/android17/os/bootstrap/parcel/codec_dex_binding.hpp"],
+    includes = ["src"],
+    copts = _CODEC_COPTS,
+    deps = [":android17_codec_schema_headers", ":android17_dex_catalog"],
+)
+
+# This runtime library deliberately has no compiler or vendored Binder inputs.
+cc_library(
+    name = "android17_codec_module",
+    srcs = [
+        "src/backend/android17/os/parcel/codec_elf.cpp",
+        "src/backend/android17/os/parcel/codec_module.cpp",
+    ],
+    hdrs = [
+        "src/backend/android17/os/parcel/codec_elf.hpp",
+        "src/backend/android17/os/parcel/codec_module.hpp",
+        "src/backend/android17/os/parcel/codec_symbols.hpp",
+    ],
+    includes = ["src"],
+    copts = _CODEC_COPTS,
+    deps = [":android17_codec_abi"],
+    linkopts = ["-ldl"],
+)
+
+cc_library(
+    name = "android17_native_elf_linker",
+    srcs = ["src/backend/android17/os/bootstrap/native/native_elf_linker.cpp"],
+    hdrs = [
+        "src/backend/android17/os/bootstrap/native/native_elf_linker.hpp",
+        "src/backend/android17/os/bootstrap/native/ndk_link_stub.hpp",
+        "src/backend/android17/os/parcel/native_parcel.hpp",
+    ],
+    includes = ["src"],
+    copts = _CODEC_LLVM_COPTS + ["-ffunction-sections", "-fdata-sections"],
+    deps = [":android17_codec_module"] + _CODEC_LLVM_DEPS,
+)
+
+cc_library(
+    name = "android17_codec_compiler",
+    srcs = ["src/backend/android17/os/bootstrap/native/codec_compiler.cpp"],
+    hdrs = ["src/backend/android17/os/bootstrap/native/codec_compiler.hpp"],
+    includes = ["src"],
+    copts = _CODEC_LLVM_COPTS,
+    deps = [
+        ":android17_codec_schema",
+        ":android17_codec_dex",
+        ":android17_codec_module",
+        ":android17_native_elf_linker",
+    ],
+)
+
+android17_rect_codec_bindings()
+
+cc_test(
+    name = "codec_dex_binding_test",
+    srcs = ["tests/codec_dex_binding_test.cpp"],
+    copts = _CODEC_COPTS,
+    deps = [":android17_codec_dex"],
+    linkstatic = True,
+)
+
+py_test(
+    name = "codec_dex_corpus_test",
+    srcs = [
+        "tests/run_codec_dex_binding_test.py",
+        "tools/test_framework_corpus.py",
+        "tools/system_llvm.py",
+        "tools/native_host_inputs.py",
+    ],
+    main = "tests/run_codec_dex_binding_test.py",
+    args = ["--probe", "$(rootpath :codec_dex_binding_test)"],
+    data = [":codec_dex_binding_test"] + glob(["tests/frameworks/**"]),
+)
+
+[
+    cc_binary(
+        name = "codec_module_" + name + ".so",
+        testonly = True,
+        srcs = ["tests/codec_module_fixture.cpp"],
+        copts = _CODEC_COPTS + [
+            "-fPIC", "-fno-exceptions", "-fno-rtti", "-fno-unwind-tables",
+            "-fno-asynchronous-unwind-tables",
+        ],
+        defines = definitions,
+        deps = [":android17_codec_abi"],
+        linkopts = [
+            "-nostdlib", "-fuse-ld=lld",
+            "-Wl,--hash-style=gnu,-z,now,-z,relro,-z,noexecstack,-z,max-page-size=16384",
+            "-Wl,-z,common-page-size=4096,-soname,libjavaless_parcel_fixture.so",
+        ],
+        linkshared = True,
+        linkstatic = True,
+        target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
+    )
+    for name, definitions in [("fixture", []), ("constructor", ["JAVALESS_TEST_CODEC_CONSTRUCTOR"])]
+]
+
+cc_test(
+    name = "codec_module_test",
+    srcs = ["tests/codec_module_test.cpp"],
+    args = ["$(rootpath :codec_module_fixture.so)", "$(rootpath :codec_module_constructor.so)"],
+    data = [":codec_module_fixture.so", ":codec_module_constructor.so"],
+    copts = _CODEC_COPTS,
+    deps = [":android17_codec_module"],
+    linkopts = ["-Wl,--export-dynamic-symbol=javaless_codec_v1_read_i32"],
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
+)
 
 # Only version-specific targets receive these private include roots/flags.
 cc_library(
@@ -630,6 +791,8 @@ cc_library(
 
 _AIDL_INPUTS = glob(["src/backend/android17/os/protocol/**/*.aidl"], exclude = [
     "src/backend/android17/os/protocol/binder_services/**",
+    "src/backend/android17/os/protocol/semantic/**",
+    "src/backend/android17/os/protocol/android/graphics/Rect.aidl",
 ])
 _AIDL_TARGETS = [":aidl_" + source.rsplit("/", 1)[1][:-len(".aidl")] for source in _AIDL_INPUTS]
 
@@ -683,11 +846,8 @@ cc_binary(
     name = "libbootstrap.so",
     srcs = [
         "src/backend/android17/app/bootstrap/bootstrap.cpp",
-        "src/backend/android17/os/bootstrap/dex/dex_catalog.cpp",
-        "src/backend/android17/os/bootstrap/dex/dex_instruction_decoder.cpp",
         "src/backend/android17/os/bootstrap/framework/framework_discovery.cpp",
         "src/backend/android17/os/bootstrap/framework/framework_snapshot.cpp",
-        "src/backend/android17/os/bootstrap/native/native_elf_linker.cpp",
         "src/backend/android17/os/bootstrap/parcel/parcel_compiler.cpp",
         "src/backend/android17/os/bootstrap/parcel/parcel_dex_compiler.cpp",
         "src/backend/android17/os/bootstrap/parcel/parcel_native_compiler.cpp",
@@ -697,7 +857,10 @@ cc_binary(
     # export RTTI. Keep this on the bootstrap consumer; SDK/runtime and host
     # LLVM builds retain their own flags. Exception handling is unchanged.
     copts = _BACKEND_COPTS + ["-fno-rtti"],
-    deps = [":android17_compiler_ir", ":android17_owned_parcel", ":llvm_cc", ":dex_android"],
+    deps = [
+        ":android17_compiler_ir", ":android17_owned_parcel", ":llvm_cc", ":dex_android",
+        ":android17_codec_compiler", ":android17_rect_llvm",
+    ],
     linkopts = _NATIVE_LINKOPTS + ["-lbinder_ndk", "-landroid", "-llog", "-ldl"],
     linkshared = True,
     linkstatic = True,
@@ -710,7 +873,7 @@ cc_binary(
 cc_binary(
     name = "libnative_app.so",
     deps = [":demo_application", ":android17_runtime"],
-    linkopts = _NATIVE_LINKOPTS + ["-pie", "-lbinder_ndk", "-landroid", "-llog", "-ldl"],
+    linkopts = _RUNTIME_LINKOPTS + ["-pie", "-lbinder_ndk", "-landroid", "-llog", "-ldl"],
     linkstatic = True,
     target_compatible_with = ["@platforms//os:android"],
 )

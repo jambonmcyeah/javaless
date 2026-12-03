@@ -1,4 +1,5 @@
 exports_files([
+    "android17_codecs.bzl",
     "aosp_dex.bzl",
     "aosp_binder.bzl",
     "aosp_native.bzl",
