@@ -687,6 +687,205 @@ void test_fixed_matrix(native::CodecModule module) noexcept {
     }
 }
 
+// These are explicitly synthetic owned compiler plans, not captured framework
+// DEX evidence. They isolate native lowering from the independently tested DEX
+// binder. Actual wire bytes below come from AOSP Parcel with deliberately
+// different reader/writer orders, never from iterating the plan under test.
+struct Projected {
+    std::int32_t right;
+    std::int32_t left;
+    javaless_codec_string text;
+    javaless_codec_i64_array values;
+};
+
+constexpr std::uint32_t projection_integer = 0;
+constexpr std::uint32_t projection_string = 1;
+constexpr std::uint32_t projection_long = 2;
+constexpr std::uint32_t projection_array = 3;
+constexpr std::uint32_t projection_record = 4;
+constexpr std::uint32_t projection_raw_fd = 5;
+constexpr std::string_view projection_owner = "Lcodec/native/Projected;";
+constexpr std::string_view projection_reader = "javaless_codec_v1_test_projection_read";
+constexpr std::string_view projection_writer = "javaless_codec_v1_test_projection_write";
+constexpr std::string_view projection_fd_reader = "javaless_codec_v1_test_raw_fd_read";
+constexpr std::array projection_fields{
+    native::CodecFieldBinding{"right", "I", projection_integer, 0, 0, offsetof(Projected, right)},
+    native::CodecFieldBinding{"left", "I", projection_integer, 1, 1, offsetof(Projected, left)},
+    native::CodecFieldBinding{"text", "Ljava/lang/String;", projection_string, 2, 2, offsetof(Projected, text)},
+    native::CodecFieldBinding{"values", "[J", projection_array, 3, 3, offsetof(Projected, values)},
+};
+constexpr std::array projection_types{
+    native::CodecTypeBinding{.canonical_name = "int", .java_descriptor = "I", .kind = native::CodecTypeKind::integer,
+        .fields = {}, .size = sizeof(std::int32_t), .alignment = alignof(std::int32_t)},
+    native::CodecTypeBinding{.canonical_name = "String", .java_descriptor = "Ljava/lang/String;", .kind = native::CodecTypeKind::string,
+        .fields = {}, .size = sizeof(javaless_codec_string), .alignment = alignof(javaless_codec_string)},
+    native::CodecTypeBinding{.canonical_name = "long", .java_descriptor = "J", .kind = native::CodecTypeKind::long_integer,
+        .fields = {}, .size = sizeof(std::int64_t), .alignment = alignof(std::int64_t)},
+    native::CodecTypeBinding{.canonical_name = "long[]", .java_descriptor = "[J", .kind = native::CodecTypeKind::dynamic_array,
+        .element_type = projection_long, .fields = {}, .size = sizeof(javaless_codec_i64_array), .alignment = alignof(javaless_codec_i64_array),
+        .sequence_encoding = native::CodecSequenceEncoding::array},
+    native::CodecTypeBinding{.canonical_name = "codec.native.Projected", .java_descriptor = projection_owner,
+        .kind = native::CodecTypeKind::record, .fields = projection_fields, .size = sizeof(Projected), .alignment = alignof(Projected)},
+    native::CodecTypeBinding{.canonical_name = "java.io.FileDescriptor", .java_descriptor = "Ljava/io/FileDescriptor;",
+        .kind = native::CodecTypeKind::file_descriptor, .fields = {}, .size = sizeof(std::int32_t), .alignment = alignof(std::int32_t)},
+};
+constexpr std::array projection_operations{
+    native::CodecOperationBinding{.symbol = projection_reader, .declaration = "codec.native.Projected",
+        .method = {}, .java_descriptor = {}, .role = native::CodecOperationRole::read_value, .type = projection_record},
+    native::CodecOperationBinding{.symbol = projection_writer, .declaration = "codec.native.Projected",
+        .method = {}, .java_descriptor = {}, .role = native::CodecOperationRole::write_value, .type = projection_record},
+    native::CodecOperationBinding{.symbol = projection_fd_reader, .declaration = "java.io.FileDescriptor",
+        .method = {}, .java_descriptor = {}, .role = native::CodecOperationRole::read_value, .type = projection_raw_fd},
+};
+constexpr native::CodecSchemaBinding projection_schema{
+    native::codec_abi_version, "0000000000000000000000000000000000000000000000000000000000000001",
+    "synthetic", "native-lowering-test-v1", projection_types, projection_operations};
+constexpr std::array projection_selection{projection_reader, projection_writer};
+constexpr std::array<std::int64_t, 3> projection_values{-9, std::numeric_limits<std::int64_t>::max(), 71};
+constexpr std::int32_t vendor_default = 37;
+constexpr std::int8_t vendor_byte = -12;
+
+[[nodiscard]] native::CodecRecordPlan projection_plan(bool read) noexcept {
+    native::CodecRecordPlan plan;
+    plan.schema_id = projection_schema.schema_id;
+    plan.type = projection_record;
+    plan.role = read ? native::CodecOperationRole::read_value : native::CodecOperationRole::write_value;
+    plan.method = {std::string(projection_owner), read ? "readFromParcel" : "writeToParcel",
+        read ? "(Landroid/os/Parcel;)V" : "(Landroid/os/Parcel;I)V"};
+    plan.source_methods.push_back(plan.method);
+    plan.source_identities.emplace_back("synthetic-native-test#dex-sha1=0000000000000000000000000000000000000000");
+    const auto field = [&](std::uint32_t member, native::CodecWireEncoding encoding) noexcept {
+        const auto& semantic = projection_fields[member];
+        native::CodecWireStep step;
+        step.encoding = encoding;
+        step.member_index = member;
+        step.type = semantic.type;
+        step.field = {std::string(projection_owner), std::string(semantic.name), std::string(semantic.java_descriptor), false};
+        return step;
+    };
+    native::CodecWireStep extra;
+    extra.encoding = native::CodecWireEncoding::int32;
+    if (read) {
+        plan.steps = {field(2, native::CodecWireEncoding::string8), field(1, native::CodecWireEncoding::int32),
+            extra, field(3, native::CodecWireEncoding::int64_array), field(0, native::CodecWireEncoding::int32)};
+    } else {
+        extra.literal_bits = vendor_default;
+        native::CodecWireStep byte;
+        byte.encoding = native::CodecWireEncoding::byte;
+        byte.literal_bits = static_cast<std::uint32_t>(static_cast<std::int32_t>(vendor_byte));
+        native::CodecWireStep null;
+        null.encoding = native::CodecWireEncoding::string16;
+        null.literal_bits = 0;
+        plan.steps = {field(0, native::CodecWireEncoding::int32), field(3, native::CodecWireEncoding::int64_array),
+            extra, field(1, native::CodecWireEncoding::int32), field(2, native::CodecWireEncoding::string8), byte, null};
+    }
+    constexpr std::uint32_t instruction_stride = 6;
+    for (std::size_t index = 0; index < plan.steps.size(); ++index)
+        plan.steps[index].dex_pc = static_cast<std::uint32_t>(index + 1) * instruction_stride;
+    return plan;
+}
+
+void test_bound_projection() noexcept {
+    const std::array plans{projection_plan(true), projection_plan(false)};
+    const auto unavailable = native::compile_native_codecs(projection_schema, plans);
+    check(!unavailable && unavailable.error().code == native::CodecCompileErrorCode::unavailable_codec() &&
+        unavailable.error().type == projection_raw_fd, "unsupported raw FileDescriptor has an explicit compile failure");
+    auto code = compile(projection_schema, plans, projection_selection);
+    check(code.module.get().size() == projection_selection.size() && code.module.get().entry(projection_fd_reader) == nullptr,
+        "selected native operations exclude an unrelated unsupported operation");
+    using Reader = javaless_codec_status (*)(javaless_codec_call*, Projected*) noexcept;
+    using Writer = javaless_codec_status (*)(javaless_codec_call*, const Projected*) noexcept;
+    const auto read = reinterpret_cast<Reader>(code.module.get().entry(projection_reader));
+    const auto write = reinterpret_cast<Writer>(code.module.get().entry(projection_writer));
+    require(read && write, "resolve synthetic native projection entries");
+    const Projected expected{73, -21, {unicode.data(), static_cast<std::int32_t>(unicode.size())},
+        {projection_values.data(), static_cast<std::int32_t>(projection_values.size())}};
+
+    android::Parcel input_oracle;
+    require(input_oracle.writeString8(unicode.data(), unicode.size()) == android::OK &&
+        input_oracle.writeInt32(expected.left) == android::OK && input_oracle.writeInt32(991) == android::OK &&
+        input_oracle.writeInt64Vector(std::vector<std::int64_t>(projection_values.begin(), projection_values.end())) == android::OK &&
+        input_oracle.writeInt32(expected.right) == android::OK, "independent reordered reader oracle with discarded vendor field");
+    auto input = parcel(input_oracle);
+    auto input_call = context(input.get());
+    Projected decoded{};
+    check(read(input_call.get().native_handle(), &decoded) == JAVALESS_CODEC_OK && decoded.right == expected.right &&
+        decoded.left == expected.left && equal_string(decoded.text, unicode) && decoded.values.size == 3 && decoded.values.data &&
+        std::equal(projection_values.begin(), projection_values.end(), decoded.values.data),
+        "native DEX plan maps reordered String8, scalar and int64-array reads into exact C members");
+    check(AParcel_getDataPosition(input.get().native_handle()) == static_cast<std::int32_t>(input_oracle.dataSize()),
+        "discarded DEX field still consumes its exact wire payload");
+
+    auto output = parcel();
+    auto output_call = context(output.get());
+    check(write(output_call.get().native_handle(), &expected) == JAVALESS_CODEC_OK, "independently bound writer emits native code");
+    android::Parcel output_oracle;
+    require(output_oracle.writeInt32(expected.right) == android::OK &&
+        output_oracle.writeInt64Vector(std::vector<std::int64_t>(projection_values.begin(), projection_values.end())) == android::OK &&
+        output_oracle.writeInt32(vendor_default) == android::OK && output_oracle.writeInt32(expected.left) == android::OK &&
+        output_oracle.writeString8(unicode.data(), unicode.size()) == android::OK && output_oracle.writeByte(vendor_byte) == android::OK &&
+        output_oracle.writeString16(nullptr, 0) == android::OK, "independent writer oracle with proved vendor defaults");
+    check_bytes(output.get(), output_oracle, "writer uses its own DEX order, String8 framing and proved integer/byte/null literals");
+
+    for (const bool string : {true, false}) {
+        auto data = parcel();
+        auto call = context(data.get());
+        auto invalid = expected;
+        if (string) invalid.text = {nullptr, -1};
+        else invalid.values = {nullptr, -1};
+        check(write(call.get().native_handle(), &invalid) == JAVALESS_CODEC_INVALID_VALUE,
+            "DEX-bound writer enforces nonnullable string and primitive-array views");
+        android::Parcel null_oracle;
+        if (string) require(null_oracle.writeString8(nullptr, 0) == android::OK, "null String8 fixture");
+        else require(null_oracle.writeString8(unicode.data(), unicode.size()) == android::OK &&
+            null_oracle.writeInt32(expected.left) == android::OK && null_oracle.writeInt32(991) == android::OK &&
+            null_oracle.writeInt32(-1) == android::OK, "null int64-array fixture");
+        auto null_data = parcel(null_oracle);
+        auto null_call = context(null_data.get());
+        check(read(null_call.get().native_handle(), &decoded) == JAVALESS_CODEC_INVALID_VALUE,
+            "DEX-bound reader rejects null for a nonnullable C view");
+    }
+
+    const auto rejected = [&](std::size_t index, auto mutate, std::string_view message) noexcept {
+        auto invalid = plans;
+        mutate(invalid[index]);
+        const auto result = native::compile_native_codecs(projection_schema, invalid, projection_selection);
+        check(!result && result.error().code == native::CodecCompileErrorCode::invalid_schema(), message);
+    };
+    rejected(0, [](auto& plan) noexcept { plan.steps[0].encoding = static_cast<native::CodecWireEncoding>(999); },
+        "unknown wire encoding is rejected before LLVM type construction");
+    rejected(0, [](auto& plan) noexcept { plan.steps[3].encoding = native::CodecWireEncoding::int32_array; },
+        "int32 array encoding cannot bind an int64 array member");
+    rejected(0, [](auto& plan) noexcept { plan.steps[1].field.owner = "Lother/Owner;"; },
+        "DEX field owner must be the exact projected Java record");
+    rejected(0, [](auto& plan) noexcept { plan.steps[1].field.is_static = true; },
+        "static field cannot masquerade as instance Parcel dataflow");
+    rejected(0, [](auto& plan) noexcept { plan.steps.pop_back(); }, "missing semantic field fails compilation");
+    rejected(0, [](auto& plan) noexcept { auto step = plan.steps.back(); step.dex_pc += 6; plan.steps.push_back(step); },
+        "duplicate semantic field fails compilation");
+    rejected(0, [](auto& plan) noexcept { plan.steps[1].dex_pc = plan.steps[0].dex_pc; },
+        "nonmonotonic DEX source positions cannot reorder instructions silently");
+    rejected(0, [](auto& plan) noexcept { plan.source_identities[0] = "unhashed-input"; },
+        "missing DEX hash provenance fails compilation");
+    rejected(0, [](auto& plan) noexcept { plan.source_methods[0].name = "anotherReader"; },
+        "root method must match its retained source identity");
+    rejected(0, [](auto& plan) noexcept { plan.schema_id[0] = 'f'; }, "foreign schema plan cannot enter native lowering");
+    rejected(1, [](auto& plan) noexcept { plan.steps[2].literal_bits.reset(); },
+        "unbound vendor write requires a proved literal");
+    rejected(1, [](auto& plan) noexcept { plan.steps.back().literal_bits = 1; },
+        "reference literal cannot invent a nonnull native address");
+    rejected(1, [](auto& plan) noexcept { plan.steps[5].literal_bits = 128; },
+        "byte literal must have canonical Java signed-register bits");
+    const std::array unknown{std::string_view("javaless_codec_v1_absent_operation")};
+    const auto unknown_result = native::compile_native_codecs(projection_schema, plans, unknown);
+    check(!unknown_result && unknown_result.error().code == native::CodecCompileErrorCode::invalid_schema(),
+        "unknown requested operation is not silently omitted");
+    const std::array duplicate{projection_reader, projection_reader};
+    const auto duplicate_result = native::compile_native_codecs(projection_schema, plans, duplicate);
+    check(!duplicate_result && duplicate_result.error().code == native::CodecCompileErrorCode::invalid_schema(),
+        "duplicate requested operation is rejected");
+}
+
 } // namespace
 
 int main() noexcept {
@@ -703,6 +902,7 @@ int main() noexcept {
     test_output_arrays(arrays_code.module.get());
     test_string_and_typed_lists(arrays_code.module.get());
     test_fixed_matrix(arrays_code.module.get());
+    test_bound_projection();
     std::printf("native codec compiler: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }
