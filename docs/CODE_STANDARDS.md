@@ -30,6 +30,21 @@ storage, and `std::string_view` for borrowed text. Use strong types or explicit
 units when two numeric values could be confused. Document the lifetime of every
 borrowed view, handle, callback argument, and returned reference.
 
+When a named concept describes a template parameter's role, put it directly in
+the parameter list. A hardware frontend uses
+`template<backend::HardwareBufferProvider T = DefaultBackend>`, so its declaration
+names the contract it consumes. A broader `Backend` constraint plus a trailing
+component requirement already enforces type safety, but obscures that role.
+Use `requires` for relationships between parameters and operation-specific
+conditions that cannot be expressed in the parameter list.
+
+Do not add an `Any` concept or constrain generic value/result aliases merely to
+avoid `class T`. Concept definitions themselves retain unconstrained template
+parameters: C++ does not permit associated constraints on a concept declaration.
+The primary `owned<T>` template deliberately defers `Reference<T>` validation
+until its operations are instantiated, allowing a view to declare a factory
+returning `owned<Self>` while `Self` is incomplete. Preserve that exception.
+
 Backend components name their actual public value and error types in associated
 aliases. Frontends can re-export those exact types; separate identity wrappers
 or domain tags are unnecessary. An implementation with private internal values
