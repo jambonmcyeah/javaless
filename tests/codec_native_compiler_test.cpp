@@ -1,0 +1,423 @@
+#include "backend/android17/os/bootstrap/native/codec_compiler.hpp"
+
+#include <backend/android17/os/codec.hpp>
+#include <backend/ndk/os/parcel.hpp>
+
+#include "tests/aidl_codegen/exercise_bindings.hpp"
+#include "tests/aidl_codegen/exercise_bindings_llvm.hpp"
+#include "tests/aidl_codegen/arrays_bindings.hpp"
+#include "tests/aidl_codegen/arrays_bindings_llvm.hpp"
+
+#include <binder/Parcel.h>
+#include <binder/Status.h>
+#include <utils/String16.h>
+
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <exception>
+#include <limits>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace {
+
+namespace native = backend::android17::os::detail;
+namespace exercise = backend::android17::os::generated::nexercise;
+namespace arrays = backend::android17::os::generated::narrays;
+using backend::android17::os::CodecCall;
+using backend::android17::os::CodecError;
+using backend::android17::os::CodecLimits;
+using backend::android17::os::CodecStatus;
+using backend::ndk::os::Parcel;
+using Packet = javaless_codec_v1_nexercise_njl_2efixture_2ePacket;
+using Choice = javaless_codec_v1_nexercise_njl_2efixture_2ePayloadChoice;
+using Item = javaless_codec_v1_narrays_ncodec_2efixture_2eIArrays_2eItem;
+
+constexpr std::int32_t parcel_word = sizeof(std::int32_t);
+constexpr std::int32_t union_number = javaless_codec_v1_nexercise_njl_2efixture_2ePayloadChoice_2eTag_nnumber;
+constexpr std::int32_t union_text = javaless_codec_v1_nexercise_njl_2efixture_2ePayloadChoice_2eTag_ntext;
+constexpr std::int32_t union_packet = javaless_codec_v1_nexercise_njl_2efixture_2ePayloadChoice_2eTag_npacket;
+constexpr std::string_view unicode = "h\xc3\xa9\xf0\x9f\x8c\x8d";
+constexpr std::u16string_view unicode16 = u"h\u00e9\U0001f30d";
+constexpr std::array<std::int32_t, 3> sample_values{-19, 0, 77};
+constexpr std::array<std::int8_t, 5> payload_values{-128, -1, 0, 1, 127};
+int checks = 0;
+int failures = 0;
+
+void check(bool value, std::string_view message) noexcept {
+    ++checks;
+    if (!value) {
+        ++failures;
+        std::fprintf(stderr, "FAIL: %.*s\n", static_cast<int>(message.size()), message.data());
+    }
+}
+
+void require(bool value, std::string_view message) noexcept {
+    if (!value) {
+        std::fprintf(stderr, "Fixture failure: %.*s\n", static_cast<int>(message.size()), message.data());
+        std::terminate();
+    }
+}
+
+struct LoadedCodecs {
+    native::CodecArtifact artifact;
+    core::owned<native::CodecFile> file;
+    core::owned<native::CodecModule> module;
+};
+
+[[nodiscard]] LoadedCodecs compile(
+    const native::CodecSchemaBinding& schema,
+    std::span<const native::CodecRecordPlan> plans = {},
+    std::span<const std::string_view> selected = {}) noexcept {
+    auto artifact = native::compile_native_codecs(schema, plans, selected);
+    if (!artifact) std::fprintf(stderr, "Compilation failed: %s type=%u: %s\n",
+        artifact.error().operation.c_str(), artifact.error().type, artifact.error().message.c_str());
+    require(bool(artifact), "LLVM and embedded LLD compilation");
+    auto file = native::seal_codec_artifact(*artifact);
+    if (!file) std::fprintf(stderr, "Sealing failed: %s\n", file.error().message.c_str());
+    require(bool(file), "seal emitted native module");
+    auto module = native::CodecModule::load(*artifact, file->get().descriptor(), schema.schema_id);
+    if (!module) std::fprintf(stderr, "Loading failed: %s\n", module.error().message.c_str());
+    require(bool(module), "load the exact sealed module and schema");
+    return {std::move(*artifact), std::move(*file), std::move(*module)};
+}
+
+template<auto Declaration>
+[[nodiscard]] decltype(Declaration) entry(native::CodecModule module, std::string_view symbol) noexcept {
+    auto* address = module.entry(symbol);
+    require(address != nullptr, "resolve exact generated operation symbol");
+    return reinterpret_cast<decltype(Declaration)>(address);
+}
+
+[[nodiscard]] core::owned<Parcel> parcel() noexcept {
+    auto result = Parcel::create();
+    require(bool(result), "real AOSP-backed NDK Parcel");
+    return std::move(*result);
+}
+
+[[nodiscard]] core::owned<Parcel> parcel(const android::Parcel& oracle) noexcept {
+    auto result = parcel();
+    require(AParcel_unmarshal(result.get().native_handle(), oracle.data(), oracle.dataSize()) == STATUS_OK,
+            "import independent AOSP bytes");
+    require(AParcel_setDataPosition(result.get().native_handle(), 0) == STATUS_OK, "rewind imported bytes");
+    return result;
+}
+
+[[nodiscard]] core::owned<CodecCall> context(Parcel data, CodecLimits limits = {}) noexcept {
+    auto result = CodecCall::create(data.native_handle(), limits);
+    require(bool(result), "bounded runtime call context");
+    return std::move(*result);
+}
+
+void rewind(Parcel data) noexcept {
+    require(AParcel_setDataPosition(data.native_handle(), 0) == STATUS_OK, "rewind Parcel");
+}
+
+void check_bytes(Parcel data, const android::Parcel& oracle, std::string_view message) noexcept {
+    const auto size = AParcel_getDataSize(data.native_handle());
+    require(size >= 0, "native Parcel size");
+    std::vector<std::uint8_t> result(static_cast<std::size_t>(size));
+    if (size) require(AParcel_marshal(data.native_handle(), result.data(), 0, result.size()) == STATUS_OK,
+                      "marshal object-free native Parcel");
+    check(result.size() == oracle.dataSize() && std::equal(result.begin(), result.end(), oracle.data()), message);
+}
+
+[[nodiscard]] bool equal_string(javaless_codec_string value, std::string_view expected) noexcept {
+    return value.size >= 0 && static_cast<std::size_t>(value.size) == expected.size() &&
+        (expected.empty() || (value.data && std::string_view(value.data, value.size) == expected));
+}
+
+[[nodiscard]] Packet packet_value() noexcept {
+    return {
+        .f_ngeneration = 37,
+        .f_ntimestamp = INT64_C(0x1020304050607080),
+        .f_nenabled = 1,
+        .f_nmagnitude = -3.5F,
+        .f_nprecision = 11.25,
+        .f_nlabel = {unicode.data(), static_cast<std::int32_t>(unicode.size())},
+        .f_nsamples = {sample_values.data(), static_cast<std::int32_t>(sample_values.size())},
+        .f_npayload = {payload_values.data(), static_cast<std::int32_t>(payload_values.size())},
+        .f_nmode = javaless_codec_v1_nexercise_njl_2efixture_2eMode_nRUNNING,
+    };
+}
+
+[[nodiscard]] bool equal_packet(const Packet& value) noexcept {
+    const auto expected = packet_value();
+    return value.f_ngeneration == expected.f_ngeneration && value.f_ntimestamp == expected.f_ntimestamp &&
+        value.f_nenabled == expected.f_nenabled && value.f_nmagnitude == expected.f_nmagnitude &&
+        value.f_nprecision == expected.f_nprecision && value.f_nmode == expected.f_nmode &&
+        equal_string(value.f_nlabel, unicode) && value.f_nsamples.size == expected.f_nsamples.size &&
+        value.f_npayload.size == expected.f_npayload.size && value.f_nsamples.data && value.f_npayload.data &&
+        std::equal(sample_values.begin(), sample_values.end(), value.f_nsamples.data) &&
+        std::equal(payload_values.begin(), payload_values.end(), value.f_npayload.data);
+}
+
+// Independent wire oracle: SDK 37 aidl --lang=java emits this field sequence
+// for tests/aidl/fixtures/positive/jl/fixture/Packet.aidl. Actual scalar, Unicode,
+// packed-array and alignment bytes come from the pinned AOSP Parcel library,
+// not from generated schema metadata or the compiler's lowering helpers.
+void write_packet_oracle(android::Parcel& oracle) noexcept {
+    const auto start = oracle.dataPosition();
+    const auto value = packet_value();
+    require(oracle.writeInt32(0) == android::OK &&
+        oracle.writeInt32(value.f_ngeneration) == android::OK &&
+        oracle.writeInt64(value.f_ntimestamp) == android::OK &&
+        oracle.writeBool(true) == android::OK && oracle.writeFloat(value.f_nmagnitude) == android::OK &&
+        oracle.writeDouble(value.f_nprecision) == android::OK &&
+        oracle.writeString16(unicode16.data(), unicode16.size()) == android::OK &&
+        oracle.writeInt32Vector(std::vector<std::int32_t>(sample_values.begin(), sample_values.end())) == android::OK &&
+        oracle.writeByteVector(std::vector<std::int8_t>(payload_values.begin(), payload_values.end())) == android::OK &&
+        oracle.writeInt32(value.f_nmode) == android::OK, "AOSP Packet oracle fields");
+    const auto end = oracle.dataPosition();
+    oracle.setDataPosition(start);
+    require(oracle.writeInt32(static_cast<std::int32_t>(end - start)) == android::OK, "AOSP sized Packet frame");
+    oracle.setDataPosition(end);
+}
+
+[[nodiscard]] std::expected<Packet, CodecError> read_packet(native::CodecModule module, CodecCall call) noexcept {
+    return exercise::njl_2efixture_2ePacket_read_value(
+        entry<&javaless_codec_v1_nexercise_njl_2efixture_2ePacket_read_value>(module,
+            "javaless_codec_v1_nexercise_njl_2efixture_2ePacket_read_value"), call);
+}
+
+[[nodiscard]] std::expected<void, CodecError> write_packet(native::CodecModule module, CodecCall call,
+                                                         const Packet& value) noexcept {
+    return exercise::njl_2efixture_2ePacket_write_value(
+        entry<&javaless_codec_v1_nexercise_njl_2efixture_2ePacket_write_value>(module,
+            "javaless_codec_v1_nexercise_njl_2efixture_2ePacket_write_value"), call, value);
+}
+
+[[nodiscard]] std::expected<Choice, CodecError> read_choice(native::CodecModule module, CodecCall call) noexcept {
+    return exercise::njl_2efixture_2ePayloadChoice_read_value(
+        entry<&javaless_codec_v1_nexercise_njl_2efixture_2ePayloadChoice_read_value>(module,
+            "javaless_codec_v1_nexercise_njl_2efixture_2ePayloadChoice_read_value"), call);
+}
+
+[[nodiscard]] std::expected<void, CodecError> write_choice(native::CodecModule module, CodecCall call,
+                                                         const Choice& value) noexcept {
+    return exercise::njl_2efixture_2ePayloadChoice_write_value(
+        entry<&javaless_codec_v1_nexercise_njl_2efixture_2ePayloadChoice_write_value>(module,
+            "javaless_codec_v1_nexercise_njl_2efixture_2ePayloadChoice_write_value"), call, value);
+}
+
+void test_packet(native::CodecModule module) noexcept {
+    auto data = parcel();
+    auto call = context(data.get());
+    const auto value = packet_value();
+    check(bool(write_packet(module, call.get(), value)), "generated Packet writer succeeds");
+    android::Parcel oracle;
+    write_packet_oracle(oracle);
+    check_bytes(data.get(), oracle, "sized Packet bytes match AOSP, including Unicode and packed signed bytes");
+    rewind(data.get());
+    const auto decoded = read_packet(module, call.get());
+    check(decoded && equal_packet(*decoded), "generated Packet reader returns every typed value");
+    check(AParcel_getDataPosition(data.get().native_handle()) == static_cast<std::int32_t>(oracle.dataSize()),
+          "Packet reader consumes exactly its frame");
+
+    auto independent = parcel(oracle);
+    auto independent_call = context(independent.get());
+    auto independent_value = read_packet(module, independent_call.get());
+    check(independent_value && equal_packet(*independent_value), "generated reader accepts independently produced AOSP wire bytes");
+
+    // AIDL fields added by a newer writer are skipped up to the declared frame,
+    // while the next Parcel value remains untouched.
+    require(oracle.writeInt64(INT64_C(0x123456789)) == android::OK, "unknown trailing field");
+    const auto frame_end = oracle.dataPosition();
+    oracle.setDataPosition(0);
+    require(oracle.writeInt32(static_cast<std::int32_t>(frame_end)) == android::OK, "extend declared frame");
+    oracle.setDataPosition(frame_end);
+    constexpr std::int32_t next_value = 909;
+    require(oracle.writeInt32(next_value) == android::OK, "following value");
+    auto extended = parcel(oracle);
+    auto extended_call = context(extended.get());
+    auto extended_value = read_packet(module, extended_call.get());
+    check(extended_value && equal_packet(*extended_value), "unknown trailing parcelable fields preserve known members");
+    std::int32_t following = 0;
+    check(AParcel_getDataPosition(extended.get().native_handle()) == static_cast<std::int32_t>(frame_end) &&
+        AParcel_readInt32(extended.get().native_handle(), &following) == STATUS_OK && following == next_value,
+        "forward-compatible frame skip leaves next top-level value intact");
+
+    Packet nullable = value;
+    nullable.f_nlabel = {nullptr, -1};
+    nullable.f_nsamples = {nullptr, -1};
+    nullable.f_npayload = {nullptr, 0};
+    auto null_data = parcel();
+    auto null_call = context(null_data.get());
+    check(bool(write_packet(module, null_call.get(), nullable)), "nullable Packet members write without fabricated contents");
+    rewind(null_data.get());
+    const auto null_value = read_packet(module, null_call.get());
+    check(null_value && null_value->f_nlabel.size == -1 && !null_value->f_nlabel.data &&
+        null_value->f_nsamples.size == -1 && !null_value->f_nsamples.data && null_value->f_npayload.size == 0,
+        "nullable and empty Packet members remain distinct");
+}
+
+void test_methods(native::CodecModule module) noexcept {
+    auto data = parcel();
+    auto call = context(data.get());
+    const javaless_codec_v1_nexercise_njl_2efixture_2eIExercise_ncompare_request request{-19, 77};
+    const auto write_request = entry<&javaless_codec_v1_nexercise_njl_2efixture_2eIExercise_ncompare_write_request>(
+        module, "javaless_codec_v1_nexercise_njl_2efixture_2eIExercise_ncompare_write_request");
+    const auto read_request = entry<&javaless_codec_v1_nexercise_njl_2efixture_2eIExercise_ncompare_read_request>(
+        module, "javaless_codec_v1_nexercise_njl_2efixture_2eIExercise_ncompare_read_request");
+    check(bool(exercise::njl_2efixture_2eIExercise_ncompare_write_request(write_request, call.get(), request)),
+          "generated method request writer");
+    android::Parcel oracle;
+    require(oracle.writeInt32(request.f_nleft) == android::OK && oracle.writeInt32(request.f_nright) == android::OK,
+            "AOSP request payload after transport-owned interface token");
+    check_bytes(data.get(), oracle, "method request is the declared parameter payload");
+    rewind(data.get());
+    const auto decoded = exercise::njl_2efixture_2eIExercise_ncompare_read_request(read_request, call.get());
+    check(decoded && decoded->f_nleft == request.f_nleft && decoded->f_nright == request.f_nright,
+          "generated request reader uses exact typed parameter record");
+
+    const auto write_reply = entry<&javaless_codec_v1_nexercise_njl_2efixture_2eIExercise_ncompare_write_reply>(
+        module, "javaless_codec_v1_nexercise_njl_2efixture_2eIExercise_ncompare_write_reply");
+    const auto read_reply = entry<&javaless_codec_v1_nexercise_njl_2efixture_2eIExercise_ncompare_read_reply>(
+        module, "javaless_codec_v1_nexercise_njl_2efixture_2eIExercise_ncompare_read_reply");
+    auto reply_data = parcel();
+    auto reply_call = context(reply_data.get());
+    const javaless_codec_v1_nexercise_njl_2efixture_2eIExercise_ncompare_reply reply{-42};
+    check(bool(exercise::njl_2efixture_2eIExercise_ncompare_write_reply(write_reply, reply_call.get(), reply)),
+          "generated reply writer emits successful Binder status");
+    android::Parcel reply_oracle;
+    require(android::binder::Status::ok().writeToParcel(&reply_oracle) == android::OK &&
+        reply_oracle.writeInt32(reply.return_value) == android::OK, "AOSP Binder reply oracle");
+    check_bytes(reply_data.get(), reply_oracle, "reply bytes include real Binder status before the return value");
+    rewind(reply_data.get());
+    const auto decoded_reply = exercise::njl_2efixture_2eIExercise_ncompare_read_reply(read_reply, reply_call.get());
+    check(decoded_reply && decoded_reply->return_value == reply.return_value, "reply status and return value decode together");
+
+    android::Parcel denied;
+    require(android::binder::Status::fromExceptionCode(android::binder::Status::EX_SECURITY, "denied").writeToParcel(&denied)
+            == android::OK, "AOSP remote exception");
+    auto denied_data = parcel(denied);
+    auto denied_call = context(denied_data.get());
+    const auto denied_result = exercise::njl_2efixture_2eIExercise_ncompare_read_reply(read_reply, denied_call.get());
+    check(!denied_result && denied_result.error().code == CodecStatus::remote_exception() &&
+        denied_result.error().exception_code == android::binder::Status::EX_SECURITY &&
+        denied_result.error().operation() == "jl.fixture.IExercise.compare:read_reply",
+        "generated wrapper preserves exact remote exception and method identity");
+
+    auto absent_data = parcel();
+    auto absent_call = context(absent_data.get());
+    const auto absent = exercise::njl_2efixture_2eIExercise_ncompare_read_request(nullptr, absent_call.get());
+    check(!absent && absent.error().code == CodecStatus::invalid_abi(), "missing generated entry cannot report success");
+}
+
+void test_unions(native::CodecModule module) noexcept {
+    for (const auto tag : {union_number, union_text, union_packet}) {
+        Choice input{};
+        input.tag = tag;
+        android::Parcel oracle;
+        require(oracle.writeInt32(tag) == android::OK, "AOSP union discriminant");
+        if (tag == union_number) {
+            input.value.f_nnumber = -314;
+            require(oracle.writeInt32(input.value.f_nnumber) == android::OK, "AOSP number alternative");
+        } else if (tag == union_text) {
+            input.value.f_ntext = {unicode.data(), static_cast<std::int32_t>(unicode.size())};
+            require(oracle.writeString16(unicode16.data(), unicode16.size()) == android::OK, "AOSP string alternative");
+        } else {
+            input.value.f_npacket = packet_value();
+            require(oracle.writeInt32(1) == android::OK, "Java typed-object presence marker");
+            write_packet_oracle(oracle);
+        }
+        auto data = parcel();
+        auto call = context(data.get());
+        check(bool(write_choice(module, call.get(), input)), "each supported generated union alternative writes");
+        check_bytes(data.get(), oracle, "union bytes match Java tag/typed-object framing and genuine AOSP values");
+        rewind(data.get());
+        const auto value = read_choice(module, call.get());
+        check(value && value->tag == tag &&
+            ((tag == union_number && value->value.f_nnumber == input.value.f_nnumber) ||
+             (tag == union_text && equal_string(value->value.f_ntext, unicode)) ||
+             (tag == union_packet && equal_packet(value->value.f_npacket))), "generated union preserves active alternative");
+    }
+    constexpr std::int32_t unknown_tag = 99;
+    android::Parcel oracle;
+    require(oracle.writeInt32(unknown_tag) == android::OK, "unknown union tag fixture");
+    auto data = parcel(oracle);
+    auto call = context(data.get());
+    const auto value = read_choice(module, call.get());
+    check(!value && value.error().code == CodecStatus::invalid_value(), "unknown wire union tag is rejected");
+    auto output = parcel();
+    auto output_call = context(output.get());
+    Choice invalid{};
+    invalid.tag = unknown_tag;
+    const auto written = write_choice(module, output_call.get(), invalid);
+    check(!written && written.error().code == CodecStatus::invalid_value(), "unknown C union tag is rejected");
+}
+
+void test_packet_failures(native::CodecModule module) noexcept {
+    android::Parcel empty;
+    require(empty.writeInt32(parcel_word) == android::OK, "empty sized frame");
+    auto empty_data = parcel(empty);
+    auto empty_call = context(empty_data.get());
+    const auto empty_value = read_packet(module, empty_call.get());
+    check(empty_value && empty_value->f_ngeneration == 0 && empty_value->f_ntimestamp == 0 &&
+        empty_value->f_nenabled == 0 && empty_value->f_nmagnitude == 0 && empty_value->f_nprecision == 0 &&
+        empty_value->f_nmode == javaless_codec_v1_nexercise_njl_2efixture_2eMode_nIDLE &&
+        empty_value->f_nlabel.size == -1 && empty_value->f_nsamples.size == -1 && empty_value->f_npayload.size == -1,
+        "short versioned frame returns declared defaults, including nullable views");
+    for (const auto size : {-1, 0, parcel_word - 1, parcel_word + 2, std::numeric_limits<std::int32_t>::max()}) {
+        android::Parcel malformed;
+        require(malformed.writeInt32(size) == android::OK && malformed.writeInt32(123) == android::OK,
+                "malformed frame fixture");
+        auto data = parcel(malformed);
+        auto call = context(data.get());
+        const auto result = read_packet(module, call.get());
+        check(!result && result.error().code == CodecStatus::invalid_value(),
+              "negative, undersized, partial-field and oversized frames are rejected");
+    }
+    android::Parcel valid;
+    write_packet_oracle(valid);
+    struct BudgetCase {
+        CodecLimits limits;
+        bool ndk_allocation_limit;
+    };
+    constexpr std::array budgets{
+        BudgetCase{CodecLimits{.max_depth = 1}, false},
+        BudgetCase{CodecLimits{.max_depth = 2, .max_steps = 2}, false},
+        BudgetCase{CodecLimits{.max_array_elements = 2}, true},
+        BudgetCase{CodecLimits{.max_string_bytes = 2}, true},
+    };
+    for (const auto& budget : budgets) {
+        auto data = parcel(valid);
+        auto call = context(data.get(), budget.limits);
+        const auto result = read_packet(module, call.get());
+        const auto expected = budget.ndk_allocation_limit ? CodecStatus::parcel_error() : CodecStatus::limit_exceeded();
+        check(!result && result.error().code == expected,
+              "native generated control flow enforces depth, step, count and string budgets");
+        if (budget.ndk_allocation_limit) check(!result && result.error().parcel_error &&
+            result.error().parcel_error->code == core::semantic::ParcelErrorCode::allocation_limit(),
+            "bounded NDK reads retain the backend's exact allocation-limit error");
+        check(javaless_codec_v1_status(call.get().native_handle()) == expected.diagnostic_code(),
+              "generated failure remains sticky in the call context");
+    }
+    auto data = parcel();
+    auto call = context(data.get());
+    auto invalid = packet_value();
+    invalid.f_nenabled = 2;
+    const auto result = write_packet(module, call.get(), invalid);
+    check(!result && result.error().code == CodecStatus::invalid_value(), "noncanonical Boolean cannot cross the generated C ABI");
+}
+
+} // namespace
+
+int main() noexcept {
+    auto exercise_code = compile(exercise::schema);
+    check(exercise_code.module.get().size() == exercise::operation_symbols.size(), "all generated exercise operations are emitted and resolved");
+    test_packet(exercise_code.module.get());
+    test_methods(exercise_code.module.get());
+    test_unions(exercise_code.module.get());
+    test_packet_failures(exercise_code.module.get());
+    std::printf("native codec compiler: %d checks, %d failures\n", checks, failures);
+    return failures == 0 ? 0 : 1;
+}
