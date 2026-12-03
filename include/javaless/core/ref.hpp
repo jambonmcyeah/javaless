@@ -10,20 +10,27 @@
 
 namespace jl {
 
-// Specialize for an unqualified resource-owner type before instantiating ref.
-// The owner must friend template<class> class ref and provide a private
-// noexcept constructor (detail::BorrowedReferenceTag, const Owner&) that copies
-// only the native resource identity: no retain, allocation, or ownership move.
-// This is an audited opt-in for a standard-layout, move-only, at-most-one-word
-// native identity wrapper, annotated [[clang::trivial_abi]]. Larger/composite
-// owners retain ordinary T& storage. The trait cannot prove constructor intent.
+// Prefer a public static constexpr bool enable_resource_ref on the owner.
+// Existing explicit specializations remain supported during migration.
+// Opt-in is an audit promise: the token constructor copies only a native
+// resource identity, without allocation, retain, release, or ownership moves.
 template<class T>
-inline constexpr bool enable_resource_ref = false;
+inline constexpr bool enable_resource_ref = []() noexcept {
+    if constexpr (requires { T::enable_resource_ref; }) {
+        return static_cast<bool>(T::enable_resource_ref);
+    } else {
+        return false;
+    }
+}();
 
 template<class T>
 class ref;
 
+template<class T>
+class borrowed;
+
 namespace detail {
+// Compatibility for owners predating borrowed<T>. New owners need no friends.
 struct BorrowedReferenceTag {};
 
 template<class T>
@@ -37,12 +44,12 @@ inline constexpr bool resource_ref_abi =
 } // namespace detail
 
 // The declared borrowing contract plus mechanically checkable representation
-// requirements. Opt-in is an audit promise: the private borrowed constructor
-// creates a genuine non-owning facade without allocation/retain/release, and
-// ref checks that constructor is noexcept when constructing it. A frontend may
-// contain an eligible backend owner by value; annotate both layers and let the
-// backend friend that named frontend so its private constructor can initialize
-// the nested borrowed member directly. Never expose a borrowed-owner factory.
+// requirements, including the public noexcept token constructor for new owners.
+// Legacy external opt-ins retain their private constructor check inside ref,
+// where their existing friendship permits it.
+// A generic frontend opts in only when its backend meets this contract; all
+// other backend choices retain the ordinary, genuine-reference storage path.
+// The representation checks cannot prove the semantic opt-in promise.
 template<class T>
 concept ResourceReferenceOwner =
     enable_resource_ref<std::remove_cv_t<T>> && !std::is_volatile_v<T> &&
@@ -53,7 +60,48 @@ concept ResourceReferenceOwner =
     !std::is_copy_constructible_v<std::remove_cv_t<T>> &&
     std::is_nothrow_move_constructible_v<std::remove_cv_t<T>> &&
     std::is_nothrow_destructible_v<std::remove_cv_t<T>> &&
-    detail::resource_ref_abi<std::remove_cv_t<T>>;
+    detail::resource_ref_abi<std::remove_cv_t<T>> &&
+    (!requires { std::remove_cv_t<T>::enable_resource_ref; } ||
+     std::is_nothrow_constructible_v<std::remove_cv_t<T>, borrowed<std::remove_cv_t<T>>>);
+
+// Construction capability issued only by ref, or for an eligible nested member
+// by another token. An owner exposes Owner(borrowed<Owner>) noexcept and reads
+// its private identity as source(&Owner::identity_). A nested owner receives
+// borrowed<Member>, never a naked owning Member, so its own constructor applies
+// the same protocol. No frontend/backend friendship or public borrow factory
+// is needed. Tokens must not escape their constructor or be stored by an owner.
+template<class T>
+class [[clang::trivial_abi]] borrowed final {
+    static_assert(std::is_class_v<T> && std::is_same_v<T, std::remove_cv_t<T>>);
+
+public:
+    // Deliberately nontrivial: a public bit_cast must not mint a token.
+    [[clang::always_inline]] constexpr borrowed(const borrowed& other) noexcept
+        : owner_(other.owner_) {}
+
+    borrowed& operator=(const borrowed&) noexcept = delete;
+
+    template<class Member>
+        requires ((std::is_pointer_v<Member> || std::is_integral_v<Member>) &&
+                  !std::is_volatile_v<Member> && sizeof(Member) <= sizeof(void*))
+    [[nodiscard]] [[clang::always_inline]] constexpr auto operator()(Member T::* member) const noexcept {
+        return owner_.*member;
+    }
+
+    template<class Member>
+        requires ResourceReferenceOwner<Member>
+    [[nodiscard]] [[clang::always_inline]] constexpr auto operator()(Member T::* member) const noexcept {
+        return borrowed<std::remove_cv_t<Member>>(owner_.*member);
+    }
+
+private:
+    template<class> friend class ref;
+    template<class> friend class borrowed;
+
+    [[clang::always_inline]] explicit constexpr borrowed(const T& owner) noexcept : owner_(owner) {}
+
+    const T& owner_;
+};
 
 // Non-null borrowed object reference. Ordinary objects store a real T&: copies
 // preserve the binding, and assignment writes through instead of rebinding.
@@ -126,7 +174,7 @@ private:
     T& object_;
 };
 
-// Opted-in native owners instead store a real, privately constructed T facade
+// Opted-in native owners instead store a real, token-constructed T facade
 // inside a union. This removes the pointer-to-owner indirection while leaving
 // the resource owned elsewhere. The facade's destructor is never invoked.
 // Copies/moves create another borrow; assignment is deleted, so no borrowed
@@ -146,22 +194,16 @@ class [[clang::trivial_abi]] ref<T> {
 public:
     template<class U>
         requires std::is_convertible_v<U*, T*>
-    ref(U& owner) noexcept : member_(detail::BorrowedReferenceTag{}, owner) {
-        static_assert(noexcept(Owner(detail::BorrowedReferenceTag{}, owner)));
-    }
+    ref(U& owner) noexcept : ref(borrowed<Owner>(owner)) {}
     ref(T&&) noexcept = delete;
 
-    ref(const ref& other) noexcept : member_(detail::BorrowedReferenceTag{}, other.member_) {
-        static_assert(noexcept(Owner(detail::BorrowedReferenceTag{}, other.member_)));
-    }
+    ref(const ref& other) noexcept : ref(borrowed<Owner>(other.member_)) {}
     ref(ref&& other) noexcept : ref(static_cast<const ref&>(other)) {}
 
     template<class U>
         requires (std::is_same_v<std::remove_const_t<U>, Owner> &&
                   std::is_convertible_v<U*, T*>)
-    ref(const ref<U>& other) noexcept : member_(detail::BorrowedReferenceTag{}, other.get()) {
-        static_assert(noexcept(Owner(detail::BorrowedReferenceTag{}, other.get())));
-    }
+    ref(const ref<U>& other) noexcept : ref(borrowed<Owner>(other.get())) {}
 
     ref& operator=(const ref&) noexcept = delete;
     ref& operator=(ref&&) noexcept = delete;
@@ -187,6 +229,20 @@ public:
     }
 
 private:
+    explicit ref(borrowed<Owner> source) noexcept
+        requires std::is_constructible_v<Owner, borrowed<Owner>>
+        : member_(source) {
+        static_assert(std::is_nothrow_constructible_v<Owner, borrowed<Owner>>,
+                      "A resource borrowing constructor must be noexcept");
+    }
+
+    explicit ref(borrowed<Owner> source) noexcept
+        requires (!std::is_constructible_v<Owner, borrowed<Owner>>)
+        : member_(detail::BorrowedReferenceTag{}, source.owner_) {
+        static_assert(noexcept(Owner(detail::BorrowedReferenceTag{}, source.owner_)),
+                      "A legacy resource borrowing constructor must be noexcept");
+    }
+
     union {
         Owner member_;
     };
