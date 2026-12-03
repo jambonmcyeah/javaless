@@ -29,12 +29,16 @@ class SdkBoundaryTests(unittest.TestCase):
         self.write("src/sdk/context.cpp", '#include "javaless/core/result.hpp"\n')
         self.write("include/javaless/ndk/buffer.hpp", '#include <android/hardware_buffer.h>\n#include "javaless/core/result.hpp"\n')
         self.write("src/platform/ndk/buffer.cpp", '#include "javaless/ndk/buffer.hpp"\n')
+        self.write("include/javaless/backend/ndk/parcel.hpp", '#include <android/binder_parcel.h>\n')
+        self.write("src/platform/ndk/parcel.cpp", '#include "javaless/backend/ndk/parcel.hpp"\n')
         self.write("src/platform/android17/runtime.cpp", '#include "private_protocol.h"\n')
         self.assertEqual(CHECKER.check(self.root), [])
 
     def test_core_cannot_include_ndk_even_through_public_wrapper(self):
         self.write("include/javaless/ndk/buffer.hpp", "#include <android/hardware_buffer.h>\n")
-        for dependency in ("android/native_window.h", "javaless/ndk/buffer.hpp", "jni.h"):
+        self.write("include/javaless/backend/ndk/parcel.hpp", "#include <android/binder_parcel.h>\n")
+        for dependency in ("android/native_window.h", "javaless/ndk/buffer.hpp",
+                           "javaless/backend/ndk/parcel.hpp", "jni.h"):
             self.write("src/sdk/window.cpp", f"#include <{dependency}>\n")
             with self.subTest(dependency=dependency):
                 self.assertTrue(CHECKER.check(self.root))
@@ -56,6 +60,16 @@ class SdkBoundaryTests(unittest.TestCase):
         self.assertTrue(CHECKER.check(self.root))
         (self.root / "include/javaless/app.hpp").unlink()
         self.write("src/runtime/main.cpp", "// misplaced old backend\n")
+        self.assertTrue(CHECKER.check(self.root))
+
+    def test_only_the_selected_configuration_header_accepts_its_include_macro(self):
+        path = "include/javaless/backend/selected.hpp"
+        self.write(path, "#include JAVALESS_BACKEND_CONFIG\n")
+        self.assertEqual(CHECKER.check(self.root), [])
+        self.write(path, "#include ANOTHER_BACKEND_CONFIG\n")
+        self.assertTrue(CHECKER.check(self.root))
+        self.write(path, "#include JAVALESS_BACKEND_CONFIG\n")
+        self.write("include/javaless/os/parcel.hpp", "#include JAVALESS_BACKEND_CONFIG\n")
         self.assertTrue(CHECKER.check(self.root))
 
     def test_repository_respects_its_dependency_boundaries(self):

@@ -30,10 +30,20 @@ cc_library(
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
 )
 
+# Neutral contracts depend only on the core value types. Platform implementations
+# and frontend components consume this target without importing each other.
+cc_library(
+    name = "backend_contracts",
+    hdrs = glob(["include/javaless/backend/*.hpp"]),
+    strip_include_prefix = "include",
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
+    deps = [":core"],
+)
+
 cc_library(
     name = "sdk",
     srcs = glob(["src/sdk/**/*.cpp"]),
-    hdrs = glob(["include/javaless/**/*.hpp"], exclude = ["include/javaless/ndk/**", "include/javaless/core/**"]),
+    hdrs = glob(["include/javaless/**/*.hpp"], exclude = ["include/javaless/ndk/**", "include/javaless/core/**", "include/javaless/backend/**"]),
     strip_include_prefix = "include",
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
     deps = [":core"],
@@ -57,6 +67,14 @@ cc_test(
     srcs = ["tests/owned_test.cpp"],
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
     deps = [":core"],
+)
+
+cc_test(
+    name = "backend_contract_test",
+    srcs = ["tests/backend_contract_test.cpp", "tests/backends/contracts/selected.hpp"],
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
+    local_defines = ['JAVALESS_BACKEND_CONFIG="tests/backends/contracts/selected.hpp"'],
+    deps = [":backend_contracts"],
 )
 
 cc_test(
