@@ -7,7 +7,7 @@
 namespace jl::backend::ndk {
 
 // Native-shaped ownership views and typed codes. Configuration, defaults,
-// validation and public error classification belong to the frontend.
+// validation and contextual diagnostics belong to the frontend.
 struct Audio {
     class Stream;
     class StreamBuilder;
@@ -307,8 +307,8 @@ struct Audio {
 };
 
 // Except valid(), close() and release(), native stream operations require a
-// live view. They return typed native values/statuses without frontend policy. Unknown values are
-// retained for the frontend to classify; there is no public integer constructor.
+// live view. They return typed native values/statuses without frontend policy.
+// Unknown values retain their identity; there is no public integer constructor.
 class [[clang::trivial_abi]] Audio::Stream final {
 public:
     Stream() noexcept = default;

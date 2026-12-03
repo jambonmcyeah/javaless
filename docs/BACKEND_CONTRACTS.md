@@ -61,9 +61,15 @@ from `Context::Window`. There is no provider State alias or repeated provider
 Window/Mapping/Fence alias.
 
 Error, format, usage, geometry and capability types are intentionally exported
-by the backend component. Frontend aliases can name the exact same types; no
-identity wrapper, domain marker or ordinal remapping is required. A backend may
-keep different internal types and convert those to its exports internally.
+by the backend component. Frontend fields and signatures use those exact types
+from their canonical owning scope, without redundant public aliases, mirrored
+factory classes, identity wrappers, domain markers or ordinal remapping. All
+frontend categorical and error-code values come from the selected backend's
+factory classes. Contextual frontend records may add operation information while
+retaining the exact backend code; unknown backend values and failures remain
+intact. Frontend validation uses backend status factories and remains separate
+from thin native operations. A backend may keep private representation types
+and convert those to its exports internally.
 Structural concepts validate usable operations and associated types; they do
 not prove that a class was declared in a particular namespace.
 
