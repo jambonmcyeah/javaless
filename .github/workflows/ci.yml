@@ -61,12 +61,13 @@ jobs:
         external-cache: false
         cache-version: javaless-v3
         output-base: ${{ runner.temp }}/javaless-bazel-output
-    - name: Run Python, AOSP DEX/Binder, LLVM, and native host tests
+    - name: Run Python, AOSP AIDL/DEX/Binder, LLVM, and native host tests
       run: |
         mkdir -p build/ci-host
         bash .github/scripts/bazel-ci.sh test \
           //:host_tests //:sdk_core_test //:parcel_memory_reader_test //:hardware_buffer_test \
           //third_party/aosp_dex:memory_loader_test //third_party/aosp_dex:source_integrity_test \
+          //tests/aidl_frontend:frontend_test //third_party/aosp_aidl:source_integrity_test \
           //third_party/aosp_binder:libutils_test //third_party/aosp_binder:source_integrity_test \
           //third_party/android_support:android_base_support_test //third_party/android_support:source_integrity_test \
           //src/platform/android17/protocol/binder_services:source_integrity_test \
