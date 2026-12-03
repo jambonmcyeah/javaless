@@ -57,7 +57,7 @@ def main() -> int:
         # not enable them by default, matching the CI failure-path coverage.
         language_flags = [compiler, "-std=c++2c", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-pedantic",
                           "-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=3"]
-        ndk_reader_sources = ["src/platform/ndk/parcel.cpp"]
+        ndk_reader_sources = ["src/platform/ndk/parcel.cpp", "src/platform/ndk/parcel_arrays.cpp"]
         ndk_reader_test = output / "ndk_parcel_test"
         run(*language_flags, "-Iinclude", "-Itests/ndk_host", *binder_includes, *binder_defines,
             *ndk_reader_sources, "tests/ndk_host/binder_parcel.cpp", "tests/ndk_parcel_test.cpp",
