@@ -23,10 +23,10 @@ static_assert(backend::contracts::Backend<Android>);
 static_assert(backend::contracts::Backend<AudioOnly>);
 static_assert(backend::contracts::media::Audio::Provider<AudioOnly>);
 static_assert(!backend::contracts::os::ParcelProvider<AudioOnly>);
-static_assert(!backend::contracts::hardware::HardwareBufferProvider<AudioOnly>);
+static_assert(!backend::contracts::hardware::HardwareBuffer::Provider<AudioOnly>);
 
 static_assert(backend::contracts::media::Audio::Provider<Native>);
-static_assert(backend::contracts::hardware::HardwareBufferProvider<Native>);
+static_assert(backend::contracts::hardware::HardwareBuffer::Provider<Native>);
 static_assert(backend::contracts::os::ParcelProvider<Native>);
 static_assert(!backend::contracts::content::ContextProvider<Native>);
 static_assert(!backend::contracts::content::ContextProvider<Android>);

@@ -20,7 +20,7 @@ struct HardwareProvider {
     using HardwareBuffer = backend::ndk::hardware::HardwareBuffer;
 };
 static_assert(backend::contracts::Backend<HardwareProvider>);
-static_assert(backend::contracts::hardware::HardwareBufferProvider<HardwareProvider>);
+static_assert(backend::contracts::hardware::HardwareBuffer::Provider<HardwareProvider>);
 ```
 
 The named `backend::ndk::NdkBackend` supplies HardwareBuffer, Audio, and Parcel.
@@ -32,7 +32,7 @@ as the example is also valid; absent components need no placeholder aliases.
 `backend::contracts::Backend<P>` means at least one of the following holds:
 
 - `content::ContextProvider<P>`
-- `hardware::HardwareBufferProvider<P>`
+- `hardware::HardwareBuffer::Provider<P>`
 - `os::ParcelProvider<P>`
 - `media::Audio::Provider<P>`
 
@@ -45,7 +45,7 @@ composition declares a typed Context component and there is no production
 Each frontend still requires the component it consumes, for example:
 
 ```cpp
-template<backend::contracts::hardware::HardwareBufferProvider T = backend::DefaultBackend>
+template<backend::contracts::hardware::HardwareBuffer::Provider T = backend::DefaultBackend>
 class HardwareBuffer;
 
 template<backend::contracts::os::ParcelProvider T = backend::DefaultBackend>
@@ -70,9 +70,7 @@ Contract names in this table are relative to `backend::contracts`.
 | --- | --- |
 | `view::Window<T>` | `Error`, `Extent`; const `extent()` and `redraw()` |
 | `content::Context<T>` | `Error`, `Window`, `Capabilities`; const `window()`, `finish()`, `package_name()`, `capabilities()`; Context and Window share the same Error |
-| `hardware::HardwareBuffer<T>` | `Error`, `Description`, `Usage`, `Mapping`, `Fence`; owned allocation, description and owned RGBA mapping |
-| `hardware::RgbaMapping<T>` | `Error`, `Fence`; borrowed bytes, stride and unlock returning an owned fence; buffer/mapping Error and Fence must agree |
-| `hardware::SyncFence<T>` | `has_fence()`; no error alias is needed for this infallible query |
+| `hardware::HardwareBuffer::Component<H>` | Explicit `Format`, `CpuAccess`, `UsageFlag`, `Usage`, `Status`, `Description`, `Buffer`, `Mapping`, and `Fence` names; native allocation/CPU lock shapes. Frontend owns configuration and bounded RGBA spans. See [HARDWARE_BUFFERS.md](HARDWARE_BUFFERS.md). |
 | `os::Parcel<T>` | `Error`; creation and data-only import returning `owned<T>`, one shared cursor, and all scalar/string/array reads and writes |
 | `media::Audio::Component<T>` | Closed categorical/status factories, `Stream`, `StreamBuilder`, and their native operation shapes; see [AUDIO.md](AUDIO.md) |
 
@@ -95,24 +93,17 @@ and convert those to its exports internally.
 Structural concepts validate usable operations and associated types; they do
 not prove that a class was declared in a particular namespace.
 
-HardwareBuffer's error payload must support nonthrowing construction from its
-stored code type, an owned `std::string`, and an integer native status. Its
-frontend uses the backend's code factory for configuration errors and sets the
-native status to zero because no platform call took place. Moving an already
-created diagnostic into the error must not throw; unexpected allocation failure
-while creating diagnostic text still follows the documented fatal dependency
-exception policy.
+HardwareBuffer's value/record/view concepts receive its component explicitly.
+They check record fields and result signatures against the named types required
+by the component specification; they do not infer a hidden type vocabulary using
+`decltype` on fields. Canonical native values are defined by the component,
+and the frontend adds its actual configuration, diagnostics, and span policy.
 
-The concrete defaults under `core::semantic` are reusable values. `Error<CodeValue>` and
-`HardwareBufferDescription<FormatValue, UsageValue>` parameterize the types
-actually stored in their fields. These are functional storage parameters,
-not tags. Description contracts inspect their stored `format` and `usage`
-types directly; descriptions do not repeat those types as aliases. Usage exports
-its Flag. Error
-contracts validate the type of the stored `code` field directly, so a payload
-does not need a redundant `Code` alias. The general error retains `message` and
-`native_code`. Default-initialized extents have zero width and height, making
-the empty value safe to inspect.
+The older general `core::semantic::Error<CodeValue>` and Context/Window seams
+remain under separate review. Those contracts currently inspect the stored code
+field and retain owned `message` and numeric `native_code` fields. HardwareBuffer
+does not use that general error vocabulary. Default-initialized extents have zero
+width and height, making the empty value safe to inspect.
 `core::semantic::ParcelError` stores `ParcelErrorCode` directly, without a nested
 alias for that field's type. Parcel errors retain native status, cursor and static
 diagnostic text; that text must outlive every copied error, and `message()`

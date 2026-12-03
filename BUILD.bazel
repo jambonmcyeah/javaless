@@ -313,6 +313,7 @@ cc_test(
         "include/backend/ndk/hardware/hardware_buffer.hpp",
         "tests/hardware_buffer_test.cpp",
         "tests/hardware_buffer_config.hpp",
+        "tests/backends/hardware/fixture.hpp",
         "tests/ndk_stub/android/hardware_buffer.h",
     ],
     includes = ["include", "tests/ndk_stub"],
@@ -361,7 +362,11 @@ cc_test(
 
 cc_test(
     name = "backend_contract_test",
-    srcs = ["tests/backend_contract_test.cpp", "tests/backends/contracts/selected.hpp"],
+    srcs = [
+        "tests/backend_contract_test.cpp",
+        "tests/backends/contracts/selected.hpp",
+        "tests/backends/hardware/fixture.hpp",
+    ],
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
     local_defines = ['JAVALESS_BACKEND_CONFIG=\\"tests/backends/contracts/selected.hpp\\"'],
     deps = [":backend_contracts", ":hardware_buffers"],
