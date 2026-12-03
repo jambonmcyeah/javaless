@@ -1,0 +1,217 @@
+{
+  "schema_version": 1,
+  "purpose": "Unmodified, independently resolvable Android 16 and Android 17 AIDL input closures; not generated bindings or a cross-version runtime ABI.",
+  "upstream_repository": "https://android.googlesource.com/platform/frameworks/native",
+  "versions": [
+    {
+      "name": "android16",
+      "requested_ref": "refs/tags/android-16.0.0_r1",
+      "resolved_commit": "2827a4a16b0340ecd07c2d5a6c89991799b362bb",
+      "root_tree": "7b9b9705546fdad50c1a0dc6bd44cff755f12df6",
+      "include_root": "tests/aidl/android16",
+      "root_input": "tests/aidl/android16/android/os/IServiceManager.aidl",
+      "upstream_include_root": "libs/binder/aidl",
+      "files": [
+        {
+          "repository_path": "tests/aidl/android16/android/os/ConnectionInfo.aidl",
+          "upstream_path": "libs/binder/aidl/android/os/ConnectionInfo.aidl",
+          "url": "https://android.googlesource.com/platform/frameworks/native/+/2827a4a16b0340ecd07c2d5a6c89991799b362bb/libs/binder/aidl/android/os/ConnectionInfo.aidl",
+          "sha256": "2d8ba6075b12d0667824386790518cc956c04e811c9b6080444f214fb49a21fa",
+          "git_blob_sha1": "160c9ea51edcddd6f480aac35b1948a46868ecdd",
+          "bytes": 972,
+          "license": "Apache-2.0"
+        },
+        {
+          "repository_path": "tests/aidl/android16/android/os/IClientCallback.aidl",
+          "upstream_path": "libs/binder/aidl/android/os/IClientCallback.aidl",
+          "url": "https://android.googlesource.com/platform/frameworks/native/+/2827a4a16b0340ecd07c2d5a6c89991799b362bb/libs/binder/aidl/android/os/IClientCallback.aidl",
+          "sha256": "287e2c4ce4debe0d1d883d66eee8cbf63910b86bd3e508fab64f5b806d15776a",
+          "git_blob_sha1": "36d7ee61fbf453639328b05a116b8e5cbfa33f07",
+          "bytes": 1550,
+          "license": "Apache-2.0"
+        },
+        {
+          "repository_path": "tests/aidl/android16/android/os/IServiceCallback.aidl",
+          "upstream_path": "libs/binder/aidl/android/os/IServiceCallback.aidl",
+          "url": "https://android.googlesource.com/platform/frameworks/native/+/2827a4a16b0340ecd07c2d5a6c89991799b362bb/libs/binder/aidl/android/os/IServiceCallback.aidl",
+          "sha256": "031e31e46fc31cfaececb3b9eb69b3bd4792b07a16549212fa1d1b5ae8cc0989",
+          "git_blob_sha1": "b29dfedf703c0d78c0fc5de28fc73154689e393e",
+          "bytes": 946,
+          "license": "Apache-2.0"
+        },
+        {
+          "repository_path": "tests/aidl/android16/android/os/IServiceManager.aidl",
+          "upstream_path": "libs/binder/aidl/android/os/IServiceManager.aidl",
+          "url": "https://android.googlesource.com/platform/frameworks/native/+/2827a4a16b0340ecd07c2d5a6c89991799b362bb/libs/binder/aidl/android/os/IServiceManager.aidl",
+          "sha256": "9ac0520979c800c1a7d0c05c6a167da9b0ea6c66e160822e0b255c25bda15e02",
+          "git_blob_sha1": "6539238ce763cb2e388bd4b7ca71fc3c9d827449",
+          "bytes": 5817,
+          "license": "Apache-2.0"
+        },
+        {
+          "repository_path": "tests/aidl/android16/android/os/Service.aidl",
+          "upstream_path": "libs/binder/aidl/android/os/Service.aidl",
+          "url": "https://android.googlesource.com/platform/frameworks/native/+/2827a4a16b0340ecd07c2d5a6c89991799b362bb/libs/binder/aidl/android/os/Service.aidl",
+          "sha256": "3eee345a8eb96aef9cf3f86fe71cf390d10390b014d543966eef25dcb02ec176",
+          "git_blob_sha1": "3bc658833bb3cf7d4964fe5dbd9345d1b665e47e",
+          "bytes": 930,
+          "license": "Apache-2.0"
+        },
+        {
+          "repository_path": "tests/aidl/android16/android/os/ServiceDebugInfo.aidl",
+          "upstream_path": "libs/binder/aidl/android/os/ServiceDebugInfo.aidl",
+          "url": "https://android.googlesource.com/platform/frameworks/native/+/2827a4a16b0340ecd07c2d5a6c89991799b362bb/libs/binder/aidl/android/os/ServiceDebugInfo.aidl",
+          "sha256": "f62aaf6f4606609daec0995b234281bc73cf74d3ed4e9f8c46f516c4b3aa2f6b",
+          "git_blob_sha1": "b95d222394a84065944e7aadb9de9705af07edd1",
+          "bytes": 980,
+          "license": "Apache-2.0"
+        },
+        {
+          "repository_path": "tests/aidl/android16/android/os/ServiceWithMetadata.aidl",
+          "upstream_path": "libs/binder/aidl/android/os/ServiceWithMetadata.aidl",
+          "url": "https://android.googlesource.com/platform/frameworks/native/+/2827a4a16b0340ecd07c2d5a6c89991799b362bb/libs/binder/aidl/android/os/ServiceWithMetadata.aidl",
+          "sha256": "66048c1ecfd73c084e76c267ab5a7862e25f2d57075f97a24ce5f39819566f3f",
+          "git_blob_sha1": "96f76ffe7813fea9db4446a59acee43eb25765bc",
+          "bytes": 898,
+          "license": "Apache-2.0"
+        }
+      ]
+    },
+    {
+      "name": "android17",
+      "requested_ref": "refs/tags/android-17.0.0_r1",
+      "resolved_commit": "ae266dcb706d083868578cfedce381ef44488a07",
+      "root_tree": "d0554d8875771ee2702dc51448d6b24a761bbe7a",
+      "include_root": "tests/aidl/android17",
+      "root_input": "tests/aidl/android17/android/os/IServiceManager.aidl",
+      "upstream_include_root": "libs/binder/aidl",
+      "files": [
+        {
+          "repository_path": "tests/aidl/android17/android/os/ConnectionInfo.aidl",
+          "upstream_path": "libs/binder/aidl/android/os/ConnectionInfo.aidl",
+          "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/aidl/android/os/ConnectionInfo.aidl",
+          "sha256": "2d8ba6075b12d0667824386790518cc956c04e811c9b6080444f214fb49a21fa",
+          "git_blob_sha1": "160c9ea51edcddd6f480aac35b1948a46868ecdd",
+          "bytes": 972,
+          "license": "Apache-2.0"
+        },
+        {
+          "repository_path": "tests/aidl/android17/android/os/IClientCallback.aidl",
+          "upstream_path": "libs/binder/aidl/android/os/IClientCallback.aidl",
+          "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/aidl/android/os/IClientCallback.aidl",
+          "sha256": "287e2c4ce4debe0d1d883d66eee8cbf63910b86bd3e508fab64f5b806d15776a",
+          "git_blob_sha1": "36d7ee61fbf453639328b05a116b8e5cbfa33f07",
+          "bytes": 1550,
+          "license": "Apache-2.0"
+        },
+        {
+          "repository_path": "tests/aidl/android17/android/os/IServiceCallback.aidl",
+          "upstream_path": "libs/binder/aidl/android/os/IServiceCallback.aidl",
+          "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/aidl/android/os/IServiceCallback.aidl",
+          "sha256": "031e31e46fc31cfaececb3b9eb69b3bd4792b07a16549212fa1d1b5ae8cc0989",
+          "git_blob_sha1": "b29dfedf703c0d78c0fc5de28fc73154689e393e",
+          "bytes": 946,
+          "license": "Apache-2.0"
+        },
+        {
+          "repository_path": "tests/aidl/android17/android/os/IServiceManager.aidl",
+          "upstream_path": "libs/binder/aidl/android/os/IServiceManager.aidl",
+          "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/aidl/android/os/IServiceManager.aidl",
+          "sha256": "1c88032834ee984e8c51c6a6572d4128f6864e592d975b73cfe4f4934e4a6b90",
+          "git_blob_sha1": "723b2479bb572677dd5e1d0f570d99ff5b064a72",
+          "bytes": 6791,
+          "license": "Apache-2.0"
+        },
+        {
+          "repository_path": "tests/aidl/android17/android/os/Service.aidl",
+          "upstream_path": "libs/binder/aidl/android/os/Service.aidl",
+          "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/aidl/android/os/Service.aidl",
+          "sha256": "3eee345a8eb96aef9cf3f86fe71cf390d10390b014d543966eef25dcb02ec176",
+          "git_blob_sha1": "3bc658833bb3cf7d4964fe5dbd9345d1b665e47e",
+          "bytes": 930,
+          "license": "Apache-2.0"
+        },
+        {
+          "repository_path": "tests/aidl/android17/android/os/ServiceDebugInfo.aidl",
+          "upstream_path": "libs/binder/aidl/android/os/ServiceDebugInfo.aidl",
+          "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/aidl/android/os/ServiceDebugInfo.aidl",
+          "sha256": "f62aaf6f4606609daec0995b234281bc73cf74d3ed4e9f8c46f516c4b3aa2f6b",
+          "git_blob_sha1": "b95d222394a84065944e7aadb9de9705af07edd1",
+          "bytes": 980,
+          "license": "Apache-2.0"
+        },
+        {
+          "repository_path": "tests/aidl/android17/android/os/ServiceWithMetadata.aidl",
+          "upstream_path": "libs/binder/aidl/android/os/ServiceWithMetadata.aidl",
+          "url": "https://android.googlesource.com/platform/frameworks/native/+/ae266dcb706d083868578cfedce381ef44488a07/libs/binder/aidl/android/os/ServiceWithMetadata.aidl",
+          "sha256": "66048c1ecfd73c084e76c267ab5a7862e25f2d57075f97a24ce5f39819566f3f",
+          "git_blob_sha1": "96f76ffe7813fea9db4446a59acee43eb25765bc",
+          "bytes": 898,
+          "license": "Apache-2.0"
+        }
+      ]
+    }
+  ],
+  "notice": {
+    "repository_path": "tests/aidl/NOTICE.AOSP",
+    "upstream_path": "NOTICE",
+    "sha256": "5f28c11f8b1b3f97b9d42c74b85371ebf4127f241b799279bcecd69f7ee542dc",
+    "bytes": 17680,
+    "unchanged_in_both_versions": true
+  },
+  "synthetic": {
+    "origin": "Project-authored test inputs, not Android platform APIs",
+    "files": [
+      {
+        "repository_path": "tests/aidl/fixtures/negative/jl/fixture/invalid/IBadType.aidl",
+        "sha256": "f07c5602f8bac7742d73be1dbf0eb5c4054e9584a0a84b1106cd56ef4171b24a",
+        "bytes": 155
+      },
+      {
+        "repository_path": "tests/aidl/fixtures/negative/jl/fixture/invalid/IDuplicateIds.aidl",
+        "sha256": "2a0df2dc80018a0fff654573fc89c7dcb9ef7b084be1c61d6816d70d6597c204",
+        "bytes": 184
+      },
+      {
+        "repository_path": "tests/aidl/fixtures/negative/jl/fixture/invalid/INullablePrimitive.aidl",
+        "sha256": "ec605a84842aa7c391263424e44c18ad52f48fa3170924aeb42f2dcadf0ebf58",
+        "bytes": 168
+      },
+      {
+        "repository_path": "tests/aidl/fixtures/negative/jl/fixture/invalid/IUnresolvedImport.aidl",
+        "sha256": "b52f441ca49488f5ae73bcf9529bee8dc239d8f2f93b786e1ca36fb76f5dcd18",
+        "bytes": 210
+      },
+      {
+        "repository_path": "tests/aidl/fixtures/opaque/jl/fixture/IOpaqueCarrier.aidl",
+        "sha256": "b452eb56a1b78a400cc168b3fdce60623f45c37d64c4c5954fa46165f5d1e4e4",
+        "bytes": 206
+      },
+      {
+        "repository_path": "tests/aidl/fixtures/opaque/jl/fixture/OpaquePayload.aidl",
+        "sha256": "237f5a88428cbf0e85723232fa7d9edf27e2e66ece9e0a8edd1f1d29d3742703",
+        "bytes": 127
+      },
+      {
+        "repository_path": "tests/aidl/fixtures/positive/jl/fixture/IExercise.aidl",
+        "sha256": "33ab17b813f6da758d997751d6997681a59f2a98372050481a086bd71d4c66e5",
+        "bytes": 478
+      },
+      {
+        "repository_path": "tests/aidl/fixtures/positive/jl/fixture/Mode.aidl",
+        "sha256": "75bf24e2ad074c9ff8a447282a3e8aac621d54d599fc0a8441995753bbb9b005",
+        "bytes": 156
+      },
+      {
+        "repository_path": "tests/aidl/fixtures/positive/jl/fixture/Packet.aidl",
+        "sha256": "dd9c8a6ab1b4f0b42aa2dd4eef5518ee07dae04a31d7e6d34b3afec13cd83b77",
+        "bytes": 384
+      },
+      {
+        "repository_path": "tests/aidl/fixtures/positive/jl/fixture/PayloadChoice.aidl",
+        "sha256": "f1a107183767676a4d2eb34ed90b20527d794cde881ef63faf5ed1fbd2c21d6d",
+        "bytes": 203
+      }
+    ]
+  }
+}
