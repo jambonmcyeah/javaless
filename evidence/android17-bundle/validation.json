@@ -1,0 +1,149 @@
+{
+  "validated_implementation_commit": "7d3f5a4dfda51c42a5fb3c1800fbfd477a884ef2",
+  "source_sha256": {
+    "include/javaless/core/bundle_data.hpp": "2e1b4504bdaf489fbc71fa35a9a332092aa2e69db0fd491f79cbb99a01cdfdf5",
+    "src/platform/android17/parcel/bundle_codec.h": "3fd201526f23a1f0d9ff844bc115f4d80ce178294d59d9822ab0651a00603ebd",
+    "src/platform/android17/parcel/bundle_codec.cpp": "0f3d56bfe7d9fe5fd4cbce06dcc597838c2aefc3d7495a88bef3c513d3b2dc81",
+    "tests/backends/android17_bundle/config.hpp": "fcdf09c52bdfb7cf89986e928c174bb6a469208ae525555b192ea8499db6f6fa",
+    "tests/android17_bundle_codec_test.cpp": "c8f5d77e4d6428ef98e2e35893f596836a5368efef6fc29882d8c3564f1013cd"
+  },
+  "compiler": "Android (16134705, +pgo, +bolt, +lto, +mlgo, based on r574158c) clang version 21.0.0 (https://android.googlesource.com/toolchain/llvm-project 9f872551d3c681d06fd303b36f16ed5c274735eb)\nTarget: x86_64-unknown-linux-gnu\nThread model: posix\nInstalledDir: /workspace/scratch/26f3757f7dcc/android-local-toolchain/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin",
+  "host": {
+    "command": [
+      "/workspace/scratch/26f3757f7dcc/android-local-toolchain/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++",
+      "-Isrc/platform/android17",
+      "-std=c++2c",
+      "-O1",
+      "-g0",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-Werror=ignored-attributes",
+      "-pedantic-errors",
+      "-Iinclude",
+      "-I.",
+      "-DJAVALESS_BACKEND_CONFIG=\"tests/backends/android17_bundle/config.hpp\"",
+      "--target=x86_64-linux-gnu",
+      "--gcc-toolchain=/usr",
+      "-stdlib=libstdc++",
+      "-U_FORTIFY_SOURCE",
+      "-D_FORTIFY_SOURCE=3",
+      "-Itests/ndk_host",
+      "-isystem",
+      "/workspace/scratch/26f3757f7dcc/javaless/third_party/aosp_binder/include",
+      "-isystem",
+      "/workspace/scratch/26f3757f7dcc/javaless/third_party/aosp_binder/upstream/frameworks-native/libs/binder/include",
+      "-isystem",
+      "/workspace/scratch/26f3757f7dcc/javaless/third_party/aosp_binder/upstream/frameworks-native/libs/binder/include_private",
+      "-isystem",
+      "/workspace/scratch/26f3757f7dcc/javaless/third_party/aosp_binder/upstream/frameworks-native/libs/binder/include_tls",
+      "-isystem",
+      "/workspace/scratch/26f3757f7dcc/javaless/third_party/aosp_binder/upstream/system-core/libutils/binder/include",
+      "-isystem",
+      "/workspace/scratch/26f3757f7dcc/javaless/third_party/aosp_binder/upstream/system-core/libutils/include",
+      "-isystem",
+      "/workspace/scratch/26f3757f7dcc/javaless/third_party/aosp_binder/upstream/system-core/libcutils/include",
+      "-isystem",
+      "/workspace/scratch/26f3757f7dcc/javaless/third_party/aosp_binder/upstream/system-core/libsystem/include",
+      "-isystem",
+      "/workspace/scratch/26f3757f7dcc/javaless/third_party/aosp_binder/upstream/frameworks-native/libs/binder/liblog_stub/include",
+      "-isystem",
+      "/workspace/scratch/26f3757f7dcc/javaless/third_party/aosp_binder/upstream/bionic/libc/kernel/uapi",
+      "-isystem",
+      "/workspace/scratch/26f3757f7dcc/javaless/third_party/aosp_binder/host_include",
+      "-isystem",
+      "/workspace/scratch/26f3757f7dcc/javaless/third_party/android_support/upstream/libbase/include",
+      "-DANDROID_UTILS_CALLSTACK_ENABLED=0",
+      "-DBINDER_WITH_KERNEL_IPC",
+      "-DJAVALESS_BINDER_ENABLE_RPC=0",
+      "src/platform/ndk/parcel.cpp",
+      "src/platform/ndk/parcel_arrays.cpp",
+      "src/platform/android17/parcel/bundle_codec.cpp",
+      "tests/ndk_host/binder_parcel.cpp",
+      "tests/android17_bundle_codec_test.cpp",
+      "/workspace/scratch/26f3757f7dcc/bazel-aosp-validation/execroot/_main/bazel-out/k8-opt-exec/bin/third_party/aosp_binder/libbinder_kernel.pic.a",
+      "/workspace/scratch/26f3757f7dcc/bazel-aosp-validation/execroot/_main/bazel-out/k8-opt-exec/bin/third_party/aosp_binder/libmemory_support.pic.a",
+      "/workspace/scratch/26f3757f7dcc/bazel-aosp-validation/execroot/_main/bazel-out/k8-opt-exec/bin/third_party/aosp_binder/liblibutils.pic.a",
+      "/workspace/scratch/26f3757f7dcc/bazel-aosp-validation/execroot/_main/bazel-out/k8-opt-exec/bin/third_party/aosp_binder/liblogging.pic.a",
+      "/workspace/scratch/26f3757f7dcc/bazel-aosp-validation/execroot/_main/bazel-out/k8-opt-exec/bin/third_party/android_support/libandroid_base_support.pic.a",
+      "-pthread",
+      "-pthread",
+      "-o",
+      "/workspace/scratch/26f3757f7dcc/bundle-codec-validation/bundle_test"
+    ],
+    "compile_exit_code": 0,
+    "test_command": [
+      "/workspace/scratch/26f3757f7dcc/bundle-codec-validation/bundle_test"
+    ],
+    "test_exit_code": 0,
+    "test_output": "android17_bundle_codec_test: 168 checks, 0 failures",
+    "binder_manifest_sha256": "a6efa985aebb66d7522fc0ebedc782041e6906e7283a9230d1265e9a28644a51"
+  },
+  "android_syntax": [
+    {
+      "target": "aarch64-linux-android37",
+      "command": [
+        "/workspace/scratch/26f3757f7dcc/android-local-toolchain/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++",
+        "--target=aarch64-linux-android37",
+        "-std=c++2c",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-Werror=ignored-attributes",
+        "-pedantic-errors",
+        "-Iinclude",
+        "-I.",
+        "-Isrc/platform/android17",
+        "-DJAVALESS_BACKEND_CONFIG=\"tests/backends/android17_bundle/config.hpp\"",
+        "-fsyntax-only",
+        "src/platform/android17/parcel/bundle_codec.cpp",
+        "tests/android17_bundle_codec_test.cpp"
+      ],
+      "exit_code": 0
+    },
+    {
+      "target": "x86_64-linux-android37",
+      "command": [
+        "/workspace/scratch/26f3757f7dcc/android-local-toolchain/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++",
+        "--target=x86_64-linux-android37",
+        "-std=c++2c",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-Werror=ignored-attributes",
+        "-pedantic-errors",
+        "-Iinclude",
+        "-I.",
+        "-Isrc/platform/android17",
+        "-DJAVALESS_BACKEND_CONFIG=\"tests/backends/android17_bundle/config.hpp\"",
+        "-fsyntax-only",
+        "src/platform/android17/parcel/bundle_codec.cpp",
+        "tests/android17_bundle_codec_test.cpp"
+      ],
+      "exit_code": 0
+    }
+  ],
+  "frameworks_base_commit": "94b4c163b7dfe5ce3607f7bb8456f9573f7de57d",
+  "verified_sources": [
+    {
+      "path": "core/java/android/os/BaseBundle.java",
+      "snapshot": "source/BaseBundle.java",
+      "git_blob_sha1": "4231b6dfca54cc3987f5c926ac73355d588ff019",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/BaseBundle.java",
+      "verified_git_blob_sha1": "4231b6dfca54cc3987f5c926ac73355d588ff019"
+    },
+    {
+      "path": "core/java/android/os/Parcel.java",
+      "snapshot": "source/Parcel.java",
+      "git_blob_sha1": "ddb905096c15ee0d8c5b2615e71dfdec1741b3ee",
+      "source_url": "https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-17.0.0_r1/core/java/android/os/Parcel.java",
+      "verified_git_blob_sha1": "ddb905096c15ee0d8c5b2615e71dfdec1741b3ee"
+    }
+  ],
+  "limits": [
+    "No Java-process or device execution",
+    "No OEM or other Android-version compatibility proof",
+    "Read-only explicitly supported Java Bundle subset",
+    "No compiler ABI, AIDL generator, Configuration decoder or Bundle writer"
+  ]
+}
