@@ -5,6 +5,12 @@ libbase support library for the selected AOSP DEX parser and Binder port. Both
 consumers depend on this target; neither compiles another copy of its sources
 or logging adapter. Public headers use the original `android-base/` paths.
 
+`//third_party/android_support:android_base_result` adds the original libbase
+Result, expected, numeric parsing, formatting, and Unix error helpers for the
+host AIDL frontend. It depends on the same support library and the separately
+pinned BCR fmt 12.0.0 target, matching the fmt version used by Android 17.
+The DEX/Binder support target does not gain a fmt dependency.
+
 ## Source selection
 
 The original sources are selected from Android 17's libbase revision

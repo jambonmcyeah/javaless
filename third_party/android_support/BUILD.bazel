@@ -5,6 +5,14 @@ load(":build_config.bzl", "ANDROID_BASE_INCLUDE_DIRS", "ANDROID_BASE_LINKOPTS", 
 
 package(default_visibility = ["//visibility:public"])
 
+_RESULT_HEADERS = [
+    "upstream/libbase/include/android-base/errors.h",
+    "upstream/libbase/include/android-base/expected.h",
+    "upstream/libbase/include/android-base/format.h",
+    "upstream/libbase/include/android-base/parsedouble.h",
+    "upstream/libbase/include/android-base/result.h",
+]
+
 exports_files(["UPSTREAM.json", "README.md", "build_config.bzl", "NOTICE"])
 
 filegroup(
@@ -22,11 +30,25 @@ filegroup(
 cc_library(
     name = "android_base_support",
     srcs = ANDROID_BASE_SRCS,
-    hdrs = glob(["upstream/libbase/include/**/*.h"]),
+    hdrs = glob(["upstream/libbase/include/**/*.h"], exclude = _RESULT_HEADERS),
     copts = ["-std=gnu++23", "-fvisibility=hidden"],
     includes = ANDROID_BASE_INCLUDE_DIRS,
     linkopts = ANDROID_BASE_LINKOPTS,
     linkstatic = True,
+)
+
+cc_library(
+    name = "android_base_result",
+    srcs = ["upstream/libbase/errors_unix.cpp"],
+    hdrs = _RESULT_HEADERS,
+    copts = ["-std=gnu++23", "-fvisibility=hidden"],
+    includes = ANDROID_BASE_INCLUDE_DIRS,
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        ":android_base_support",
+        "@fmt//:fmt",
+    ],
 )
 
 cc_test(
