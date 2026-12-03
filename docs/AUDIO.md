@@ -12,8 +12,14 @@ into the replacement process. Android links the system `libaaudio`.
 A provider supplies `using Audio = jl::backend::ndk::Audio;` and the artifact
 configuration declares `using DefaultBackend = Provider;` in `jl`. This selects
 a thin native module with stream/builder identities, individual native setters
-and queries, native statuses, and named constants from the installed NDK. The
-backend has no public `Configuration` record or `configure` operation.
+and queries, and typed native values from the installed NDK. The backend defines
+`Audio::Direction`, `Format`, `SharingMode`, `PerformanceMode`, `Usage`,
+`ContentType`, `InputPreset`, `State`, `Clock`, and `Status` as closed factory
+classes in that canonical scope. Native enum parameters and results use these
+classes directly. `Format::unspecified()` represents the native categorical
+default; the named numeric `unspecified` sentinel remains available for rates,
+counts and IDs. The backend has no public `Configuration` record or `configure`
+operation.
 `backend::media::Audio` checks this native operation shape, and `AudioProvider`
 selects the module. These contracts remain module-local until audio is
 integrated into the whole-provider contract.
@@ -31,9 +37,20 @@ runtime provider object or dispatch table.
 `Audio::Stream` checks buffers and requested operations, decodes native property
 and state values, and maps native statuses into `Audio::Error`. The backend
 makes the individual AAudio calls. Native values come from named backend
-members, not copied platform numbers in frontend code. The contract accepts
-runtime-initialized values as well as constexpr NDK values; mapping helpers read
-them on use and do not impose constant evaluation or lazy initialization guards.
+factories. Native code classes have private 32-bit representations, no public
+integer constructor or cast, and nonthrowing equality. Their only raw conversions
+are inside the native calls. Unknown queried codes retain their identity and are
+rejected by frontend decoding when no supported meaning matches. The contract
+accepts runtime-only factories as well as constexpr NDK factories; mapping
+helpers call them on use without imposing constant evaluation or lazy guards.
+
+Native control operations return `Audio::Status`. Reads, writes and buffer-size
+changes return `expected<int32_t, Audio::Status>`, so a failure cannot be confused
+with a count. `Status::native_code()` is an explicit diagnostic accessor and
+preserves unknown native errors. Native `create()` and `open()` also report this
+typed status. An anomalous success status with a null output pointer remains a
+failed acquisition with native code zero; the frontend reports `platform_error`
+and never adopts a null resource. Stream/builders do not re-export code types.
 
 ```cpp
 using Audio = jl::media::Audio<>;
@@ -117,21 +134,23 @@ by host tests or compilation.
 
 Validation completed with the pinned Clang 21:
 
-- 371 focused host assertions pass, covering ownership, native failures, checked
+- 433 focused host assertions pass, covering ownership, native failures, checked
   close/retry, fatal cleanup rejection, partial transfers, buffer bounds and
   alignment, requested versus actual configuration, states, and timestamps.
   Separate native tests prove every setter makes one C API call and forwards its
   exact argument, while rejected frontend configurations invoke no setters.
-  A separate runtime-initialized provider exercises every mapping category and
-  the frontend configuration, property, state, timestamp, transfer and error
-  paths. This is a controlled provider fixture, not JNI device validation.
+  A separate provider with its own typed values and runtime-only factories
+  exercises every mapping category and the frontend configuration, property,
+  state, timestamp, transfer and error paths. Typed status regressions also
+  preserve unknown control/count/close failures and retry ownership. This is a controlled provider fixture, not JNI device validation.
 - Production code and the composed frontend pass strict C++26 syntax checks for
   both `aarch64-linux-android37` and `x86_64-linux-android37`. A separate
   `aaudio_native_constants_test.cpp` checks the host fixture's constants against
   those genuine NDK headers.
-- Six paired assembly comparisons cover native/frontend builder and stream
-  identity and stream validity on both ABIs. Each pair has identical
-  instructions, with no extra reference count or cleanup operation. Public
+- Twelve paired assembly comparisons cover native/frontend builder and stream
+  identity and stream validity, plus the native code-class identity/factory
+  boundary, on both ABIs. Each pair has identical instructions. The code classes
+  remain 32-bit values and owners/views remain pointer-sized. Public
   control and I/O operations intentionally add checked frontend policy to the
   native calls and return typed errors.
 - The existing portable/NDK include-boundary checker passes.
@@ -158,11 +177,11 @@ runs the same production source and host fixture. The normal host runner also
 includes it. The CI host job requests the standalone target explicitly, and the
 Android jobs compile the native fixture without packaging it into the app.
 
-The clean review branch was checked by the real host runner, existing build
-configuration tests, include-boundary checks, and both actual NDK targets via
-Clang. Bazel execution itself was not repeated locally because the workspace had
-less than 300 MiB free; CI must confirm the new target graph. No cache or existing
-build tree was deleted to make room.
+The typed native API passed the focused host executable, include-boundary
+checks, and production/frontend/example compilation against both actual NDK
+targets via Clang. These checks cover this component; they do not claim a full
+APK build or device audio execution. The Bazel target graph is also exercised by
+the host and Android CI jobs described above.
 
 `examples/audio/open_pcm_output.cpp` demonstrates checked builder configuration
 and ownership transfer for stereo PCM output. It leaves stream startup, ongoing

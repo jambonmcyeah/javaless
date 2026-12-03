@@ -70,8 +70,13 @@
   named nonthrowing factories return the exact code type, equality is
   nonthrowing, and public default/integer construction and integer casts are
   unavailable. Our factories are `constexpr`, not `consteval`; compatible
-  runtime factories are allowed. Concepts validate call shape and value
-  operations without forcing constant evaluation.
+  runtime factories are allowed. This includes backend categorical parameters
+  and results: native-shaped calls use their closed factory classes, with native
+  integer construction/conversion private to the backend. Ordinary counts and
+  IDs remain numeric. Typed native statuses preserve unknown failures through
+  an explicit diagnostic accessor; mixed count/status APIs use `std::expected`.
+  Concepts validate call shape and value operations without forcing constant
+  evaluation.
 - Aim for **zero-cost abstractions**: callers should not pay for unused
   features, and a useful abstraction should compile to the equivalent direct
   operation where practical. Prefer value types, RAII, views and compile-time
