@@ -1,6 +1,6 @@
 #pragma once
 
-#include <javaless/core/build.hpp>
+#include <javaless/backend/parcel.hpp>
 #include <javaless/core/ref.hpp>
 
 #include <android/binder_parcel.h>
@@ -15,34 +15,11 @@
 
 namespace jl::backend::ndk {
 
-class [[clang::trivial_abi]] ParcelErrorCode final {
-public:
-    [[nodiscard]] static constexpr ParcelErrorCode null_parcel() noexcept { return ParcelErrorCode(Value::null_parcel); }
-    [[nodiscard]] static constexpr ParcelErrorCode invalid_argument() noexcept { return ParcelErrorCode(Value::invalid_argument); }
-    [[nodiscard]] static constexpr ParcelErrorCode out_of_bounds() noexcept { return ParcelErrorCode(Value::out_of_bounds); }
-    [[nodiscard]] static constexpr ParcelErrorCode data_changed() noexcept { return ParcelErrorCode(Value::data_changed); }
-    [[nodiscard]] static constexpr ParcelErrorCode invalid_data() noexcept { return ParcelErrorCode(Value::invalid_data); }
-    [[nodiscard]] static constexpr ParcelErrorCode allocation_limit() noexcept { return ParcelErrorCode(Value::allocation_limit); }
-    [[nodiscard]] static constexpr ParcelErrorCode native_failure() noexcept { return ParcelErrorCode(Value::native_failure); }
-    friend constexpr bool operator==(ParcelErrorCode, ParcelErrorCode) noexcept = default;
-
-private:
-    enum class Value {
-        null_parcel, invalid_argument, out_of_bounds, data_changed,
-        invalid_data, allocation_limit, native_failure,
-    };
-    explicit constexpr ParcelErrorCode(Value value) noexcept : value_(value) {}
-    Value value_;
-};
-
-struct ParcelError {
-    ParcelErrorCode code;
-    binder_status_t native_status;
-    std::int32_t position;
-    const char* detail; // Static diagnostic text; no owned allocation.
-
-    [[nodiscard]] [[clang::always_inline]] inline std::string_view message() const noexcept { return detail ? detail : ""; }
-};
+class ParcelReader;
+class ParcelWriter;
+struct ParcelDomain {};
+using ParcelErrorCode = semantic::ParcelErrorCode<ParcelDomain>;
+using ParcelError = semantic::ParcelError<ParcelDomain>;
 
 template<class T>
 using ParcelResult = std::expected<T, ParcelError>;
@@ -53,6 +30,11 @@ inline constexpr std::size_t default_max_parcel_string_bytes = 1024 * 1024;
 // exceptions terminate at the noexcept boundary; reported failures stay typed.
 class [[clang::trivial_abi]] Parcel final {
 public:
+    using Domain = ParcelDomain;
+    using Reader = ParcelReader;
+    using Writer = ParcelWriter;
+    inline static constexpr bool enable_resource_ref = true;
+    explicit Parcel(borrowed<Parcel> source) noexcept : parcel_(source(&Parcel::parcel_)) {}
     Parcel() noexcept = default;
     ~Parcel() noexcept;
     Parcel(const Parcel&) = delete;
@@ -68,8 +50,6 @@ public:
     [[nodiscard]] AParcel* release() noexcept;
 
 private:
-    template<class> friend class ::jl::ref;
-    Parcel(::jl::detail::BorrowedReferenceTag, const Parcel& owner) noexcept : parcel_(owner.parcel_) {}
     explicit Parcel(AParcel* parcel) noexcept : parcel_(parcel) {}
     AParcel* parcel_ = nullptr;
 };
@@ -79,8 +59,6 @@ static_assert(sizeof(Parcel) == sizeof(AParcel*));
 } // namespace jl::backend::ndk
 
 namespace jl {
-template<>
-inline constexpr bool enable_resource_ref<backend::ndk::Parcel> = true;
 static_assert(ResourceReferenceOwner<backend::ndk::Parcel>);
 static_assert(sizeof(ref<backend::ndk::Parcel>) == sizeof(AParcel*));
 } // namespace jl
@@ -92,6 +70,7 @@ namespace jl::backend::ndk {
 // parcel's size invalidates this view. Construct a new view after any writes.
 class ParcelReader final {
 public:
+    using Domain = ParcelDomain;
     explicit ParcelReader(const AParcel* parcel) noexcept;
     explicit ParcelReader(ref<const Parcel> parcel) noexcept : ParcelReader(parcel->native_handle()) {}
     [[nodiscard]] [[clang::always_inline]] inline const AParcel* native_handle() const noexcept { return parcel_; }
@@ -125,8 +104,9 @@ private:
 // never overwrite Binder or file-descriptor objects through this interface.
 class ParcelWriter final {
 public:
+    using Domain = ParcelDomain;
     explicit ParcelWriter(AParcel* parcel) noexcept : parcel_(parcel) {}
-    explicit ParcelWriter(ref<Parcel> parcel) noexcept : ParcelWriter(parcel->native_handle()) {}
+    explicit ParcelWriter(ref<const Parcel> parcel) noexcept : ParcelWriter(parcel->native_handle()) {}
     [[nodiscard]] [[clang::always_inline]] inline AParcel* native_handle() const noexcept { return parcel_; }
     [[nodiscard]] std::int32_t position() const noexcept;
     [[nodiscard]] std::int32_t size() const noexcept;
@@ -148,5 +128,9 @@ private:
 
     AParcel* parcel_;
 };
+
+static_assert(backend::Parcel<Parcel>);
+static_assert(backend::ParcelReader<ParcelReader, Parcel>);
+static_assert(backend::ParcelWriter<ParcelWriter, Parcel>);
 
 } // namespace jl::backend::ndk

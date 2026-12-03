@@ -66,6 +66,12 @@ def main() -> int:
             *ndk_reader_sources, "tests/ndk_host/binder_parcel.cpp", "tests/ndk_parcel_test.cpp",
             *binder_links, "-o", ndk_reader_test)
         run(ndk_reader_test)
+        parcel_frontend_test = output / "parcel_frontend_test"
+        run(*language_flags, "-I.", '-DJAVALESS_BACKEND_CONFIG="tests/backends/parcel/config.hpp"',
+            "-Iinclude", "-Itests/ndk_host", *binder_includes, *binder_defines,
+            *ndk_reader_sources, "tests/ndk_host/binder_parcel.cpp", "tests/parcel_frontend_test.cpp",
+            *binder_links, "-o", parcel_frontend_test)
+        run(parcel_frontend_test)
         # Portable and stable-NDK tests cannot include Android-version internals.
         sdk_test = output / "sdk_core_test"
         run(*language_flags, "-Iinclude", "src/sdk/graphics/canvas.cpp", "src/sdk/app/activity_session.cpp",

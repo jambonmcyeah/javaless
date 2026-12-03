@@ -25,10 +25,26 @@ cc_library(
     name = "core",
     hdrs = [
         "include/javaless/core/build.hpp",
+        "include/javaless/core/domain.hpp",
+        "include/javaless/core/parcel_semantics.hpp",
         "include/javaless/core/ref.hpp",
     ],
     strip_include_prefix = "include",
     copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
+)
+
+cc_library(
+    name = "parcel_contracts",
+    hdrs = ["include/javaless/backend/parcel.hpp", "include/javaless/backend/backend.hpp"],
+    strip_include_prefix = "include",
+    deps = [":core"],
+)
+
+cc_library(
+    name = "sdk_parcel",
+    hdrs = ["include/javaless/os/parcel.hpp", "include/javaless/backend/selected.hpp"],
+    strip_include_prefix = "include",
+    deps = [":parcel_contracts"],
 )
 
 cc_library(
@@ -37,7 +53,7 @@ cc_library(
     hdrs = ["include/javaless/backend/ndk/parcel.hpp"],
     strip_include_prefix = "include",
     copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
-    deps = [":core"],
+    deps = [":core", ":parcel_contracts"],
     linkopts = ["-lbinder_ndk"],
     target_compatible_with = ["@platforms//os:android"],
 )
@@ -57,7 +73,26 @@ cc_test(
     ],
     includes = ["include", "tests/ndk_host"],
     copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
-    deps = [":core", "//third_party/aosp_binder:parcel"],
+    deps = [":core", ":parcel_contracts", "//third_party/aosp_binder:parcel"],
+    linkstatic = True,
+)
+
+cc_test(
+    name = "parcel_frontend_test",
+    srcs = [
+        "tests/parcel_frontend_test.cpp",
+        "tests/backends/parcel/config.hpp",
+        "tests/ndk_host/binder_parcel.cpp",
+        "tests/ndk_host/parcel_test_support.hpp",
+        "tests/ndk_host/android/binder_parcel.h",
+        "tests/ndk_host/android/binder_status.h",
+        "src/platform/ndk/parcel.cpp",
+        "include/javaless/backend/ndk/parcel.hpp",
+    ],
+    includes = [".", "include", "tests/ndk_host"],
+    copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
+    defines = ['JAVALESS_BACKEND_CONFIG=\\"tests/backends/parcel/config.hpp\\"'],
+    deps = [":sdk_parcel", "//third_party/aosp_binder:parcel"],
     linkstatic = True,
 )
 
@@ -75,7 +110,10 @@ cc_library(
     srcs = glob(["src/sdk/**/*.cpp"]),
     hdrs = glob(["include/javaless/**/*.hpp"], exclude = [
         "include/javaless/ndk/**",
-        "include/javaless/backend/ndk/**",
+        "include/javaless/backend/**",
+        "include/javaless/os/parcel.hpp",
+        "include/javaless/core/domain.hpp",
+        "include/javaless/core/parcel_semantics.hpp",
         "include/javaless/core/build.hpp",
         "include/javaless/core/ref.hpp",
     ]),

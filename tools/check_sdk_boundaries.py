@@ -72,7 +72,10 @@ def check(root: Path) -> list[str]:
                 errors.append(f"{relative}:{line}: {message}")
 
             for directive in INCLUDE_DIRECTIVE.finditer(contents):
-                if not INCLUDE.fullmatch(directive.group()):
+                if not INCLUDE.fullmatch(directive.group()) and not (
+                    relative == "include/javaless/backend/selected.hpp" and
+                    directive.group().strip() == "#include JAVALESS_BACKEND_CONFIG"
+                ):
                     error(directive.start(), "use literal includes so dependency boundaries can be checked")
             for include in INCLUDE.finditer(contents):
                 delimiter, name = include.groups()
