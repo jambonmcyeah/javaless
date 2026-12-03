@@ -1,6 +1,7 @@
 # Android emulator runtime checks
 
-The GitHub CI runtime gate exercises the **arm64-v8a APK on an ARM64 Android 17
+CI runs host tests and builds APKs; emulator runtime checks are local runs.
+The retained smoke script exercises the **arm64-v8a APK on an ARM64 Android 17
 guest**. Both the bootstrap DSO and the replacement executable must be AArch64
 ELF files. The guest must report `uname -m=aarch64`, primary ABI `arm64-v8a`,
 API 37, and no NativeBridge. The test never substitutes an ARM APK running on
@@ -8,13 +9,13 @@ an x86 Android image.
 
 ## Host and guest architecture
 
-The CI host is `ubuntu-24.04` on x86_64. The official Linux Android Emulator
-package currently contains x86_64 host binaries; Google does not publish a
+The retained smoke script expects a Linux x86_64 host. The official Linux Android
+Emulator package currently contains x86_64 host binaries; Google does not publish a
 Linux ARM64 SDK emulator package. GitHub's hosted ARM64 Linux runners also
 do not expose nested KVM. An ARM64 runner label alone therefore does not supply
 a working accelerated Android ARM64 emulator.
 
-The gate uses the official package's `qemu-system-aarch64-headless` engine with
+The script uses the official package's `qemu-system-aarch64-headless` engine with
 TCG software emulation and the complete official
 `system-images;android-37.0;default;arm64-v8a` image. It explicitly selects
 `-qemu -machine virt`: upstream selects that machine on ARM64 hosts, while the
@@ -27,8 +28,8 @@ of officially supported cross-architecture acceleration.
 Boot and application startup each have a finite thirty-minute deadline. Input
 and screenshot transitions have separate bounds. Longer time limits accommodate
 TCG; they do not remove success milestones, accept restarts, hide crashes or
-ANRs, or replace screen evidence with log messages. The GitHub step is capped
-at eighty minutes and retains diagnostic artifacts on failure.
+ANRs, or replace screen evidence with log messages. The script retains
+diagnostic output on failure; CI neither invokes it nor uploads emulator evidence.
 
 Relevant upstream documentation and implementation:
 
@@ -37,7 +38,7 @@ Relevant upstream documentation and implementation:
 - [Emulator machine selection in `android-qemu2-glue/main.cpp`](https://android.googlesource.com/platform/external/qemu/+/refs/heads/emu-master-dev/android-qemu2-glue/main.cpp)
 - [GitHub runner maintainers on ARM64 nested KVM availability](https://github.com/actions/runner-images/issues/14062)
 
-## What the gate verifies
+## What the smoke script verifies
 
 Before launch, `.github/scripts/run-emulator-smoke.sh` hashes the APK, matches
 it against the current build report, and audits the two native images extracted

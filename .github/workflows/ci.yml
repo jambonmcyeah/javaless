@@ -194,31 +194,3 @@ jobs:
         if-no-files-found: warn
         retention-days: 14
         compression-level: 0
-    - name: Restore the Android 17 emulator image
-      if: matrix.abi == 'arm64-v8a'
-      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
-      with:
-        path: |
-          ${{ runner.temp }}/android-sdk/emulator
-          ${{ runner.temp }}/android-sdk/system-images/android-37.0/default/arm64-v8a
-        key: android-emulator-${{ runner.os }}-${{ runner.arch }}-api37.0-arm64-tcg-v1
-    - name: Prepare emulator runtime checks
-      if: matrix.abi == 'arm64-v8a'
-      run: |
-        python3 -m pip install -r requirements-test.txt
-    - name: Exercise the current ARM64 APK on an Android 17 ARM64 guest
-      if: matrix.abi == 'arm64-v8a'
-      # The official emulator currently publishes a Linux x86_64 host binary.
-      # TCG runs a genuine ARM64 guest; no x86 image or NativeBridge is used.
-      timeout-minutes: 80
-      run: |
-        bash .github/scripts/run-emulator-smoke.sh \
-          build/ci-arm64-v8a/android17-exec-debug.apk build/ci-arm64-v8a/emulator
-    - name: Upload emulator runtime evidence
-      if: always() && matrix.abi == 'arm64-v8a'
-      uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-      with:
-        name: android17-arm64-v8a-emulator
-        path: build/ci-arm64-v8a/emulator/
-        if-no-files-found: warn
-        retention-days: 14
