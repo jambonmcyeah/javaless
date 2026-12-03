@@ -46,8 +46,9 @@
   selected component, without provider instances, function tables, or virtual
   backend dispatch. Provider component aliases select implementations; they are
   not an excuse for redundant public type aliases. Give each public type one
-  canonical owning scope: for example, `Audio::Format`. Configuration records,
-  builders and streams refer to that type directly; do not re-export it as
+  canonical owning scope: for example, the selected backend component's
+  `Audio::Format`. Frontend configuration records, builders and streams use
+  that exact backend type directly; do not re-export it as
   `Configuration::Format` or `StreamBuilder::Format`. Use shared public types
   directly where appropriate, without identity-only wrappers or domain tags.
   Keep private implementation types private. These rules apply to new and
@@ -76,25 +77,19 @@
   IDs remain numeric. Typed native statuses preserve unknown failures through
   an explicit diagnostic accessor; mixed count/status APIs use `std::expected`.
   Concepts validate call shape and value operations without forcing constant
-  evaluation.
+  evaluation. Frontends derive all categorical and error-code values from the
+  selected backend's factory classes. Do not define mirrored frontend enums or
+  factory classes, add an artificial second backend vocabulary, or remap values
+  through ordinals or a second code identity. Frontend validation uses backend
+  status factories; reported backend values and failures retain their exact
+  types and identities, including unknown values. A frontend diagnostic record
+  may add operation context without replacing or classifying the stored code.
 - Aim for **zero-cost abstractions**: callers should not pay for unused
   features, and a useful abstraction should compile to the equivalent direct
   operation where practical. Prefer value types, RAII, views and compile-time
   composition. Avoid hidden allocation, copies, type erasure and dynamic
   dispatch; justify necessary runtime costs, especially on hot paths. Do not
   replace clear code with elaborate templates merely to claim zero cost.
-- Put a meaningful named concept directly in a consuming template's parameter
-  list, for example `template<backend::HardwareBufferProvider T = DefaultBackend>`.
-  Use the actual component contract instead of a broader `Backend` constraint
-  followed by the same component requirement. Keep `requires` for relationships
-  or operation-specific conditions that do not fit the parameter declaration.
-  This applies to consuming class, function and alias templates. C++ prohibits
-  associated constraints on every concept definition, so a concept's own
-  parameters remain unconstrained and its prerequisite concepts belong in the
-  expression after `=`. See the `StreamBuilder` example in the code standards.
-  Do not invent an `Any` concept or restrict genuinely generic value/result
-  aliases. Keep the documented late validation in `owned<T>` so factories can
-  mention an incomplete `Self` type.
 - Require Clang and use `[[clang::trivial_abi]]` and
   `[[clang::always_inline]]` directly, without compiler portability macros.
   Apply forced inlining to small header-visible forwarding and mapping paths;
@@ -178,6 +173,10 @@
 - **Never push directly to `main`.** Every change to `main` must go through a
   pull request. Keep PRs focused and reviewable, with clear titles and descriptions
   explaining the problem, resulting behavior, dependencies, and actual validation.
+- Immediately before every PR submission, run `git pull --rebase origin main`.
+  Resolve any conflicts and rerun the affected checks before submitting. This
+  freshness check does not authorize a force push; coordinate any published
+  history conflict instead of overwriting the remote branch.
 - Submit a component's contract before its backend implementation, or include
   both in the same PR. Submit the frontend last, after its contract and backend
   are reviewable. A single focused PR containing all three is also allowed.
