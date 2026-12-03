@@ -68,6 +68,7 @@ jobs:
           //:host_tests //:sdk_core_test //:parcel_memory_reader_test //:hardware_buffer_test \
           //:ndk_parcel_test //:ndk_parcel_arrays_test //:parcel_frontend_test \
           //:parcel_codec_test //:android17_bundle_codec_test //:aaudio_test \
+          //:backend_contract_test //:backend_composition_test \
           //third_party/aosp_dex:memory_loader_test //third_party/aosp_dex:source_integrity_test \
           //tests/aidl_frontend:frontend_test //third_party/aosp_aidl:source_integrity_test \
           //third_party/aosp_binder:libutils_test //third_party/aosp_binder:source_integrity_test \
