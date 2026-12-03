@@ -1,6 +1,7 @@
 #include <javaless/backend/backend.hpp>
 #include <javaless/backend/selected.hpp>
 #include <javaless/core/result.hpp>
+#include <javaless/graphics/hardware_buffer.hpp>
 
 #include <array>
 #include <cstdio>
@@ -199,9 +200,24 @@ struct InvalidParcel { using Parcel = int; };
 struct MissingReader { using Parcel = ParcelView<DefaultParcelError, false>; };
 struct MissingWriter { using Parcel = ParcelView<DefaultParcelError, true, false>; };
 
-template<jl::backend::Backend Provider>
-    requires jl::backend::HardwareBufferProvider<Provider>
-using PublicHardwareError = typename Provider::HardwareBuffer::Error;
+// Probe the actual public declarations and exports, not only the underlying
+// provider concept. A valid unrelated component must not satisfy these APIs.
+template<class Provider>
+concept HasHardwareViews = requires {
+    typename jl::graphics::HardwareBuffer<Provider>;
+    typename jl::graphics::RgbaMapping<Provider>;
+    typename jl::graphics::SyncFence<Provider>;
+};
+
+template<class Provider>
+concept HasHardwareValues = requires {
+    typename jl::graphics::HardwareBufferError<Provider>;
+    typename jl::graphics::HardwareBufferErrorCode<Provider>;
+    typename jl::graphics::HardwareBufferDescription<Provider>;
+    typename jl::graphics::HardwareBufferFormat<Provider>;
+    typename jl::graphics::HardwareBufferUsage<Provider>;
+    typename jl::graphics::HardwareBufferUsageFlag<Provider>;
+};
 
 static_assert(jl::backend::ClosedCode<jl::semantic::ErrorCode>);
 static_assert(jl::backend::ErrorCode<jl::semantic::ErrorCode>);
@@ -254,7 +270,15 @@ static_assert(!jl::backend::Backend<InvalidParcel>);
 static_assert(!jl::backend::Backend<MissingReader> && !jl::backend::Backend<MissingWriter>);
 static_assert(jl::backend::Backend<PartlyInvalid> && jl::backend::ContextProvider<PartlyInvalid>);
 static_assert(!jl::backend::HardwareBufferProvider<PartlyInvalid>);
-static_assert(std::same_as<PublicHardwareError<HardwareOnly>, DefaultError>);
+static_assert(HasHardwareViews<CompleteProvider> && HasHardwareValues<CompleteProvider>);
+static_assert(HasHardwareViews<HardwareOnly> && HasHardwareValues<HardwareOnly>);
+static_assert(!HasHardwareViews<ContextOnly> && !HasHardwareValues<ContextOnly>);
+static_assert(!HasHardwareViews<ParcelOnly> && !HasHardwareValues<ParcelOnly>);
+static_assert(!HasHardwareViews<PartlyInvalid> && !HasHardwareValues<PartlyInvalid>);
+static_assert(!HasHardwareViews<InvalidHardware> && !HasHardwareValues<InvalidHardware>);
+static_assert(!HasHardwareViews<EmptyProvider> && !HasHardwareValues<EmptyProvider>);
+static_assert(!HasHardwareViews<int> && !HasHardwareValues<int>);
+static_assert(std::same_as<jl::graphics::HardwareBufferError<HardwareOnly>, DefaultError>);
 static_assert(std::same_as<jl::DefaultBackend, contract_selection::Provider>);
 static_assert(jl::backend::Backend<jl::DefaultBackend> && jl::backend::ContextProvider<jl::DefaultBackend>);
 static_assert(!jl::backend::HardwareBufferProvider<jl::DefaultBackend>);

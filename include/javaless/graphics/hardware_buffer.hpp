@@ -10,14 +10,11 @@
 
 namespace jl::graphics {
 
-template<backend::Backend T = DefaultBackend>
-    requires backend::HardwareBufferProvider<T>
+template<backend::HardwareBufferProvider T = DefaultBackend>
 class SyncFence;
-template<backend::Backend T = DefaultBackend>
-    requires backend::HardwareBufferProvider<T>
+template<backend::HardwareBufferProvider T = DefaultBackend>
 class RgbaMapping;
-template<backend::Backend T = DefaultBackend>
-    requires backend::HardwareBufferProvider<T>
+template<backend::HardwareBufferProvider T = DefaultBackend>
 class HardwareBuffer;
 
 // T is the compile-selected provider composition used by Context<T> and
@@ -25,8 +22,7 @@ class HardwareBuffer;
 // Copies do not retain resources or extend lifetimes; factories return the sole
 // owned<View>. Cleanup belongs to that owner. To consume a mapping, use
 // owner.detach().unlock(); invalidating a copied view cannot invalidate aliases.
-template<backend::Backend T>
-    requires backend::HardwareBufferProvider<T>
+template<backend::HardwareBufferProvider T>
 class [[clang::trivial_abi]] SyncFence final {
     using Implementation = typename T::HardwareBuffer::Fence;
 
@@ -50,8 +46,7 @@ private:
     Implementation backend_;
 };
 
-template<backend::Backend T>
-    requires backend::HardwareBufferProvider<T>
+template<backend::HardwareBufferProvider T>
 class [[clang::trivial_abi]] RgbaMapping final {
     using Implementation = typename T::HardwareBuffer::Mapping;
 
@@ -82,8 +77,7 @@ private:
     Implementation backend_;
 };
 
-template<backend::Backend T>
-    requires backend::HardwareBufferProvider<T>
+template<backend::HardwareBufferProvider T>
 class [[clang::trivial_abi]] HardwareBuffer final {
     using Implementation = typename T::HardwareBuffer;
 
