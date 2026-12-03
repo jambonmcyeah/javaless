@@ -150,6 +150,41 @@ class SdkBoundaryTests(unittest.TestCase):
         self.write("src/backend/common/os/parcel_arrays.cpp", "#include <backend/ndk/os/parcel.hpp>\n")
         self.assertEqual(CHECKER.check(self.root), [])
 
+    def test_common_bootstrap_can_use_compiler_dependencies(self):
+        self.write("src/backend/common/os/bootstrap/schema.hpp", "#include <cstdint>\n")
+        self.write("src/backend/common/os/bootstrap/compiler.cpp",
+                   '#include "backend/common/os/bootstrap/schema.hpp"\n'
+                   '#include <llvm/IR/LLVMContext.h>\n#include <lld/Common/Driver.h>\n'
+                   '#include <dex/dex_file.h>\n#include <aosp_dex/memory_loader.hpp>\n'
+                   'llvm::LLVMContext* context; art::DexFile* dex; lld::Result* result;\n')
+        self.assertEqual(CHECKER.check(self.root), [])
+
+    def test_runtime_and_public_headers_cannot_import_compiler_dependencies(self):
+        self.write("src/backend/common/os/bootstrap/schema.hpp", "#include <cstdint>\n")
+        for path in ("include/core/value.hpp", "include/backend/contracts/os/value.hpp",
+                     "include/sdk/os/value.hpp", "include/backend/ndk/os/value.hpp",
+                     "include/backend/android17/os/value.hpp", "src/sdk/os/value.cpp",
+                     "src/backend/ndk/os/value.cpp", "src/backend/common/os/value.cpp"):
+            for contents in ('#include <llvm/IR/LLVMContext.h>\n',
+                             '#include <dex/dex_file.h>\n',
+                             '#include "backend/common/os/bootstrap/schema.hpp"\n',
+                             'llvm::LLVMContext* context;\n', 'art::DexFile* dex;\n'):
+                with self.subTest(path=path, contents=contents):
+                    self.write(path, contents)
+                    self.assert_rejected_at(path)
+                    self.write(path, "// runtime or public API\n")
+
+    def test_common_bootstrap_remains_independent_of_version_and_native_apis(self):
+        self.write("src/backend/android17/os/wire.hpp", "// versioned protocol\n")
+        path = "src/backend/common/os/bootstrap/compiler.cpp"
+        for contents in ('#include "backend/android17/os/wire.hpp"\n',
+                         '#include <android/binder_parcel.h>\n',
+                         'backend::android17::os::detail::WireRect value;\n',
+                         'AParcel_readInt32(parcel, &value);\n', 'LIEF::Binary* binary;\n'):
+            with self.subTest(contents=contents):
+                self.write(path, contents)
+                self.assert_rejected_at(path)
+
     def test_common_composition_cannot_use_native_or_version_operations(self):
         self.write("include/backend/ndk/os/parcel.hpp", "#include <android/binder_parcel.h>\n")
         self.write("src/backend/android17/os/wire.hpp", "// private\n")
