@@ -11,7 +11,7 @@ bazel_command="${1:?A Bazel command is required}"
 shift
 python_bin="$(dirname "$(command -v python3)")"
 compiler_bin="$(dirname "$(command -v "$CXX")")"
-action_path="$compiler_bin:$python_bin:$JAVA_HOME/bin:/usr/local/bin:/usr/bin:/bin"
+action_path="$compiler_bin:$EXECAPP_LLD_PREFIX/bin:$python_bin:$JAVA_HOME/bin:/usr/local/bin:/usr/bin:/bin"
 exec bazel \
   "$bazel_command" \
   --repo_env="CC=$CC" \

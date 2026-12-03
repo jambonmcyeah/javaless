@@ -5,16 +5,21 @@ The [CI workflow](workflows/ci.yml) runs on every push, pull request, and manual
 `bazel test //:host_tests` and, after selecting Android tools,
 `bazel build --config=android_arm64 //:apks` (or `android_x86_64`).
 
+Pushes, pull requests, and default manual runs build **ARM64 APKs only**.
+To also build x86_64 APKs, enable **Also build x86_64 APKs** when starting a
+manual run (`build_x86_64: true`). Keeping x86_64 opt-in reduces competition
+between the two LLVM compilation caches for the repository's cache capacity.
+
 ## Checks and artifacts
 
 | Job | What it does | Downloadable artifact |
 | --- | --- | --- |
 | Host tests | Compiles with Clang 21, builds selected AOSP AIDL/DEX/Binder/libutils and shared libbase, links system LLVM/LLD 17, runs Python/native/SDK/compiler tests, the controlled AAudio wrapper fixture, and the Nothing/Pixel framework corpus, tests optional RPC/TLS explicitly, then checks JNI snapshots against JDK 21. | `host-tests` |
 | Android APKs (arm64-v8a) | Builds target bootstrap dependencies, the standalone service facade, the real-NDK AAudio compile fixture, and both APK variants for ARM64. | `android17-arm64-v8a` |
-| Android APKs (x86_64) | Builds target bootstrap dependencies, the standalone service facade, the real-NDK AAudio compile fixture, and both variants for native x86_64. | `android17-x86_64` |
+| Android APKs (x86_64), manual opt-in | Builds target bootstrap dependencies, the standalone service facade, the real-NDK AAudio compile fixture, and both variants for native x86_64. | `android17-x86_64` |
 
-Host tests and both Android ABI builds start independently in parallel. Each successful Android
-artifact contains:
+Host tests and the enabled Android ABI builds start independently in parallel.
+Each successful Android artifact contains:
 
 - `android17-exec-debug.apk` and `android17-exec-release.apk`;
 - `build-report.json`, including manifest, DEX absence, APK signature,
@@ -34,7 +39,7 @@ The public layout uses `core/`, `backend/contracts/`, `backend/<name>/`, and
 `sdk/` include paths. `//:backend_composition_test` checks the actual NDK and
 Android 17 provider declarations and selected frontend types with explicit host
 native-header fixtures. `//:backend_composition_native_compile_test` compiles the
-same assertions with genuine NDK headers in both Android jobs. The checks cover
+same assertions with genuine NDK headers for each enabled Android ABI. The checks cover
 component availability and the read-only Bundle codec without invoking a native
 operation. Native target source lists preserve the bootstrap/runtime split even
 when files share an Android subsystem directory; `-fno-rtti` remains confined to
@@ -42,7 +47,7 @@ when files share an Android subsystem directory; `-fno-rtti` remains confined to
 
 The AAudio component is optional: `//:ndk_audio` links only the platform audio
 library, while `//:aaudio_test` uses an explicit Linux host C ABI fixture.
-Both Android jobs also build `//:aaudio_native_compile_test` against genuine NDK
+Each enabled Android job also builds `//:aaudio_native_compile_test` against genuine NDK
 headers. These tests establish wrapper and build compatibility, not device audio
 quality or latency; the fixtures are not APK payloads. For a dependency-light
 local run, use `CXX=clang++-21 python3 tests/run_host_tests.py --audio-only`.
@@ -164,7 +169,7 @@ project host tests use the Python 3.12 installed by the workflow.
 
 [`bazel-contrib/setup-bazel`](https://github.com/bazel-contrib/setup-bazel)
 0.19.2 uses the runner's Bazelisk and the version in `.bazelversion`. It also
-restores and saves Bazel's caches. GitHub Actions dependencies are pinned to
+restores and saves Bazel's build-output cache. GitHub Actions dependencies are pinned to
 full commit IDs. The AOSP provenance and LLVM lock record their source and build selections.
 
 [`android-actions/setup-android`](https://github.com/android-actions/setup-android)
@@ -183,16 +188,31 @@ tests and 240 minutes for each Android job, with two Bazel actions requested.
 These are limits, not expected durations. Successful individual native actions can be reused from
 the disk cache even when a later compile or final APK step fails.
 
-## Persistent Bazel caches
+## Cache build outputs only
 
-`setup-bazel` owns cache configuration, restoration, and saving. Its
-`bazelisk-cache`, `disk-cache`, and `repository-cache` inputs are enabled:
+GitHub cache storage is reserved for Bazel action outputs: compiled objects,
+libraries, generated TableGen files, and other completed build actions.
+`setup-bazel` owns their configuration, restoration, and saving through its
+`disk-cache` input. Host and Android ABI cache namespaces remain separate.
 
-| Cache | Contents | Reuse |
-| --- | --- | --- |
-| Bazelisk cache | Bazel downloads selected by `.bazelversion` | Shared by jobs using the same Bazel version |
-| Repository cache | Verified dependency downloads in `$HOME/.cache/bazel-repo` | Shared restore prefix across host and ABI jobs |
-| Disk action cache | Completed actions in `$HOME/.cache/bazel-disk` | Separate host and Android ABI namespaces |
+The repository currently has a 10 GB GitHub Actions cache budget, shared by all
+jobs, branches, and saved cache snapshots. Bazel 9.3.3 has no disk-cache size or
+age pruning enabled by default, and neither this workflow nor `setup-bazel`
+adds a smaller limit. Removing download caches therefore makes the freed
+storage available to build-output snapshots automatically; there is no separate
+Bazel allocation to increase. Keep size and age pruning unset so an arbitrary
+per-job cap does not discard reusable compiler outputs. GitHub's quota and
+retention policy still apply to the saved snapshots.
+
+Downloaded dependencies and tools are not persisted in GitHub caches:
+
+- `bazelisk-cache`, `repository-cache`, and `external-cache` are disabled.
+- Python packages are installed without `setup-python` dependency caching.
+- Android command-line tools, SDK, Build-Tools, and NDK are downloaded without
+  an `actions/cache` step.
+
+Tool and dependency downloads may still use temporary local caches within a
+job; those directories are not uploaded and consume no GitHub cache quota.
 
 There are no separate Bazel `actions/cache` steps. The action saves completed
 outputs in its post step after an ordinary build failure, but skips that step
@@ -216,10 +236,7 @@ into the action environment and supplies a stable action PATH. It does not
 override the cache paths or the output base configured by `setup-bazel`.
 
 The Bazel output base is `$RUNNER_TEMP/javaless-bazel-output`; it is not uploaded.
-`external-cache` is disabled.
-The Android SDK has its own `actions/cache` entry keyed by exact package
-versions, and pip has its standard requirements cache. Signing keys and
-credentials are outside all cache paths. GitHub can evict old entries when its
+Signing keys and credentials are outside all cache paths. GitHub can evict old entries when its
 cache quota is reached; the workflow remains correct with an empty cache.
 
 Native dependency actions receive a separate NDK-only toolchain description.
@@ -244,9 +261,9 @@ certificate requires a deliberate uninstall first. APK bytes are not promised
 to be identical between runs.
 
 Both APKs include project and dependency notices under `assets/licenses/`.
-The workflow checks host behavior and APK contents. It does not prove launch,
-drawing, touch, or Back against a physical phone. Use `tools/run_device.py` on
-an actual API 37 device or native-architecture emulator for those checks.
+The workflow checks host behavior and APK contents; it does not install or run
+an emulator. Launch, drawing, touch, and Back are checked separately with
+`tools/run_device.py` on an actual API 37 device or native-architecture emulator.
 
 The authorized Nothing and Pixel framework JARs are committed under
 [`tests/frameworks`](../tests/frameworks/README.md). The host test target verifies
