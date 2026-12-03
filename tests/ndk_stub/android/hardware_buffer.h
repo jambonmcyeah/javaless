@@ -26,10 +26,10 @@ inline constexpr std::uint64_t AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN = 0x30;
 inline constexpr std::uint64_t AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE = 0x100;
 
 extern "C" {
-int AHardwareBuffer_allocate(const AHardwareBuffer_Desc*, AHardwareBuffer**);
-void AHardwareBuffer_acquire(AHardwareBuffer*);
-void AHardwareBuffer_release(AHardwareBuffer*);
-void AHardwareBuffer_describe(const AHardwareBuffer*, AHardwareBuffer_Desc*);
-int AHardwareBuffer_lock(AHardwareBuffer*, std::uint64_t, std::int32_t, const ARect*, void**);
-int AHardwareBuffer_unlock(AHardwareBuffer*, std::int32_t*);
+int AHardwareBuffer_allocate(const AHardwareBuffer_Desc*, AHardwareBuffer**) noexcept;
+void AHardwareBuffer_acquire(AHardwareBuffer*) noexcept;
+void AHardwareBuffer_release(AHardwareBuffer*) noexcept;
+void AHardwareBuffer_describe(const AHardwareBuffer*, AHardwareBuffer_Desc*) noexcept;
+int AHardwareBuffer_lock(AHardwareBuffer*, std::uint64_t, std::int32_t, const ARect*, void**) noexcept;
+int AHardwareBuffer_unlock(AHardwareBuffer*, std::int32_t*) noexcept;
 }
