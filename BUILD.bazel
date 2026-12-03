@@ -652,6 +652,62 @@ py_test(
 )
 
 
+# This runtime library deliberately has no compiler or vendored Binder inputs.
+cc_library(
+    name = "android17_codec_module",
+    srcs = [
+        "src/backend/android17/os/parcel/codec_elf.cpp",
+        "src/backend/android17/os/parcel/codec_module.cpp",
+    ],
+    hdrs = [
+        "src/backend/android17/os/parcel/codec_elf.hpp",
+        "src/backend/android17/os/parcel/codec_module.hpp",
+        "src/backend/android17/os/parcel/codec_symbols.hpp",
+    ],
+    includes = ["src"],
+    copts = _CODEC_COPTS,
+    deps = [":android17_codec_abi"],
+    linkopts = ["-ldl"],
+)
+
+
+[
+    cc_binary(
+        name = "codec_module_" + name + ".so",
+        testonly = True,
+        srcs = ["tests/codec_module_fixture.cpp"],
+        copts = _CODEC_COPTS + [
+            "-fPIC", "-fno-exceptions", "-fno-rtti", "-fno-unwind-tables",
+            "-fno-asynchronous-unwind-tables",
+        ],
+        defines = definitions,
+        deps = [":android17_codec_abi"],
+        linkopts = [
+            "-nostdlib", "-fuse-ld=lld",
+            "-Wl,--hash-style=gnu,-z,now,-z,relro,-z,noexecstack,-z,max-page-size=16384",
+            "-Wl,-z,common-page-size=4096,-soname,libjavaless_parcel_fixture.so",
+        ],
+        linkshared = True,
+        linkstatic = True,
+        target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
+    )
+    for name, definitions in [("fixture", []), ("constructor", ["JAVALESS_TEST_CODEC_CONSTRUCTOR"])]
+]
+
+
+cc_test(
+    name = "codec_module_test",
+    srcs = ["tests/codec_module_test.cpp"],
+    args = ["$(rootpath :codec_module_fixture.so)", "$(rootpath :codec_module_constructor.so)"],
+    data = [":codec_module_fixture.so", ":codec_module_constructor.so"],
+    copts = _CODEC_COPTS,
+    deps = [":android17_codec_module"],
+    linkopts = ["-Wl,--export-dynamic-symbol=javaless_codec_v1_read_i32"],
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
+)
+
+
 # Only version-specific targets receive these private include roots/flags.
 cc_library(
     name = "android17_headers",
