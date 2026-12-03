@@ -6,7 +6,7 @@ from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).absolute().parents[1]
-PROTOCOL = ROOT / "src/platform/android17/protocol"
+PROTOCOL = ROOT / "src/backend/android17/os/protocol"
 
 
 class LifecycleSourceTests(unittest.TestCase):

@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace jl::tools::aidl {
+namespace tools::aidl {
 
 class [[clang::trivial_abi]] LoadErrorCode final {
 public:
@@ -67,4 +67,4 @@ private:
     std::span<const std::string> input_files,
     std::span<const std::string> include_roots) noexcept;
 
-} // namespace jl::tools::aidl
+} // namespace tools::aidl

@@ -1,7 +1,7 @@
-#include "bootstrap/parcel_native_compiler.h"
-#include "bootstrap/native_elf_linker.h"
-#include "common/native_parcel_reader.h"
-#include "common/parcel_memory_reader.h"
+#include "backend/android17/os/bootstrap/parcel/parcel_native_compiler.hpp"
+#include "backend/android17/os/bootstrap/native/native_elf_linker.hpp"
+#include "backend/android17/os/parcel/readers/native_parcel_reader.hpp"
+#include "backend/android17/os/parcel/readers/parcel_memory_reader.hpp"
 
 #include <android/binder_parcel.h>
 
@@ -21,7 +21,7 @@
 #include <string>
 #include <vector>
 
-namespace pp = execapp::parcel_program;
+namespace pp = backend::android17::os::detail::parcel_program;
 namespace {
 int checks = 0;
 int failures = 0;
@@ -54,27 +54,27 @@ void Text(std::vector<uint8_t>& bytes, const std::string& text, unsigned width =
 
 void Compare(const pp::Program& source, const std::vector<std::vector<uint8_t>>& inputs,
              const pp::Limits& limits = {}) {
-    execapp::NativeParcelProgram code;
+    backend::android17::os::detail::NativeParcelProgram code;
     std::string error;
-    if (!execapp::CompileNativeParcel(source, &code, &error)) {
+    if (!backend::android17::os::detail::CompileNativeParcel(source, &code, &error)) {
         Check(false, source.name + " native compilation: " + error);
         return;
     }
     Check(!code.code.empty() && code.fields.size() == source.instructions.size(), "native code and diagnostics emitted");
-    execapp::MappedNativeParcelProgram loaded;
+    backend::android17::os::detail::MappedNativeParcelProgram loaded;
     if (!loaded.Load(code, &error)) {
         Check(false, "sealed executable mapping: " + error);
         return;
     }
     for (const auto& input : inputs) {
-        execapp::ParcelMemoryReader oracle(input);
+        backend::android17::os::detail::ParcelMemoryReader oracle(input);
         const std::unique_ptr<AParcel, decltype(&AParcel_delete)> actual(AParcel_create(), &AParcel_delete);
         if (!actual) { Check(false, "allocate host test Parcel"); return; }
         if (!input.empty()) Check(AParcel_unmarshal(actual.get(), input.data(), input.size()) == STATUS_OK,
                                   "populate host test Parcel");
         Check(AParcel_setDataPosition(actual.get(), 0) == STATUS_OK, "reset unmarshalled Parcel cursor");
         const auto expected = pp::RunProgram(source, oracle, limits);
-        const auto observed = execapp::RunNativeParcel(loaded, actual.get(), limits);
+        const auto observed = backend::android17::os::detail::RunNativeParcel(loaded, actual.get(), limits);
         const std::string scenario = source.name + " input_bytes=" + std::to_string(input.size());
         Check(expected.complete == observed.complete, scenario + " success/error agreement: " + observed.error);
         Check(expected.steps == observed.steps, scenario + " execution budget agreement");
@@ -200,7 +200,7 @@ void ElfLinkBoundary() {
     // rejected by the real linker. Direct NDK imports/PLT relocations are tested
     // by every compiled scalar reader above. A constant function is a control.
     Check(!llvm::InitializeNativeTarget() && !llvm::InitializeNativeTargetAsmPrinter(), "test LLVM target initialized");
-    const bool arm = execapp::CurrentNativeParcelArchitecture() == execapp::NativeParcelArchitecture::AArch64;
+    const bool arm = backend::android17::os::detail::CurrentNativeParcelArchitecture() == backend::android17::os::detail::NativeParcelArchitecture::AArch64;
     const std::string triple = arm ? "aarch64-unknown-linux-android" : "x86_64-unknown-linux-android";
     std::string error;
     const auto* target = llvm::TargetRegistry::lookupTarget(triple, error);
@@ -240,12 +240,12 @@ void ElfLinkBoundary() {
         Check(!unsupported, "object fixture emission supported");
         if (unsupported) return;
         passes.run(module);
-        execapp::NativeParcelProgram program;
+        backend::android17::os::detail::NativeParcelProgram program;
         program.name = "Object.control";
         program.register_count = 1;
         program.fields = {"entry"};
         const std::vector<uint8_t> bytes(object.begin(), object.end());
-        const bool accepted = execapp::LinkNativeParcelObject(bytes, &program, &error);
+        const bool accepted = backend::android17::os::detail::LinkNativeParcelObject(bytes, &program, &error);
         if (external_call) {
             Check(!accepted && error.find("must_not_survive_exec") != std::string::npos,
                   "unknown external symbol rejected: " + error);
@@ -253,29 +253,29 @@ void ElfLinkBoundary() {
         } else {
             Check(accepted && !program.code.empty(), "ordinary ELF control object linked: " + error);
             if (accepted) {
-                Check(execapp::validate_native_parcel_elf(program.code, program.module_name,
+                Check(backend::android17::os::detail::validate_native_parcel_elf(program.code, program.module_name,
                       program.architecture).has_value(), "linked ELF passes pre-load validation");
-                Check(!execapp::validate_native_parcel_elf(program.code, "incorrect.so",
+                Check(!backend::android17::os::detail::validate_native_parcel_elf(program.code, "incorrect.so",
                       program.architecture), "reject incorrect module identity");
-                execapp::MappedNativeParcelProgram loaded;
+                backend::android17::os::detail::MappedNativeParcelProgram loaded;
                 Check(loaded.Load(program, &error),
                       "small ELF protection ranges load on the current kernel: " + error);
             }
         }
     }
     pp::Program recovery{"After.failed.link", 1, {Ins(pp::Op::Halt)}};
-    execapp::NativeParcelProgram recovered;
-    Check(execapp::CompileNativeParcel(recovery, &recovered, &error),
+    backend::android17::os::detail::NativeParcelProgram recovered;
+    Check(backend::android17::os::detail::CompileNativeParcel(recovery, &recovered, &error),
           "embedded linker remains usable after an ordinary unresolved-symbol error: " + error);
 }
 }  // namespace
 
 int main() {
     ConditionalLayout(); LoopAndBudget(); ArithmeticAndChecks(); WireHelpers(); BooleanMarkers(); ElfLinkBoundary();
-    execapp::NativeParcelProgram unchanged;
+    backend::android17::os::detail::NativeParcelProgram unchanged;
     unchanged.name = "unchanged";
     std::string error;
-    Check(!execapp::CompileNativeParcel({"Invalid", 0, {}}, &unchanged, &error) && unchanged.name == "unchanged",
+    Check(!backend::android17::os::detail::CompileNativeParcel({"Invalid", 0, {}}, &unchanged, &error) && unchanged.name == "unchanged",
           "invalid input cannot publish a partial native image");
     std::cout << "LLVM native Parcel: " << checks << " checks, " << failures << " failures\n";
     return failures ? 1 : 0;

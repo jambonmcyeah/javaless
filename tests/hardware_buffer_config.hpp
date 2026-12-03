@@ -1,16 +1,16 @@
 #pragma once
 
-#include <javaless/backend/ndk/hardware_buffer.hpp>
+#include <backend/ndk/hardware/hardware_buffer.hpp>
 
-namespace jl::testing::hardware {
+namespace testing::hardware {
 
 // Only the selected component is named; other test compositions can replace it.
 struct Provider {
-    using HardwareBuffer = jl::backend::ndk::HardwareBuffer;
+    using HardwareBuffer = backend::ndk::hardware::HardwareBuffer;
 };
 
-} // namespace jl::testing::hardware
+} // namespace testing::hardware
 
-namespace jl {
+namespace backend {
 using DefaultBackend = testing::hardware::Provider;
 }

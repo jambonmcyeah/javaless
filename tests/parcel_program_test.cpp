@@ -1,4 +1,4 @@
-#include "common/parcel_program.h"
+#include "backend/android17/os/parcel/parcel_program.hpp"
 
 #include <cstdint>
 #include <iostream>
@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-namespace pp = execapp::parcel_program;
+namespace pp = backend::android17::os::detail::parcel_program;
 
 namespace {
 int checks = 0;

@@ -6,6 +6,14 @@ complete `Configuration.readFromParcel` body. Discovery and compilation happen
 before `execve`; the replacement process runs generated ELF libraries, public
 NDK Parcel calls, and bounded C++ helpers.
 
+Current compiler sources live under `src/backend/android17/os/bootstrap/`;
+versioned handoff and artifact helpers live under `os/handoff/` and `os/parcel/`
+within that backend. Their private declarations use
+`backend::android17::os::detail`. The AOSP DEX adapter is
+`<aosp_dex/memory_loader.hpp>` in namespace `aosp_dex`. See
+[docs/DIRECTORY_LAYOUT.md](docs/DIRECTORY_LAYOUT.md) for source and namespace rules.
+Historical validation artifacts retain their original revision and source paths.
+
 ## Why the original decoder lost alignment
 
 Android's private framework Parcelables commonly use handwritten, ordered

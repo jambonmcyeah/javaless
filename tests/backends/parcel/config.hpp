@@ -1,11 +1,11 @@
 #pragma once
 
-#include <javaless/backend/ndk/parcel.hpp>
+#include <backend/ndk/os/parcel.hpp>
 
-namespace jl::testing::parcel {
+namespace testing::parcel {
 struct Provider {
-    using Parcel = backend::ndk::Parcel;
+    using Parcel = backend::ndk::os::Parcel;
 };
-} // namespace jl::testing::parcel
+} // namespace testing::parcel
 
-namespace jl { using DefaultBackend = testing::parcel::Provider; }
+namespace backend { using DefaultBackend = testing::parcel::Provider; }

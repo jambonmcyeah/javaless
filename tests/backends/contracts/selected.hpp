@@ -1,20 +1,20 @@
 #pragma once
 
-#include <javaless/backend/contracts.hpp>
+#include <backend/contracts/content/context.hpp>
 
 // Signature-only selection fixture. No platform operation is implemented.
 namespace contract_selection {
 struct Window {
-    using Error = jl::semantic::Error<>;
-    using Extent = jl::semantic::Extent;
+    using Error = core::semantic::Error<>;
+    using Extent = core::semantic::Extent;
     void release() noexcept;
     Extent extent() const noexcept;
     std::expected<void, Error> redraw() const noexcept;
 };
 struct Context {
-    using Error = jl::semantic::Error<>;
+    using Error = core::semantic::Error<>;
     using Window = contract_selection::Window;
-    using Capabilities = jl::semantic::Capabilities;
+    using Capabilities = core::semantic::Capabilities;
     void release() noexcept;
     Window window() const noexcept;
     std::expected<void, Error> finish() const noexcept;
@@ -24,4 +24,4 @@ struct Context {
 struct Provider { using Context = contract_selection::Context; };
 } // namespace contract_selection
 
-namespace jl { using DefaultBackend = contract_selection::Provider; }
+namespace backend { using DefaultBackend = contract_selection::Provider; }

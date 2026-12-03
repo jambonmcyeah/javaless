@@ -1,5 +1,5 @@
-#include <javaless/backend/ndk/hardware_buffer.hpp>
-#include <javaless/graphics/hardware_buffer.hpp>
+#include <backend/ndk/hardware/hardware_buffer.hpp>
+#include <sdk/hardware/hardware_buffer.hpp>
 
 #include <fcntl.h>
 #include <unistd.h>
@@ -16,39 +16,39 @@
 #include <vector>
 
 namespace hardware_test {
-template<class Provider> using FrontError = jl::graphics::HardwareBufferError<Provider>;
-template<class Provider> using FrontCode = jl::graphics::HardwareBufferErrorCode<Provider>;
-struct Provider : jl::DefaultBackend {
-    using HardwareBuffer = jl::backend::ndk::HardwareBuffer;
+template<class Provider> using FrontError = sdk::hardware::HardwareBufferError<Provider>;
+template<class Provider> using FrontCode = sdk::hardware::HardwareBufferErrorCode<Provider>;
+struct Provider : backend::DefaultBackend {
+    using HardwareBuffer = backend::ndk::hardware::HardwareBuffer;
 };
 struct OtherProvider : Provider {};
 struct HardwareOnlyProvider {
-    using HardwareBuffer = jl::backend::ndk::HardwareBuffer;
+    using HardwareBuffer = backend::ndk::hardware::HardwareBuffer;
 };
-using Buffer = jl::graphics::HardwareBuffer<Provider>;
-using Mapping = jl::graphics::RgbaMapping<Provider>;
-using Fence = jl::graphics::SyncFence<Provider>;
-using Description = jl::graphics::HardwareBufferDescription<Provider>;
-using Format = jl::graphics::HardwareBufferFormat<Provider>;
-using Usage = jl::graphics::HardwareBufferUsage<Provider>;
-using Flag = jl::graphics::HardwareBufferUsageFlag<Provider>;
+using Buffer = sdk::hardware::HardwareBuffer<Provider>;
+using Mapping = sdk::hardware::RgbaMapping<Provider>;
+using Fence = sdk::hardware::SyncFence<Provider>;
+using Description = sdk::hardware::HardwareBufferDescription<Provider>;
+using Format = sdk::hardware::HardwareBufferFormat<Provider>;
+using Usage = sdk::hardware::HardwareBufferUsage<Provider>;
+using Flag = sdk::hardware::HardwareBufferUsageFlag<Provider>;
 
-struct MissingUnlock : jl::backend::ndk::RgbaMapping {
-    jl::backend::ndk::Result<jl::owned<jl::backend::ndk::SyncFence>> unlock() noexcept = delete;
+struct MissingUnlock : backend::ndk::hardware::RgbaMapping {
+    backend::ndk::hardware::Result<core::owned<backend::ndk::hardware::SyncFence>> unlock() noexcept = delete;
 };
-struct WrongErrorResult : jl::backend::ndk::RgbaMapping {
-    std::expected<jl::owned<jl::backend::ndk::SyncFence>, int> unlock() noexcept;
+struct WrongErrorResult : backend::ndk::hardware::RgbaMapping {
+    std::expected<core::owned<backend::ndk::hardware::SyncFence>, int> unlock() noexcept;
 };
-struct ThrowingOperation : jl::backend::ndk::RgbaMapping {
-    using Signature = jl::backend::ndk::Result<jl::owned<jl::backend::ndk::SyncFence>>();
+struct ThrowingOperation : backend::ndk::hardware::RgbaMapping {
+    using Signature = backend::ndk::hardware::Result<core::owned<backend::ndk::hardware::SyncFence>>();
     inline static Signature* unlock = nullptr;
 };
-struct MissingRelease : jl::backend::ndk::SyncFence { void release() noexcept = delete; };
-struct ThrowingRelease : jl::backend::ndk::SyncFence {
+struct MissingRelease : backend::ndk::hardware::SyncFence { void release() noexcept = delete; };
+struct ThrowingRelease : backend::ndk::hardware::SyncFence {
     using Signature = void();
     inline static Signature* release = nullptr;
 };
-struct NontrivialView : jl::backend::ndk::SyncFence { ~NontrivialView() noexcept {} };
+struct NontrivialView : backend::ndk::hardware::SyncFence { ~NontrivialView() noexcept {} };
 struct WrongFenceResult {
     void release() noexcept { descriptor = -1; }
     [[nodiscard]] int has_fence() const noexcept { return descriptor >= 0; }
@@ -67,11 +67,11 @@ struct InvalidError {
 template<class CodeValue>
 struct InvalidCodeMapping {
     using Error = InvalidError<CodeValue>;
-    using Fence = jl::backend::ndk::SyncFence;
+    using Fence = backend::ndk::hardware::SyncFence;
     void release() noexcept {}
     [[nodiscard]] std::span<std::byte> bytes() const noexcept { return {}; }
     [[nodiscard]] std::size_t stride_bytes() const noexcept { return 0; }
-    [[nodiscard]] std::expected<jl::owned<Fence>, Error> unlock() noexcept;
+    [[nodiscard]] std::expected<core::owned<Fence>, Error> unlock() noexcept;
 };
 template<class T> concept ExposesNativeOwner = requires(const T& value) { value.native_handle(); };
 template<class T> concept ExposesBackend = requires(const T& value) { value.backend(); };
@@ -101,7 +101,7 @@ private:
     }
     Value value_;
 };
-using Error = jl::semantic::Error<Code>;
+using Error = core::semantic::Error<Code>;
 template<class T> using Result = std::expected<T, Error>;
 class [[clang::trivial_abi]] Format {
 public:
@@ -148,7 +148,7 @@ private:
     }
     std::uint64_t bits_ = 0;
 };
-using Description = jl::semantic::HardwareBufferDescription<Format, Usage>;
+using Description = core::semantic::HardwareBufferDescription<Format, Usage>;
 struct Counts {
     int live_storage = 0;
     int retains = 0;
@@ -208,10 +208,10 @@ public:
     [[nodiscard]] std::size_t stride_bytes() const noexcept {
         return storage_ ? static_cast<std::size_t>(storage_->description.width) * 4 : 0;
     }
-    [[nodiscard]] Result<jl::owned<Fence>> unlock() noexcept {
+    [[nodiscard]] Result<core::owned<Fence>> unlock() noexcept {
         if (!storage_) return std::unexpected(Error{Code::invalid_state(), "Mapping is closed"});
         release();
-        return jl::owned<Fence>::adopt(Fence{true});
+        return core::owned<Fence>::adopt(Fence{true});
     }
 private:
     Storage* storage_ = nullptr;
@@ -228,18 +228,18 @@ public:
         metadata_backend::release(std::exchange(storage_, nullptr));
         layout_ = 0;
     }
-    [[nodiscard]] static Result<jl::owned<Buffer>> allocate(const Description& description) noexcept {
+    [[nodiscard]] static Result<core::owned<Buffer>> allocate(const Description& description) noexcept {
         if (description.width == 0 || description.width > 8 || description.height == 0 ||
             description.height > 8 || description.layers != 1) {
             return std::unexpected(Error{Code::invalid_argument(), "Unsupported fixture dimensions"});
         }
-        return jl::owned<Buffer>::adopt(Buffer{new Storage(description)});
+        return core::owned<Buffer>::adopt(Buffer{new Storage(description)});
     }
     [[nodiscard]] Result<Description> describe() const noexcept {
         if (!storage_) return std::unexpected(Error{Code::invalid_state(), "Buffer is empty"});
         return storage_->description;
     }
-    [[nodiscard]] Result<jl::owned<Mapping>> lock_rgba8888(Usage usage,
+    [[nodiscard]] Result<core::owned<Mapping>> lock_rgba8888(Usage usage,
         std::optional<Fence> acquire_fence) const noexcept {
         if (!storage_) return std::unexpected(Error{Code::invalid_state(), "Buffer is empty"});
         if (!usage.supports(Flag::cpu_write()) || usage.supports(Flag::gpu_sampled())) {
@@ -250,7 +250,7 @@ public:
         storage_->mapped = true;
         ++storage_->references;
         ++counts.retains;
-        return jl::owned<Mapping>::adopt(Mapping{storage_});
+        return core::owned<Mapping>::adopt(Mapping{storage_});
     }
 private:
     explicit Buffer(Storage* storage) noexcept : storage_(storage), layout_(4) {}
@@ -260,44 +260,44 @@ private:
 struct Provider {
     using HardwareBuffer = Buffer;
 };
-using FrontBuffer = jl::graphics::HardwareBuffer<Provider>;
-using FrontFence = jl::graphics::SyncFence<Provider>;
-using FrontMapping = jl::graphics::RgbaMapping<Provider>;
-static_assert(jl::backend::HardwareBuffer<Buffer> && jl::backend::Backend<Provider>);
+using FrontBuffer = sdk::hardware::HardwareBuffer<Provider>;
+using FrontFence = sdk::hardware::SyncFence<Provider>;
+using FrontMapping = sdk::hardware::RgbaMapping<Provider>;
+static_assert(backend::contracts::hardware::HardwareBuffer<Buffer> && backend::contracts::Backend<Provider>);
 static_assert(std::is_trivially_copyable_v<FrontBuffer> && std::is_trivially_destructible_v<FrontBuffer>);
 static_assert(sizeof(FrontBuffer) == sizeof(Buffer) && sizeof(FrontBuffer) > sizeof(void*));
 } // namespace metadata_backend
 
-static_assert(jl::backend::HardwareBufferProvider<hardware_test::Provider>);
-static_assert(jl::backend::Backend<hardware_test::HardwareOnlyProvider>);
-static_assert(!jl::backend::RgbaMapping<hardware_test::MissingUnlock>);
-static_assert(!jl::backend::RgbaMapping<hardware_test::WrongErrorResult>);
-static_assert(!jl::backend::RgbaMapping<hardware_test::ThrowingOperation>);
-static_assert(!jl::backend::SyncFence<hardware_test::MissingRelease>);
-static_assert(!jl::backend::SyncFence<hardware_test::ThrowingRelease>);
-static_assert(!jl::backend::SyncFence<hardware_test::NontrivialView>);
-static_assert(!jl::backend::SyncFence<hardware_test::WrongFenceResult>);
-static_assert(!jl::backend::RgbaMapping<hardware_test::InvalidCodeMapping<int>>);
-static_assert(!jl::backend::RgbaMapping<hardware_test::InvalidCodeMapping<hardware_test::PlainErrorCode>>);
+static_assert(backend::contracts::hardware::HardwareBufferProvider<hardware_test::Provider>);
+static_assert(backend::contracts::Backend<hardware_test::HardwareOnlyProvider>);
+static_assert(!backend::contracts::hardware::RgbaMapping<hardware_test::MissingUnlock>);
+static_assert(!backend::contracts::hardware::RgbaMapping<hardware_test::WrongErrorResult>);
+static_assert(!backend::contracts::hardware::RgbaMapping<hardware_test::ThrowingOperation>);
+static_assert(!backend::contracts::hardware::SyncFence<hardware_test::MissingRelease>);
+static_assert(!backend::contracts::hardware::SyncFence<hardware_test::ThrowingRelease>);
+static_assert(!backend::contracts::hardware::SyncFence<hardware_test::NontrivialView>);
+static_assert(!backend::contracts::hardware::SyncFence<hardware_test::WrongFenceResult>);
+static_assert(!backend::contracts::hardware::RgbaMapping<hardware_test::InvalidCodeMapping<int>>);
+static_assert(!backend::contracts::hardware::RgbaMapping<hardware_test::InvalidCodeMapping<hardware_test::PlainErrorCode>>);
 static_assert(std::is_class_v<hardware_test::FrontCode<hardware_test::Provider>>);
 static_assert(!std::is_default_constructible_v<hardware_test::FrontCode<hardware_test::Provider>>);
 static_assert(!std::is_constructible_v<hardware_test::FrontCode<hardware_test::Provider>, int>);
 static_assert(!std::is_convertible_v<hardware_test::FrontCode<hardware_test::Provider>, int>);
 static_assert(noexcept(hardware_test::FrontCode<hardware_test::Provider>::platform_error()));
 static_assert(std::is_same_v<decltype(hardware_test::FrontCode<hardware_test::Provider>::platform_error()),
-    typename jl::backend::ndk::HardwareBuffer::Error::Code>);
+    typename backend::ndk::hardware::HardwareBuffer::Error::Code>);
 static_assert(std::is_trivially_copyable_v<hardware_test::Buffer>);
 static_assert(std::is_trivially_copyable_v<hardware_test::Mapping>);
 static_assert(std::is_trivially_copyable_v<hardware_test::Fence>);
 static_assert(sizeof(hardware_test::Buffer) == sizeof(AHardwareBuffer*));
 static_assert(sizeof(hardware_test::Fence) == sizeof(int));
-static_assert(sizeof(jl::owned<hardware_test::Buffer>) == sizeof(hardware_test::Buffer));
-static_assert(sizeof(jl::owned<hardware_test::Mapping>) == sizeof(hardware_test::Mapping));
-static_assert(std::is_copy_constructible_v<jl::owned<hardware_test::Buffer>>);
-static_assert(std::is_copy_assignable_v<jl::owned<hardware_test::Buffer>>);
-static_assert(!std::is_copy_constructible_v<jl::owned<hardware_test::Fence>>);
-static_assert(!std::is_copy_constructible_v<jl::owned<hardware_test::Mapping>>);
-static_assert(!std::is_copy_constructible_v<jl::owned<metadata_backend::FrontBuffer>>);
+static_assert(sizeof(core::owned<hardware_test::Buffer>) == sizeof(hardware_test::Buffer));
+static_assert(sizeof(core::owned<hardware_test::Mapping>) == sizeof(hardware_test::Mapping));
+static_assert(std::is_copy_constructible_v<core::owned<hardware_test::Buffer>>);
+static_assert(std::is_copy_assignable_v<core::owned<hardware_test::Buffer>>);
+static_assert(!std::is_copy_constructible_v<core::owned<hardware_test::Fence>>);
+static_assert(!std::is_copy_constructible_v<core::owned<hardware_test::Mapping>>);
+static_assert(!std::is_copy_constructible_v<core::owned<metadata_backend::FrontBuffer>>);
 static_assert(!hardware_test::ExposesBackend<hardware_test::Buffer>);
 static_assert(!hardware_test::ExposesNativeOwner<hardware_test::Buffer>);
 static_assert(!std::is_default_constructible_v<hardware_test::Format>);
@@ -307,22 +307,22 @@ static_assert(!std::is_default_constructible_v<hardware_test::Flag>);
 static_assert(!std::is_constructible_v<hardware_test::Flag, int>);
 static_assert(!std::is_convertible_v<hardware_test::Flag, int>);
 static_assert(!std::is_constructible_v<hardware_test::Usage, std::uint32_t>);
-static_assert(std::is_same_v<hardware_test::Description, jl::backend::ndk::HardwareBufferDescription>);
-static_assert(std::is_same_v<hardware_test::Format, jl::backend::ndk::HardwareBufferFormat>);
-static_assert(std::is_same_v<hardware_test::Flag, jl::backend::ndk::HardwareBufferUsageFlag>);
-static_assert(std::is_same_v<hardware_test::Usage, jl::backend::ndk::HardwareBufferUsage>);
-static_assert(std::is_same_v<hardware_test::FrontError<hardware_test::Provider>, jl::backend::ndk::Error>);
+static_assert(std::is_same_v<hardware_test::Description, backend::ndk::hardware::HardwareBufferDescription>);
+static_assert(std::is_same_v<hardware_test::Format, backend::ndk::hardware::HardwareBufferFormat>);
+static_assert(std::is_same_v<hardware_test::Flag, backend::ndk::hardware::HardwareBufferUsageFlag>);
+static_assert(std::is_same_v<hardware_test::Usage, backend::ndk::hardware::HardwareBufferUsage>);
+static_assert(std::is_same_v<hardware_test::FrontError<hardware_test::Provider>, backend::ndk::hardware::Error>);
 static_assert(std::is_same_v<hardware_test::FrontError<hardware_test::Provider>, hardware_test::FrontError<hardware_test::OtherProvider>>);
 static_assert(std::is_same_v<typename decltype(std::declval<const hardware_test::Buffer&>().description())::error_type,
     hardware_test::FrontError<hardware_test::Provider>>);
 static_assert(std::is_same_v<typename decltype(std::declval<hardware_test::Mapping>().unlock())::value_type,
-    jl::owned<hardware_test::Fence>>);
-static_assert(std::is_same_v<jl::graphics::HardwareBufferError<metadata_backend::Provider>, metadata_backend::Error>);
-static_assert(std::is_same_v<jl::graphics::HardwareBufferErrorCode<metadata_backend::Provider>, metadata_backend::Code>);
-static_assert(std::is_same_v<jl::graphics::HardwareBufferDescription<metadata_backend::Provider>, metadata_backend::Description>);
-static_assert(std::is_same_v<jl::graphics::HardwareBufferFormat<metadata_backend::Provider>, metadata_backend::Format>);
-static_assert(std::is_same_v<jl::graphics::HardwareBufferUsage<metadata_backend::Provider>, metadata_backend::Usage>);
-static_assert(std::is_same_v<jl::graphics::HardwareBufferUsageFlag<metadata_backend::Provider>, metadata_backend::Flag>);
+    core::owned<hardware_test::Fence>>);
+static_assert(std::is_same_v<sdk::hardware::HardwareBufferError<metadata_backend::Provider>, metadata_backend::Error>);
+static_assert(std::is_same_v<sdk::hardware::HardwareBufferErrorCode<metadata_backend::Provider>, metadata_backend::Code>);
+static_assert(std::is_same_v<sdk::hardware::HardwareBufferDescription<metadata_backend::Provider>, metadata_backend::Description>);
+static_assert(std::is_same_v<sdk::hardware::HardwareBufferFormat<metadata_backend::Provider>, metadata_backend::Format>);
+static_assert(std::is_same_v<sdk::hardware::HardwareBufferUsage<metadata_backend::Provider>, metadata_backend::Usage>);
+static_assert(std::is_same_v<sdk::hardware::HardwareBufferUsageFlag<metadata_backend::Provider>, metadata_backend::Flag>);
 static_assert(sizeof(metadata_backend::Format) > sizeof(hardware_test::Format));
 static_assert(sizeof(metadata_backend::Usage) > sizeof(hardware_test::Usage));
 
@@ -378,12 +378,12 @@ bool is_closed(int descriptor) noexcept {
     return fcntl(descriptor, F_GETFD) == -1 && errno == EBADF;
 }
 
-auto native_buffer() noexcept -> jl::owned<jl::backend::ndk::HardwareBuffer> {
-    auto result = jl::backend::ndk::HardwareBuffer::allocate(rgba_description());
+auto native_buffer() noexcept -> core::owned<backend::ndk::hardware::HardwareBuffer> {
+    auto result = backend::ndk::hardware::HardwareBuffer::allocate(rgba_description());
     check(result.has_value(), "native allocation failed");
     return std::move(*result);
 }
-auto native_mapping(jl::backend::ndk::HardwareBuffer buffer) noexcept -> jl::owned<jl::backend::ndk::RgbaMapping> {
+auto native_mapping(backend::ndk::hardware::HardwareBuffer buffer) noexcept -> core::owned<backend::ndk::hardware::RgbaMapping> {
     auto result = buffer.lock_rgba8888(AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN);
     check(result.has_value(), "native mapping failed");
     return std::move(*result);
@@ -391,7 +391,7 @@ auto native_mapping(jl::backend::ndk::HardwareBuffer buffer) noexcept -> jl::own
 
 void owner_and_mapping_lifetimes() noexcept {
     reset();
-    auto allocated = jl::backend::ndk::HardwareBuffer::allocate(rgba_description());
+    auto allocated = backend::ndk::hardware::HardwareBuffer::allocate(rgba_description());
     check(allocated.has_value(), "allocation failed");
     auto buffer = std::move(*allocated);
     check(!allocated->get().native_handle(), "moved-from owner retained a live buffer");
@@ -421,7 +421,7 @@ void owner_and_mapping_lifetimes() noexcept {
     }
     check(fake.live_buffers == 0 && fake.unlock_calls == 1 && fake.blocking_unlocks == 1,
         "mapping cleanup did not synchronously unlock and release exactly once");
-    jl::backend::ndk::RgbaMapping empty_mapping;
+    backend::ndk::hardware::RgbaMapping empty_mapping;
     empty_mapping.release();
     empty_mapping.release();
     check(fake.unlock_calls == 1, "empty mapping release reached the native API");
@@ -453,7 +453,7 @@ void explicit_unlock_and_fence_transfer() noexcept {
         "consumed mapping was unlocked twice or leaked its retained reference");
     const int output = descriptor();
     {
-        auto fence = jl::backend::ndk::SyncFence::adopt(output);
+        auto fence = backend::ndk::hardware::SyncFence::adopt(output);
         auto raw = fence.detach();
         raw.release();
         raw.release();
@@ -464,7 +464,7 @@ void explicit_unlock_and_fence_transfer() noexcept {
 void errors_release_resources() noexcept {
     reset();
     fake.allocate_error = -ENOMEM;
-    auto allocation = jl::backend::ndk::HardwareBuffer::allocate(rgba_description());
+    auto allocation = backend::ndk::hardware::HardwareBuffer::allocate(rgba_description());
     check(!allocation && allocation.error().native_code == -ENOMEM, "allocation error lost native status");
     fake.allocate_error = 0;
     {
@@ -502,7 +502,7 @@ void format_and_usage_validation() noexcept {
         check(!buffer->lock_rgba8888(AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN), "read-only writable map accepted");
         buffer->native_handle()->description.layers = 2;
         auto layered = buffer->lock_rgba8888(AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN);
-        check(!layered && layered.error().code == jl::backend::ndk::ErrorCode::not_supported(),
+        check(!layered && layered.error().code == backend::ndk::hardware::ErrorCode::not_supported(),
             "multiple layers were treated as a flat image");
         buffer->native_handle()->description.layers = 1;
         buffer->native_handle()->description.format = 0x21;
@@ -514,13 +514,13 @@ void format_and_usage_validation() noexcept {
         check(!buffer->lock_rgba8888(AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN), "too-small stride accepted");
     }
     check(fake.lock_calls == 0, "invalid formats reached native lock");
-    jl::backend::ndk::HardwareBuffer empty;
+    backend::ndk::hardware::HardwareBuffer empty;
     check(!empty.description() && !empty.lock_rgba8888(AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN),
         "empty view allowed buffer access");
     empty.release();
 }
 
-jl::owned<jl::backend::ndk::HardwareBuffer>* reentrant_destination = nullptr;
+core::owned<backend::ndk::hardware::HardwareBuffer>* reentrant_destination = nullptr;
 AHardwareBuffer* reentrant_source = nullptr;
 
 void observe_copy_cleanup(AHardwareBuffer* previous) noexcept {
@@ -585,8 +585,8 @@ void owning_copy_and_assignment() noexcept {
     const int old_fd = descriptor();
     const int new_fd = descriptor();
     {
-        auto left = jl::backend::ndk::SyncFence::adopt(old_fd);
-        auto right = jl::backend::ndk::SyncFence::adopt(new_fd);
+        auto left = backend::ndk::hardware::SyncFence::adopt(old_fd);
+        auto right = backend::ndk::hardware::SyncFence::adopt(new_fd);
         left = std::move(right);
         check(is_closed(old_fd) && !is_closed(new_fd) && !right->has_fence(),
             "fence owner move-assignment did not transfer ownership");
@@ -702,9 +702,9 @@ void frontend_fences_and_errors() noexcept {
 
 void exported_value_types() noexcept {
     using Provider = metadata_backend::Provider;
-    using Code = jl::graphics::HardwareBufferErrorCode<Provider>;
-    using Usage = jl::graphics::HardwareBufferUsage<Provider>;
-    using Flag = jl::graphics::HardwareBufferUsageFlag<Provider>;
+    using Code = sdk::hardware::HardwareBufferErrorCode<Provider>;
+    using Usage = sdk::hardware::HardwareBufferUsage<Provider>;
+    using Flag = sdk::hardware::HardwareBufferUsageFlag<Provider>;
     const auto before = metadata_backend::code_factory_calls;
     constexpr auto factory = &Code::permission_denied;
     const auto value = factory();
@@ -724,14 +724,14 @@ void exported_value_types() noexcept {
 void composite_backend_views() noexcept {
     using Provider = metadata_backend::Provider;
     using Buffer = metadata_backend::FrontBuffer;
-    using Flag = jl::graphics::HardwareBufferUsageFlag<Provider>;
+    using Flag = sdk::hardware::HardwareBufferUsageFlag<Provider>;
     auto& counts = metadata_backend::counts;
     check(counts.live_storage == 0, "fixture retained prior storage");
     counts = {};
     {
-        const jl::graphics::HardwareBufferDescription<Provider> description{
+        const sdk::hardware::HardwareBufferDescription<Provider> description{
             .width = 3, .height = 2, .layers = 1,
-            .format = jl::graphics::HardwareBufferFormat<Provider>::rgba8_unorm(),
+            .format = sdk::hardware::HardwareBufferFormat<Provider>::rgba8_unorm(),
             .usage = {Flag::cpu_write()}, .stride_pixels = 0};
         auto allocation = Buffer::allocate(description);
         check(allocation.has_value(), "composite backend allocation failed");

@@ -1,4 +1,4 @@
-#include "runtime/client_transaction.h"
+#include "backend/android17/app/runtime/client_transaction.hpp"
 #include "native_parcel_fixture.h"
 
 #include <cstdio>
@@ -305,7 +305,7 @@ Fixture MakeBindFixture(int32_t entry, bool metadata, std::initializer_list<Serv
 }
 
 void CheckFailure(Fixture& fixture, AIBinder& binder, const char* description) {
-  const auto result = execapp::decodeBindApplicationServices(&fixture.parcel);
+  const auto result = backend::android17::app::detail::decodeBindApplicationServices(&fixture.parcel);
   Check(!result.prefix_complete, description);
   Check(!result.error.empty(), "failure has a diagnostic");
   Check(result.services.empty(), "failed bind publishes no partial service map");
@@ -315,11 +315,11 @@ void CheckFailure(Fixture& fixture, AIBinder& binder, const char* description) {
 
 void TestAdaptiveReaders(AIBinder& window) {
   std::string error;
-  Check(execapp::InstallNativeParcelLayouts(TestNativeParcelLayouts(), &error),
+  Check(backend::android17::os::detail::InstallNativeParcelLayouts(TestNativeParcelLayouts(), &error),
         "install synthetic programs after all pinned-reader tests");
   auto fixture = MakeBindFixture(20, false, {{"window", &window}, {"optional", nullptr}}, true);
   {
-    const auto result = execapp::decodeBindApplicationServices(&fixture.parcel);
+    const auto result = backend::android17::app::detail::decodeBindApplicationServices(&fixture.parcel);
     if (!result.prefix_complete) std::fprintf(stderr, "adaptive fixture: %s\n", result.error.c_str());
     Check(result.prefix_complete && result.error.empty(), "installed programs decode a different field layout");
     Check(result.services.size() == 2 && result.services.count("window") == 1 &&
@@ -333,7 +333,7 @@ void TestAdaptiveReaders(AIBinder& window) {
   Check(window.references == 1, "adaptive result releases its owned Binder");
   auto bad_length = MakeBindFixture(20, false, {{"window", &window}}, true);
   bad_length.patch("app.syntheticName", INT32_MAX);
-  const auto failed = execapp::decodeBindApplicationServices(&bad_length.parcel);
+  const auto failed = backend::android17::app::detail::decodeBindApplicationServices(&bad_length.parcel);
   Check(!failed.prefix_complete && failed.services.empty(), "adaptive invalid length publishes no services");
   Check(Contains(failed.error, "ApplicationInfo.syntheticName") &&
             Contains(failed.error, "invalid string length 2147483647") &&
@@ -354,21 +354,21 @@ void TestAdaptiveReaders(AIBinder& window) {
 
   Writer valid_config(8);
   WriteSyntheticConfiguration(valid_config);
-  execapp::ParcelReader config_reader(&valid_config.fixture.parcel);
-  execapp::WireRect bounds;
-  execapp::skipConfiguration(config_reader, &bounds);
+  backend::android17::os::detail::ParcelReader config_reader(&valid_config.fixture.parcel);
+  backend::android17::os::detail::WireRect bounds;
+  backend::android17::app::detail::skipConfiguration(config_reader, &bounds);
   Check(bounds.left == 11 && bounds.top == 22 && bounds.right == 111 && bounds.bottom == 222,
         "Configuration native reader publishes typed window bounds after full success");
   Check(config_reader.position() == valid_config.position(), "Configuration native reader consumes its exact body");
   Writer failed_config(8);
   WriteSyntheticConfiguration(failed_config);
   failed_config.fixture.patch("config.syntheticEnabled", 2);
-  execapp::ParcelReader failed_reader(&failed_config.fixture.parcel);
+  backend::android17::os::detail::ParcelReader failed_reader(&failed_config.fixture.parcel);
   bounds = {1, 2, 3, 4};
   bool threw = false;
   try {
-    execapp::skipConfiguration(failed_reader, &bounds);
-  } catch (const execapp::WireError&) {
+    backend::android17::app::detail::skipConfiguration(failed_reader, &bounds);
+  } catch (const backend::android17::os::detail::WireError&) {
     threw = true;
   }
   Check(threw, "Configuration rejects a malformed tail after consuming its bounds");
@@ -395,16 +395,16 @@ void TestStartTransaction() {
   for (const bool followed_by_stop : {false, true}) {
     auto fixture = MakeStartFixture(&activity, followed_by_stop);
     {
-      const auto result = execapp::decodeClientTransaction(&fixture.parcel);
+      const auto result = backend::android17::app::detail::decodeClientTransaction(&fixture.parcel);
       Check(result.complete && result.error.empty(), "pinned StartActivityItem layout is decoded");
       Check(result.events.size() == (followed_by_stop ? 2u : 1u), "start consumes exactly its own payload");
       if (!result.events.empty()) {
-        Check(result.events[0].kind == execapp::ClientEventKind::Start &&
+        Check(result.events[0].kind == backend::android17::app::detail::ClientEventKind::Start &&
                   result.events[0].token.get() == &activity && result.events[0].payload_complete,
               "start publishes a complete event with its actual activity token");
       }
       if (followed_by_stop && result.events.size() == 2) {
-        Check(result.events[1].kind == execapp::ClientEventKind::Stop,
+        Check(result.events[1].kind == backend::android17::app::detail::ClientEventKind::Stop,
               "start preserves the boundary of the following stop item");
       }
       Check(result.consumed_bytes == static_cast<int32_t>(fixture.parcel.bytes.size()) - fixture.entry,
@@ -415,7 +415,7 @@ void TestStartTransaction() {
   }
   auto check_failure = [&](Fixture& fixture, const char* diagnostic, const char* description) {
     {
-      const auto result = execapp::decodeClientTransaction(&fixture.parcel);
+      const auto result = backend::android17::app::detail::decodeClientTransaction(&fixture.parcel);
       Check(!result.complete && Contains(result.error, diagnostic), description);
       Check(fixture.parcel.position == fixture.entry, "failed start decoding restores caller position");
     }
@@ -438,7 +438,7 @@ void TestStartTransaction() {
 }  // namespace
 
 int main() {
-  using execapp::decodeBindApplicationServices;
+  using backend::android17::app::detail::decodeBindApplicationServices;
   AIBinder window{7, 1};
   for (const bool metadata : {false, true}) {
     auto fixture = MakeBindFixture(16, metadata, {{"window", &window}, {"optional", nullptr}});

@@ -1,5 +1,5 @@
-#include "bootstrap/parcel_compiler.h"
-#include "common/parcel_memory_reader.h"
+#include "backend/android17/os/bootstrap/parcel/parcel_compiler.hpp"
+#include "backend/android17/os/parcel/readers/parcel_memory_reader.hpp"
 
 #include <cstdio>
 #include <initializer_list>
@@ -10,7 +10,7 @@
 #include <vector>
 
 namespace {
-using namespace execapp;
+using namespace backend::android17::os::detail;
 int checks = 0;
 int failures = 0;
 

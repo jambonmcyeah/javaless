@@ -1,0 +1,44 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_python//python:defs.bzl", "py_test")
+load("//build_defs:android_sdk.bzl", "cpp_aidl")
+
+package(default_visibility = ["//visibility:public"])
+
+_ROOT = "src/backend/android17/os/protocol/binder_services/aidl"
+_INPUTS = glob(["aidl/android/os/*.aidl"])
+_GENERATED = [":cpp_" + source.rsplit("/", 1)[1][:-len(".aidl")] for source in _INPUTS]
+
+[cpp_aidl(
+    name = "cpp_" + source.rsplit("/", 1)[1][:-len(".aidl")],
+    src = source,
+    imports = _INPUTS,
+    import_root = _ROOT,
+    interface = source.rsplit("/", 1)[1].startswith("I"),
+    min_sdk_version = 37,
+) for source in _INPUTS]
+
+# SDK-generated C++ service bindings belong to this Android-version backend.
+# The portable Binder core and its host tests do not depend on the SDK.
+cc_library(
+    name = "cpp_bindings",
+    srcs = _GENERATED,
+    deps = _GENERATED + [
+        "//third_party/aosp_binder:binder_kernel",
+        "@android17_toolchain//:aidl_cpp_headers",
+    ],
+    copts = ["-std=c++23", "-fvisibility=hidden", "-fvisibility-inlines-hidden"],
+    target_compatible_with = ["@platforms//os:android"],
+    linkstatic = True,
+)
+
+filegroup(
+    name = "source_files",
+    srcs = _INPUTS + ["BUILD.bazel", "UPSTREAM.json", "README.md", "verify_sources.py"],
+)
+
+py_test(
+    name = "source_integrity_test",
+    srcs = ["verify_sources.py"],
+    main = "verify_sources.py",
+    data = [":source_files"],
+)

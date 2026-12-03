@@ -1,6 +1,6 @@
 #include "jni_backend.hpp"
 
-#include <javaless/app/activity_session.hpp>
+#include <sdk/app/activity_session.hpp>
 
 #include <array>
 #include <cstdio>
@@ -12,7 +12,7 @@
 
 namespace {
 
-namespace reference = jl::testing::jni;
+namespace reference = testing::jni;
 int checks = 0;
 int failures = 0;
 
@@ -88,22 +88,22 @@ template<class T>
     return error && error->operation == operation;
 }
 
-class FrontendProbe final : public jl::app::Activity {
+class FrontendProbe final : public sdk::app::Activity {
 public:
-    [[nodiscard]] jl::Status on_create(jl::content::Context& context) noexcept override {
+    [[nodiscard]] core::Status on_create(sdk::content::Context& context) noexcept override {
         received_context = &context;
         package = context.package_name();
         size = context.window().extent();
         return context.window().redraw();
     }
-    jl::content::Context* received_context = nullptr;
+    sdk::content::Context* received_context = nullptr;
     std::string_view package;
-    jl::graphics::Extent size{};
+    sdk::graphics::Extent size{};
 };
 
 void exercise(JNIEnv& environment) noexcept {
     using reference::Backend;
-    using jl::graphics::Extent;
+    using sdk::graphics::Extent;
     static_assert(noexcept(Backend::create(nullptr, nullptr)));
     static_assert(noexcept(std::declval<Backend&>().finish()));
     static_assert(noexcept(std::declval<Backend&>().refresh_window()));
@@ -148,7 +148,7 @@ void exercise(JNIEnv& environment) noexcept {
         auto result = Backend::create(&environment, activity);
         require(result.has_value(), "valid JNI backend");
         auto backend = std::move(*result);
-        jl::content::Context& frontend = *backend;
+        sdk::content::Context& frontend = *backend;
         auto& frontend_window = frontend.window();
         check(frontend.package_name() == "org.javaless.jnifixture", "package comes from Activity.getPackageName");
         check(frontend_window.extent() == Extent{640, 480}, "initial extent comes from Java View getters");
@@ -163,14 +163,14 @@ void exercise(JNIEnv& environment) noexcept {
         check(frontend.finish().has_value() && integer(environment, activity, "finishCalls") == 1,
               "shared Context finish really invokes Activity.finish");
         bool capabilities_empty = true;
-        for (int index = 0; index < static_cast<int>(jl::os::Capability::count); ++index) {
+        for (int index = 0; index < static_cast<int>(sdk::os::Capability::count); ++index) {
             capabilities_empty = capabilities_empty && !frontend.capabilities().supports(
-                static_cast<jl::os::Capability>(index));
+                static_cast<sdk::os::Capability>(index));
         }
         check(capabilities_empty, "partial facade does not advertise renderer, lifecycle, input or services");
 
         FrontendProbe probe;
-        jl::app::ActivitySession session(probe, frontend);
+        sdk::app::ActivitySession session(probe, frontend);
         check(session.create().has_value() && probe.received_context == &frontend &&
                   probe.package == frontend.package_name() && probe.size == Extent{640, 480},
               "unchanged portable ActivitySession can deliver the JNI Context to a frontend");
@@ -216,7 +216,7 @@ void exercise(JNIEnv& environment) noexcept {
         set_boolean(environment, view, "throwInvalidate", true);
         check(java_failure(backend->request_redraw(), "View.invalidate"), "detailed redraw preserves its Java error alternative");
         const auto redraw = frontend_window.redraw();
-        check(!redraw && redraw.error().code == jl::ErrorCode::platform_error &&
+        check(!redraw && redraw.error().code == core::ErrorCode::platform_error &&
                   redraw.error().message.find("View.invalidate") != std::string::npos,
               "shared Window maps a Java failure into its existing Status contract");
         check(!environment.ExceptionCheck(), "failed redraw does not leave a pending Java exception");
@@ -225,7 +225,7 @@ void exercise(JNIEnv& environment) noexcept {
         set_boolean(environment, activity, "throwFinish", true);
         check(java_failure(backend->request_finish(), "Activity.finish"), "detailed finish preserves its Java error alternative");
         const auto finish = frontend.finish();
-        check(!finish && finish.error().code == jl::ErrorCode::platform_error,
+        check(!finish && finish.error().code == core::ErrorCode::platform_error,
               "shared Context reports failed Java finish");
         set_boolean(environment, activity, "throwFinish", false);
 

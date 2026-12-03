@@ -1,6 +1,6 @@
 # Host NDK Parcel adapter backed by AOSP
 
-This test adapter lets the shared `jl::backend::ndk` Parcel wrapper call the NDK C
+This test adapter lets the shared `backend::ndk::os::Parcel` wrapper call the NDK C
 API on a host while using the repository's genuine, pinned `android::Parcel`
 implementation for storage and serialization. It is separate from the older
 `tests/ndk_stub` fixtures. It must be linked only into the dedicated host tests.
@@ -12,13 +12,16 @@ replacement for `libbinder_ndk`.
 
 ## Selected upstream behavior
 
-The implementation selects the scalar, string, cursor, ownership, and
+The implementation selects the scalar, string, numeric/byte array, string-array
+writer, cursor, ownership, and
 object-free marshal/unmarshal glue from Android 17's NDK Binder implementation,
 revision `ae266dcb706d083868578cfedce381ef44488a07`. `UPSTREAM.json` records the
 source URLs, full upstream file hashes, selected functions, and adaptations.
 Copyright notices and the Apache 2.0 license are retained.
 
-Numeric reads and writes delegate to `android::Parcel`. String glue uses its
+Numeric reads and writes delegate to `android::Parcel`. The contiguous array
+helpers retain the pinned NDK length validation, allocator ordering, and
+`readInplace`/`writeInplace` behavior. String glue uses its
 UTF-16 storage plus the original AOSP Unicode conversion functions. No test
 fixture reimplements scalar packing, string encoding, or Parcel alignment.
 The adapted glue omits warning logs, adds `noexcept`, and counts live host
@@ -34,6 +37,9 @@ account for:
 - NDK `readString` offers a null value to its allocator whenever the underlying
   `readString16Inplace` returns null, including malformed input. A wrapper that
   distinguishes malformed data from a null string must validate the input.
+- Numeric array allocation happens before the native payload-size/read check.
+  The shared reader preflights the complete padded extent against its own bound
+  before asking the allocator to construct the result.
 - NDK `unmarshal` writes through `writeInplace`, pads to a four-byte boundary,
   and leaves the cursor after that write. It does not reset the reader to zero.
 - NDK `marshal` checks the actual internal buffer length, not the potentially

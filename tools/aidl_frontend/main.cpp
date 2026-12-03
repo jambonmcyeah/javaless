@@ -29,7 +29,7 @@ int main(int argc, char** argv) noexcept {
         }
     }
 
-    const auto schema = jl::tools::aidl::load_schema(inputs, includes);
+    const auto schema = tools::aidl::load_schema(inputs, includes);
     if (!schema) {
         std::fprintf(stderr, "schema_inspect: %s: %s\n",
                      schema.error().input.c_str(), schema.error().message.c_str());

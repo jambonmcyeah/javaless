@@ -1,4 +1,4 @@
-#include "javaless/aosp_dex.h"
+#include "aosp_dex/memory_loader.hpp"
 
 #include <algorithm>
 #include <array>
@@ -72,7 +72,7 @@ void refresh_checksum(Bytes& bytes, std::size_t offset = 0) {
 
 bool reject_incomplete_image(std::shared_ptr<const Bytes> bytes, const std::string& name,
                              const std::string& expected) {
-  auto result = jl::aosp_dex::open_memory(std::move(bytes), name);
+  auto result = aosp_dex::open_memory(std::move(bytes), name);
   return require(!result && result.error().find(expected) != std::string::npos,
                  name + " did not fail its exact image framing check");
 }
@@ -82,7 +82,7 @@ bool reject_incomplete_image(std::shared_ptr<const Bytes> bytes, const std::stri
 int main() {
   bool ok = true;
   for (const unsigned version : {35u, 37u, 38u, 39u, 40u, 41u}) {
-    auto result = jl::aosp_dex::open_memory(empty_dex(version), "empty.dex");
+    auto result = aosp_dex::open_memory(empty_dex(version), "empty.dex");
     ok &= require(result.has_value(), result ? "" : result.error());
     if (result) {
       ok &= require(result->size() == 1 && result->front()->GetDexVersion() == version &&
@@ -93,7 +93,7 @@ int main() {
 
   auto bytes = empty_dex(41, 2);
   std::weak_ptr<const Bytes> lifetime = bytes;
-  auto multiple = jl::aosp_dex::open_memory(bytes, "container.dex");
+  auto multiple = aosp_dex::open_memory(bytes, "container.dex");
   bytes.reset();
   ok &= require(multiple && multiple->size() == 2, multiple ? "041 entry count" : multiple.error());
   ok &= require(!lifetime.expired(), "returned DEX files did not retain their byte owner");
@@ -145,7 +145,7 @@ int main() {
 
   auto bad_checksum = empty_dex(35);
   bad_checksum->back() ^= 1;
-  auto rejected = jl::aosp_dex::open_memory(bad_checksum, "bad-checksum.dex");
+  auto rejected = aosp_dex::open_memory(bad_checksum, "bad-checksum.dex");
   ok &= require(!rejected && rejected.error().find("checksum") != std::string::npos,
                 "a bad checksum was not rejected by ART");
 
@@ -153,7 +153,7 @@ int main() {
   auto* map_header = reinterpret_cast<art::DexFile::Header*>(bad_map->data());
   map_header->map_off_ = std::numeric_limits<std::uint32_t>::max();
   map_header->checksum_ = art::DexFile::CalculateChecksum(bad_map->data(), bad_map->size());
-  ok &= require(!jl::aosp_dex::open_memory(bad_map, "bad-map.dex"),
+  ok &= require(!aosp_dex::open_memory(bad_map, "bad-map.dex"),
                 "an out-of-range DEX map was accepted");
 
   auto bad_container = empty_dex(41, 2);
@@ -161,11 +161,11 @@ int main() {
       bad_container->data())->file_size_;
   auto* second = reinterpret_cast<art::DexFile::HeaderV41*>(bad_container->data() + first_size);
   second->header_offset_ = std::numeric_limits<std::uint32_t>::max();
-  ok &= require(!jl::aosp_dex::open_memory(bad_container, "bad-container.dex"),
+  ok &= require(!aosp_dex::open_memory(bad_container, "bad-container.dex"),
                 "an invalid second DEX container origin was accepted");
 
-  ok &= require(!jl::aosp_dex::open_memory(nullptr, "null.dex"), "null input accepted");
-  ok &= require(!jl::aosp_dex::open_memory(std::make_shared<Bytes>(7), "short.dex"),
+  ok &= require(!aosp_dex::open_memory(nullptr, "null.dex"), "null input accepted");
+  ok &= require(!aosp_dex::open_memory(std::make_shared<Bytes>(7), "short.dex"),
                 "truncated input accepted");
 
   const std::array<std::uint16_t, 2> bytecode = {0x0313, 0xfffe};  // const/16 v3, #-2

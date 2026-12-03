@@ -1,4 +1,4 @@
-#include <javaless/core/owned.hpp>
+#include <core/owned.hpp>
 
 #include <array>
 #include <cstdio>
@@ -45,16 +45,16 @@ public:
     }
 
     // This declaration must remain valid before UniqueView is complete.
-    [[nodiscard]] static std::expected<jl::owned<UniqueView>, int>
+    [[nodiscard]] static std::expected<core::owned<UniqueView>, int>
     acquire(Resource* resource) noexcept;
 
 private:
     Resource* resource_{};
 };
 
-std::expected<jl::owned<UniqueView>, int> UniqueView::acquire(Resource* resource) noexcept {
+std::expected<core::owned<UniqueView>, int> UniqueView::acquire(Resource* resource) noexcept {
     if (!resource) return std::unexpected(1);
-    return jl::owned<UniqueView>::adopt(UniqueView(resource));
+    return core::owned<UniqueView>::adopt(UniqueView(resource));
 }
 
 class SharedView {
@@ -166,51 +166,51 @@ concept CanArrow = requires(T&& value) { std::forward<T>(value).operator->(); };
 template<class T>
 concept CanReleaseThroughArrow = requires(T& value) { value->release(); };
 
-static_assert(jl::Reference<UniqueView> && jl::Reference<SharedView>);
-static_assert(jl::Reference<WideView> && jl::Reference<AddressView>);
-static_assert(!jl::Reference<NoRelease> && !jl::Reference<InvalidRelease>);
-static_assert(!jl::Reference<NontrivialDestructor> && !jl::Reference<NontrivialCopy>);
-static_assert(!jl::Reference<Incomplete> && !jl::Reference<int>);
-static_assert(!jl::Reference<const UniqueView> && !jl::Reference<UniqueView&>);
-static_assert(!jl::Reference<volatile UniqueView>);
-static_assert(!jl::Reference<jl::owned<UniqueView>>);
+static_assert(core::Reference<UniqueView> && core::Reference<SharedView>);
+static_assert(core::Reference<WideView> && core::Reference<AddressView>);
+static_assert(!core::Reference<NoRelease> && !core::Reference<InvalidRelease>);
+static_assert(!core::Reference<NontrivialDestructor> && !core::Reference<NontrivialCopy>);
+static_assert(!core::Reference<Incomplete> && !core::Reference<int>);
+static_assert(!core::Reference<const UniqueView> && !core::Reference<UniqueView&>);
+static_assert(!core::Reference<volatile UniqueView>);
+static_assert(!core::Reference<core::owned<UniqueView>>);
 
-static_assert(!std::is_constructible_v<jl::owned<UniqueView>, UniqueView>);
-static_assert(!std::is_copy_constructible_v<jl::owned<UniqueView>>);
-static_assert(!std::is_copy_assignable_v<jl::owned<UniqueView>>);
-static_assert(std::is_nothrow_move_constructible_v<jl::owned<UniqueView>>);
-static_assert(std::is_nothrow_move_assignable_v<jl::owned<UniqueView>>);
-static_assert(std::is_nothrow_destructible_v<jl::owned<UniqueView>>);
-static_assert(std::is_nothrow_copy_constructible_v<jl::owned<SharedView>>);
-static_assert(std::is_nothrow_copy_assignable_v<jl::owned<SharedView>>);
-static_assert(std::is_copy_constructible_v<jl::owned<CopyOnlyView>>);
-static_assert(!std::is_copy_assignable_v<jl::owned<CopyOnlyView>>);
-static_assert(!std::is_copy_constructible_v<jl::owned<AssignOnlyView>>);
-static_assert(std::is_copy_assignable_v<jl::owned<AssignOnlyView>>);
-static_assert(!std::is_copy_constructible_v<jl::owned<ThrowingHooksView>>);
-static_assert(!std::is_copy_assignable_v<jl::owned<ThrowingHooksView>>);
-static_assert(!std::is_copy_constructible_v<jl::owned<FallibleHooksView>>);
-static_assert(!std::is_copy_assignable_v<jl::owned<FallibleHooksView>>);
+static_assert(!std::is_constructible_v<core::owned<UniqueView>, UniqueView>);
+static_assert(!std::is_copy_constructible_v<core::owned<UniqueView>>);
+static_assert(!std::is_copy_assignable_v<core::owned<UniqueView>>);
+static_assert(std::is_nothrow_move_constructible_v<core::owned<UniqueView>>);
+static_assert(std::is_nothrow_move_assignable_v<core::owned<UniqueView>>);
+static_assert(std::is_nothrow_destructible_v<core::owned<UniqueView>>);
+static_assert(std::is_nothrow_copy_constructible_v<core::owned<SharedView>>);
+static_assert(std::is_nothrow_copy_assignable_v<core::owned<SharedView>>);
+static_assert(std::is_copy_constructible_v<core::owned<CopyOnlyView>>);
+static_assert(!std::is_copy_assignable_v<core::owned<CopyOnlyView>>);
+static_assert(!std::is_copy_constructible_v<core::owned<AssignOnlyView>>);
+static_assert(std::is_copy_assignable_v<core::owned<AssignOnlyView>>);
+static_assert(!std::is_copy_constructible_v<core::owned<ThrowingHooksView>>);
+static_assert(!std::is_copy_assignable_v<core::owned<ThrowingHooksView>>);
+static_assert(!std::is_copy_constructible_v<core::owned<FallibleHooksView>>);
+static_assert(!std::is_copy_assignable_v<core::owned<FallibleHooksView>>);
 
-static_assert(CanGet<jl::owned<UniqueView>&> && CanGet<const jl::owned<UniqueView>&>);
-static_assert(!CanGet<jl::owned<UniqueView>> && !CanGet<const jl::owned<UniqueView>>);
-static_assert(CanArrow<jl::owned<UniqueView>&> && CanArrow<const jl::owned<UniqueView>&>);
-static_assert(!CanArrow<jl::owned<UniqueView>> && !CanArrow<const jl::owned<UniqueView>>);
-static_assert(!CanReleaseThroughArrow<jl::owned<UniqueView>>);
-static_assert(std::is_convertible_v<jl::owned<UniqueView>&, UniqueView>);
-static_assert(std::is_convertible_v<const jl::owned<UniqueView>&, UniqueView>);
-static_assert(!std::is_convertible_v<jl::owned<UniqueView>, UniqueView>);
-static_assert(!std::is_convertible_v<const jl::owned<UniqueView>, UniqueView>);
-static_assert(std::same_as<decltype(std::declval<jl::owned<UniqueView>&>().operator->()), const UniqueView*>);
+static_assert(CanGet<core::owned<UniqueView>&> && CanGet<const core::owned<UniqueView>&>);
+static_assert(!CanGet<core::owned<UniqueView>> && !CanGet<const core::owned<UniqueView>>);
+static_assert(CanArrow<core::owned<UniqueView>&> && CanArrow<const core::owned<UniqueView>&>);
+static_assert(!CanArrow<core::owned<UniqueView>> && !CanArrow<const core::owned<UniqueView>>);
+static_assert(!CanReleaseThroughArrow<core::owned<UniqueView>>);
+static_assert(std::is_convertible_v<core::owned<UniqueView>&, UniqueView>);
+static_assert(std::is_convertible_v<const core::owned<UniqueView>&, UniqueView>);
+static_assert(!std::is_convertible_v<core::owned<UniqueView>, UniqueView>);
+static_assert(!std::is_convertible_v<const core::owned<UniqueView>, UniqueView>);
+static_assert(std::same_as<decltype(std::declval<core::owned<UniqueView>&>().operator->()), const UniqueView*>);
 
-static_assert(sizeof(jl::owned<UniqueView>) == sizeof(UniqueView));
-static_assert(alignof(jl::owned<UniqueView>) == alignof(UniqueView));
-static_assert(sizeof(jl::owned<WideView>) == sizeof(WideView));
-static_assert(alignof(jl::owned<WideView>) == alignof(WideView));
-static_assert(sizeof(jl::owned<ConstexprView>) == sizeof(int));
+static_assert(sizeof(core::owned<UniqueView>) == sizeof(UniqueView));
+static_assert(alignof(core::owned<UniqueView>) == alignof(UniqueView));
+static_assert(sizeof(core::owned<WideView>) == sizeof(WideView));
+static_assert(alignof(core::owned<WideView>) == alignof(WideView));
+static_assert(sizeof(core::owned<ConstexprView>) == sizeof(int));
 
 [[nodiscard]] constexpr bool constant_evaluation() noexcept {
-    auto first = jl::owned<ConstexprView>::adopt({42});
+    auto first = core::owned<ConstexprView>::adopt({42});
     auto second = std::move(first);
     auto detached = second.detach();
     bool valid = first.get().identity == 0 && second.get().identity == 0 && detached.identity == 42;
@@ -224,12 +224,12 @@ void test_unique_ownership() noexcept {
     Resource first{11};
     Resource second{22};
     {
-        jl::owned<UniqueView> empty;
+        core::owned<UniqueView> empty;
         expect(empty.get().identity() == nullptr, "default owner is empty");
         empty.reset();
         expect(empty.get().identity() == nullptr, "empty reset is safe");
 
-        auto owner = jl::owned<UniqueView>::adopt(UniqueView(&first));
+        auto owner = core::owned<UniqueView>::adopt(UniqueView(&first));
         expect(owner->identity() == &first, "adopt stores identity");
         expect(first.retains == 0 && first.releases == 0, "adopt does not acquire or release");
         UniqueView borrowed = owner;
@@ -244,7 +244,7 @@ void test_unique_ownership() noexcept {
         expect(moved.get().identity() == &first, "move constructor transfers identity");
         expect(first.releases == 0 && first.retains == 0, "move constructor does not touch resource");
 
-        auto replacement = jl::owned<UniqueView>::adopt(UniqueView(&second));
+        auto replacement = core::owned<UniqueView>::adopt(UniqueView(&second));
         replacement = std::move(moved);
         expect(second.releases == 1 && second.owners == 0, "move assignment releases previous resource");
         expect(moved.get().identity() == nullptr, "move assignment empties source");
@@ -256,7 +256,7 @@ void test_unique_ownership() noexcept {
         UniqueView detached = replacement.detach();
         expect(replacement.get().identity() == nullptr, "detach empties owner");
         expect(detached.identity() == &first && first.releases == 0, "detach transfers without cleanup");
-        empty = jl::owned<UniqueView>::adopt(detached);
+        empty = core::owned<UniqueView>::adopt(detached);
         expect(empty.get().identity() == &first, "detached ownership can be explicitly adopted");
     }
     expect(first.releases == 1 && first.owners == 0, "sole live owner releases once at destruction");
@@ -265,8 +265,8 @@ void test_unique_ownership() noexcept {
 
     Resource third{33};
     {
-        auto owner = jl::owned<UniqueView>::adopt(UniqueView(&third));
-        jl::owned<UniqueView> empty;
+        auto owner = core::owned<UniqueView>::adopt(UniqueView(&third));
+        core::owned<UniqueView> empty;
         owner = std::move(empty);
         expect(owner.get().identity() == nullptr, "moving empty value replaces destination with empty");
         expect(third.releases == 1, "moving empty value still releases destination");
@@ -280,7 +280,7 @@ void test_shared_ownership() noexcept {
     SharedView::copy_calls = SharedView::copy_assign_calls = 0;
     SharedView::nonempty_copy_destinations = 0;
     {
-        const auto source = jl::owned<SharedView>::adopt(SharedView(&first));
+        const auto source = core::owned<SharedView>::adopt(SharedView(&first));
         auto copy = source;
         expect(SharedView::copy_calls == 1, "copy constructor invokes copy hook once");
         expect(SharedView::nonempty_copy_destinations == 0, "copy hook starts with empty destination");
@@ -290,7 +290,7 @@ void test_shared_ownership() noexcept {
         SharedView borrowed_copy = borrowed;
         expect(borrowed_copy.identity() == &first && first.retains == 1, "shared view copy still does not retain");
 
-        auto destination = jl::owned<SharedView>::adopt(SharedView(&second));
+        auto destination = core::owned<SharedView>::adopt(SharedView(&second));
         destination = source;
         expect(SharedView::copy_assign_calls == 1, "copy assignment invokes copy_assign hook once");
         expect(second.releases == 1 && second.owners == 0, "copy_assign hook releases old destination");
@@ -316,17 +316,17 @@ void test_shared_ownership() noexcept {
     expect(first.owners == 0 && first.releases == 4, "shared owners release every acquired reference exactly once");
     expect(first.invalid_releases == 0 && second.invalid_releases == 0, "shared ownership stays balanced");
 
-    jl::owned<SharedView> empty;
+    core::owned<SharedView> empty;
     auto empty_copy = empty;
     expect(empty_copy.get().identity() == nullptr, "copy hook accepts empty source");
     empty_copy = empty;
     expect(empty_copy.get().identity() == nullptr, "copy_assign hook accepts empty destination and source");
 
-    auto only_copy = jl::owned<CopyOnlyView>::adopt({7});
+    auto only_copy = core::owned<CopyOnlyView>::adopt({7});
     auto copied = only_copy;
     expect(copied.get().identity == 7, "copy hook alone enables construction");
-    auto only_assign = jl::owned<AssignOnlyView>::adopt({8});
-    jl::owned<AssignOnlyView> assigned;
+    auto only_assign = core::owned<AssignOnlyView>::adopt({8});
+    core::owned<AssignOnlyView> assigned;
     assigned = only_assign;
     expect(assigned.get().identity == 8, "copy_assign hook alone enables assignment");
 }
@@ -334,7 +334,7 @@ void test_shared_ownership() noexcept {
 void test_view_shapes_and_factories() noexcept {
     Resource first{66};
     {
-        auto wide = jl::owned<WideView>::adopt({&first, {1, 2, 3}});
+        auto wide = core::owned<WideView>::adopt({&first, {1, 2, 3}});
         auto view = wide.get();
         expect(view.resource == &first && view.metadata[2] == 3, "multi-field view borrows all identity metadata");
         auto moved = std::move(wide);
@@ -346,7 +346,7 @@ void test_view_shapes_and_factories() noexcept {
 
     Resource second{77};
     {
-        auto address = jl::owned<AddressView>::adopt({&second});
+        auto address = core::owned<AddressView>::adopt({&second});
         expect(address.operator->() != nullptr && address->resource == &second,
                "arrow uses actual storage address despite overloaded unary address");
     }
@@ -367,7 +367,7 @@ void test_view_shapes_and_factories() noexcept {
 
 void test_reset_publishes_empty() noexcept {
     struct Observation {
-        const jl::owned<UniqueView>* owner{};
+        const core::owned<UniqueView>* owner{};
         bool saw_empty{};
         int calls{};
     } observation;
@@ -380,7 +380,7 @@ void test_reset_publishes_empty() noexcept {
         ++state.calls;
     };
     {
-        auto owner = jl::owned<UniqueView>::adopt(UniqueView(&resource));
+        auto owner = core::owned<UniqueView>::adopt(UniqueView(&resource));
         observation.owner = &owner;
         owner.reset();
         expect(observation.saw_empty && observation.calls == 1, "reset publishes empty owner before native cleanup");
@@ -390,8 +390,8 @@ void test_reset_publishes_empty() noexcept {
 
 void test_move_assignment_publishes_replacement() noexcept {
     struct Observation {
-        jl::owned<UniqueView>* destination{};
-        const jl::owned<UniqueView>* source{};
+        core::owned<UniqueView>* destination{};
+        const core::owned<UniqueView>* source{};
         Resource* incoming{};
         bool saw_replacement{};
         bool saw_empty_source{};
@@ -407,8 +407,8 @@ void test_move_assignment_publishes_replacement() noexcept {
         state.destination->reset();
     };
     {
-        auto destination = jl::owned<UniqueView>::adopt(UniqueView(&old_resource));
-        auto source = jl::owned<UniqueView>::adopt(UniqueView(&new_resource));
+        auto destination = core::owned<UniqueView>::adopt(UniqueView(&old_resource));
+        auto source = core::owned<UniqueView>::adopt(UniqueView(&new_resource));
         observation = {&destination, &source, &new_resource};
         destination = std::move(source);
         expect(observation.saw_replacement && observation.saw_empty_source,

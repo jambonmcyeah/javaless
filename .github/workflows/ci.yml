@@ -65,12 +65,15 @@ jobs:
       run: |
         mkdir -p build/ci-host
         bash .github/scripts/bazel-ci.sh test \
-          //:host_tests //:sdk_core_test //:parcel_memory_reader_test //:hardware_buffer_test //:aaudio_test \
+          //:host_tests //:sdk_core_test //:parcel_memory_reader_test //:hardware_buffer_test \
+          //:ndk_parcel_test //:ndk_parcel_arrays_test //:parcel_frontend_test \
+          //:parcel_codec_test //:android17_bundle_codec_test //:aaudio_test \
+          //:backend_contract_test //:backend_composition_test \
           //third_party/aosp_dex:memory_loader_test //third_party/aosp_dex:source_integrity_test \
           //tests/aidl_frontend:frontend_test //third_party/aosp_aidl:source_integrity_test \
           //third_party/aosp_binder:libutils_test //third_party/aosp_binder:source_integrity_test \
           //third_party/android_support:android_base_support_test //third_party/android_support:source_integrity_test \
-          //src/platform/android17/protocol/binder_services:source_integrity_test \
+          //src/backend/android17/os/protocol/binder_services:source_integrity_test \
           --test_output=all \
           --build_event_json_file="$PWD/build/ci-host/bazel-events.json" \
           2>&1 | tee build/ci-host/host-tests.log

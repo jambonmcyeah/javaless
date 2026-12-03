@@ -4,16 +4,27 @@ The hardware-buffer component exposes stable Android NDK allocation, RGBA CPU
 mapping, and sync-fence ownership through a generic frontend. Its three normal
 SDK types are non-owning, trivially copyable views:
 
-- `jl::graphics::HardwareBuffer<T>` identifies a hardware buffer.
-- `jl::graphics::RgbaMapping<T>` identifies a live mapping and its byte span.
-- `jl::graphics::SyncFence<T>` identifies a sync fence.
+- `sdk::hardware::HardwareBuffer<T>` identifies a hardware buffer.
+- `sdk::hardware::RgbaMapping<T>` identifies a live mapping and its byte span.
+- `sdk::hardware::SyncFence<T>` identifies a sync fence.
 
-`T` is the common provider composition, defaulting to `jl::DefaultBackend`.
+`T` is the common provider composition, defaulting to `backend::DefaultBackend`.
 The frontend stores the corresponding backend view by value and uses only its
 checked component contract. Native pointers and file descriptors remain in the
 explicit NDK backend API.
 
+The public headers are `<sdk/hardware/hardware_buffer.hpp>` and
+`<sdk/hardware/hardware_buffer_types.hpp>`. The portable contract is
+`<backend/contracts/hardware/hardware_buffer.hpp>`; its concrete NDK implementation
+is `<backend/ndk/hardware/hardware_buffer.hpp>`. HardwareBuffer follows
+`android.hardware`, while Canvas and geometry APIs remain in `sdk::graphics`.
+
 ## Select a component
+
+Both `backend::ndk::NdkBackend` and `backend::android17::Android17Backend` supply
+the real `backend::ndk::hardware::HardwareBuffer` component. A narrower provider
+may supply just that component, and its selected configuration declares
+`backend::DefaultBackend`.
 
 The example's `backend.hpp` defines one provider with the NDK HardwareBuffer
 component. It omits Context and Parcel. The build selects that
@@ -31,7 +42,7 @@ window or display the buffer. It is not included in the application's APK.
 
 ## Keep ownership explicit
 
-Allocation returns `expected<jl::owned<HardwareBuffer<T>>, Error>`. Check the
+Allocation returns `expected<core::owned<HardwareBuffer<T>>, Error>`. Check the
 result, then move the owner out:
 
 ```cpp
