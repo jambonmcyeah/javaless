@@ -1,13 +1,13 @@
-#include <javaless/app/activity_session.hpp>
+#include <sdk/app/activity_session.hpp>
 
 #include <string>
 #include <utility>
 
-namespace jl::app {
+namespace sdk::app {
 namespace {
 
-[[nodiscard]] std::unexpected<Error> invalid(std::string message) {
-    return std::unexpected(Error{ErrorCode::invalid_state, std::move(message)});
+[[nodiscard]] std::unexpected<core::Error> invalid(std::string message) {
+    return std::unexpected(core::Error{core::ErrorCode::invalid_state, std::move(message)});
 }
 
 class CallbackScope {
@@ -23,7 +23,7 @@ private:
 
 } // namespace
 
-Status ActivitySession::create() {
+core::Status ActivitySession::create() {
     if (active_ || state_ != ActivityState::constructed) {
         return invalid("Activity creation requires a new session without an active callback");
     }
@@ -35,7 +35,7 @@ Status ActivitySession::create() {
     return {};
 }
 
-Status ActivitySession::start_impl() {
+core::Status ActivitySession::start_impl() {
     if (state_ == ActivityState::started) {
         return {};
     }
@@ -49,7 +49,7 @@ Status ActivitySession::start_impl() {
     return {};
 }
 
-Status ActivitySession::start() {
+core::Status ActivitySession::start() {
     if (active_) {
         return invalid("Lifecycle callback re-entry is not allowed");
     }
@@ -57,7 +57,7 @@ Status ActivitySession::start() {
     return start_impl();
 }
 
-Status ActivitySession::resume() {
+core::Status ActivitySession::resume() {
     if (active_) {
         return invalid("Lifecycle callback re-entry is not allowed");
     }
@@ -80,7 +80,7 @@ Status ActivitySession::resume() {
     return {};
 }
 
-Status ActivitySession::pause_impl() {
+core::Status ActivitySession::pause_impl() {
     if (state_ == ActivityState::paused) {
         return {};
     }
@@ -94,7 +94,7 @@ Status ActivitySession::pause_impl() {
     return {};
 }
 
-Status ActivitySession::pause() {
+core::Status ActivitySession::pause() {
     if (active_) {
         return invalid("Lifecycle callback re-entry is not allowed");
     }
@@ -102,7 +102,7 @@ Status ActivitySession::pause() {
     return pause_impl();
 }
 
-Status ActivitySession::stop_impl() {
+core::Status ActivitySession::stop_impl() {
     if (state_ == ActivityState::stopped) {
         return {};
     }
@@ -121,7 +121,7 @@ Status ActivitySession::stop_impl() {
     return {};
 }
 
-Status ActivitySession::stop() {
+core::Status ActivitySession::stop() {
     if (active_) {
         return invalid("Lifecycle callback re-entry is not allowed");
     }
@@ -129,7 +129,7 @@ Status ActivitySession::stop() {
     return stop_impl();
 }
 
-Status ActivitySession::destroy() {
+core::Status ActivitySession::destroy() {
     if (active_) {
         return invalid("Lifecycle callback re-entry is not allowed");
     }
@@ -152,7 +152,7 @@ Status ActivitySession::destroy() {
     return {};
 }
 
-Status ActivitySession::draw(graphics::Canvas& canvas) {
+core::Status ActivitySession::draw(graphics::Canvas& canvas) {
     if (active_ || state_ == ActivityState::constructed || state_ == ActivityState::stopped ||
         state_ == ActivityState::destroyed) {
         return invalid("Drawing requires a visible activity without an active callback");
@@ -161,7 +161,7 @@ Status ActivitySession::draw(graphics::Canvas& canvas) {
     return activity_.on_draw(canvas);
 }
 
-Result<bool> ActivitySession::input(const view::InputEvent& event) {
+core::Result<bool> ActivitySession::input(const view::InputEvent& event) {
     if (active_ || state_ != ActivityState::resumed) {
         return invalid("Input requires a resumed activity without an active callback");
     }
@@ -169,7 +169,7 @@ Result<bool> ActivitySession::input(const view::InputEvent& event) {
     return activity_.on_input(event);
 }
 
-Result<bool> ActivitySession::back() {
+core::Result<bool> ActivitySession::back() {
     if (active_ || state_ != ActivityState::resumed) {
         return invalid("Back requires a resumed activity without an active callback");
     }
@@ -177,4 +177,4 @@ Result<bool> ActivitySession::back() {
     return activity_.on_back();
 }
 
-} // namespace jl::app
+} // namespace sdk::app
