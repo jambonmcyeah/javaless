@@ -1,6 +1,7 @@
 #pragma once
 
 #include <javaless/backend/backend.hpp>
+#include <javaless/backend/parcel_codec.hpp>
 #include <javaless/backend/selected.hpp>
 
 #include <cstddef>
@@ -93,6 +94,23 @@ public:
     [[nodiscard]] [[clang::always_inline]] inline Result<void> write_string(
         std::optional<std::string_view> value, std::size_t maximum_bytes = 1024 * 1024) const noexcept {
         return writer().write_string(value, maximum_bytes);
+    }
+
+    // The provider selects versioned/application codecs. One bounded backend
+    // view spans the entire call; the codec owns its format, limits, and cursor
+    // failure policy. No backend pointer or reader escapes through this API.
+    template<class Value>
+        requires backend::ParcelReadable<T, Value>
+    [[nodiscard, clang::always_inline]] inline auto read() const noexcept {
+        auto input = reader();
+        return backend::ParcelCodecFor<T, Value>::read(input);
+    }
+
+    template<class Value>
+        requires backend::ParcelWritable<T, Value>
+    [[nodiscard, clang::always_inline]] inline auto write(const Value& value) const noexcept {
+        auto output = writer();
+        return backend::ParcelCodecFor<T, Value>::write(output, value);
     }
 
 private:
