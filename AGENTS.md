@@ -60,8 +60,12 @@
 - Name the actual concept in a constrained template parameter list, for example
   `template<backend::media::AudioProvider T = DefaultBackend>`. Use the concept
   required by the implementation, not an invented catch-all constraint.
-  Foundational concept definitions and intentionally unconstrained negative
-  test fixtures may retain unconstrained parameters.
+  This applies to consuming class, function and alias templates. C++ prohibits
+  associated constraints on every concept definition, so a concept's own
+  parameters remain unconstrained and its prerequisite concepts belong in the
+  expression after `=`. See the `StreamBuilder` example in the code standards.
+  Preserve intentionally unconstrained negative test fixtures, genuinely generic
+  value/result aliases and `owned<T>`'s documented incomplete-type support.
 - Exported codes, flags, and formats follow the closed factory-class contract:
   named nonthrowing factories return the exact code type, equality is
   nonthrowing, and public default/integer construction and integer casts are
