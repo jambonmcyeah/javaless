@@ -44,7 +44,7 @@ struct Instruction {
 
 // Bundle: a nonempty framed map is followed by the BaseBundle Boolean.
 inline constexpr uint32_t kBundleHasIntent = 1;
-// ReadRect: send the consumed Rect to Reader::captureRect.
+// ReadRect: retain the consumed Rect in the execution Result.
 inline constexpr uint32_t kCaptureRect = 1;
 
 struct Program {
@@ -63,6 +63,8 @@ struct Result {
   std::string error;
   uint32_t steps = 0;
   int32_t consumed_bytes = 0;
+  bool has_bounds = false;
+  Rect bounds{};
   std::vector<Value> registers;
 };
 
@@ -76,8 +78,11 @@ inline bool DecodeProgram(const std::vector<uint8_t>& bytes, Program* program,
   return DecodeProgram(bytes.data(), bytes.size(), program, error);
 }
 
-// On failure, retain no adapter-owned object. The cursor stays at the point of
+// On failure, retain no reader-owned object. The cursor stays at the point of
 // failure for diagnostics; the caller owns restoration of its entry position.
-Result RunProgram(const Program& program, Reader& reader, const Limits& limits = {});
+// Expected operational failures populate Result. Unexpected allocation/library
+// exceptions terminate at this boundary.
+Result RunProgram(const Program& program, Reader& reader,
+                  const Limits& limits = {}) noexcept;
 
 }  // namespace execapp::parcel_program

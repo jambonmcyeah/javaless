@@ -135,12 +135,12 @@ using parcel_wire::Strings;
 using parcel_wire::PrimitiveArray;
 using parcel_wire::Bundle;
 
-int64_t Signed32(uint32_t value) {
+int64_t Signed32(uint32_t value) noexcept {
   return value <= 0x7fffffffU ? static_cast<int64_t>(value)
                             : static_cast<int64_t>(value) - 0x100000000LL;
 }
 
-bool ValidLimits(const Limits& limits) {
+bool ValidLimits(const Limits& limits) noexcept {
   return limits.max_steps > 0 && limits.max_steps <= kHardMaxSteps &&
          limits.max_array_elements <= kHardMaxElements &&
          limits.max_string_units <= kHardMaxFieldBytes &&
@@ -276,7 +276,9 @@ bool DecodeProgram(const uint8_t* bytes, size_t size, Program* program, std::str
   }
 }
 
-Result RunProgram(const Program& program, Reader& reader, const Limits& limits) {
+Result RunProgram(const Program& program, Reader& reader, const Limits& limits) noexcept {
+  using parcel_wire::Error;
+  using parcel_wire::ReadResult;
   Result result;
   std::string validation;
   if (!ValidateProgram(program, &validation)) {
@@ -287,134 +289,179 @@ Result RunProgram(const Program& program, Reader& reader, const Limits& limits) 
   const int32_t start = reader.position();
   result.registers.resize(program.register_count);
   size_t pc = 0;
-  std::string field = program.name;
-  try {
-    reader.field(field);
-    if (start < 0 || reader.size() < start || reader.size() > kMaxParcelBytes)
-      reader.fail("invalid or oversized input Parcel");
-    const auto get = [&](uint32_t reg) -> const Value& {
-      const auto& value = result.registers[reg];
-      if (!value.initialized) reader.fail("read of uninitialized program register " + std::to_string(reg));
-      return value;
-    };
-    const auto number = [&](uint32_t reg) -> int64_t {
-      const auto& value = get(reg);
-      if (value.is_object) reader.fail("numeric program operation on an object");
-      return value.number;
-    };
-    while (true) {
-      const auto& instruction = program.instructions[pc];
-      field = instruction.field.empty()
-          ? program.name + ".instruction[" + std::to_string(pc) + "]" : instruction.field;
-      reader.field(field);
-      if (result.steps >= limits.max_steps) reader.fail("parcel program step limit exceeded");
-      ++result.steps;
-      size_t next = pc + 1;
-      switch (instruction.op) {
-        case Op::Const: result.registers[instruction.dst] = Number(instruction.immediate); break;
-        case Op::Move: result.registers[instruction.dst] = get(instruction.src); break;
-        case Op::AddImm:
-          result.registers[instruction.dst] = Number(Signed32(static_cast<uint32_t>(number(instruction.src)) +
-              static_cast<uint32_t>(instruction.immediate))); break;
-        case Op::AndImm:
-          result.registers[instruction.dst] = Number(Signed32(static_cast<uint32_t>(number(instruction.src)) &
-              static_cast<uint32_t>(instruction.immediate))); break;
-        case Op::OrImm:
-          result.registers[instruction.dst] = Number(Signed32(static_cast<uint32_t>(number(instruction.src)) |
-              static_cast<uint32_t>(instruction.immediate))); break;
-        case Op::XorImm:
-          result.registers[instruction.dst] = Number(Signed32(static_cast<uint32_t>(number(instruction.src)) ^
-              static_cast<uint32_t>(instruction.immediate))); break;
-        case Op::Add:
-          result.registers[instruction.dst] = Number(Signed32(static_cast<uint32_t>(number(instruction.src)) +
-              static_cast<uint32_t>(number(instruction.rhs)))); break;
-        case Op::Sub:
-          result.registers[instruction.dst] = Number(Signed32(static_cast<uint32_t>(number(instruction.src)) -
-              static_cast<uint32_t>(number(instruction.rhs)))); break;
-        case Op::ArrayLength: {
-          const auto& value = get(instruction.src);
-          if (!value.is_object || value.number == 0 || value.length < 0)
-            reader.fail("array length requested for null or lengthless object");
-          result.registers[instruction.dst] = Number(value.length);
-          break;
+  std::string fallback_field;
+  std::string_view field = program.name;
+  int32_t field_start = start;
+
+  const auto fail = [&](const Error& error) noexcept {
+    std::string failed_field(field);
+    int32_t failed_start = field_start;
+    if (error.element_index >= 0) {
+      failed_field += "[" + std::to_string(error.element_index) + "]";
+      failed_start = error.element_start;
+    }
+    result.error = parcel_wire::DescribeError(error) + " [program=" + program.name +
+        " instruction=" + std::to_string(pc) + " field=" + failed_field +
+        " field_start=" + std::to_string(failed_start) +
+        " at Parcel byte " + std::to_string(reader.position()) + "]";
+    result.consumed_bytes = reader.position() - start;
+  };
+  if (start < 0 || reader.size() < start || reader.size() > kMaxParcelBytes) {
+    fail(Error{.message = "invalid or oversized input Parcel"});
+    return result;
+  }
+
+  const auto get = [&](uint32_t reg) noexcept -> ReadResult<const Value*> {
+    const auto& value = result.registers[reg];
+    if (!value.initialized)
+      return std::unexpected(Error{.message = "read of uninitialized program register", .value = reg});
+    return &value;
+  };
+  const auto number = [&](uint32_t reg) noexcept -> ReadResult<int64_t> {
+    const auto value = get(reg);
+    if (!value) return std::unexpected(value.error());
+    if ((*value)->is_object)
+      return std::unexpected(Error{.message = "numeric program operation on an object"});
+    return (*value)->number;
+  };
+  const auto read_value = [&](const Instruction& instruction) noexcept -> ReadResult<Value> {
+    switch (instruction.op) {
+      case Op::ReadI32: return Read32(reader).transform(Number);
+      case Op::ReadI64: return Read64(reader).transform(Number);
+      case Op::ReadBoolean:
+        return Boolean(reader).transform([](bool value) noexcept { return Number(value ? 1 : 0); });
+      case Op::ReadString8: return String(reader, 1, limits);
+      case Op::ReadString16: return String(reader, 2, limits);
+      case Op::ReadString8Array: return Strings(reader, 1, limits, false);
+      case Op::ReadString16Array: return Strings(reader, 2, limits, false);
+      case Op::String16Set: return Strings(reader, 2, limits, true);
+      case Op::ReadIntArray: return PrimitiveArray(reader, 4, limits.max_array_elements);
+      case Op::ReadLongArray: return PrimitiveArray(reader, 8, limits.max_array_elements);
+      case Op::ReadByteArray: return PrimitiveArray(reader, 1, limits.max_blob_bytes);
+      case Op::Bundle: return Bundle(reader, instruction.flags, limits);
+      case Op::PlainCharSequence: return parcel_wire::PlainCharSequence(reader, limits);
+      case Op::EmptyList: return parcel_wire::EmptyList(reader, limits);
+      case Op::NullableBoolean: return parcel_wire::NullableBoolean(reader);
+      case Op::ReadRect: {
+        const auto rect = parcel_wire::Rectangle(reader);
+        if (!rect) return std::unexpected(rect.error());
+        if (instruction.flags & kCaptureRect) {
+          if (result.has_bounds)
+            return std::unexpected(Error{.message = "reader captured window bounds more than once"});
+          result.bounds = *rect;
+          result.has_bounds = true;
         }
-        case Op::Jump: next = instruction.target; break;
+        return Object(true);
+      }
+      default: return std::unexpected(Error{.message = "unsupported program read operation"});
+    }
+  };
+
+  while (true) {
+    const auto& instruction = program.instructions[pc];
+    if (instruction.field.empty()) {
+      fallback_field = program.name + ".instruction[" + std::to_string(pc) + "]";
+      field = fallback_field;
+    } else {
+      field = instruction.field;
+    }
+    field_start = reader.position();
+    if (result.steps >= limits.max_steps) {
+      fail(Error{.message = "parcel program step limit exceeded"});
+      return result;
+    }
+    ++result.steps;
+    if (instruction.op == Op::Halt) {
+      result.complete = true;
+      result.consumed_bytes = reader.position() - start;
+      return result;
+    }
+    size_t next = pc + 1;
+    const auto execute = [&]() noexcept -> ReadResult<void> {
+      switch (instruction.op) {
+        case Op::Const:
+          result.registers[instruction.dst] = Number(instruction.immediate);
+          return {};
+        case Op::Move: {
+          const auto value = get(instruction.src);
+          if (!value) return std::unexpected(value.error());
+          result.registers[instruction.dst] = **value;
+          return {};
+        }
+        case Op::AddImm: case Op::AndImm: case Op::OrImm: case Op::XorImm: {
+          const auto left = number(instruction.src);
+          if (!left) return std::unexpected(left.error());
+          uint32_t value = static_cast<uint32_t>(*left);
+          const auto immediate = static_cast<uint32_t>(instruction.immediate);
+          switch (instruction.op) {
+            case Op::AddImm: value += immediate; break;
+            case Op::AndImm: value &= immediate; break;
+            case Op::OrImm: value |= immediate; break;
+            case Op::XorImm: value ^= immediate; break;
+            default: break;
+          }
+          result.registers[instruction.dst] = Number(Signed32(value));
+          return {};
+        }
+        case Op::Add: case Op::Sub: {
+          const auto left = number(instruction.src);
+          if (!left) return std::unexpected(left.error());
+          const auto right = number(instruction.rhs);
+          if (!right) return std::unexpected(right.error());
+          const auto lhs = static_cast<uint32_t>(*left);
+          const auto rhs = static_cast<uint32_t>(*right);
+          result.registers[instruction.dst] =
+              Number(Signed32(instruction.op == Op::Add ? lhs + rhs : lhs - rhs));
+          return {};
+        }
+        case Op::ArrayLength: {
+          const auto value = get(instruction.src);
+          if (!value) return std::unexpected(value.error());
+          if (!(*value)->is_object || (*value)->number == 0 || (*value)->length < 0)
+            return std::unexpected(Error{.message = "array length requested for null or lengthless object"});
+          result.registers[instruction.dst] = Number((*value)->length);
+          return {};
+        }
+        case Op::Jump:
+          next = instruction.target;
+          return {};
         case Op::Eq: case Op::Ne: case Op::Lt: case Op::Ge: case Op::Gt: case Op::Le: {
-          const auto& left = get(instruction.src);
-          const auto& right = get(instruction.rhs);
-          if (left.is_object || right.is_object) {
+          const auto left = get(instruction.src);
+          if (!left) return std::unexpected(left.error());
+          const auto right = get(instruction.rhs);
+          if (!right) return std::unexpected(right.error());
+          if ((*left)->is_object || (*right)->is_object) {
             if ((instruction.op != Op::Eq && instruction.op != Op::Ne) ||
-                (left.number != 0 && right.number != 0))
-              reader.fail("unsupported program object comparison");
+                ((*left)->number != 0 && (*right)->number != 0))
+              return std::unexpected(Error{.message = "unsupported program object comparison"});
           }
           bool take = false;
           switch (instruction.op) {
-            case Op::Eq: take = left.number == right.number; break;
-            case Op::Ne: take = left.number != right.number; break;
-            case Op::Lt: take = left.number < right.number; break;
-            case Op::Ge: take = left.number >= right.number; break;
-            case Op::Gt: take = left.number > right.number; break;
-            case Op::Le: take = left.number <= right.number; break;
+            case Op::Eq: take = (*left)->number == (*right)->number; break;
+            case Op::Ne: take = (*left)->number != (*right)->number; break;
+            case Op::Lt: take = (*left)->number < (*right)->number; break;
+            case Op::Ge: take = (*left)->number >= (*right)->number; break;
+            case Op::Gt: take = (*left)->number > (*right)->number; break;
+            case Op::Le: take = (*left)->number <= (*right)->number; break;
             default: break;
           }
           if (take) next = instruction.target;
-          break;
+          return {};
         }
-        case Op::ReadI32: result.registers[instruction.dst] = Number(Read32(reader)); break;
-        case Op::ReadI64: result.registers[instruction.dst] = Number(Read64(reader)); break;
-        case Op::ReadBoolean: result.registers[instruction.dst] = Number(Boolean(reader) ? 1 : 0); break;
-        case Op::ReadString8: result.registers[instruction.dst] = String(reader, 1, limits); break;
-        case Op::ReadString16: result.registers[instruction.dst] = String(reader, 2, limits); break;
-        case Op::ReadString8Array:
-          result.registers[instruction.dst] = Strings(reader, 1, limits, field, false); break;
-        case Op::ReadString16Array:
-          result.registers[instruction.dst] = Strings(reader, 2, limits, field, false); break;
-        case Op::String16Set:
-          result.registers[instruction.dst] = Strings(reader, 2, limits, field, true); break;
-        case Op::ReadIntArray:
-          result.registers[instruction.dst] = PrimitiveArray(reader, 4, limits.max_array_elements); break;
-        case Op::ReadLongArray:
-          result.registers[instruction.dst] = PrimitiveArray(reader, 8, limits.max_array_elements); break;
-        case Op::ReadByteArray:
-          result.registers[instruction.dst] = PrimitiveArray(reader, 1, limits.max_blob_bytes); break;
-        case Op::Bundle: result.registers[instruction.dst] = Bundle(reader, instruction.flags, limits); break;
-        case Op::PlainCharSequence:
-          if (Read32(reader) != 1) reader.fail("unsupported spanned CharSequence");
-          result.registers[instruction.dst] = String(reader, 1, limits); break;
-        case Op::EmptyList: {
-          const int32_t count = Count(reader, limits.max_array_elements);
-          if (count > 0) reader.fail("unsupported nonempty list");
-          result.registers[instruction.dst] = Object(count == 0, count);
-          break;
+        default: {
+          const auto value = read_value(instruction);
+          if (!value) return std::unexpected(value.error());
+          result.registers[instruction.dst] = *value;
+          return {};
         }
-        case Op::NullableBoolean: {
-          const int32_t value = Read32(reader);
-          if (value < -1 || value > 1) reader.fail("invalid nullable Boolean");
-          result.registers[instruction.dst] = Object(value != -1);
-          break;
-        }
-        case Op::ReadRect: {
-          Rect rect;
-          rect.left = Read32(reader); rect.top = Read32(reader);
-          rect.right = Read32(reader); rect.bottom = Read32(reader);
-          if (instruction.flags & kCaptureRect) reader.captureRect(rect);
-          result.registers[instruction.dst] = Object(true);
-          break;
-        }
-        case Op::Halt:
-          result.complete = true;
-          result.consumed_bytes = reader.position() - start;
-          return result;
       }
-      pc = next;
+    };
+    if (const auto executed = execute(); !executed) {
+      fail(executed.error());
+      return result;
     }
-  } catch (const std::exception& exception) {
-    result.error = std::string(exception.what()) + " [program=" + program.name +
-        " instruction=" + std::to_string(pc) + " field=" + field +
-        " at Parcel byte " + std::to_string(reader.position()) + "]";
+    pc = next;
   }
-  result.consumed_bytes = reader.position() - start;
-  return result;
 }
 
 }  // namespace execapp::parcel_program

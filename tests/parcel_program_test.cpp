@@ -1,9 +1,9 @@
 #include "common/parcel_program.h"
+#include "parcel_fixture.hpp"
 
 #include <cstdint>
 #include <iostream>
 #include <limits>
-#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -47,46 +47,6 @@ void Patch32(std::vector<uint8_t>& bytes, size_t offset, uint32_t value) {
   for (unsigned i = 0; i < 4; ++i) bytes.at(offset + i) = static_cast<uint8_t>(value >> (8 * i));
 }
 
-class MemoryReader final : public pp::Reader {
- public:
-  explicit MemoryReader(std::vector<uint8_t> data, int32_t position = 0)
-      : bytes(std::move(data)), cursor(position) {}
-  int32_t position() const override { return cursor; }
-  int32_t size() const override { return static_cast<int32_t>(bytes.size()); }
-  int32_t i32() override {
-    require(4);
-    uint32_t value = 0;
-    for (unsigned i = 0; i < 4; ++i) value |= uint32_t{bytes[cursor++]} << (8 * i);
-    return value <= 0x7fffffffU ? static_cast<int32_t>(value)
-                              : -1 - static_cast<int32_t>(~value);
-  }
-  int64_t i64() override {
-    require(8);
-    uint64_t value = 0;
-    for (unsigned i = 0; i < 8; ++i) value |= uint64_t{bytes[cursor++]} << (8 * i);
-    return value <= static_cast<uint64_t>(std::numeric_limits<int64_t>::max())
-        ? static_cast<int64_t>(value) : -1 - static_cast<int64_t>(~value);
-  }
-  void skipBytes(int64_t count) override { require(count); cursor += static_cast<int32_t>(count); }
-  void field(const std::string& name) override { current_field = name; }
-  [[noreturn]] void fail(const std::string& message) const override {
-    throw std::runtime_error(message + " at Parcel byte " + std::to_string(cursor));
-  }
-  void captureRect(const pp::Rect& value) override { captured = value; ++captures; }
-
-  std::vector<uint8_t> bytes;
-  int32_t cursor = 0;
-  std::string current_field;
-  pp::Rect captured;
-  int captures = 0;
-
- private:
-  void require(int64_t count) const {
-    if (count < 0 || cursor < 0 || cursor > size() || count > int64_t{size()} - cursor)
-      fail("memory reader bounds failure");
-  }
-};
-
 pp::Instruction Ins(pp::Op op, uint32_t dst = 0, uint32_t src = 0, uint32_t rhs = 0,
                     int64_t immediate = 0, uint32_t target = 0,
                     const std::string& field = {}) {
@@ -100,7 +60,7 @@ pp::Program Single(pp::Op op, const std::string& field = "Sample.value") {
   return pp::Program{"Sample", 1, {Ins(op, 0, 0, 0, 0, 0, field), Ins(pp::Op::Halt)}};
 }
 
-void TestConditionalReadsAndLoop() {
+void TestConditionalReadsAndLoop() noexcept {
   pp::Program uuid{"Discovered.Reader", 5, {
       Ins(pp::Op::Const, 0), Ins(pp::Op::ReadI32, 1, 0, 0, 0, 0, "Sample.uuid.present"),
       Ins(pp::Op::Eq, 0, 1, 0, 0, 5),
@@ -112,7 +72,8 @@ void TestConditionalReadsAndLoop() {
     Word(bytes, present ? 1 : 0);
     if (present) { Long(bytes, std::numeric_limits<int64_t>::min()); Long(bytes, 12345678901234LL); }
     Word(bytes, -73);
-    MemoryReader reader(bytes);
+    execapp::test::ParcelFixture reader_fixture(bytes);
+    auto reader = reader_fixture.reader();
     const auto result = pp::RunProgram(uuid, reader);
     Check(result.complete, "UUID conditional parses presence=" + std::to_string(present));
     Check(result.consumed_bytes == static_cast<int32_t>(bytes.size()), "UUID cursor consumption");
@@ -134,7 +95,8 @@ void TestConditionalReadsAndLoop() {
     std::vector<uint8_t> bytes;
     Word(bytes, count);
     for (int i = 0; i < count; ++i) { String16(bytes, "key" + std::to_string(i)); String16(bytes, "value"); }
-    MemoryReader reader(bytes);
+    execapp::test::ParcelFixture reader_fixture(bytes);
+    auto reader = reader_fixture.reader();
     const auto result = pp::RunProgram(pairs, reader);
     Check(result.complete, "counted String16-pair loop");
     Check(result.registers[1].number == count, "loop counter equals input count");
@@ -142,14 +104,15 @@ void TestConditionalReadsAndLoop() {
   }
 }
 
-void TestScalarsArithmeticAndBranches() {
+void TestScalarsArithmeticAndBranches() noexcept {
   pp::Program program{"Arithmetic", 9, {
       Ins(pp::Op::Const, 0, 0, 0, 0x7fffffff), Ins(pp::Op::AddImm, 1, 0, 0, 1),
       Ins(pp::Op::AndImm, 2, 1, 0, 0xffffffffLL), Ins(pp::Op::OrImm, 3, 2, 0, 7),
       Ins(pp::Op::XorImm, 4, 3, 0, 7), Ins(pp::Op::Const, 5, 0, 0, 1),
       Ins(pp::Op::Add, 6, 0, 5), Ins(pp::Op::Sub, 7, 1, 5),
       Ins(pp::Op::Move, 8, 7), Ins(pp::Op::Halt)}};
-  MemoryReader empty({});
+  execapp::test::ParcelFixture empty_fixture({});
+  auto empty = empty_fixture.reader();
   const auto result = pp::RunProgram(program, empty);
   Check(result.complete, "arithmetic program completes");
   Check(result.registers[1].number == std::numeric_limits<int32_t>::min(), "AddImm wraps at int32");
@@ -168,7 +131,8 @@ void TestScalarsArithmeticAndBranches() {
           Ins(pp::Op::Const, 0, 0, 0, lhs), Ins(pp::Op::Const, 1), Ins(pp::Op::Const, 2),
           Ins(branch, 0, 0, 1, 0, 6), Ins(pp::Op::Const, 2, 0, 0, 17),
           Ins(pp::Op::Jump, 0, 0, 0, 0, 7), Ins(pp::Op::Const, 2, 0, 0, 99), Ins(pp::Op::Halt)}};
-      MemoryReader reader({});
+      execapp::test::ParcelFixture reader_fixture({});
+      auto reader = reader_fixture.reader();
       const auto branch_result = pp::RunProgram(test, reader);
       Check(branch_result.complete && branch_result.registers[2].number == (expected ? 99 : 17),
             "comparison branch uses signed values");
@@ -176,7 +140,7 @@ void TestScalarsArithmeticAndBranches() {
   }
 }
 
-void TestStringsAndContainers() {
+void TestStringsAndContainers() noexcept {
   pp::Program program{"Containers", 10, {
       Ins(pp::Op::ReadString8, 0), Ins(pp::Op::ReadString16, 1),
       Ins(pp::Op::ReadString8Array, 2), Ins(pp::Op::ReadString16Array, 3),
@@ -191,7 +155,8 @@ void TestStringsAndContainers() {
   Word(bytes, 1); Long(bytes, 19);
   Word(bytes, 3); bytes.insert(bytes.end(), {1, 2, 3, 0});
   Word(bytes, -1);
-  MemoryReader reader(bytes);
+  execapp::test::ParcelFixture reader_fixture(bytes);
+  auto reader = reader_fixture.reader();
   const auto result = pp::RunProgram(program, reader);
   Check(result.complete, "all string and array operations parse");
   Check(reader.position() == reader.size(), "containers exactly consume bytes");
@@ -205,36 +170,41 @@ void TestStringsAndContainers() {
                     pp::Op::ReadLongArray, pp::Op::ReadByteArray, pp::Op::EmptyList}) {
     for (int32_t count : {-1, 0}) {
       std::vector<uint8_t> data; Word(data, count);
-      MemoryReader input(data);
+      execapp::test::ParcelFixture input_fixture(data);
+      auto input = input_fixture.reader();
       const auto parsed = pp::RunProgram(Single(op), input);
       Check(parsed.complete && parsed.registers[0].number == (count < 0 ? 0 : 1), "null/empty container handling");
     }
   }
 }
 
-void TestHelpersAndCapture() {
+void TestHelpersAndCapture() noexcept {
   auto bundle = Single(pp::Op::Bundle);
   bundle.instructions[0].flags = pp::kBundleHasIntent;
   for (int32_t length : {-1, 0, 4}) {
     std::vector<uint8_t> bytes; Word(bytes, length);
     if (length > 0) { Word(bytes, 0x4c444e42); Word(bytes, 0); Word(bytes, 1); }
-    MemoryReader reader(bytes);
+    execapp::test::ParcelFixture reader_fixture(bytes);
+    auto reader = reader_fixture.reader();
     const auto result = pp::RunProgram(bundle, reader);
     Check(result.complete && reader.position() == reader.size(), "Bundle framing and conditional trailer");
     Check(result.registers[0].number == (length < 0 ? 0 : 1), "Bundle nullness");
   }
   std::vector<uint8_t> no_trailer; Word(no_trailer, 4); Word(no_trailer, 0x4c444e44); Word(no_trailer, 0);
-  MemoryReader old_bundle(no_trailer);
+  execapp::test::ParcelFixture old_bundle_fixture(no_trailer);
+  auto old_bundle = old_bundle_fixture.reader();
   Check(pp::RunProgram(Single(pp::Op::Bundle), old_bundle).complete, "explicit Bundle schema without trailer");
 
   for (int32_t value : {-1, 0, 1}) {
     std::vector<uint8_t> bytes; Word(bytes, value);
-    MemoryReader reader(bytes);
+    execapp::test::ParcelFixture reader_fixture(bytes);
+    auto reader = reader_fixture.reader();
     const auto result = pp::RunProgram(Single(pp::Op::NullableBoolean), reader);
     Check(result.complete && result.registers[0].number == (value == -1 ? 0 : 1), "nullable Boolean object nullness");
   }
   std::vector<uint8_t> text; Word(text, 1); String8(text, "label");
-  MemoryReader label(text);
+  execapp::test::ParcelFixture label_fixture(text);
+  auto label = label_fixture.reader();
   const auto label_result = pp::RunProgram(Single(pp::Op::PlainCharSequence), label);
   Check(label_result.complete && label_result.registers[0].length == 5, "plain CharSequence grammar");
 
@@ -242,24 +212,43 @@ void TestHelpersAndCapture() {
   for (int32_t value : {-5, 7, 1080, 2400}) Word(rectangle, value);
   auto rect = Single(pp::Op::ReadRect);
   rect.instructions[0].flags = pp::kCaptureRect;
-  MemoryReader capture(rectangle);
-  Check(pp::RunProgram(rect, capture).complete && capture.captures == 1, "Rect capture invoked once");
-  Check(capture.captured.left == -5 && capture.captured.top == 7 &&
-        capture.captured.right == 1080 && capture.captured.bottom == 2400, "captured bounds values");
-  MemoryReader skipped(rectangle);
-  Check(pp::RunProgram(Single(pp::Op::ReadRect), skipped).complete && skipped.captures == 0, "uncaptured Rect stays opaque");
+  execapp::test::ParcelFixture capture_fixture(rectangle);
+  auto capture = capture_fixture.reader();
+  const auto captured = pp::RunProgram(rect, capture);
+  Check(captured.complete && captured.has_bounds, "Rect captured in execution result");
+  Check(captured.bounds.left == -5 && captured.bounds.top == 7 &&
+        captured.bounds.right == 1080 && captured.bounds.bottom == 2400, "captured bounds values");
+  execapp::test::ParcelFixture skipped_fixture(rectangle);
+  auto skipped = skipped_fixture.reader();
+  const auto uncaptured = pp::RunProgram(Single(pp::Op::ReadRect), skipped);
+  Check(uncaptured.complete && !uncaptured.has_bounds, "uncaptured Rect stays opaque");
 }
 
-void TestFailureBoundsAndDiagnostics() {
+void TestFailureBoundsAndDiagnostics() noexcept {
   std::vector<uint8_t> invalid_length(272, 0);
   Word(invalid_length, 0x7fffffff);
-  MemoryReader reader(invalid_length, 272);
+  execapp::test::ParcelFixture reader_fixture(invalid_length, 272);
+  auto reader = reader_fixture.reader();
   const auto result = pp::RunProgram(Single(pp::Op::ReadString8, "AnyFramework.arbitraryField"), reader);
   Check(!result.complete && result.consumed_bytes == 4 && reader.position() == 276, "bad length preserves failure cursor");
   Check(result.error.find("2147483647") != std::string::npos &&
         result.error.find("length_offset=272") != std::string::npos &&
         result.error.find("field=AnyFramework.arbitraryField") != std::string::npos &&
         result.error.find("Parcel byte 276") != std::string::npos, "failure has raw integer, field, and position");
+
+  std::vector<uint8_t> invalid_element;
+  Word(invalid_element, 2); Word(invalid_element, -1); Word(invalid_element, 0x7fffffff);
+  execapp::test::ParcelFixture element_fixture(invalid_element);
+  auto element_reader = element_fixture.reader();
+  const auto element_result = pp::RunProgram(
+      Single(pp::Op::ReadString8Array, "Array.values"), element_reader);
+  Check(!element_result.complete && element_result.steps == 1 &&
+        element_result.consumed_bytes == 12 && element_reader.position() == 12,
+        "failed array element preserves consumed bytes and instruction count");
+  Check(element_result.error.find("field=Array.values[1]") != std::string::npos &&
+        element_result.error.find("field_start=8") != std::string::npos &&
+        element_result.error.find("length_offset=8") != std::string::npos,
+        "array failure retains the exact element and its wire offset");
 
   for (const auto& test : {
            std::pair<pp::Op, int32_t>{pp::Op::ReadBoolean, 2}, {pp::Op::NullableBoolean, -2},
@@ -268,23 +257,28 @@ void TestFailureBoundsAndDiagnostics() {
            {pp::Op::ReadIntArray, 4097}, {pp::Op::ReadByteArray, 1024 * 1024 + 1},
            {pp::Op::Bundle, 3}}) {
     std::vector<uint8_t> bytes; Word(bytes, test.second);
-    MemoryReader bad(bytes);
+    execapp::test::ParcelFixture bad_fixture(bytes);
+    auto bad = bad_fixture.reader();
     Check(!pp::RunProgram(Single(test.first), bad).complete, "unsupported marker or count fails closed");
   }
   for (pp::Op op : {pp::Op::ReadI32, pp::Op::ReadI64, pp::Op::ReadRect}) {
-    MemoryReader truncated({0, 0, 0});
+    execapp::test::ParcelFixture truncated_fixture({0, 0, 0});
+    auto truncated = truncated_fixture.reader();
     Check(!pp::RunProgram(Single(op), truncated).complete && truncated.position() == 0,
           "fixed-width truncation rejected before read");
   }
   std::vector<uint8_t> short_text; Word(short_text, 5); Word(short_text, 0);
-  MemoryReader truncated_text(short_text);
+  execapp::test::ParcelFixture truncated_text_fixture(short_text);
+  auto truncated_text = truncated_text_fixture.reader();
   Check(!pp::RunProgram(Single(pp::Op::ReadString16), truncated_text).complete, "string payload bounds checked");
   std::vector<uint8_t> bad_magic; Word(bad_magic, 4); Word(bad_magic, 0); Word(bad_magic, 0);
-  MemoryReader invalid_bundle(bad_magic);
+  execapp::test::ParcelFixture invalid_bundle_fixture(bad_magic);
+  auto invalid_bundle = invalid_bundle_fixture.reader();
   Check(!pp::RunProgram(Single(pp::Op::Bundle), invalid_bundle).complete, "Bundle magic checked");
 
   pp::Program undefined{"Undefined", 1, {Ins(pp::Op::Move), Ins(pp::Op::Halt)}};
-  MemoryReader empty({});
+  execapp::test::ParcelFixture empty_fixture({});
+  auto empty = empty_fixture.reader();
   Check(pp::RunProgram(undefined, empty).error.find("uninitialized") != std::string::npos,
         "uninitialized program register rejected");
   pp::Program forever{"Bounded", 2, {Ins(pp::Op::Const, 0), Ins(pp::Op::Const, 1, 0, 0, 1),

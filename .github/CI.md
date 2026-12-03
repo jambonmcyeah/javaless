@@ -19,7 +19,7 @@ artifact contains:
 - `android17-exec-debug.apk` and `android17-exec-release.apk`;
 - `build-report.json`, including manifest, DEX absence, APK signature,
   alignment, native architecture, and executable-interpreter checks;
-- AOSP DEX/Binder/libutils/libbase and LLVM/LLD build provenance in that report, with source, build-definition,
+- AOSP DEX and LLVM/LLD build provenance in that report, with source, build-definition,
   and compiled-library hashes;
 - `native-libraries.zip` with unstripped native libraries, and `generated-aidl.zip`;
 - `toolchain.json` with the installed SDK/NDK package revisions;
@@ -106,7 +106,9 @@ An APK bootstrap-only action embeds the selected ABI/API NDK Binder link stub.
 The generated readers import the public platform Binder library; the stub is
 not a substitute runtime library and does not enter the replacement executable.
 
-Only `libbootstrap.so` links AOSP DEX, vendored Binder/support, LLVM, and LLD. The packaging driver checks the
+Only `libbootstrap.so` links AOSP DEX, LLVM, and LLD. Both process stages use the
+platform NDK Parcel API; the app no longer links the vendored Binder port. Its
+standalone service and host-test targets remain available. The packaging driver checks the
 replacement executable's actual dynamic dependencies and symbol table for
 compiler, VM, reader-interpreter, or vendored Binder/support leakage. Existing
 private graphics calls use libraries supplied by the phone; this audit does not
@@ -261,8 +263,10 @@ bazel build --config=android_arm64 //:apks
 ```
 
 `python3 tests/run_host_tests.py` remains a local entry point after
-`bazel build //:dex_host`. It reads the verified AOSP archive manifest from
-`bazel-bin/dex_host-build.json`, or the path in `EXECAPP_DEX_MANIFEST`.
+`bazel build //:dex_host //:binder_host`. It reads the verified AOSP archive manifests from
+`bazel-bin/dex_host-build.json` and `bazel-bin/binder_host-build.json`, or the
+paths in `EXECAPP_DEX_MANIFEST` and `EXECAPP_BINDER_MANIFEST`. The Binder
+archive is used by the real-Parcel host adapter, not linked into the app.
 Its native LLVM/LLD and framework corpus checks require `LLVM_CONFIG` and
 `EXECAPP_SYSTEM_LLVM_PREFIX` from a verified `tools/system_llvm.py configure`
 installation. The Bazel host-test target supplies all these inputs and always

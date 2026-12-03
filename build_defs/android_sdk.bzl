@@ -175,6 +175,8 @@ def _native_apks_impl(ctx):
     for kind, target in [("aosp_dex", ctx.attr.dex_dependency),
                          ("aosp_binder", ctx.attr.binder_dependency),
                          ("llvm", ctx.attr.llvm_dependency)]:
+        if target == None:
+            continue
         dependency = target[NativeDependencyInfo]
         if dependency.kind != kind or dependency.platform != "android":
             fail(kind + " must be the Android native dependency")
@@ -339,7 +341,7 @@ native_apks = rule(
         "manifest": attr.label(mandatory = True, allow_single_file = True),
         "licenses": attr.label_keyed_string_dict(mandatory = True, allow_files = True),
         "dex_dependency": attr.label(mandatory = True, providers = [NativeDependencyInfo]),
-        "binder_dependency": attr.label(mandatory = True, providers = [NativeDependencyInfo]),
+        "binder_dependency": attr.label(providers = [NativeDependencyInfo]),
         "llvm_dependency": attr.label(mandatory = True, providers = [NativeDependencyInfo]),
         "application_id": attr.string(default = "dev.execapp"),
         "abi": attr.string(default = "arm64-v8a", values = ["arm64-v8a", "x86_64"]),

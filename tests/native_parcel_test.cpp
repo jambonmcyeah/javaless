@@ -1,6 +1,6 @@
 #include "common/native_parcel_reader.h"
-#include "common/ndk_parcel_reader.h"
 #include "native_parcel_fixture.h"
+#include "parcel_fixture.hpp"
 
 #include <cerrno>
 #include <cstdio>
@@ -234,7 +234,7 @@ void TestSealedFiles() {
           "reject aliased library descriptors before changing inheritance");
 }
 
-void TestReader() {
+void TestReader() noexcept {
     using namespace execapp;
     std::string error;
     MappedNativeParcelProgram application, configuration;
@@ -243,27 +243,24 @@ void TestReader() {
     std::vector<uint8_t> bytes;
     Word(bytes, 17); Word(bytes, 2);
     bytes.insert(bytes.end(), {'h', 'i', 0, 0}); Word(bytes, 1);
-    AParcel reader;
-    reader.bytes = bytes;
-    const auto result = RunNativeParcel(application, &reader);
+    test::ParcelFixture reader(bytes);
+    const auto result = RunNativeParcel(application, reader.native_handle());
     Check(result.complete && result.consumed_bytes == 16 && result.steps == 3,
           "native function consumes actual bounded wire primitives");
     Check(result.registers.size() == 2 && result.registers[0].initialized &&
               result.registers[0].number == 1 && result.registers[1].is_object && result.registers[1].length == 2,
           "native register ABI preserves typed helper results");
     bytes[4] = 0xff; bytes[5] = 0xff; bytes[6] = 0xff; bytes[7] = 0x7f;
-    AParcel malformed;
-    malformed.bytes = bytes;
-    const auto failed = RunNativeParcel(application, &malformed);
+    test::ParcelFixture malformed(bytes);
+    const auto failed = RunNativeParcel(application, malformed.native_handle());
     Check(!failed.complete && failed.error.find("ApplicationInfo.syntheticName") != std::string::npos,
           "native helper error retains exact discovered field label");
     Check(failed.consumed_bytes == 8 && failed.steps == 2,
           "native helper failure stops before later reads");
     bytes.clear();
     for (uint32_t value : {23U, 11U, 22U, 111U, 222U, 1U}) Word(bytes, value);
-    AParcel config_reader;
-    config_reader.bytes = bytes;
-    const auto config = RunNativeParcel(configuration, &config_reader);
+    test::ParcelFixture config_reader(bytes);
+    const auto config = RunNativeParcel(configuration, config_reader.native_handle());
     Check(config.complete && config.consumed_bytes == 24 && config.has_bounds &&
               config.bounds.left == 11 && config.bounds.bottom == 222,
           "native Configuration publishes a typed Rect through its current-process API");
