@@ -133,7 +133,8 @@ Component directories distinguish neutral `contracts.hpp` headers from concrete
 implementation headers such as `backend/parcel/parcel.hpp`. The boundary checker
 classifies concrete headers explicitly and prevents portable code from including
 them directly. Sharing a directory does not allow a neutral contract to import
-native APIs. Unmoved legacy native headers remain classified during migration.
+native APIs. The guard also rejects the obsolete `javaless/ndk/` and
+`javaless/backend/ndk/` include paths.
 
 The contract test uses signature-only component fixtures, rejects invalid
 factory and associated-type combinations, and checks supplied-component

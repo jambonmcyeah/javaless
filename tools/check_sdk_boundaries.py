@@ -60,9 +60,6 @@ def within(path: Path, root: Path) -> bool:
 
 
 def native_backend_header(path: Path, public: Path) -> bool:
-    # Keep unmoved wrappers classified until their component migrations land.
-    if any(within(path, public / legacy) for legacy in ("ndk", "backend/ndk")):
-        return True
     return within(path, public) and path.relative_to(public).as_posix() in NATIVE_BACKEND_HEADERS
 
 
@@ -72,6 +69,7 @@ def check(root: Path) -> list[str]:
     core = root / "src/sdk"
     ndk_source = root / "src/platform/ndk"
     common_source = root / "src/platform/common"
+    obsolete_header_roots = (public / "ndk", public / "backend/ndk")
     errors: list[str] = []
     for old in ("src/bootstrap", "src/common", "src/runtime", "protocol"):
         if (root / old).exists():
@@ -84,6 +82,8 @@ def check(root: Path) -> list[str]:
             common_layer = within(path, common_source)
             contents = uncomment(path.read_text(encoding="utf-8"))
             relative = path.relative_to(root).as_posix()
+            if any(within(path, old) for old in obsolete_header_roots):
+                errors.append(f"{relative}: backend headers belong in component directories under include/javaless/backend")
 
             def error(offset: int, message: str) -> None:
                 line = contents.count("\n", 0, offset) + 1
@@ -97,6 +97,9 @@ def check(root: Path) -> list[str]:
                     error(directive.start(), "use literal includes so dependency boundaries can be checked")
             for include in INCLUDE.finditer(contents):
                 delimiter, name = include.groups()
+                if name.startswith(("javaless/ndk/", "javaless/backend/ndk/")):
+                    error(include.start(), f"obsolete NDK header path {name!r}; use its backend component directory")
+                    continue
                 if delimiter == "<" and name in STANDARD_HEADERS:
                     continue
                 if ndk_layer and delimiter == "<" and (
@@ -112,6 +115,8 @@ def check(root: Path) -> list[str]:
                 if ndk_layer or common_layer:
                     allowed_roots.append(common_source)
                 valid = resolved is not None and any(within(resolved, p) for p in allowed_roots)
+                if resolved is not None and any(within(resolved, old) for old in obsolete_header_roots):
+                    valid = False
                 if not (ndk_layer or common_layer) and resolved is not None and native_backend_header(resolved, public):
                     valid = False
                 if not valid:

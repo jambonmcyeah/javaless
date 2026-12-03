@@ -27,8 +27,8 @@ class SdkBoundaryTests(unittest.TestCase):
     def test_portable_api_and_explicit_ndk_wrapper_can_build_separately(self):
         self.write("include/javaless/core/result.hpp", "#include <expected>\n")
         self.write("src/sdk/context.cpp", '#include "javaless/core/result.hpp"\n')
-        self.write("include/javaless/ndk/buffer.hpp", '#include <android/hardware_buffer.h>\n#include "javaless/core/result.hpp"\n')
-        self.write("src/platform/ndk/buffer.cpp", '#include "javaless/ndk/buffer.hpp"\n')
+        self.write("include/javaless/backend/hardware_buffer/hardware_buffer.hpp", '#include <android/hardware_buffer.h>\n#include "javaless/core/result.hpp"\n')
+        self.write("src/platform/ndk/buffer.cpp", '#include "javaless/backend/hardware_buffer/hardware_buffer.hpp"\n')
         self.write("include/javaless/backend/parcel/parcel.hpp", '#include <android/binder_parcel.h>\n')
         self.write("src/platform/ndk/parcel.cpp", '#include "javaless/backend/parcel/parcel.hpp"\n')
         self.write("src/platform/android17/runtime.cpp", '#include "private_protocol.h"\n')
@@ -53,13 +53,34 @@ class SdkBoundaryTests(unittest.TestCase):
                                     for error in CHECKER.check(self.root)))
 
     def test_core_cannot_include_ndk_even_through_public_wrapper(self):
-        self.write("include/javaless/ndk/buffer.hpp", "#include <android/hardware_buffer.h>\n")
+        self.write("include/javaless/backend/hardware_buffer/hardware_buffer.hpp", "#include <android/hardware_buffer.h>\n")
         self.write("include/javaless/backend/parcel/parcel.hpp", "#include <android/binder_parcel.h>\n")
-        for dependency in ("android/native_window.h", "javaless/ndk/buffer.hpp",
+        for dependency in ("android/native_window.h", "javaless/backend/hardware_buffer/hardware_buffer.hpp",
                            "javaless/backend/parcel/parcel.hpp", "jni.h"):
             self.write("src/sdk/window.cpp", f"#include <{dependency}>\n")
             with self.subTest(dependency=dependency):
                 self.assertTrue(CHECKER.check(self.root))
+
+    def test_obsolete_public_header_directories_are_rejected_even_without_native_code(self):
+        for directory in ("ndk", "backend/ndk"):
+            path = f"include/javaless/{directory}/buffer.hpp"
+            with self.subTest(directory=directory):
+                self.write(path, "#include <cstdint>\n")
+                self.assertTrue(any(error.startswith(path + ":") for error in CHECKER.check(self.root)))
+                (self.root / path).unlink()
+
+    def test_obsolete_ndk_include_spellings_are_rejected_in_every_checked_layer(self):
+        for directory in ("ndk", "backend/ndk"):
+            header = f"javaless/{directory}/buffer.hpp"
+            self.write("include/" + header, "#include <cstdint>\n")
+            for source in ("include/javaless/buffer.hpp", "src/sdk/buffer.cpp",
+                           "src/platform/ndk/buffer.cpp", "src/platform/common/buffer.cpp"):
+                with self.subTest(header=header, source=source):
+                    self.write(source, f'#include "{header}"\n')
+                    self.assertTrue(any(error.startswith(source + ":") and "obsolete NDK header path" in error
+                                        for error in CHECKER.check(self.root)))
+                    (self.root / source).unlink()
+            (self.root / "include" / header).unlink()
 
     def test_hardware_buffer_native_header_does_not_exempt_neighbor_contracts(self):
         contract = "include/javaless/backend/hardware_buffer/contracts.hpp"

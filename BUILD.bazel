@@ -261,7 +261,6 @@ cc_library(
     name = "sdk",
     srcs = glob(["src/sdk/**/*.cpp"]),
     hdrs = glob(["include/javaless/**/*.hpp"], exclude = [
-        "include/javaless/ndk/**",
         "include/javaless/core/**",
         "include/javaless/backend/**",
         "include/javaless/parcel/**",

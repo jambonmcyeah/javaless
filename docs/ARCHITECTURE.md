@@ -21,7 +21,7 @@ separate dependency/lifetime constraint. Legacy callers migrate incrementally.
 
 | Location | Responsibility | Allowed dependencies |
 | --- | --- | --- |
-| `include/javaless/` excluding `backend/` and legacy `ndk/` | Shared frontend and neutral core: public APIs, ownership and policies | C++26, neutral contracts and the single selected configuration boundary |
+| `include/javaless/` excluding `backend/` | Shared frontend and neutral core: public APIs, ownership and policies | C++26, neutral contracts and the single selected configuration boundary |
 | `include/javaless/backend/*.hpp`, `include/javaless/backend/<component>/contracts.hpp` | Neutral component and exported-value contracts | C++26 standard library and neutral core |
 | `src/sdk/` | Shared frontend: lifecycle sequencing, canvas operations and common policies | Portable public SDK and standard library |
 | Explicit concrete headers under `include/javaless/backend/<component>/`, such as `audio/audio.hpp`; `src/platform/ndk/` | Reusable backend: C++ views and ownership around stable native Android APIs | Neutral contracts, public NDK headers and native libraries |

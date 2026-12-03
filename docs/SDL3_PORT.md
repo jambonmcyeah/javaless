@@ -41,8 +41,9 @@ These are responsibility boundaries, not a request to reproduce Java inheritance
 or every Android framework class.
 
 **Wrap existing public NDK APIs in C++ first.** Reusable NDK implementations
-belong in `src/platform/ndk/`; public wrappers belong in
-`include/javaless/ndk/`. They provide ownership and error handling around the
+belong in `src/platform/ndk/`; public backend headers share component directories
+under `include/javaless/backend/` with their neutral contracts. They provide
+ownership and error handling around the
 existing APIs, rather than reimplementing their Binder protocols. Version-neutral
 SDK domains compose these wrappers. Android 17 private Binder transactions,
 Parcel layouts, input-channel transport and private platform symbols belong in
