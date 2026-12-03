@@ -42,6 +42,7 @@ inline constexpr std::array codec_bridge_symbols{
     std::string_view{"javaless_codec_v1_write_f64"},
     std::string_view{"javaless_codec_v1_read_string"},
     std::string_view{"javaless_codec_v1_write_string"},
+    std::string_view{"javaless_codec_v1_copy_string"},
     std::string_view{"javaless_codec_v1_read_string8"},
     std::string_view{"javaless_codec_v1_write_string8"},
     std::string_view{"javaless_codec_v1_read_i8_array"},

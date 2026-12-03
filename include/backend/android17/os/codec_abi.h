@@ -85,6 +85,11 @@ javaless_codec_status javaless_codec_v1_read_f64(javaless_codec_call*, double*) 
 javaless_codec_status javaless_codec_v1_write_f64(javaless_codec_call*, double) JAVALESS_CODEC_NOEXCEPT;
 javaless_codec_status javaless_codec_v1_read_string(javaless_codec_call*, javaless_codec_string*) JAVALESS_CODEC_NOEXCEPT;
 javaless_codec_status javaless_codec_v1_write_string(javaless_codec_call*, const javaless_codec_string*) JAVALESS_CODEC_NOEXCEPT;
+/* Copy a borrowed UTF-8 view into bounded call-owned storage without Parcel
+ * I/O. Null and empty remain distinct; the nonempty result is NUL terminated.
+ * Input and output may alias. On failure the output is unchanged, while the
+ * normal sticky-failure rule invalidates every prior call-owned view. */
+javaless_codec_status javaless_codec_v1_copy_string(javaless_codec_call*, const javaless_codec_string*, javaless_codec_string*) JAVALESS_CODEC_NOEXCEPT;
 javaless_codec_status javaless_codec_v1_read_string8(javaless_codec_call*, javaless_codec_string*) JAVALESS_CODEC_NOEXCEPT;
 javaless_codec_status javaless_codec_v1_write_string8(javaless_codec_call*, const javaless_codec_string*) JAVALESS_CODEC_NOEXCEPT;
 javaless_codec_status javaless_codec_v1_read_i8_array(javaless_codec_call*, javaless_codec_i8_array*) JAVALESS_CODEC_NOEXCEPT;

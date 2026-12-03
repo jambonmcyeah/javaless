@@ -476,6 +476,21 @@ javaless_codec_status javaless_codec_v1_write_string(javaless_codec_call* call, 
     return result ? JAVALESS_CODEC_OK : parcel_failure(call, result.error());
 }
 
+javaless_codec_status javaless_codec_v1_copy_string(javaless_codec_call* call, const javaless_codec_string* input, javaless_codec_string* output) noexcept {
+    if (const auto status = check(call); status != JAVALESS_CODEC_OK) return status;
+    if (!input || !output) return fail(call, JAVALESS_CODEC_INVALID_ARGUMENT);
+    if (const auto status = valid_size(call, input->size, input->data, call->limits.max_string_bytes);
+        status != JAVALESS_CODEC_OK) return status;
+    if (input->size == null_size) { *output = {nullptr, null_size}; return JAVALESS_CODEC_OK; }
+    if (input->size == 0) { *output = {"", 0}; return JAVALESS_CODEC_OK; }
+    const auto size = static_cast<std::size_t>(input->size);
+    void* storage = nullptr;
+    if (const auto status = allocate_bytes(call, size + terminator_bytes, &storage); status != JAVALESS_CODEC_OK) return status;
+    std::memcpy(storage, input->data, size);
+    *output = {static_cast<const char*>(storage), static_cast<std::int32_t>(size)};
+    return JAVALESS_CODEC_OK;
+}
+
 javaless_codec_status javaless_codec_v1_read_string8(javaless_codec_call* call, javaless_codec_string* output) noexcept {
     if (const auto status = check(call); status != JAVALESS_CODEC_OK) return status;
     if (!output) return fail(call, JAVALESS_CODEC_INVALID_ARGUMENT);
