@@ -169,6 +169,7 @@ constexpr auto max_value_size = static_cast<std::size_t>(std::numeric_limits<std
     for (std::uint32_t index = 0; index < schema.types.size(); ++index) {
         const auto& type = schema.types[index];
         std::unordered_set<std::uint32_t> tags;
+        std::size_t member_end = 0;
         for (std::size_t member = 0; member < type.fields.size(); ++member) {
             const auto& field = type.fields[member];
             if (field.type >= schema.types.size() || schema.types[field.type].kind == CodecTypeKind::void_type ||
@@ -177,6 +178,11 @@ constexpr auto max_value_size = static_cast<std::size_t>(std::numeric_limits<std
             const auto& value = schema.types[field.type];
             if (field.offset > type.size || value.size > type.size - field.offset)
                 return invalid(index, "Member extends outside its containing C layout");
+            if (type.kind == CodecTypeKind::record) {
+                if (field.offset < member_end || field.offset % value.alignment != 0)
+                    return invalid(index, "Record members overlap or violate their native alignment");
+                member_end = field.offset + value.size;
+            }
             if (field.member_index != (type.kind == CodecTypeKind::union_type ? 1 : member))
                 return invalid(index, "Generated member index does not match the C record");
             if (type.kind == CodecTypeKind::union_type &&
