@@ -66,10 +66,13 @@
   Use the actual component contract instead of a broader `Backend` constraint
   followed by the same component requirement. Keep `requires` for relationships
   or operation-specific conditions that do not fit the parameter declaration.
-  Do not invent an `Any` concept, constrain a concept definition's own template
-  parameters, or restrict genuinely generic value/result aliases. Keep the
-  documented late validation in `owned<T>` so factories can mention an
-  incomplete `Self` type.
+  This applies to consuming class, function and alias templates. C++ prohibits
+  associated constraints on every concept definition, so a concept's own
+  parameters remain unconstrained and its prerequisite concepts belong in the
+  expression after `=`. See the `StreamBuilder` example in the code standards.
+  Do not invent an `Any` concept or restrict genuinely generic value/result
+  aliases. Keep the documented late validation in `owned<T>` so factories can
+  mention an incomplete `Self` type.
 - Require Clang and use `[[clang::trivial_abi]]` and
   `[[clang::always_inline]]` directly, without compiler portability macros.
   Apply forced inlining to small header-visible forwarding and mapping paths;

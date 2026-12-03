@@ -38,9 +38,26 @@ component requirement already enforces type safety, but obscures that role.
 Use `requires` for relationships between parameters and operation-specific
 conditions that cannot be expressed in the parameter list.
 
-Do not add an `Any` concept or constrain generic value/result aliases merely to
-avoid `class T`. Concept definitions themselves retain unconstrained template
-parameters: C++ does not permit associated constraints on a concept declaration.
+Apply this rule to consuming class, function and alias templates. Do not add an
+`Any` concept or constrain generic value/result aliases merely to avoid `class T`.
+
+Concept definitions have a language-mandated exception, including concepts
+composed from other concepts. [C++ `temp.concept`](https://eel.is/c++draft/temp.concept#4)
+prohibits associated constraints on a concept definition. Therefore
+`template<Reference T, Stream S> concept StreamBuilder = ...` is ill-formed;
+the pinned Clang 21 compiler rejects it in C++26 mode with
+`concept cannot have associated constraints`. Define prerequisite concepts in
+the constraint expression instead, for example:
+
+```cpp
+template<class T, class S>
+concept StreamBuilder = Reference<T> && Stream<S> && requires(const T& builder) {
+    builder.open();
+};
+```
+
+These prerequisites still constrain every use of `StreamBuilder<T, S>`.
+Intentionally unconstrained negative test fixtures also retain bare parameters.
 The primary `owned<T>` template deliberately defers `Reference<T>` validation
 until its operations are instantiated, allowing a view to declare a factory
 returning `owned<Self>` while `Self` is incomplete. Preserve that exception.
