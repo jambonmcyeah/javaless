@@ -2,6 +2,7 @@
 #include <backend/selected.hpp>
 #include <core/result.hpp>
 #include <sdk/hardware/hardware_buffer.hpp>
+#include "tests/backends/hardware/fixture.hpp"
 
 #include <array>
 #include <cstdio>
@@ -108,38 +109,30 @@ struct WrongError : WindowView<> { std::expected<void, AlternateError> redraw() 
 struct MutableOnlyOperation : WindowView<> { std::expected<void, Error> redraw() noexcept; };
 struct MissingRelease : WindowView<> { void release() noexcept = delete; };
 
-struct FenceView {
-    void release() noexcept;
-    bool has_fence() const noexcept;
+using FixtureHardware = hardware_fixture::HardwareBuffer;
+struct BorrowedAllocation : FixtureHardware::Buffer {
+    static std::expected<BorrowedAllocation, FixtureHardware::Status> allocate(
+        std::uint32_t, std::uint32_t, std::uint32_t, FixtureHardware::Format, FixtureHardware::Usage) noexcept;
 };
-template<class ErrorValue = DefaultError, class FenceType = FenceView>
-struct MappingView {
-    using Error = ErrorValue;
-    using Fence = FenceType;
-    void release() noexcept;
-    std::span<std::byte> bytes() const noexcept;
-    std::size_t stride_bytes() const noexcept;
-    std::expected<core::owned<Fence>, Error> unlock() noexcept;
+struct WrongDescriptionFields : FixtureHardware::Description { std::int64_t width = 0; };
+struct WrongDescriptionFormat : FixtureHardware::Description {
+    using Format = FixtureHardware::Format; // A misleading alias cannot change the member type.
+    int format = 0;
 };
-template<class ErrorValue = DefaultError, class MappingType = MappingView<ErrorValue>,
-         class DescriptionType = core::semantic::HardwareBufferDescription<>>
-struct BufferView {
-    using Error = ErrorValue;
-    using Description = DescriptionType;
-    using Usage = typename Description::Usage;
-    using Mapping = MappingType;
-    using Fence = typename Mapping::Fence;
-    void release() noexcept;
-    static std::expected<core::owned<BufferView>, Error> allocate(const Description&) noexcept;
-    std::expected<Description, Error> describe() const noexcept;
-    std::expected<core::owned<Mapping>, Error> lock_rgba8888(Usage, std::optional<Fence>) const noexcept;
+struct WrongUsageAssociation : FixtureHardware { using Usage = int; };
+struct WrongMappingStatus : FixtureHardware::Mapping {
+    std::expected<core::owned<FixtureHardware::Fence>, int> unlock() noexcept;
 };
-struct BorrowedAllocation : BufferView<> {
-    static std::expected<BorrowedAllocation, Error> allocate(const Description&) noexcept;
+struct MissingNamedStatus {
+    using Format = FixtureHardware::Format;
+    using CpuAccess = FixtureHardware::CpuAccess;
+    using UsageFlag = FixtureHardware::UsageFlag;
+    using Usage = FixtureHardware::Usage;
+    using Description = FixtureHardware::Description;
+    using Buffer = FixtureHardware::Buffer;
+    using Mapping = FixtureHardware::Mapping;
+    using Fence = FixtureHardware::Fence;
 };
-struct WrongDescriptionFields : core::semantic::HardwareBufferDescription<> { std::int64_t width = 0; };
-struct WrongUsageAssociation : BufferView<> { using Usage = int; };
-
 class BadFormat {
 public:
     static int rgba8_unorm() noexcept;
@@ -149,9 +142,8 @@ private:
 };
 class ThrowingFlag {
 public:
-    static ThrowingFlag cpu_read() noexcept;
-    static ThrowingFlag cpu_write() noexcept(false);
     static ThrowingFlag gpu_sampled() noexcept;
+    static ThrowingFlag composer_overlay() noexcept(false);
     friend bool operator==(ThrowingFlag, ThrowingFlag) noexcept = default;
 private:
     explicit ThrowingFlag(int) noexcept;
@@ -200,11 +192,11 @@ struct ParcelView {
 
 struct CompleteProvider {
     using Context = ContextView<>;
-    using HardwareBuffer = BufferView<>;
+    using HardwareBuffer = FixtureHardware;
     using Parcel = ParcelView<>;
 };
 struct ContextOnly { using Context = ContextView<>; };
-struct HardwareOnly { using HardwareBuffer = BufferView<>; };
+struct HardwareOnly { using HardwareBuffer = FixtureHardware; };
 struct ParcelOnly { using Parcel = ParcelView<>; };
 struct EmptyProvider {};
 struct PartlyInvalid : ContextOnly { using HardwareBuffer = int; };
@@ -214,23 +206,13 @@ struct InvalidParcel { using Parcel = int; };
 struct MissingReader { using Parcel = ParcelView<DefaultParcelError, false>; };
 struct MissingWriter { using Parcel = ParcelView<DefaultParcelError, true, false>; };
 
-// Probe the actual public declarations and exports, not only the underlying
+// Probe the actual public declarations, not only the underlying
 // provider concept. A valid unrelated component must not satisfy these APIs.
 template<class Provider>
 concept HasHardwareViews = requires {
     typename sdk::hardware::HardwareBuffer<Provider>;
-    typename sdk::hardware::RgbaMapping<Provider>;
-    typename sdk::hardware::SyncFence<Provider>;
-};
-
-template<class Provider>
-concept HasHardwareValues = requires {
-    typename sdk::hardware::HardwareBufferError<Provider>;
-    typename sdk::hardware::HardwareBufferErrorCode<Provider>;
-    typename sdk::hardware::HardwareBufferDescription<Provider>;
-    typename sdk::hardware::HardwareBufferFormat<Provider>;
-    typename sdk::hardware::HardwareBufferUsage<Provider>;
-    typename sdk::hardware::HardwareBufferUsageFlag<Provider>;
+    typename sdk::hardware::HardwareBuffer<Provider>::Mapping;
+    typename sdk::hardware::HardwareBuffer<Provider>::Fence;
 };
 
 static_assert(backend::contracts::ClosedCode<core::semantic::ErrorCode>);
@@ -250,10 +232,14 @@ static_assert(!backend::contracts::ErrorCode<FactoryFixture<true, false>>);
 static_assert(!backend::contracts::ErrorCode<FactoryFixture<false, true>>);
 static_assert(backend::contracts::os::Capability<core::semantic::Capability>);
 static_assert(backend::contracts::os::Capabilities<core::semantic::Capabilities>);
-static_assert(backend::contracts::hardware::HardwareBufferFormat<core::semantic::HardwareBufferFormat>);
-static_assert(backend::contracts::hardware::HardwareBufferUsageFlag<core::semantic::HardwareBufferUsageFlag>);
-static_assert(!backend::contracts::hardware::HardwareBufferFormat<BadFormat>);
-static_assert(!backend::contracts::hardware::HardwareBufferUsageFlag<ThrowingFlag>);
+static_assert(backend::contracts::hardware::HardwareBuffer::Format<FixtureHardware::Format>);
+static_assert(backend::contracts::hardware::HardwareBuffer::UsageFlag<FixtureHardware::UsageFlag>);
+static_assert(backend::contracts::hardware::HardwareBuffer::CpuAccess<FixtureHardware::CpuAccess>);
+static_assert(backend::contracts::hardware::HardwareBuffer::Status<FixtureHardware::Status>);
+static_assert(!backend::contracts::hardware::HardwareBuffer::Format<BadFormat>);
+static_assert(!backend::contracts::hardware::HardwareBuffer::UsageFlag<ThrowingFlag>);
+static_assert(!backend::contracts::hardware::HardwareBuffer::CpuAccess<RawCode>);
+static_assert(!backend::contracts::hardware::HardwareBuffer::Status<int>);
 static_assert(backend::contracts::os::ParcelErrorCode<core::semantic::ParcelErrorCode>);
 static_assert(backend::contracts::os::ParcelError<DefaultParcelError>);
 static_assert(!backend::contracts::os::ParcelError<DefaultError>);
@@ -265,20 +251,21 @@ static_assert(!backend::contracts::view::Window<WrongResult> && !backend::contra
 static_assert(!backend::contracts::view::Window<WrongError> && !backend::contracts::view::Window<MutableOnlyOperation>);
 static_assert(!backend::contracts::view::Window<MissingRelease>);
 static_assert(!backend::contracts::content::Context<ContextView<DefaultError, WindowView<AlternateError>>>);
-static_assert(backend::contracts::hardware::HardwareBuffer<BufferView<>>);
-static_assert(backend::contracts::hardware::HardwareBuffer<BufferView<AlternateError>>);
-static_assert(!backend::contracts::hardware::HardwareBuffer<BorrowedAllocation>);
-static_assert(!backend::contracts::hardware::HardwareBuffer<WrongUsageAssociation>);
-static_assert(!backend::contracts::hardware::HardwareBuffer<BufferView<DefaultError, MappingView<AlternateError>>>);
-static_assert(!backend::contracts::hardware::HardwareBufferDescription<WrongDescriptionFields>);
+static_assert(backend::contracts::hardware::HardwareBuffer::Component<FixtureHardware>);
+static_assert(!backend::contracts::hardware::HardwareBuffer::Buffer<BorrowedAllocation, FixtureHardware>);
+static_assert(!backend::contracts::hardware::HardwareBuffer::Component<WrongUsageAssociation>);
+static_assert(!backend::contracts::hardware::HardwareBuffer::Component<MissingNamedStatus>);
+static_assert(!backend::contracts::hardware::HardwareBuffer::Mapping<WrongMappingStatus, FixtureHardware>);
+static_assert(!backend::contracts::hardware::HardwareBuffer::Description<WrongDescriptionFields, FixtureHardware>);
+static_assert(!backend::contracts::hardware::HardwareBuffer::Description<WrongDescriptionFormat, FixtureHardware>);
 static_assert(backend::contracts::os::Parcel<ParcelView<>>);
 static_assert(!backend::contracts::os::Parcel<ParcelView<DefaultError>>);
 static_assert(backend::contracts::Backend<CompleteProvider>);
 static_assert(backend::contracts::Backend<ContextOnly> && backend::contracts::content::ContextProvider<ContextOnly>);
-static_assert(backend::contracts::Backend<HardwareOnly> && backend::contracts::hardware::HardwareBufferProvider<HardwareOnly>);
+static_assert(backend::contracts::Backend<HardwareOnly> && backend::contracts::hardware::HardwareBuffer::Provider<HardwareOnly>);
 static_assert(backend::contracts::Backend<ParcelOnly> && backend::contracts::os::ParcelProvider<ParcelOnly>);
 static_assert(!backend::contracts::content::ContextProvider<HardwareOnly>);
-static_assert(!backend::contracts::hardware::HardwareBufferProvider<ParcelOnly>);
+static_assert(!backend::contracts::hardware::HardwareBuffer::Provider<ParcelOnly>);
 static_assert(!backend::contracts::os::ParcelProvider<ContextOnly>);
 static_assert(!backend::contracts::Backend<EmptyProvider>);
 static_assert(!backend::contracts::Backend<int> && !backend::contracts::Backend<void>);
@@ -286,22 +273,24 @@ static_assert(!backend::contracts::Backend<InvalidContext> && !backend::contract
 static_assert(!backend::contracts::Backend<InvalidParcel>);
 static_assert(!backend::contracts::Backend<MissingReader> && !backend::contracts::Backend<MissingWriter>);
 static_assert(backend::contracts::Backend<PartlyInvalid> && backend::contracts::content::ContextProvider<PartlyInvalid>);
-static_assert(!backend::contracts::hardware::HardwareBufferProvider<PartlyInvalid>);
-static_assert(HasHardwareViews<CompleteProvider> && HasHardwareValues<CompleteProvider>);
-static_assert(HasHardwareViews<HardwareOnly> && HasHardwareValues<HardwareOnly>);
-static_assert(!HasHardwareViews<ContextOnly> && !HasHardwareValues<ContextOnly>);
-static_assert(!HasHardwareViews<ParcelOnly> && !HasHardwareValues<ParcelOnly>);
-static_assert(!HasHardwareViews<PartlyInvalid> && !HasHardwareValues<PartlyInvalid>);
-static_assert(!HasHardwareViews<InvalidHardware> && !HasHardwareValues<InvalidHardware>);
-static_assert(!HasHardwareViews<EmptyProvider> && !HasHardwareValues<EmptyProvider>);
-static_assert(!HasHardwareViews<int> && !HasHardwareValues<int>);
-static_assert(std::same_as<sdk::hardware::HardwareBufferError<HardwareOnly>, DefaultError>);
+static_assert(!backend::contracts::hardware::HardwareBuffer::Provider<PartlyInvalid>);
+static_assert(HasHardwareViews<CompleteProvider>);
+static_assert(HasHardwareViews<HardwareOnly>);
+static_assert(!HasHardwareViews<ContextOnly>);
+static_assert(!HasHardwareViews<ParcelOnly>);
+static_assert(!HasHardwareViews<PartlyInvalid>);
+static_assert(!HasHardwareViews<InvalidHardware>);
+static_assert(!HasHardwareViews<EmptyProvider>);
+static_assert(!HasHardwareViews<int>);
+static_assert(std::same_as<decltype(sdk::hardware::HardwareBuffer<HardwareOnly>::allocate(
+    std::declval<const sdk::hardware::HardwareBuffer<HardwareOnly>::Configuration&>())),
+    std::expected<core::owned<sdk::hardware::HardwareBuffer<HardwareOnly>>,
+                  sdk::hardware::HardwareBuffer<HardwareOnly>::Error>>);
 static_assert(std::same_as<backend::DefaultBackend, contract_selection::Provider>);
 static_assert(backend::contracts::Backend<backend::DefaultBackend> && backend::contracts::content::ContextProvider<backend::DefaultBackend>);
-static_assert(!backend::contracts::hardware::HardwareBufferProvider<backend::DefaultBackend>);
+static_assert(!backend::contracts::hardware::HardwareBuffer::Provider<backend::DefaultBackend>);
 static_assert(std::same_as<core::Result<int>, std::expected<int, core::Error>>);
 static_assert(core::semantic::ErrorCode::invalid_argument() == core::semantic::ErrorCode::invalid_argument());
-static_assert(core::semantic::HardwareBufferFormat::rgba8_unorm() == core::semantic::HardwareBufferFormat::rgba8_unorm());
 static_assert([]() noexcept {
     core::semantic::Extent extent;
     return extent.width == 0 && extent.height == 0;
@@ -350,15 +339,15 @@ void actual_value_storage() noexcept {
     check(!capabilities.supports(core::semantic::Capability::vulkan()), "capability value copies do not alias");
     copied.set(core::semantic::Capability::vulkan(), false);
     check(copied == capabilities, "capability removal restores the same value");
-    using Flag = core::semantic::HardwareBufferUsageFlag;
-    const core::semantic::HardwareBufferUsage read{Flag::cpu_read()};
-    const auto usage = read | core::semantic::HardwareBufferUsage{Flag::cpu_write()};
-    check(usage.supports(Flag::cpu_read()) && usage.supports(Flag::cpu_write()) &&
-          !usage.supports(Flag::gpu_sampled()), "usage combines real flag values");
-    core::semantic::HardwareBufferDescription<> description{3, 2, 1,
-        core::semantic::HardwareBufferFormat::rgba8_unorm(), usage, 5};
+    using H = FixtureHardware;
+    H::Usage usage{H::UsageFlag::gpu_sampled()};
+    usage.set_cpu_read(H::CpuAccess::rarely());
+    usage = usage | H::Usage{H::UsageFlag::composer_overlay()};
+    check(usage.supports(H::UsageFlag::gpu_sampled()) && usage.supports(H::UsageFlag::composer_overlay()) &&
+          usage.cpu_read() == H::CpuAccess::rarely(), "usage preserves independent backend representations");
+    H::Description description{3, 2, 1, H::Format::rgba8_unorm(), usage, 5};
     check(description.width == 3 && description.height == 2 && description.stride_pixels == 5 &&
-          description.usage.supports(Flag::cpu_write()), "description stores the selected actual format and usage types");
+          description.usage.cpu_read() == H::CpuAccess::rarely(), "description stores component-named format and usage types");
     DefaultParcelError failure{core::semantic::ParcelErrorCode::out_of_bounds(), -22, 3, "bounded fixture"};
     const auto copied_failure = failure;
     check(copied_failure.code == failure.code && copied_failure.native_status == -22 &&

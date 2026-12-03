@@ -1,6 +1,7 @@
 #pragma once
 
 #include <backend/contracts/content/context.hpp>
+#include <core/semantic.hpp>
 
 // Signature-only selection fixture. No platform operation is implemented.
 namespace contract_selection {
