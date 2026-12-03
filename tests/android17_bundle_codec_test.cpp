@@ -1,8 +1,8 @@
 #include "parcel/bundle_codec.h"
 
-#include <javaless/backend/parcel_codec.hpp>
-#include <javaless/os/bundle.hpp>
-#include <javaless/os/parcel.hpp>
+#include <javaless/backend/parcel/codec.hpp>
+#include <javaless/parcel/bundle.hpp>
+#include <javaless/parcel/parcel.hpp>
 
 #include "ndk_host/parcel_test_support.hpp"
 

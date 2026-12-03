@@ -1,7 +1,7 @@
 #pragma once
 
 #include <javaless/backend/value_types.hpp>
-#include <javaless/core/parcel_semantics.hpp>
+#include <javaless/parcel/semantics.hpp>
 #include <javaless/core/owned.hpp>
 
 #include <concepts>

@@ -29,6 +29,10 @@ The provider belongs in the application's selected backend configuration. Its
 backend header is `src/platform/android17/parcel/bundle_codec.h`; the frontend
 continues to depend only on the provider contract. The test configuration in
 `tests/backends/android17_bundle/config.hpp` supplies a complete example.
+The public frontend headers are `javaless/parcel/parcel.hpp` and
+`javaless/parcel/bundle.hpp`; the portable snapshot is declared separately in
+`javaless/parcel/bundle_data.hpp`. The versioned decoder remains private to the
+Android 17 implementation.
 
 `std::nullopt` represents a null Bundle. A present `BundleData` owns its ordered
 entries, nullable UTF-8 keys and recursively decoded values. Copies remain valid

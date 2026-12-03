@@ -1,6 +1,6 @@
 #pragma once
 
-#include <javaless/backend/parcel.hpp>
+#include <javaless/backend/parcel/contracts.hpp>
 
 #include <concepts>
 #include <expected>

@@ -116,11 +116,18 @@ macro. It chooses no platform on its own and requires no Context globally.
 Every translation unit in an executable/library must use the same selection;
 mixing default aliases is not a supported composition mechanism.
 
-`//:core` exports values and ownership. `//:backend_contracts` exports the
-component/value concepts and selection header and depends only on core.
-Implementations and frontends consume the contracts separately. The boundary
-checker recognizes `backend/ndk/` as a concrete platform layer and prevents
-portable code from including it directly.
+`//:core` exports generic values and ownership. `//:parcel_values` exports the
+portable Parcel error and Bundle snapshot headers from `include/javaless/parcel/`
+and depends only on core. `//:backend_contracts` exports the component/value
+concepts and selection header and depends on these portable value targets.
+Implementations and frontends consume the contracts separately; core does not
+depend on Parcel or its frontend.
+
+Component directories distinguish neutral `contracts.hpp` headers from concrete
+implementation headers such as `backend/parcel/parcel.hpp`. The boundary checker
+classifies concrete headers explicitly and prevents portable code from including
+them directly. Sharing a directory does not allow a neutral contract to import
+native APIs. Unmoved legacy native headers remain classified during migration.
 
 The contract test uses signature-only component fixtures, rejects invalid
 factory and associated-type combinations, and checks supplied-component

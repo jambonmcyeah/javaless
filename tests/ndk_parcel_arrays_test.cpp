@@ -1,4 +1,4 @@
-#include <javaless/backend/ndk/parcel.hpp>
+#include <javaless/backend/parcel/parcel.hpp>
 
 #include "ndk_host/parcel_test_support.hpp"
 #include <binder/Parcel.h>

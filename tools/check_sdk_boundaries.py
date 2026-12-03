@@ -16,6 +16,12 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CPP_SUFFIXES = {".h", ".hpp", ".cpp", ".cc", ".cxx"}
+# Only these concrete headers may expose native APIs; adjacent contracts remain portable.
+NATIVE_BACKEND_HEADERS = {
+    "backend/audio/audio.hpp",
+    "backend/hardware_buffer/hardware_buffer.hpp",
+    "backend/parcel/parcel.hpp",
+}
 STANDARD_HEADERS = set("""
 algorithm any array atomic barrier bit bitset cassert cctype cerrno cfenv cfloat
 charconv chrono cinttypes climits clocale cmath codecvt compare complex concepts
@@ -53,11 +59,17 @@ def within(path: Path, root: Path) -> bool:
     return path == root or root in path.parents
 
 
+def native_backend_header(path: Path, public: Path) -> bool:
+    # Keep unmoved wrappers classified until their component migrations land.
+    if any(within(path, public / legacy) for legacy in ("ndk", "backend/ndk")):
+        return True
+    return within(path, public) and path.relative_to(public).as_posix() in NATIVE_BACKEND_HEADERS
+
+
 def check(root: Path) -> list[str]:
     root = root.resolve()
     public = root / "include/javaless"
     core = root / "src/sdk"
-    ndk_public = (public / "ndk", public / "backend" / "ndk")
     ndk_source = root / "src/platform/ndk"
     common_source = root / "src/platform/common"
     errors: list[str] = []
@@ -68,7 +80,7 @@ def check(root: Path) -> list[str]:
         for path in sorted(directory.rglob("*")) if directory.exists() else []:
             if path.suffix not in CPP_SUFFIXES or not path.is_file():
                 continue
-            ndk_layer = any(within(path, directory) for directory in ndk_public) or within(path, ndk_source)
+            ndk_layer = native_backend_header(path, public) or within(path, ndk_source)
             common_layer = within(path, common_source)
             contents = uncomment(path.read_text(encoding="utf-8"))
             relative = path.relative_to(root).as_posix()
@@ -100,7 +112,7 @@ def check(root: Path) -> list[str]:
                 if ndk_layer or common_layer:
                     allowed_roots.append(common_source)
                 valid = resolved is not None and any(within(resolved, p) for p in allowed_roots)
-                if not (ndk_layer or common_layer) and resolved is not None and any(within(resolved, directory) for directory in ndk_public):
+                if not (ndk_layer or common_layer) and resolved is not None and native_backend_header(resolved, public):
                     valid = False
                 if not valid:
                     error(include.start(), f"include {name!r} crosses the portable/NDK/backend boundary")
