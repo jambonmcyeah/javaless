@@ -24,42 +24,48 @@ operation.
 selects the module. These contracts remain module-local until audio is
 integrated into the whole-provider contract.
 
-Use `using Audio = jl::media::Audio<>;`. This real frontend defines
-`Audio::Format`, `Direction`, `SharingMode`, `PerformanceMode`, `Usage`,
-`ContentType`, `InputPreset`, `State`, `Clock`, and `ErrorCode` in one canonical
-scope. Their closed `constexpr noexcept` factories remain callable at runtime.
-The frontend also defines `Configuration`, `Properties`, `Timestamp`, `Error`,
-`StreamBuilder` and `Stream`. Those contained types refer directly to the Audio
-vocabulary; none re-exports duplicate nested aliases. Provider selection adds no
-runtime provider object or dispatch table.
+Use `using Audio = jl::media::Audio<>;` for the frontend and
+`using Values = jl::DefaultBackend::Audio;` for the selected component's
+factory classes. The frontend defines `Configuration`, `Properties`, `Timestamp`,
+`Error`, `StreamBuilder` and `Stream`. Its fields and signatures use the exact
+backend-owned value types. It defines no categorical or error-code classes and
+re-exports none of the backend's types. Configuration, builder and stream scopes
+also introduce no duplicate value aliases. Provider selection adds no runtime
+provider object or dispatch table.
 
 `Audio::StreamBuilder::configure` validates and applies the configuration.
-`Audio::Stream` checks buffers and requested operations, decodes native property
-and state values, and maps native statuses into `Audio::Error`. The backend
-makes the individual AAudio calls. Native values come from named backend
-factories. Native code classes have private 32-bit representations, no public
-integer constructor or cast, and nonthrowing equality. Their only raw conversions
-are inside the native calls. Unknown queried codes retain their identity and are
-rejected by frontend decoding when no supported meaning matches. The contract
-accepts runtime-only factories as well as constexpr NDK factories; mapping
-helpers call them on use without imposing constant evaluation or lazy guards.
+`Audio::Stream` checks buffers and requested operations and aggregates native
+properties. The backend makes the individual AAudio calls. Frontend code passes
+backend categorical values directly, including the state passed to a wait and
+the clock passed to a timestamp query. Unknown queried categories retain their
+exact typed identities and remain queryable; there is no frontend encoding,
+decoding or classification table. I/O still validates that the actual sample
+format has a supported PCM layout before touching the buffer.
+
+The contract accepts runtime-only factories as well as constexpr NDK factories.
+Configuration defaults and validation call the selected factories at runtime
+when needed; direct queries require no factory mapping. Native code classes have
+private 32-bit representations, no public integer constructor or cast, and
+nonthrowing equality. Raw conversions stay inside the native calls.
 
 Native control operations return `Audio::Status`. Reads, writes and buffer-size
 changes return `expected<int32_t, Audio::Status>`, so a failure cannot be confused
 with a count. `Status::native_code()` is an explicit diagnostic accessor and
 preserves unknown native errors. Native `create()` and `open()` also report this
 typed status. An anomalous success status with a null output pointer remains a
-failed acquisition with native code zero; the frontend reports `platform_error`
-and never adopts a null resource. Stream/builders do not re-export code types.
+failed acquisition with the exact `Status::ok()` code zero; the frontend retains
+that failure and never adopts a null resource. Check the `expected` state to
+determine success. Stream/builders do not re-export code types.
 
 ```cpp
 using Audio = jl::media::Audio<>;
+using Values = jl::DefaultBackend::Audio;
 Audio::Configuration config;
-config.direction = Audio::Direction::playback();
-config.format = Audio::Format::signed_i16();
+config.direction = Values::Direction::playback();
+config.format = Values::Format::signed_i16();
 config.channel_count = 2;
-config.performance_mode = Audio::PerformanceMode::low_latency();
-config.usage = Audio::Usage::game();
+config.performance_mode = Values::PerformanceMode::low_latency();
+config.usage = Values::Usage::game();
 ```
 
 The checked creation/configuration/open sequence is in
@@ -82,10 +88,15 @@ callbacks; callers must still serialize cleanup against every other stream use.
 
 Optional sample rate, channel count, device ID and buffer capacity use `nullopt`
 for the platform default; explicit values must be positive. Configuration checks
-all numeric fields before changing the builder, then applies every field so a
-reused builder does not retain a prior optional request. Native `open()` checks
-actual device support. Query `properties()` after opening: sharing mode, device
-selection and buffer capacity may differ from the request.
+all numeric fields and an explicit format before changing the builder, then
+applies every field so a reused builder does not retain a prior optional request.
+An absent format or `Values::Format::unspecified()` selects the native default;
+an explicit invalid or unsupported PCM format is rejected before any setter.
+Native `open()` checks actual device support. The frontend checks actual sample
+rate and channel count while the acquired owner is active, so invalid numeric
+properties release the stream before returning an error. Query `properties()`
+after opening: sharing mode, device selection and buffer capacity may differ
+from the request, and future categorical values remain intact.
 
 Supported sample representations are signed native-endian 16-bit PCM, native
 32-bit float PCM, packed 24-bit PCM, and signed native-endian 32-bit PCM. The
@@ -98,18 +109,23 @@ no allocation, copying, conversion or silence padding in the I/O wrapper.
 A zero timeout polls. Positive timeouts may still return fewer frames than
 requested. The result is the actual complete frame count, including zero;
 callers must not treat the untouched tail of an input buffer as recorded data.
-Errors retain the native result and a static operation name. Error classification
-is a convenience; native error codes may evolve, and unknown errors remain
-`platform_error()` with their original code. In particular, capture permission
-failures are forwarded as the native failure; this slice does not infer a
-permission denial from a generic unavailable/internal status or grant permission.
+`Audio::Error` retains the exact backend `Status` in `code` and a static
+operation name; `error.code.native_code()` exposes its diagnostic integer.
+Frontend validation selects an existing backend status factory, such as
+`illegal_argument()` or `invalid_format()`. That local rejection does not mean
+an AAudio call returned the status. Failures reported by the backend pass through
+unchanged, preserving distinctions such as `would_block()` versus `timeout()`
+and every unknown native failure. An impossible successful transfer count is
+rejected with `Status::internal()`, rather than turning the count into an error
+code. Capture permission failures likewise retain the backend's exact result;
+this slice does not infer a permission denial or grant permission.
 
 State-control calls request asynchronous transitions. Success does not mean the
 stream has reached the final state. `wait_for_state_change(input, timeout)` waits
 for a state different from `input`, not for a target state; a timeout remains an
 error and the caller can query state again. `state()` reads AAudio's cached
 client state. To refresh service-driven state while polling, call
-`wait_for_state_change(Audio::State::unknown(), 0ns)` using the selected state
+`wait_for_state_change(Values::State::unknown(), 0ns)` using the selected state
 type; it asks AAudio to process the server state without waiting. Timestamps
 use either the monotonic or boot-time clock and may be unavailable until after
 startup. Pause/flush on
@@ -134,15 +150,19 @@ by host tests or compilation.
 
 Validation completed with the pinned Clang 21:
 
-- 433 focused host assertions pass, covering ownership, native failures, checked
+- 523 focused host assertions pass, covering ownership, native failures, checked
   close/retry, fatal cleanup rejection, partial transfers, buffer bounds and
   alignment, requested versus actual configuration, states, and timestamps.
   Separate native tests prove every setter makes one C API call and forwards its
   exact argument, while rejected frontend configurations invoke no setters.
   A separate provider with its own typed values and runtime-only factories
-  exercises every mapping category and the frontend configuration, property,
-  state, timestamp, transfer and error paths. Typed status regressions also
-  preserve unknown control/count/close failures and retry ownership. This is a controlled provider fixture, not JNI device validation.
+  proves exact value-type identity in frontend records and signatures and
+  exercises configuration, property, state, timestamp, transfer and error paths.
+  Regressions preserve distinct unknown state/property values, every named
+  backend status, unknown control/count/close failures, and retry ownership.
+  Explicit invalid/default formats and numeric-property failures retain frontend
+  validation and cleanup checks. This is a controlled provider fixture, not JNI
+  device validation.
 - Production code and the composed frontend pass strict C++26 syntax checks for
   both `aarch64-linux-android37` and `x86_64-linux-android37`. A separate
   `aaudio_native_constants_test.cpp` checks the host fixture's constants against

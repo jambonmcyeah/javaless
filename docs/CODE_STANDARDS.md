@@ -30,10 +30,10 @@ storage, and `std::string_view` for borrowed text. Use strong types or explicit
 units when two numeric values could be confused. Document the lifetime of every
 borrowed view, handle, callback argument, and returned reference.
 
-Give every public type one canonical owning scope. `Audio::Format` is the
-format type; configuration records, stream builders and streams refer to it
-directly, without creating `Configuration::Format`, `StreamBuilder::Format` or
-other redundant aliases. This rule applies to error and record types as well as
+Give every public type one canonical owning scope. The selected backend
+component's `Audio::Format` is the format type; frontend configuration records,
+stream builders and streams refer to that exact type directly, without creating
+`Configuration::Format`, `StreamBuilder::Format` or other redundant aliases. This rule applies to error and record types as well as
 codes. Provider component aliases serve the distinct purpose of selecting an
 implementation and remain appropriate. Use shared value types directly in
 signatures where useful; do not add identity-only wrappers or domain tags.
@@ -49,11 +49,20 @@ policy. Backend categorical parameters and results use their closed factory
 classes as well: a thin native call takes `Audio::Direction`, not an integer
 standing in for a direction. Define those classes once at the backend component
 scope; keep native construction and integer conversion private to its native
-calls. Map their named meanings to the frontend's own vocabulary without copying
-platform numeric constants into portable code. Numeric quantities remain numeric.
-Wrap native statuses in a typed class, preserve unknown native failures through
-an explicit diagnostic accessor, and separate count-or-error results with
-`std::expected` instead of exposing a status integer as a successful count.
+calls. Frontends derive all categorical and error-code values directly from
+those selected backend factory classes. Do not define mirrored frontend enums
+or factory classes, invent a second backend vocabulary to preserve old frontend
+labels, or map values through a second code identity. Frontend configuration and
+property records store the backend's exact types; frontend signatures use those
+types without redundant public aliases. Frontend validation uses the backend's
+status factories, while reported backend categories and failures retain their
+exact identities, including unknown values. A contextual frontend error record
+may add an operation name; it must preserve the backend status itself. A status
+chosen by frontend validation does not claim that a native call returned it.
+Numeric quantities remain numeric. Wrap native statuses in a typed class,
+preserve unknown native failures through an explicit diagnostic accessor, and
+separate count-or-error results with `std::expected` instead of exposing a status
+integer as a successful count.
 
 Contracts check code factory call shape, not the `constexpr` spelling of a
 declaration or every semantic property of a private representation. Write

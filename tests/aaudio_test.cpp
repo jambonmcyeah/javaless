@@ -8,6 +8,7 @@
 #include <cstring>
 #include <exception>
 #include <limits>
+#include <optional>
 #include <type_traits>
 #include <tuple>
 #include <utility>
@@ -74,6 +75,8 @@ struct Control {
     std::int32_t size_result = -1;
     std::int32_t forced_format = -1;
     std::int32_t forced_performance = -1;
+    std::int32_t forced_rate = -1;
+    std::int32_t forced_channels = -1;
     bool create_null_success = false;
     bool open_null_success = false;
     std::int32_t last_wait_input = -1;
@@ -157,6 +160,8 @@ aaudio_result_t AAudioStreamBuilder_openStream(AAudioStreamBuilder* builder, AAu
             if (fixture::control.forced_performance != -1) stream.performance = fixture::control.forced_performance;
             stream.rate = builder->rate ? builder->rate : 48000;
             stream.channels = builder->channels ? builder->channels : 2;
+            if (fixture::control.forced_rate != -1) stream.rate = fixture::control.forced_rate;
+            if (fixture::control.forced_channels != -1) stream.channels = fixture::control.forced_channels;
             // Deliberate native fallbacks: requested IDs/sharing/capacity are not promises.
             stream.sharing = AAUDIO_SHARING_MODE_SHARED;
             stream.device = 19;
@@ -385,7 +390,7 @@ using NativeStream = NativeAudio::Stream;
 using Audio = jl::media::Audio<>;
 using FrontBuilder = Audio::StreamBuilder;
 using FrontStream = Audio::Stream;
-using Code = Audio::ErrorCode;
+using Code = NativeAudio::Status;
 using Config = Audio::Configuration;
 
 struct MissingProvider {};
@@ -697,12 +702,26 @@ static_assert(!std::is_copy_constructible_v<jl::owned<FrontStream>>);
 static_assert(sizeof(FrontBuilder) == sizeof(AAudioStreamBuilder*));
 static_assert(sizeof(FrontStream) == sizeof(AAudioStream*));
 static_assert(sizeof(jl::owned<FrontStream>) == sizeof(AAudioStream*));
-static_assert(std::same_as<decltype(Config{}.direction), Audio::Direction>);
-static_assert(std::same_as<decltype(Config{}.format), std::optional<Audio::Format>>);
-static_assert(std::same_as<decltype(std::declval<Audio::Properties>().format), Audio::Format>);
-static_assert(std::same_as<decltype(std::declval<Audio::Error>().code), Audio::ErrorCode>);
+static_assert(std::same_as<decltype(Config{}.direction), NativeAudio::Direction>);
+static_assert(std::same_as<decltype(Config{}.format), std::optional<NativeAudio::Format>>);
+static_assert(std::same_as<decltype(Config{}.sharing_mode), NativeAudio::SharingMode>);
+static_assert(std::same_as<decltype(Config{}.performance_mode), NativeAudio::PerformanceMode>);
+static_assert(std::same_as<decltype(Config{}.usage), NativeAudio::Usage>);
+static_assert(std::same_as<decltype(Config{}.content_type), NativeAudio::ContentType>);
+static_assert(std::same_as<decltype(Config{}.input_preset), NativeAudio::InputPreset>);
+static_assert(std::same_as<decltype(std::declval<const FrontStream&>().state()),
+                           std::expected<NativeAudio::State, Audio::Error>>);
+using RuntimeAudio = jl::media::Audio<RuntimeValueProvider>;
+static_assert(std::same_as<decltype(RuntimeAudio::Configuration{}.direction), RuntimeNativeValues::Direction>);
+static_assert(std::same_as<decltype(RuntimeAudio::Configuration{}.format), std::optional<RuntimeNativeValues::Format>>);
+static_assert(std::same_as<decltype(std::declval<RuntimeAudio::Properties>().format), RuntimeNativeValues::Format>);
+static_assert(std::same_as<decltype(std::declval<RuntimeAudio::Error>().code), RuntimeNativeValues::Status>);
+static_assert(std::same_as<decltype(std::declval<const RuntimeAudio::Stream&>().state()),
+                           std::expected<RuntimeNativeValues::State, RuntimeAudio::Error>>);
+static_assert(std::same_as<decltype(std::declval<Audio::Properties>().format), NativeAudio::Format>);
+static_assert(std::same_as<decltype(std::declval<Audio::Error>().code), NativeAudio::Status>);
 static_assert(jl::backend::ClosedCode<Code>);
-static_assert(jl::backend::ClosedCode<Audio::State> && jl::backend::ClosedCode<Audio::Format>);
+static_assert(jl::backend::ClosedCode<NativeAudio::State> && jl::backend::ClosedCode<NativeAudio::Format>);
 static_assert(!std::is_default_constructible_v<Code> && !std::is_constructible_v<Code, int>);
 
 static_assert(types::Direction<NativeAudio::Direction>);
@@ -725,12 +744,28 @@ static_assert(!AcceptsDirection<NativeBuilder, std::int32_t>);
 static_assert(!AcceptsDirection<NativeBuilder, NativeAudio::Format>);
 static_assert(!AcceptsFormat<NativeBuilder, std::int32_t>);
 static_assert(!AcceptsFormat<NativeBuilder, NativeAudio::Direction>);
+template<class S, class Value> concept AcceptsState = requires(const S& stream, Value value) {
+    stream.wait_for_state_change(value, 0ns);
+};
+template<class S, class Value> concept AcceptsClock = requires(const S& stream, Value value) {
+    stream.timestamp(value);
+};
+static_assert(AcceptsState<FrontStream, NativeAudio::State> && !AcceptsState<FrontStream, std::int32_t>);
+static_assert(!AcceptsState<FrontStream, NativeAudio::Clock> && !AcceptsState<FrontStream, RuntimeNativeValues::State>);
+static_assert(AcceptsClock<FrontStream, NativeAudio::Clock> && !AcceptsClock<FrontStream, std::int32_t>);
+static_assert(!AcceptsClock<FrontStream, NativeAudio::State> && !AcceptsClock<FrontStream, RuntimeNativeValues::Clock>);
+static_assert(!std::is_assignable_v<decltype(Config{}.direction)&, std::int32_t>);
+static_assert(!std::is_assignable_v<decltype(Config{}.format)&, NativeAudio::Direction>);
 
 template<class T> concept ReexportsCodes = requires { typename T::Format; } ||
-    requires { typename T::Direction; } || requires { typename T::ErrorCode; } ||
-    requires { typename T::State; } || requires { typename T::Code; };
+    requires { typename T::Direction; } || requires { typename T::SharingMode; } ||
+    requires { typename T::PerformanceMode; } || requires { typename T::Usage; } ||
+    requires { typename T::ContentType; } || requires { typename T::InputPreset; } ||
+    requires { typename T::State; } || requires { typename T::Clock; } ||
+    requires { typename T::Status; } || requires { typename T::ErrorCode; } || requires { typename T::Code; };
 template<class T> concept ReexportsRecords = requires { typename T::Configuration; } ||
     requires { typename T::Properties; } || requires { typename T::Error; };
+static_assert(!ReexportsCodes<Audio> && !ReexportsCodes<RuntimeAudio>);
 static_assert(!ReexportsCodes<Config> && !ReexportsCodes<Audio::Properties>);
 static_assert(!ReexportsCodes<Audio::Error> && !ReexportsCodes<FrontStream> && !ReexportsCodes<FrontBuilder>);
 static_assert(!ReexportsRecords<FrontStream> && !ReexportsRecords<FrontBuilder>);
@@ -743,7 +778,7 @@ bool error_is(const std::expected<T, Audio::Error>& result, Code code,
     if (!check(!result, label)) return false;
     check(result.error().code == code, label);
     check(!result.error().operation.empty() && !result.error().message().empty(), "error diagnostics retained");
-    if (native) check(result.error().native_code == *native, "exact native status retained");
+    if (native) check(result.error().code.native_code() == *native, "exact native status retained");
     return true;
 }
 
@@ -763,41 +798,55 @@ jl::owned<FrontStream> stream(const Config& config = {}) noexcept {
 
 void runtime_native_values() noexcept {
     fixture::reset();
-    using RuntimeAudio = jl::media::Audio<RuntimeValueProvider>;
     runtime_factory_calls = 0;
     {
         auto result = RuntimeAudio::StreamBuilder::create();
         if (!check(result.has_value(), "runtime-value provider creates a frontend builder")) return;
         auto builder = std::move(*result);
         RuntimeAudio::Configuration config;
-        config.format = RuntimeAudio::Format::signed_i16();
-        config.usage = RuntimeAudio::Usage::game();
+        config.format = RuntimeNativeValues::Format::signed_i16();
+        config.usage = RuntimeNativeValues::Usage::game();
         config.channel_count = 1;
-        check(builder->configure(config).has_value(), "runtime native values encode a complete configuration");
+        check(builder->configure(config).has_value(), "runtime backend values configure the frontend directly");
         check(fixture::live_builder()->format == AAUDIO_FORMAT_PCM_I16 &&
               fixture::live_builder()->usage == AAUDIO_USAGE_GAME,
-              "runtime mapping preserves native format and usage");
+              "runtime backend format and usage retain their exact values");
         auto opened = builder->open();
         if (!check(opened.has_value(), "runtime-value provider opens and validates actual properties")) return;
         auto stream = std::move(*opened);
+        const auto factory_calls = runtime_factory_calls;
         auto properties = stream->properties();
-        check(properties && properties->format == RuntimeAudio::Format::signed_i16() &&
-              properties->direction == RuntimeAudio::Direction::playback(),
-              "runtime values decode into frontend properties");
-        check(stream->state() == RuntimeAudio::State::open(), "runtime native state decodes");
+        const auto direct_state = stream->state();
+        check(runtime_factory_calls == factory_calls, "frontend queries require no runtime category mapping factories");
+        check(direct_state == RuntimeNativeValues::State::open(), "runtime state result uses the exact backend value type");
+        check(properties && properties->format == RuntimeNativeValues::Format::signed_i16() &&
+              properties->direction == RuntimeNativeValues::Direction::playback(),
+              "frontend properties retain exact runtime backend types");
+        check(stream->state() == RuntimeNativeValues::State::open(), "runtime backend state passes through directly");
         check(stream->request_start().has_value(), "runtime success status is accepted");
-        check(stream->wait_for_state_change(RuntimeAudio::State::open(), 0ns) == RuntimeAudio::State::started(),
-              "runtime native states encode and decode around a wait");
-        check(stream->timestamp(RuntimeAudio::Clock::monotonic()).has_value() && control.last_clock == CLOCK_MONOTONIC,
-              "runtime native clock encodes for timestamp query");
+        check(stream->wait_for_state_change(RuntimeNativeValues::State::open(), 0ns) == RuntimeNativeValues::State::started(),
+              "runtime backend states pass through a wait unchanged");
+        check(stream->timestamp(RuntimeNativeValues::Clock::monotonic()).has_value() && control.last_clock == CLOCK_MONOTONIC,
+              "runtime backend clock passes directly to timestamp query");
         alignas(std::int16_t) std::array<std::byte, 4> samples{};
         check(stream->write(samples, 2, 0ns) == 2, "runtime sample format participates in transfer validation");
         control.request_result = AAUDIO_ERROR_DISCONNECTED;
         auto failed = stream->request_start();
-        check(!failed && failed.error().code == RuntimeAudio::ErrorCode::disconnected() &&
-              failed.error().native_code == AAUDIO_ERROR_DISCONNECTED,
-              "runtime native error value maps without constant evaluation");
+        check(!failed && failed.error().code == RuntimeNativeValues::Status::disconnected() &&
+              failed.error().code.native_code() == AAUDIO_ERROR_DISCONNECTED,
+              "runtime backend status passes through without constant evaluation");
+        control.request_result = -123456;
+        auto unknown = stream->request_start();
+        check(!unknown && unknown.error().code.native_code() == -123456,
+              "runtime backend unknown status survives the frontend unchanged");
         control.request_result = AAUDIO_OK;
+        fixture::live_stream()->state = 999;
+        const auto future = stream->state();
+        check(future && *future != RuntimeNativeValues::State::unknown(), "runtime unknown state remains an opaque backend value");
+        if (future) {
+            check(stream->wait_for_state_change(*future, 0ns).has_value() && control.last_wait_input == 999,
+                  "runtime unknown state can be supplied directly to the backend wait");
+        }
     }
     check(control.deletes == 1 && control.closes == 1, "runtime-value provider retains exact ownership cleanup");
     check(runtime_factory_calls > 0, "non-constexpr code factories actually ran");
@@ -938,6 +987,31 @@ void typed_native_statuses() noexcept {
         check(status.native_code() == number, "named native status preserves the exact diagnostic code");
     fixture::reset();
     {
+        auto owner = stream();
+        for (const auto& [status, number] : statuses) {
+            if (status == NativeAudio::Status::ok()) continue;
+            control.request_result = number;
+            error_is(owner->request_start(), status, "frontend preserves each exact backend status", number);
+        }
+        control.request_result = -123456;
+        const auto unknown = owner->request_start();
+        check(!unknown && unknown.error().code.native_code() == -123456,
+              "frontend control retains unknown native status without classifying it");
+        control.request_result = AAUDIO_OK;
+        control.size_result = -123457;
+        const auto resized = owner->set_buffer_size_frames(64);
+        check(!resized && resized.error().code.native_code() == -123457,
+              "frontend count-or-error result retains an unknown native status");
+        control.close_result = -123458;
+        auto detached = owner.detach();
+        const auto closed = detached.close();
+        check(!closed && closed.error().code.native_code() == -123458 && detached.valid(),
+              "frontend unknown close status preserves ownership for retry");
+        control.close_result = AAUDIO_OK;
+        check(detached.close().has_value() && !detached.valid(), "frontend close retry releases the retained view");
+    }
+    fixture::reset();
+    {
         auto result = NativeBuilder::create();
         if (!check(result.has_value(), "create typed status fixture")) return;
         auto opened = (*result)->open();
@@ -978,8 +1052,8 @@ void ownership() noexcept {
         error_is(empty_builder.open(), Code::invalid_state(), "empty open");
         error_is(empty_stream.properties(), Code::invalid_state(), "empty properties");
         error_is(empty_stream.state(), Code::invalid_state(), "empty state");
-        error_is(empty_stream.timestamp(Audio::Clock::monotonic()), Code::invalid_state(), "empty timestamp");
-        error_is(empty_stream.wait_for_state_change(Audio::State::open(), 0ns), Code::invalid_state(), "empty wait");
+        error_is(empty_stream.timestamp(NativeAudio::Clock::monotonic()), Code::invalid_state(), "empty timestamp");
+        error_is(empty_stream.wait_for_state_change(NativeAudio::State::open(), 0ns), Code::invalid_state(), "empty wait");
         error_is(empty_stream.request_start(), Code::invalid_state(), "empty start");
         error_is(empty_stream.request_pause(), Code::invalid_state(), "empty pause");
         error_is(empty_stream.request_flush(), Code::invalid_state(), "empty flush");
@@ -990,10 +1064,10 @@ void ownership() noexcept {
         check(control.creates == 0 && control.close_attempts == 0, "empty operations never call native acquisition/cleanup");
     }
     control.create_result = AAUDIO_ERROR_NO_MEMORY;
-    error_is(FrontBuilder::create(), Code::unavailable(), "native create error", AAUDIO_ERROR_NO_MEMORY);
+    error_is(FrontBuilder::create(), Code::no_memory(), "native create error", AAUDIO_ERROR_NO_MEMORY);
     control.create_result = AAUDIO_OK;
     control.create_null_success = true;
-    error_is(FrontBuilder::create(), Code::platform_error(), "invalid native success without builder");
+    error_is(FrontBuilder::create(), Code::ok(), "invalid native success without builder", AAUDIO_OK);
     control.create_null_success = false;
     {
         auto first = builder();
@@ -1039,21 +1113,21 @@ void ownership() noexcept {
 void configuration() noexcept {
     auto owner = builder();
     Config config;
-    config.direction = Audio::Direction::capture();
-    config.format = Audio::Format::signed_i16();
-    config.sharing_mode = Audio::SharingMode::exclusive();
-    config.performance_mode = Audio::PerformanceMode::low_latency();
-    config.usage = Audio::Usage::game();
-    config.content_type = Audio::ContentType::speech();
-    config.input_preset = Audio::InputPreset::unprocessed();
+    config.direction = NativeAudio::Direction::capture();
+    config.format = NativeAudio::Format::signed_i16();
+    config.sharing_mode = NativeAudio::SharingMode::exclusive();
+    config.performance_mode = NativeAudio::PerformanceMode::low_latency();
+    config.usage = NativeAudio::Usage::game();
+    config.content_type = NativeAudio::ContentType::speech();
+    config.input_preset = NativeAudio::InputPreset::unprocessed();
     config.sample_rate_hz = 44100;
     config.channel_count = 1;
     config.device_id = 7;
     config.buffer_capacity_frames = 256;
     check(owner->configure(config).has_value(), "all requested configuration fields accepted");
     const auto* native = fixture::live_builder();
-    check(native->direction == AAUDIO_DIRECTION_INPUT && native->format == AAUDIO_FORMAT_PCM_I16, "direction and sample format map by meaning");
-    check(native->sharing == AAUDIO_SHARING_MODE_EXCLUSIVE && native->performance == AAUDIO_PERFORMANCE_MODE_LOW_LATENCY, "sharing/performance map by meaning");
+    check(native->direction == AAUDIO_DIRECTION_INPUT && native->format == AAUDIO_FORMAT_PCM_I16, "backend direction and sample format pass through directly");
+    check(native->sharing == AAUDIO_SHARING_MODE_EXCLUSIVE && native->performance == AAUDIO_PERFORMANCE_MODE_LOW_LATENCY, "backend sharing/performance values pass through directly");
     check(native->usage == AAUDIO_USAGE_GAME && native->content == AAUDIO_CONTENT_TYPE_SPEECH && native->preset == AAUDIO_INPUT_PRESET_UNPROCESSED, "usage/content/preset forwarded");
     check(native->rate == 44100 && native->channels == 1 && native->device == 7 && native->capacity == 256, "numeric requests forwarded");
     const auto before = *native;
@@ -1063,8 +1137,8 @@ void configuration() noexcept {
         for (const auto bad : {0, -1}) {
             auto invalid = config;
             invalid.*field = bad;
-            invalid.direction = Audio::Direction::playback();
-            error_is(owner->configure(invalid), Code::invalid_argument(), "invalid numeric request rejected before mutation", 0);
+            invalid.direction = NativeAudio::Direction::playback();
+            error_is(owner->configure(invalid), Code::illegal_argument(), "invalid numeric request rejected before mutation", AAUDIO_ERROR_ILLEGAL_ARGUMENT);
             check(control.setters == setters_before && native->direction == before.direction && native->rate == before.rate, "rejected configure is atomic");
         }
     }
@@ -1074,31 +1148,69 @@ void configuration() noexcept {
     error_is(owner->open(), Code::unavailable(), "open failure preserved", AAUDIO_ERROR_UNAVAILABLE);
     control.open_result = AAUDIO_OK;
     control.open_null_success = true;
-    error_is(owner->open(), Code::platform_error(), "invalid native success without stream");
+    error_is(owner->open(), Code::ok(), "invalid native success without stream", AAUDIO_OK);
     control.open_null_success = false;
+    config.format = NativeAudio::Format::invalid();
+    const auto setters = control.setters;
+    error_is(owner->configure(config), Code::invalid_format(), "explicit invalid format rejected before mutation");
+    check(control.setters == setters, "invalid format never changes native builder settings");
+    config.format = NativeAudio::Format::unspecified();
+    check(owner->configure(config).has_value() && native->format == AAUDIO_FORMAT_UNSPECIFIED,
+          "explicit backend unspecified format selects the native default");
+    config.format = NativeAudio::Format::signed_i16();
     control.forced_format = 99;
-    const auto closed = control.closes;
-    error_is(owner->open(), Code::not_supported(), "unsupported negotiated format rejected");
-    check(control.closes == closed + 1, "unsupported stream closed before returning failure");
-    control.forced_format = -1;
     control.forced_performance = 99;
-    error_is(owner->open(), Code::not_supported(), "unsupported negotiated performance rejected");
-    check(control.closes == closed + 2, "unsupported mode also releases stream");
+    const auto closed = control.closes;
+    {
+        auto future = owner->open();
+        if (!check(future.has_value(), "future backend categories do not prevent acquisition")) return;
+        auto properties = (*future)->properties();
+        if (!check(properties.has_value(), "future backend categories remain queryable")) return;
+        check(properties->format != NativeAudio::Format::signed_i16() &&
+              properties->format != NativeAudio::Format::float32() &&
+              properties->performance_mode != NativeAudio::PerformanceMode::none(),
+              "unrecognized backend values are retained without substitution");
+        auto unsupported = config;
+        unsupported.format = properties->format;
+        const auto before_invalid = control.setters;
+        error_is(owner->configure(unsupported), Code::invalid_format(), "unknown explicit PCM request rejected");
+        check(control.setters == before_invalid, "unsupported format is rejected before all setters");
+        alignas(float) std::array<std::byte, 8> samples{};
+        const auto reads = control.reads;
+        error_is((*future)->read(samples, 1, 0ns), Code::invalid_format(), "unknown actual PCM format remains unsafe for I/O");
+        check(control.reads == reads, "unknown PCM layout never enters native I/O");
+        fixture::live_stream()->format = 100;
+        fixture::live_stream()->performance = 100;
+        auto other = (*future)->properties();
+        check(other && other->format != properties->format &&
+              other->performance_mode != properties->performance_mode,
+              "distinct unknown backend categories retain distinct identities");
+    }
+    check(control.closes == closed + 1, "future-mode stream retains normal owning cleanup");
+    control.forced_format = -1;
     control.forced_performance = -1;
+    control.forced_rate = 0;
+    error_is(owner->open(), Code::internal(), "invalid actual sample rate rejects the acquired stream");
+    check(control.closes == closed + 2, "invalid actual sample rate releases the acquired stream");
+    control.forced_rate = -1;
+    control.forced_channels = 0;
+    error_is(owner->open(), Code::internal(), "invalid actual channel count rejects the acquired stream");
+    check(control.closes == closed + 3, "invalid actual channel count releases the acquired stream");
+    control.forced_channels = -1;
     check(owner->configure(config).has_value(), "configure actual properties case");
     auto opened = owner->open();
     if (!check(opened.has_value(), "open negotiated properties stream")) return;
     auto properties = (*opened)->properties();
     if (!check(properties.has_value(), "query negotiated properties")) return;
-    check(properties->direction == Audio::Direction::capture() && properties->format == Audio::Format::signed_i16(), "actual format/direction reported");
-    check(properties->device_id == 19 && properties->sharing_mode == Audio::SharingMode::shared() && properties->buffer_capacity_frames == 192, "actual device/sharing/capacity override requests");
+    check(properties->direction == NativeAudio::Direction::capture() && properties->format == NativeAudio::Format::signed_i16(), "actual format/direction reported");
+    check(properties->device_id == 19 && properties->sharing_mode == NativeAudio::SharingMode::shared() && properties->buffer_capacity_frames == 192, "actual device/sharing/capacity override requests");
     check(properties->sample_rate_hz == 44100 && properties->channel_count == 1 && properties->frames_per_burst == 64 && properties->buffer_size_frames == 128 && properties->xrun_count == 7, "all queried properties forwarded");
 }
 
 void transfers() noexcept {
     fixture::reset();
     Config config;
-    config.format = Audio::Format::float32();
+    config.format = NativeAudio::Format::float32();
     config.channel_count = 2;
     alignas(float) std::array<std::byte, 64> bytes{};
     for (std::size_t i = 0; i < bytes.size(); ++i) bytes[i] = static_cast<std::byte>(i);
@@ -1113,40 +1225,43 @@ void transfers() noexcept {
         check(owner->write(bytes, 4, 1ms) == 0, "zero transfer after timeout remains success");
         const auto calls = control.writes;
         check(owner->write({}, 0, 0ns) == 0 && control.writes == calls, "zero frames is safe without a nonnull buffer");
-        error_is(owner->write(bytes, -1, 0ns), Code::invalid_argument(), "negative frame count rejected");
-        error_is(owner->write(bytes, 1, -1ns), Code::invalid_argument(), "negative timeout rejected");
-        error_is(owner->write(std::span(bytes).first(7), 1, 0ns), Code::invalid_argument(), "short byte span rejected");
-        error_is(owner->write(std::span(bytes).subspan(1), 1, 0ns), Code::invalid_argument(), "misaligned float sample rejected");
-        error_is(owner->write(bytes, std::numeric_limits<std::int32_t>::max(), 0ns), Code::invalid_argument(), "large frame count cannot overflow buffer bound");
+        error_is(owner->write(bytes, -1, 0ns), Code::illegal_argument(), "negative frame count rejected");
+        error_is(owner->write(bytes, 1, -1ns), Code::illegal_argument(), "negative timeout rejected");
+        error_is(owner->write(std::span(bytes).first(7), 1, 0ns), Code::illegal_argument(), "short byte span rejected");
+        error_is(owner->write(std::span(bytes).subspan(1), 1, 0ns), Code::illegal_argument(), "misaligned float sample rejected");
+        error_is(owner->write(bytes, std::numeric_limits<std::int32_t>::max(), 0ns), Code::illegal_argument(), "large frame count cannot overflow buffer bound");
         error_is(owner->read(bytes, 1, 0ns), Code::invalid_state(), "read on playback rejected");
         check(control.writes == calls && control.reads == 0, "invalid transfers never reach native I/O");
         const std::array errors{
             std::pair{AAUDIO_ERROR_DISCONNECTED, Code::disconnected()},
-            std::pair{AAUDIO_ERROR_TIMEOUT, Code::timed_out()},
-            std::pair{AAUDIO_ERROR_WOULD_BLOCK, Code::unavailable()},
+            std::pair{AAUDIO_ERROR_TIMEOUT, Code::timeout()},
+            std::pair{AAUDIO_ERROR_WOULD_BLOCK, Code::would_block()},
             std::pair{AAUDIO_ERROR_INVALID_STATE, Code::invalid_state()},
-            std::pair{AAUDIO_ERROR_INVALID_FORMAT, Code::not_supported()},
-            std::pair{-123456, Code::platform_error()}};
+            std::pair{AAUDIO_ERROR_INVALID_FORMAT, Code::invalid_format()}};
         for (const auto& [status, code] : errors) {
             control.io_result = status;
-            error_is(owner->write(bytes, 4, 0ns), code, "native transfer failure classification", status);
+            error_is(owner->write(bytes, 4, 0ns), code, "native transfer status retained directly", status);
         }
+        control.io_result = -123456;
+        const auto unknown = owner->write(bytes, 4, 0ns);
+        check(!unknown && unknown.error().code.native_code() == -123456,
+              "unknown native transfer failure retains its exact backend status");
         control.io_result = 5;
-        error_is(owner->write(bytes, 4, 0ns), Code::platform_error(), "impossible native frame count rejected", 5);
+        error_is(owner->write(bytes, 4, 0ns), Code::internal(), "impossible native frame count rejected", AAUDIO_ERROR_INTERNAL);
         auto* native = fixture::live_stream();
         native->channels = std::numeric_limits<std::int32_t>::max();
-        error_is(owner->write(bytes, 1, 0ns), Code::invalid_argument(), "huge native channel count remains bounded");
+        error_is(owner->write(bytes, 1, 0ns), Code::illegal_argument(), "huge native channel count remains bounded");
         native->channels = 0;
-        error_is(owner->write(bytes, 1, 0ns), Code::platform_error(), "invalid native channel count rejected");
+        error_is(owner->write(bytes, 1, 0ns), Code::internal(), "invalid native channel count rejected");
         native->channels = 2;
         native->format = 99;
-        error_is(owner->write(bytes, 1, 0ns), Code::not_supported(), "unsupported sample format never reaches I/O");
+        error_is(owner->write(bytes, 1, 0ns), Code::invalid_format(), "unsupported sample format never reaches I/O");
         native->format = AAUDIO_FORMAT_PCM_FLOAT;
         auto properties = owner->properties();
         check(properties && properties->frames_written == 6, "actual cumulative written frames reported");
     }
     control.io_result = 2;
-    config.direction = Audio::Direction::capture();
+    config.direction = NativeAudio::Direction::capture();
     {
         auto owner = stream(config);
         bytes.fill(std::byte{0x11});
@@ -1154,24 +1269,24 @@ void transfers() noexcept {
         check(std::all_of(bytes.begin(), bytes.begin() + 16, [](std::byte value) noexcept { return value == std::byte{0x5a}; }), "only received input frames changed");
         check(std::all_of(bytes.begin() + 16, bytes.end(), [](std::byte value) noexcept { return value == std::byte{0x11}; }), "unreceived tail is not fabricated or padded");
         error_is(owner->write(bytes, 1, 0ns), Code::invalid_state(), "write on capture rejected");
-        error_is(owner->request_pause(), Code::not_supported(), "capture pause exposes native unsupported", AAUDIO_ERROR_UNIMPLEMENTED);
-        error_is(owner->request_flush(), Code::not_supported(), "capture flush exposes native unsupported", AAUDIO_ERROR_UNIMPLEMENTED);
+        error_is(owner->request_pause(), Code::unimplemented(), "capture pause exposes native unsupported", AAUDIO_ERROR_UNIMPLEMENTED);
+        error_is(owner->request_flush(), Code::unimplemented(), "capture flush exposes native unsupported", AAUDIO_ERROR_UNIMPLEMENTED);
         auto properties = owner->properties();
         check(properties && properties->frames_read == 2, "actual cumulative read frames reported");
     }
     control.io_result = -1;
     for (const auto& [format, native_format, sample_size] : std::array{
-        std::tuple{Audio::Format::signed_i16(), AAUDIO_FORMAT_PCM_I16, std::size_t{2}},
-        std::tuple{Audio::Format::float32(), AAUDIO_FORMAT_PCM_FLOAT, std::size_t{4}},
-        std::tuple{Audio::Format::packed_i24(), AAUDIO_FORMAT_PCM_I24_PACKED, std::size_t{3}},
-        std::tuple{Audio::Format::signed_i32(), AAUDIO_FORMAT_PCM_I32, std::size_t{4}}}) {
-        config.direction = Audio::Direction::playback();
+        std::tuple{NativeAudio::Format::signed_i16(), AAUDIO_FORMAT_PCM_I16, std::size_t{2}},
+        std::tuple{NativeAudio::Format::float32(), AAUDIO_FORMAT_PCM_FLOAT, std::size_t{4}},
+        std::tuple{NativeAudio::Format::packed_i24(), AAUDIO_FORMAT_PCM_I24_PACKED, std::size_t{3}},
+        std::tuple{NativeAudio::Format::signed_i32(), AAUDIO_FORMAT_PCM_I32, std::size_t{4}}}) {
+        config.direction = NativeAudio::Direction::playback();
         config.channel_count = 1;
         config.format = format;
         auto owner = stream(config);
-        check(fixture::live_stream()->format == native_format, "PCM format mapping");
+        check(fixture::live_stream()->format == native_format, "backend PCM format forwarding");
         check(owner->write(std::span(bytes).first(sample_size), 1, 0ns) == 1, "exact one-frame storage accepted");
-        error_is(owner->write(std::span(bytes).first(sample_size - 1), 1, 0ns), Code::invalid_argument(), "one-byte-short frame rejected");
+        error_is(owner->write(std::span(bytes).first(sample_size - 1), 1, 0ns), Code::illegal_argument(), "one-byte-short frame rejected");
         if (sample_size == 3) check(owner->write(std::span(bytes).subspan(1, 3), 1, 0ns) == 1, "packed 24-bit data requires byte alignment only");
     }
     fixture::reset();
@@ -1179,42 +1294,51 @@ void transfers() noexcept {
 
 void states_and_timestamps() noexcept {
     auto owner = stream();
-    check(owner->state() == Audio::State::open(), "initial stream state");
-    error_is(owner->timestamp(Audio::Clock::monotonic()), Code::invalid_state(), "startup timestamp can be unavailable", AAUDIO_ERROR_INVALID_STATE);
-    check(owner->request_start().has_value() && owner->state() == Audio::State::starting(), "start success does not invent started state");
-    check(owner->wait_for_state_change(Audio::State::starting(), 3ms) == Audio::State::started(), "wait returns native changed state");
+    check(owner->state() == NativeAudio::State::open(), "initial stream state");
+    error_is(owner->timestamp(NativeAudio::Clock::monotonic()), Code::invalid_state(), "startup timestamp can be unavailable", AAUDIO_ERROR_INVALID_STATE);
+    check(owner->request_start().has_value() && owner->state() == NativeAudio::State::starting(), "start success does not invent started state");
+    check(owner->wait_for_state_change(NativeAudio::State::starting(), 3ms) == NativeAudio::State::started(), "wait returns native changed state");
     check(control.last_wait_input == AAUDIO_STREAM_STATE_STARTING && control.last_timeout == 3000000, "wait avoids input state and preserves deadline");
     for (const auto& [clock, native_clock] : std::array{
-        std::pair{Audio::Clock::monotonic(), CLOCK_MONOTONIC},
-        std::pair{Audio::Clock::boottime(), CLOCK_BOOTTIME}}) {
+        std::pair{NativeAudio::Clock::monotonic(), CLOCK_MONOTONIC},
+        std::pair{NativeAudio::Clock::boottime(), CLOCK_BOOTTIME}}) {
         auto timestamp = owner->timestamp(clock);
         check(timestamp && timestamp->frame_position == 1234 && timestamp->time_nanoseconds == 987654321, "timestamp fields forwarded unchanged");
         check(control.last_clock == native_clock, "timestamp clock selection forwarded");
     }
     control.timestamp_result = AAUDIO_ERROR_UNAVAILABLE;
-    error_is(owner->timestamp(Audio::Clock::monotonic()), Code::unavailable(), "timestamp failure stays recoverable", AAUDIO_ERROR_UNAVAILABLE);
+    error_is(owner->timestamp(NativeAudio::Clock::monotonic()), Code::unavailable(), "timestamp failure stays recoverable", AAUDIO_ERROR_UNAVAILABLE);
     control.timestamp_result = AAUDIO_OK;
-    check(owner->request_pause().has_value() && owner->state() == Audio::State::pausing(), "pause exposes asynchronous state");
+    check(owner->request_pause().has_value() && owner->state() == NativeAudio::State::pausing(), "pause exposes asynchronous state");
     control.wait_result = AAUDIO_ERROR_TIMEOUT;
     control.next_state = AAUDIO_STREAM_STATE_PAUSING;
-    error_is(owner->wait_for_state_change(Audio::State::pausing(), 2ms), Code::timed_out(), "wait timeout does not report completion", AAUDIO_ERROR_TIMEOUT);
-    check(owner->state() == Audio::State::pausing(), "state remains available after timeout");
+    error_is(owner->wait_for_state_change(NativeAudio::State::pausing(), 2ms), Code::timeout(), "wait timeout does not report completion", AAUDIO_ERROR_TIMEOUT);
+    check(owner->state() == NativeAudio::State::pausing(), "state remains available after timeout");
     const auto waits = control.waits;
-    error_is(owner->wait_for_state_change(Audio::State::pausing(), -1ns), Code::invalid_argument(), "negative state wait rejected");
+    error_is(owner->wait_for_state_change(NativeAudio::State::pausing(), -1ns), Code::illegal_argument(), "negative state wait rejected");
     check(control.waits == waits, "invalid timeout does not enter native wait");
     control.wait_result = AAUDIO_OK;
     control.next_state = 999;
-    error_is(owner->wait_for_state_change(Audio::State::pausing(), 0ns), Code::not_supported(), "unknown future state reported honestly");
-    error_is(owner->state(), Code::not_supported(), "unknown current state reported honestly");
-    check(owner->request_flush().has_value() && owner->state() == Audio::State::flushing(), "flush forwards request");
-    check(owner->request_stop().has_value() && owner->state() == Audio::State::stopping(), "stop forwards request");
+    const auto future_state = owner->wait_for_state_change(NativeAudio::State::pausing(), 0ns);
+    check(future_state && *future_state != NativeAudio::State::unknown(), "future backend state retains its own typed identity");
+    const auto current_state = owner->state();
+    check(current_state && future_state && *current_state == *future_state,
+          "state query preserves the exact future value returned by the wait");
+    if (future_state) {
+        control.next_state = 1000;
+        const auto newer_state = owner->wait_for_state_change(*future_state, 0ns);
+        check(newer_state && *newer_state != *future_state && control.last_wait_input == 999,
+              "an unknown backend state can be passed back unchanged and distinct future states stay distinct");
+    }
+    check(owner->request_flush().has_value() && owner->state() == NativeAudio::State::flushing(), "flush forwards request");
+    check(owner->request_stop().has_value() && owner->state() == NativeAudio::State::stopping(), "stop forwards request");
     control.request_result = AAUDIO_ERROR_DISCONNECTED;
     error_is(owner->request_start(), Code::disconnected(), "disconnection remains typed", AAUDIO_ERROR_DISCONNECTED);
     control.request_result = AAUDIO_OK;
     check(owner->set_buffer_size_frames(256) == 192, "buffer size returns native clamp instead of request");
     check(owner->properties()->buffer_size_frames == 192, "actual updated size visible");
     const auto size_calls = control.sizes;
-    error_is(owner->set_buffer_size_frames(0), Code::invalid_argument(), "invalid buffer size rejected");
+    error_is(owner->set_buffer_size_frames(0), Code::illegal_argument(), "invalid buffer size rejected");
     check(control.sizes == size_calls, "invalid size never reaches native API");
     control.size_result = AAUDIO_ERROR_INVALID_STATE;
     error_is(owner->set_buffer_size_frames(64), Code::invalid_state(), "native resize error preserved", AAUDIO_ERROR_INVALID_STATE);
@@ -1227,7 +1351,7 @@ void frontend_and_fatal_cleanup() noexcept {
         if (!check(builder_result.has_value(), "frontend builder factory")) return;
         auto owner = std::move(*builder_result);
         Config config;
-        auto (*format_factory)() noexcept = &Audio::Format::signed_i16;
+        auto (*format_factory)() noexcept = &NativeAudio::Format::signed_i16;
         config.format = format_factory();
         check(owner->configure(config).has_value(), "frontend configuration applies native setters");
         auto stream_result = owner->open();
@@ -1236,12 +1360,12 @@ void frontend_and_fatal_cleanup() noexcept {
         const auto borrowed = audio.get();
         auto borrowed_copy = borrowed;
         check(borrowed_copy.valid() && control.closes == 0, "frontend ordinary copies do not retain or release");
-        check(borrowed.properties()->format == Audio::Format::signed_i16(), "frontend properties decode native values");
+        check(borrowed.properties()->format == NativeAudio::Format::signed_i16(), "frontend properties retain backend values");
         alignas(std::int16_t) std::array<std::byte, 16> samples{};
         check(borrowed.write(samples, 4, 0ns) == 4, "frontend real backend I/O path");
         check(borrowed.request_start().has_value(), "frontend control forwarding");
-        check(borrowed.wait_for_state_change(Audio::State::starting(), 0ns) == Audio::State::started(), "frontend state forwarding");
-        check(borrowed.timestamp(Audio::Clock::monotonic()).has_value(), "frontend timestamp forwarding");
+        check(borrowed.wait_for_state_change(NativeAudio::State::starting(), 0ns) == NativeAudio::State::started(), "frontend state forwarding");
+        check(borrowed.timestamp(NativeAudio::Clock::monotonic()).has_value(), "frontend timestamp forwarding");
         check(borrowed.set_buffer_size_frames(64) == 64, "frontend buffer control");
         auto detached = audio.detach();
         check(detached.close().has_value() && !detached.valid() && !audio->valid(), "frontend explicit ownership transfer and close");
