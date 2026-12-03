@@ -115,6 +115,9 @@ struct HardwareBuffer {
         std::optional<CpuAccess> last_write;
         std::optional<Status> allocation_failure;
         std::optional<Status> mapping_failure;
+        std::optional<Status> unlock_failure;
+        std::optional<Status> description_failure;
+        std::optional<Description> description_override;
         bool null_mapping = false;
     };
     static Counts counts;
@@ -168,6 +171,7 @@ public:
         [[nodiscard]] std::expected<core::owned<Fence>, Status> unlock() noexcept {
             if (!storage_) return std::unexpected(Status::invalid_handle());
             release();
+            if (counts.unlock_failure) return std::unexpected(*counts.unlock_failure);
             return core::owned<Fence>::adopt(Fence{true});
         }
     private:
@@ -193,6 +197,8 @@ public:
         }
         [[nodiscard]] std::expected<Description, Status> description() const noexcept {
             if (!storage_) return std::unexpected(Status::invalid_handle());
+            if (counts.description_failure) return std::unexpected(*counts.description_failure);
+            if (counts.description_override) return *counts.description_override;
             return storage_->description;
         }
         [[nodiscard]] std::expected<core::owned<Mapping>, Status> lock(CpuAccess read, CpuAccess write,

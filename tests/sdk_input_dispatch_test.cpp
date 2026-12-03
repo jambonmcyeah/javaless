@@ -37,7 +37,7 @@ void require(bool condition) noexcept {
 
 class Window final : public sdk::view::Window {
 public:
-    sdk::graphics::Extent extent() const noexcept override { return {1, 1}; }
+    core::semantic::Extent extent() const noexcept override { return {1, 1}; }
     core::Status redraw() noexcept override { return {}; }
 };
 

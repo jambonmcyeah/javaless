@@ -324,66 +324,8 @@ bool GraphicsBridge::available() const { return impl_->child != nullptr; }
 int32_t GraphicsBridge::surfaceWidth() const { return impl_->width; }
 int32_t GraphicsBridge::surfaceHeight() const { return impl_->height; }
 
-bool GraphicsBridge::draw(int32_t width, int32_t height, const DrawFrame& draw_frame, std::string* error) noexcept {
-    if (!available()) return fail(error, "No native content surface");
-    if (!draw_frame) return fail(error, "No application frame callback");
-    if (width <= 0 || height <= 0 || width > 4096 || height > 4096) {
-        return fail(error, "Refusing invalid or oversized frame dimensions");
-    }
-    using Hardware = backend::ndk::hardware::HardwareBuffer;
-    Hardware::Usage usage{Hardware::UsageFlag::gpu_sampled(), Hardware::UsageFlag::composer_overlay()};
-    usage.set_cpu_write(Hardware::CpuAccess::often());
-    auto allocated = Hardware::Buffer::allocate(static_cast<std::uint32_t>(width),
-        static_cast<std::uint32_t>(height), 1, Hardware::Format::rgba8_unorm(), usage);
-    if (!allocated) return fail(error, "AHardwareBuffer_allocate failed: " +
-        std::to_string(allocated.error().native_code()));
-    auto buffer = std::move(*allocated);
-    auto description = buffer->description();
-    if (!description) return fail(error, "AHardwareBuffer_describe failed: " +
-        std::to_string(description.error().native_code()));
-    // This private renderer still owns its legacy Canvas policy. Check the
-    // native pitch before forming its span; the NDK wrapper no longer guesses
-    // an RGBA interpretation for every native CPU lock.
-    constexpr auto maximum = std::numeric_limits<std::size_t>::max();
-    const auto stride_pixels = static_cast<std::size_t>(description->stride_pixels);
-    if (description->width != static_cast<std::uint32_t>(width) ||
-        description->height != static_cast<std::uint32_t>(height) || description->layers != 1 ||
-        description->format != Hardware::Format::rgba8_unorm() ||
-        description->stride_pixels < description->width || stride_pixels > maximum / 4)
-        return fail(error, "Unexpected hardware buffer image layout");
-    const auto stride_bytes = stride_pixels * 4;
-    if (description->height > maximum / stride_bytes)
-        return fail(error, "Hardware buffer mapping is too large");
-    auto mapped = buffer->lock(Hardware::CpuAccess::none(), Hardware::CpuAccess::often(), std::nullopt);
-    if (!mapped) return fail(error, "AHardwareBuffer_lock failed: " +
-        std::to_string(mapped.error().native_code()));
-    auto mapping = std::move(*mapped);
-    const auto bytes = std::span<std::byte>{static_cast<std::byte*>(mapping->address()),
-                                           stride_bytes * description->height};
-    auto canvas = sdk::graphics::Canvas::from_rgba8888(bytes, {width, height}, stride_bytes);
-    if (!canvas) return fail(error, canvas.error().message);
-    if (const auto drawn = draw_frame(*canvas); !drawn) {
-        return fail(error, drawn.error().message);
-    }
-    auto unlocked = mapping.detach().unlock();
-    if (!unlocked) return fail(error, "AHardwareBuffer_unlock failed: " +
-        std::to_string(unlocked.error().native_code()));
-    auto fence = std::move(*unlocked);
-
-    using Transaction = std::unique_ptr<ASurfaceTransaction, decltype(&ASurfaceTransaction_delete)>;
-    Transaction transaction{ASurfaceTransaction_create(), &ASurfaceTransaction_delete};
-    if (!transaction) return fail(error, "Could not allocate surface transaction");
-    ASurfaceTransaction_setBuffer(transaction.get(), impl_->child,
-                                  buffer->native_handle(), fence.detach().detach_native_handle());
-    // Transaction now owns fence. Buffers are never rewritten/reused here: each
-    // frame gets a new allocation, retained by the compositor after submission.
-    const ARect bounds{0, 0, width, height};
-    ASurfaceTransaction_setGeometry(transaction.get(), impl_->child, bounds, bounds, 0);
-    ASurfaceTransaction_setVisibility(transaction.get(), impl_->child, ASURFACE_TRANSACTION_VISIBILITY_SHOW);
-    ASurfaceTransaction_setZOrder(transaction.get(), impl_->child, 1);
-    ASurfaceTransaction_setBufferTransparency(transaction.get(), impl_->child, ASURFACE_TRANSACTION_TRANSPARENCY_OPAQUE);
-    ASurfaceTransaction_apply(transaction.get());
-    return true;
+backend::ndk::view::SurfaceControl GraphicsBridge::surface_control() const noexcept {
+    return backend::ndk::view::SurfaceControl{impl_->child};
 }
 
 }  // namespace backend::android17::graphics::detail

@@ -15,6 +15,7 @@ struct Android17Backend final {
     using Parcel = ndk::os::Parcel;
     using Bundle = core::BundleData;
     using InputChannel = view::InputChannel;
+    using SurfaceControl = ndk::view::SurfaceControl;
     template<contracts::os::ParcelValue Value>
     using ParcelCodec = os::ParcelCodec<Value>;
 };

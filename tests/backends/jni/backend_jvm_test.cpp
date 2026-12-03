@@ -98,12 +98,12 @@ public:
     }
     sdk::content::Context* received_context = nullptr;
     std::string_view package;
-    sdk::graphics::Extent size{};
+    core::semantic::Extent size{};
 };
 
 void exercise(JNIEnv& environment) noexcept {
     using reference::Backend;
-    using sdk::graphics::Extent;
+    using core::semantic::Extent;
     static_assert(noexcept(Backend::create(nullptr, nullptr)));
     static_assert(noexcept(std::declval<Backend&>().finish()));
     static_assert(noexcept(std::declval<Backend&>().refresh_window()));

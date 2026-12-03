@@ -55,7 +55,7 @@ private:
     return value;
 }
 
-[[nodiscard]] Result<sdk::graphics::Extent> read_extent(JNIEnv& environment, jobject view,
+[[nodiscard]] Result<core::semantic::Extent> read_extent(JNIEnv& environment, jobject view,
         jmethodID width_method, jmethodID height_method) noexcept {
     const jint width = environment.CallIntMethodA(view, width_method, nullptr);
     if (auto state = java_status(environment, "View.getWidth"); !state) {
@@ -67,7 +67,7 @@ private:
     }
     // Zero is a real not-yet-laid-out View; it is not a fabricated window size.
     if (width < 0 || height < 0) { return std::unexpected(InvalidExtent{width, height}); }
-    return sdk::graphics::Extent{width, height};
+    return core::semantic::Extent{width, height};
 }
 
 [[nodiscard]] core::Error frontend_error(const Failure& failure) noexcept {
@@ -166,7 +166,7 @@ Result<std::unique_ptr<Backend>> Backend::create(JNIEnv* environment, jobject ac
 }
 
 Backend::Backend(JNIEnv& environment, jobject activity, Methods methods,
-        std::string package, sdk::graphics::Extent extent) noexcept
+        std::string package, core::semantic::Extent extent) noexcept
     : environment_(environment), activity_(activity), methods_(methods),
       owner_thread_(std::this_thread::get_id()), package_(std::move(package)),
       extent_(extent), window_(*this) {}
@@ -189,7 +189,7 @@ Result<jobject> Backend::decor_view() noexcept {
     return call_object(environment_, *window, methods_.decor_view, "Window.getDecorView");
 }
 
-Result<sdk::graphics::Extent> Backend::refresh_window() noexcept {
+Result<core::semantic::Extent> Backend::refresh_window() noexcept {
     if (auto state = ready(); !state) { return std::unexpected(state.error()); }
     LocalFrame frame(environment_);
     if (auto state = frame.status(); !state) { return std::unexpected(state.error()); }

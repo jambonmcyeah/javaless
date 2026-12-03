@@ -1,6 +1,8 @@
 #include <sdk/app/activity.hpp>
 
-#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <variant>
 
@@ -13,24 +15,35 @@ public:
         return {};
     }
 
-    [[nodiscard]] core::Status on_draw(sdk::graphics::Canvas& canvas) override {
-        using sdk::graphics::Color;
-        canvas.clear(Color{20, 24, 35});
-        const auto extent = canvas.extent();
-        const auto left = extent.width / 6;
-        const auto right = extent.width - left;
-        const auto top = extent.height / 3;
-        const auto bottom = static_cast<std::int32_t>(2LL * extent.height / 3);
-        canvas.fill_rect({left, top, right - left, bottom - top},
-                         toggled_ ? Color{151, 105, 242} : Color{38, 192, 176});
-        const auto cross_left = std::max(left, extent.width / 2 - 3);
-        const auto cross_right = std::min(right, extent.width / 2 + 4);
-        const auto cross_top = std::max(top, extent.height / 2 - 3);
-        const auto cross_bottom = std::min(bottom, extent.height / 2 + 4);
-        canvas.fill_rect({cross_left, top, cross_right - cross_left, bottom - top},
-                         Color{245, 245, 245});
-        canvas.fill_rect({left, cross_top, right - left, cross_bottom - cross_top},
-                         Color{245, 245, 245});
+    [[nodiscard]] core::Status on_draw(sdk::graphics::RgbaFrame frame) noexcept override {
+        if (!frame.valid()) {
+            return std::unexpected(core::Error{core::ErrorCode::invalid_argument, "Demo frame is invalid"});
+        }
+        // The application owns this pixel loop. The SDK only supplies a
+        // borrowed mapping of an Android hardware buffer for this callback.
+        const auto width = frame.extent.width;
+        const auto height = frame.extent.height;
+        const auto left = width / 6;
+        const auto right = width - left;
+        const auto top = height / 3;
+        const auto bottom = static_cast<std::int32_t>(2LL * height / 3);
+        for (std::int32_t y = 0; y < height; ++y) {
+            auto row = frame.pixels.subspan(static_cast<std::size_t>(y) * frame.stride_bytes,
+                                            static_cast<std::size_t>(width) * 4);
+            for (std::int32_t x = 0; x < width; ++x) {
+                std::array<std::uint8_t, 4> color{20, 24, 35, 255};
+                if (x >= left && x < right && y >= top && y < bottom) {
+                    color = toggled_ ? std::array<std::uint8_t, 4>{151, 105, 242, 255}
+                                     : std::array<std::uint8_t, 4>{38, 192, 176, 255};
+                    if ((x >= width / 2 - 3 && x < width / 2 + 4) ||
+                        (y >= height / 2 - 3 && y < height / 2 + 4)) color = {245, 245, 245, 255};
+                }
+                const auto pixel = static_cast<std::size_t>(x) * 4;
+                for (std::size_t channel = 0; channel < color.size(); ++channel) {
+                    row[pixel + channel] = static_cast<std::byte>(color[channel]);
+                }
+            }
+        }
         return {};
     }
 

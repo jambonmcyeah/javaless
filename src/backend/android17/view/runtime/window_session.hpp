@@ -17,19 +17,18 @@ void decodeWindowItem(backend::android17::os::detail::ParcelReader& reader, back
 class WindowSession {
  public:
   using PostEvent = std::function<void(backend::android17::app::detail::ClientEvent)>;
-  WindowSession(PostEvent post, backend::android17::graphics::detail::GraphicsBridge::DrawFrame draw_frame)
-      : post_(std::move(post)), draw_frame_(std::move(draw_frame)) {}
+  explicit WindowSession(PostEvent post) noexcept : post_(std::move(post)) {}
   bool create(backend::android17::os::detail::PlatformBinder& platform, const backend::android17::app::detail::ClientEvent& launch, std::string* error);
   bool relayout(bool visible, std::string* error);
-  bool draw(std::string* error);
   bool resize(const backend::android17::app::detail::ClientEvent& event, std::string* error);
-  void setDrawingEnabled(bool enabled) { drawing_enabled_ = enabled; }
-  sdk::graphics::Extent extent() const noexcept {
-    return {frame_.right - frame_.left, frame_.bottom - frame_.top};
-  }
+  core::semantic::Extent extent() const noexcept { return extent_; }
+  bool visible() const noexcept { return visible_; }
+  bool take_draw_request() noexcept { return std::exchange(draw_requested_, false); }
+  backend::ndk::view::SurfaceControl surface_control() const noexcept { return graphics_.surface_control(); }
+  [[nodiscard]] std::expected<void, core::semantic::Error<>> acknowledge_frame() const noexcept;
   void remove();
   InputChannel input() const noexcept { return input_.get(); }
-  bool exists() const { return session_.get() && window_.get(); }
+  bool exists() const noexcept { return session_.get() && window_.get(); }
 
  private:
   static void* onCreate(void* data) { return data; }
@@ -37,10 +36,8 @@ class WindowSession {
   static binder_status_t onWindow(AIBinder*, transaction_code_t, const AParcel*, AParcel*);
   static binder_status_t onSessionCallback(AIBinder*, transaction_code_t, const AParcel*, AParcel*);
   static binder_status_t onBack(AIBinder*, transaction_code_t, const AParcel*, AParcel*);
-  bool finishDrawing(int32_t sequence, std::string* error);
 
   PostEvent post_;
-  backend::android17::graphics::detail::GraphicsBridge::DrawFrame draw_frame_;
   ::ndk::SpAIBinder callback_;
   ::ndk::SpAIBinder back_callback_;
   ::ndk::SpAIBinder window_;
@@ -48,10 +45,11 @@ class WindowSession {
   ::ndk::SpAIBinder activity_token_;
   core::owned<InputChannel> input_;
   backend::android17::graphics::detail::GraphicsBridge graphics_;
-  backend::android17::os::detail::WireRect frame_;
+  core::semantic::Extent extent_{};
   int32_t sequence_ = 0;
   int32_t sync_sequence_ = -1;
-  bool drawing_enabled_ = false;
+  std::uint32_t finish_drawing_code_ = 0;
+  bool draw_requested_ = false;
   bool visible_ = true;
 };
 

@@ -50,7 +50,7 @@ public:
 
     // Window::extent() cannot return an error. Refresh explicitly on the UI
     // thread; the cached extent changes only after both Java getters succeed.
-    [[nodiscard]] Result<sdk::graphics::Extent> refresh_window() noexcept;
+    [[nodiscard]] Result<core::semantic::Extent> refresh_window() noexcept;
     [[nodiscard]] Result<void> request_redraw() noexcept;
     [[nodiscard]] Result<void> request_finish() noexcept;
 
@@ -69,7 +69,7 @@ private:
     public:
         explicit Window(Backend& owner) noexcept : owner_(owner) {}
         ~Window() noexcept override = default;
-        [[nodiscard]] sdk::graphics::Extent extent() const noexcept override { return owner_.extent_; }
+        [[nodiscard]] core::semantic::Extent extent() const noexcept override { return owner_.extent_; }
         [[nodiscard]] core::Status redraw() noexcept override;
 
     private:
@@ -77,7 +77,7 @@ private:
     };
 
     Backend(JNIEnv& environment, jobject activity, Methods methods,
-            std::string package, sdk::graphics::Extent extent) noexcept;
+            std::string package, core::semantic::Extent extent) noexcept;
     [[nodiscard]] Result<void> ready() noexcept;
     // Returned JNI locals belong to the caller's active local frame.
     [[nodiscard]] Result<jobject> decor_view() noexcept;
@@ -87,7 +87,7 @@ private:
     const Methods methods_;
     const std::thread::id owner_thread_;
     const std::string package_;
-    sdk::graphics::Extent extent_;
+    core::semantic::Extent extent_;
     Window window_;
     // Context/window calls alone do not implement a renderer or lifecycle loop.
     inline static constexpr sdk::os::Capabilities capabilities_{};

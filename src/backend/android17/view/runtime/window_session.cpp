@@ -1,4 +1,6 @@
 #include "backend/android17/view/runtime/window_session.hpp"
+#include "backend/android17/view/runtime/window_bounds.hpp"
+#include "backend/android17/view/runtime/frame_acknowledgement.hpp"
 
 #include "backend/android17/os/protocol/framework_protocol.hpp"
 #include "backend/android17/app/runtime/framework_calls.hpp"
@@ -220,7 +222,8 @@ bool WindowSession::create(backend::android17::os::detail::PlatformBinder& platf
   try {
     if (exists()) throw backend::android17::os::detail::WireError("only one native window is supported");
     activity_token_ = launch.token;
-    frame_ = launch.window_bounds;
+    const auto launch_extent = window_extent(launch.window_bounds.left, launch.window_bounds.top,
+                                            launch.window_bounds.right, launch.window_bounds.bottom);
     static const AIBinder_Class* session_class = AIBinder_Class_define(
         "android.view.IWindowSessionCallback", onCreate, onDestroy, onSessionCallback);
     static const AIBinder_Class* window_class = AIBinder_Class_define(
@@ -248,7 +251,20 @@ bool WindowSession::create(backend::android17::os::detail::PlatformBinder& platf
     input_ = std::move(*input);
     if (!r.boolean()) throw backend::android17::os::detail::WireError("addToDisplay returned null WindowRelayoutResult");
     const Layout layout = readLayout(r);
-    if (layout.frame.right > layout.frame.left && layout.frame.bottom > layout.frame.top) frame_ = layout.frame;
+    const auto layout_extent = window_extent(layout.frame.left, layout.frame.top, layout.frame.right, layout.frame.bottom);
+    if (layout_extent) {
+      extent_ = *layout_extent;
+    } else if (layout.frame.left == 0 && layout.frame.top == 0 && layout.frame.right == 0 &&
+               layout.frame.bottom == 0 && launch_extent) {
+      // Before the first relayout the out-frame may be the initialized empty
+      // Rect. The launch Configuration provides the requested window extent.
+      extent_ = *launch_extent;
+    } else {
+      *error = layout_extent.error().message;
+      return false;
+    }
+    finish_drawing_code_ = backend::android17::os::detail::FrameworkCode(
+        backend::android17::os::detail::FrameworkMethod::WindowSessionFinishDrawing);
     sync_sequence_ = layout.sync_sequence;
     if (r.remaining() != 0) r.fail("trailing addToDisplay response");
     backend::android17::os::detail::BinderCall back(session_);
@@ -265,9 +281,10 @@ bool WindowSession::create(backend::android17::os::detail::PlatformBinder& platf
 
 bool WindowSession::relayout(bool visible, std::string* error) {
   try {
-    const int width = frame_.right - frame_.left;
-    const int height = frame_.bottom - frame_.top;
-    if (width <= 0 || height <= 0 || width > 16384 || height > 16384) throw backend::android17::os::detail::WireError("invalid window bounds");
+    const auto checked = window_extent(0, 0, extent_.width, extent_.height);
+    if (!checked) { *error = checked.error().message; return false; }
+    const int width = checked->width;
+    const int height = checked->height;
     backend::android17::os::detail::BinderCall call(session_);
     backend::android17::os::detail::writeBinder(call.input(), window_); backend::android17::os::detail::writeInt(call.input(), 0);  // unchanged LayoutParams.
     backend::android17::os::detail::writeInt(call.input(), width); backend::android17::os::detail::writeInt(call.input(), height);
@@ -292,7 +309,12 @@ bool WindowSession::relayout(bool visible, std::string* error) {
     backend::android17::os::detail::ParcelReader r(call.reply());
     const int32_t result = r.i32();
     if (r.boolean()) {
-      const Layout layout = readLayout(r); frame_ = layout.frame; sync_sequence_ = layout.sync_sequence;
+      const Layout layout = readLayout(r);
+      const auto checked_layout = window_extent(layout.frame.left, layout.frame.top,
+                                                layout.frame.right, layout.frame.bottom);
+      if (!checked_layout) { *error = checked_layout.error().message; return false; }
+      extent_ = *checked_layout;
+      sync_sequence_ = layout.sync_sequence;
     }
     visible_ = visible;
 #if EXECAPP_USE_CLIENT_SURFACE
@@ -306,38 +328,31 @@ bool WindowSession::relayout(bool visible, std::string* error) {
 #endif
     if (r.remaining() != 0) r.fail("trailing relayout response");
     EXECAPP_INFO("event=window_relayout visible=%d width=%d height=%d flags=%d sync=%d client_surface=%d",
-                 visible, frame_.right - frame_.left, frame_.bottom - frame_.top, result, sync_sequence_,
+                 visible, extent_.width, extent_.height, result, sync_sequence_,
                  EXECAPP_USE_CLIENT_SURFACE);
-    return !visible || draw(error);
-  } catch (const std::exception& e) { *error = e.what(); return false; }
-}
-
-bool WindowSession::finishDrawing(int32_t sequence, std::string* error) {
-  try {
-    backend::android17::os::detail::BinderCall call(session_);
-    backend::android17::os::detail::writeBinder(call.input(), window_); backend::android17::os::detail::writeInt(call.input(), 0); backend::android17::os::detail::writeInt(call.input(), sequence);
-    call.transact(backend::android17::os::detail::FrameworkCode(backend::android17::os::detail::FrameworkMethod::WindowSessionFinishDrawing), true);
+    draw_requested_ = visible;
     return true;
   } catch (const std::exception& e) { *error = e.what(); return false; }
 }
 
-bool WindowSession::draw(std::string* error) {
-  if (!visible_ || !drawing_enabled_) return true;
-  if (!graphics_.draw(frame_.right - frame_.left, frame_.bottom - frame_.top, draw_frame_, error)) return false;
-  if (!finishDrawing(sync_sequence_, error)) return false;
-  EXECAPP_INFO("event=frame_submitted width=%d height=%d",
-               frame_.right - frame_.left, frame_.bottom - frame_.top);
-  return true;
+std::expected<void, core::semantic::Error<>> WindowSession::acknowledge_frame() const noexcept {
+  return backend::android17::view::detail::acknowledge_frame(
+      session_.get(), window_.get(), finish_drawing_code_, sync_sequence_);
 }
 
 bool WindowSession::resize(const backend::android17::app::detail::ClientEvent& event, std::string* error) {
   if (event.token.get() != window_.get()) { *error = "window event targets an unknown window"; return false; }
   if (event.class_name == "visibility") return relayout(event.on_top, error);
   if (event.class_name == "new-surface") return relayout(visible_, error);
-  if (event.window_bounds.right > event.window_bounds.left && event.window_bounds.bottom > event.window_bounds.top) {
-    frame_ = event.window_bounds; sync_sequence_ = event.sync_seq_id;
+  const auto& bounds = event.window_bounds;
+  if (bounds.left != 0 || bounds.top != 0 || bounds.right != 0 || bounds.bottom != 0) {
+    const auto checked = window_extent(bounds.left, bounds.top, bounds.right, bounds.bottom);
+    if (!checked) { *error = checked.error().message; return false; }
+    extent_ = *checked;
+    sync_sequence_ = event.sync_seq_id;
   }
-  return !event.report_draw || draw(error);
+  draw_requested_ = draw_requested_ || event.report_draw;
+  return true;
 }
 
 void WindowSession::remove() {
@@ -348,8 +363,10 @@ void WindowSession::remove() {
   } catch (const std::exception& e) { EXECAPP_ERROR("event=window_remove_failed reason=%s", e.what()); }
   input_.reset();
   graphics_.reset();
-  drawing_enabled_ = false;
+  draw_requested_ = false;
   visible_ = false;
+  extent_ = {};
+  finish_drawing_code_ = 0;
   // Callback objects stay alive until this process exits: a Binder dispatch may
   // still refer to this WindowSession while the system releases its references.
   session_ = {};

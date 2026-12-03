@@ -14,6 +14,7 @@
 #include <sdk/app/activity_session.hpp>
 #include <sdk/view/input_channel.hpp>
 #include <sdk/view/input_dispatch.hpp>
+#include <sdk/view/surface_control.hpp>
 
 #include <android/api-level.h>
 #include <android/binder_ibinder.h>
@@ -59,14 +60,11 @@ class Runtime final : public sdk::content::Context, public sdk::view::Window {
         window_([this](ClientEvent event) {
           Message message{Message::Kind::Window, {}, {}};
           message.events.push_back(std::move(event)); post(std::move(message));
-        }, [this](sdk::graphics::Canvas& canvas) {
-          redraw_requested_ = false;
-          return activity_session_.draw(canvas);
         }) {}
 
   sdk::view::Window& window() override { return *this; }
 
-  sdk::graphics::Extent extent() const noexcept override { return window_.extent(); }
+  core::semantic::Extent extent() const noexcept override { return window_.extent(); }
 
   core::Status redraw() override {
     if (std::this_thread::get_id() != application_thread_) {
@@ -191,8 +189,32 @@ class Runtime final : public sdk::content::Context, public sdk::view::Window {
         }
         // Application callbacks can request another frame. Defer it until the
         // callback has returned so ActivitySession never sees callback re-entry.
-        if (std::exchange(redraw_requested_, false) && !window_.draw(&error))
-          throw backend::android17::os::detail::WireError("application draw: " + error);
+        const bool requested_by_window = window_.take_draw_request();
+        const bool requested_by_application = std::exchange(redraw_requested_, false);
+        if (drawing_enabled_ && window_.visible() && (requested_by_window || requested_by_application)) {
+          auto rendered = render_frame();
+          if (!rendered) {
+            if (rendered.error().index() == 0) {
+              const auto& failure = std::get<0>(rendered.error());
+              if (failure.index() == 0) {
+                const auto& native = std::get<0>(failure);
+                EXECAPP_ERROR("event=surface_failed native_status=%d reason=%s", native.native_status, native.detail.c_str());
+              } else if (failure.index() == 1) {
+                EXECAPP_ERROR("event=frame_buffer_failed native_status=%d", std::get<1>(failure).native_code());
+              } else {
+                const auto& callback = std::get<2>(failure);
+                EXECAPP_ERROR("event=draw_callback_failed native_status=%d reason=%s", callback.native_code, callback.message.c_str());
+              }
+            } else {
+              const auto& acknowledgement = std::get<1>(rendered.error());
+              EXECAPP_ERROR("event=frame_acknowledgement_failed native_status=%d reason=%s",
+                            acknowledgement.native_code, acknowledgement.message.c_str());
+            }
+            exit_code_ = 1;
+            exit_ = true;
+            break;
+          }
+        }
         const auto now = std::chrono::steady_clock::now();
         if (!bound_ && now >= attach_deadline) throw backend::android17::os::detail::WireError("bindApplication callback timeout");
         maybeRestartActivity(now);
@@ -349,7 +371,7 @@ class Runtime final : public sdk::content::Context, public sdk::view::Window {
         if (!window_.create(platform_, event, &error)) throw backend::android17::os::detail::WireError("create window: " + error);
         launched_ = true;
         require(activity_session_.create(), "activity create");
-        window_.setDrawingEnabled(true);
+        drawing_enabled_ = true;
         redraw_requested_ = true;
         EXECAPP_INFO("event=native_launched display=%d ident=%d", event.display_id, event.ident);
         continue;
@@ -359,13 +381,13 @@ class Runtime final : public sdk::content::Context, public sdk::view::Window {
       switch (event.kind) {
         case ClientEventKind::Start:
           require(apply_lifecycle_request(activity_session_, LifecycleTarget::started), "activity start");
-          window_.setDrawingEnabled(true);
+          drawing_enabled_ = true;
           if (!window_.relayout(true, &error)) throw backend::android17::os::detail::WireError("start: " + error);
           resumed_ = false;
           break;
         case ClientEventKind::Resume:
           require(apply_lifecycle_request(activity_session_, LifecycleTarget::resumed), "activity resume");
-          window_.setDrawingEnabled(true);
+          drawing_enabled_ = true;
           if (!window_.relayout(true, &error)) throw backend::android17::os::detail::WireError("resume: " + error);
           framework::activityResumed(controller_, activity_token_);
           framework::activityIdle(controller_, activity_token_);
@@ -374,13 +396,13 @@ class Runtime final : public sdk::content::Context, public sdk::view::Window {
           break;
         case ClientEventKind::Pause:
           require(apply_lifecycle_request(activity_session_, LifecycleTarget::paused), "activity pause");
-          window_.setDrawingEnabled(true);
+          drawing_enabled_ = true;
           if (!event.dont_report) framework::activityPaused(controller_, activity_token_);
           resumed_ = false;
           break;
         case ClientEventKind::Stop:
           require(apply_lifecycle_request(activity_session_, LifecycleTarget::stopped), "activity stop");
-          window_.setDrawingEnabled(false);
+          drawing_enabled_ = false;
           if (!window_.relayout(false, &error)) throw backend::android17::os::detail::WireError("stop: " + error);
           framework::activityStopped(controller_, activity_token_);
           resumed_ = false;
@@ -400,6 +422,23 @@ class Runtime final : public sdk::content::Context, public sdk::view::Window {
         default: throw backend::android17::os::detail::WireError("unsupported lifecycle event");
       }
     }
+  }
+
+  using DrawFailure = std::variant<backend::DefaultBackend::SurfaceControl::Error,
+      backend::DefaultBackend::HardwareBuffer::Status, core::Error>;
+  using FrameFailure = std::variant<DrawFailure, core::semantic::Error<>>;
+
+  std::expected<void, FrameFailure> render_frame() noexcept {
+    const sdk::view::SurfaceControl<> surface{window_.surface_control()};
+    const auto extent = window_.extent();
+    auto drawn = surface.draw_rgba(extent, [this](sdk::graphics::RgbaFrame frame) noexcept {
+      return activity_session_.draw(frame);
+    });
+    if (!drawn) return std::unexpected(FrameFailure{std::in_place_index<0>, std::move(drawn.error())});
+    auto acknowledged = window_.acknowledge_frame();
+    if (!acknowledged) return std::unexpected(FrameFailure{std::in_place_index<1>, std::move(acknowledged.error())});
+    EXECAPP_INFO("event=frame_submitted width=%d height=%d", extent.width, extent.height);
+    return {};
   }
 
   core::Result<bool> input(const backend::android17::view::InputChannel::Event& event) noexcept {
@@ -444,6 +483,7 @@ class Runtime final : public sdk::content::Context, public sdk::view::Window {
   bool exit_ = false;
   int exit_code_ = 0;
   bool redraw_requested_ = false;
+  bool drawing_enabled_ = false;
 };
 
 }  // namespace

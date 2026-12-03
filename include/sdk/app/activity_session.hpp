@@ -24,7 +24,7 @@ public:
     [[nodiscard]] core::Status pause();
     [[nodiscard]] core::Status stop();
     [[nodiscard]] core::Status destroy();
-    [[nodiscard]] core::Status draw(graphics::Canvas& canvas);
+    [[nodiscard]] core::Status draw(graphics::RgbaFrame frame) noexcept;
     [[nodiscard]] core::Result<bool> input(const view::InputEvent& event) noexcept;
     [[nodiscard]] core::Result<bool> back() noexcept;
 

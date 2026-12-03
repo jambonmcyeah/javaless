@@ -105,7 +105,7 @@ def main() -> int:
             "tests/backend_contract_test.cpp", "-o", contract_test)
         run(contract_test)
         sdk_test = output / "sdk_core_test"
-        run(*language_flags, "-Iinclude", "src/sdk/graphics/canvas.cpp", "src/sdk/app/activity_session.cpp",
+        run(*language_flags, "-Iinclude", "src/sdk/app/activity_session.cpp",
             "tests/sdk_core_test.cpp", "-o", sdk_test)
         run(sdk_test)
         buffer_test = output / "hardware_buffer_test"

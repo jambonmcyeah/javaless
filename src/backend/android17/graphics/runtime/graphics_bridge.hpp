@@ -1,9 +1,8 @@
 #pragma once
 
-#include <sdk/graphics/canvas.hpp>
+#include <backend/ndk/view/surface_control.hpp>
 
 #include <cstdint>
-#include <functional>
 #include <memory>
 #include <string>
 
@@ -16,8 +15,6 @@ namespace backend::android17::graphics::detail {
 // The caller consumes the outer AIDL typed-object presence marker first.
 class GraphicsBridge {
 public:
-    using DrawFrame = std::function<core::Status(sdk::graphics::Canvas&)>;
-
     GraphicsBridge();
     ~GraphicsBridge();
     GraphicsBridge(const GraphicsBridge&) = delete;
@@ -29,7 +26,9 @@ public:
     bool writeClientSurface(AParcel* parcel, std::string* error) const;
     void reset();
 
-    bool draw(int32_t width, int32_t height, const DrawFrame& draw_frame, std::string* error) noexcept;
+    // Borrows this bridge's child reference. The view and any SDK wrapper must
+    // expire before reset, replacement, or destruction of the bridge.
+    [[nodiscard]] backend::ndk::view::SurfaceControl surface_control() const noexcept;
     bool available() const;
     int32_t surfaceWidth() const;
     int32_t surfaceHeight() const;

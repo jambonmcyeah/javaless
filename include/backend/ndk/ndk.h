@@ -3,6 +3,7 @@
 #include <backend/ndk/hardware/hardware_buffer.hpp>
 #include <backend/ndk/media/audio.hpp>
 #include <backend/ndk/os/parcel.hpp>
+#include <backend/ndk/view/surface_control.hpp>
 
 namespace backend::ndk {
 
@@ -11,6 +12,7 @@ struct NdkBackend final {
     using HardwareBuffer = hardware::HardwareBuffer;
     using Audio = media::Audio;
     using Parcel = os::Parcel;
+    using SurfaceControl = view::SurfaceControl;
 };
 
 } // namespace backend::ndk

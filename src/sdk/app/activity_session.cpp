@@ -152,13 +152,17 @@ core::Status ActivitySession::destroy() {
     return {};
 }
 
-core::Status ActivitySession::draw(graphics::Canvas& canvas) {
+core::Status ActivitySession::draw(graphics::RgbaFrame frame) noexcept {
     if (active_ || state_ == ActivityState::constructed || state_ == ActivityState::stopped ||
         state_ == ActivityState::destroyed) {
         return invalid("Drawing requires a visible activity without an active callback");
     }
+    if (!frame.valid()) {
+        return std::unexpected(core::Error{core::ErrorCode::invalid_argument,
+            "Frame dimensions, stride, or storage are invalid"});
+    }
     const CallbackScope scope(active_);
-    return activity_.on_draw(canvas);
+    return activity_.on_draw(frame);
 }
 
 core::Result<bool> ActivitySession::input(const view::InputEvent& event) noexcept {
