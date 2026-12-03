@@ -65,7 +65,7 @@ def main() -> int:
         or server is None
         or not (server / "libjvm.so").is_file()
     ):
-        message = "Framework snapshot JNI: requires Linux, C++23 compiler, JDK JNI headers, and libjvm"
+        message = "Framework snapshot JNI: requires Linux, C++26 compiler, JDK JNI headers, and libjvm"
         print(message + (" (required)" if args.require_jdk else " (skipped)"))
         return 1 if args.require_jdk else 0
 
@@ -75,7 +75,7 @@ def main() -> int:
         make_archives(temporary)
         executable = temporary / "snapshot-jvm-test"
         command = [
-            compiler, "-std=c++23", "-Wall", "-Wextra", "-Werror", "-pedantic",
+            compiler, "-std=c++2c", "-Wall", "-Wextra", "-Werror", "-pedantic",
             "-I", str(project / "src/platform/android17"), "-I", str(include),
         ]
         if (include / "linux").is_dir():

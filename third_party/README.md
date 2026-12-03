@@ -65,7 +65,7 @@ TableGen, source compilation, and archiving are independent Bazel actions.
 The bootstrap links LLD ELF/Common and the transitive LLVM closure, including
 LTO/Passes. No Clang frontend, WASM runtime, or execution engine is built for the
 app. LLVM libraries use release optimization, no debug information, and no
-exceptions or RTTI. Project C++23 code retains its own compilation policy.
+exceptions or RTTI. Project C++26 code retains its own compilation policy.
 
 `LlvmNativeProvenance` records the source pin, local overlay hashes, backend,
 NDK revision, host tool identity, and hashes of the exact linked archives.

@@ -26,7 +26,7 @@ def run(*args: str | Path) -> None:
 def main() -> int:
     compiler = os.environ.get("CXX") or shutil.which("clang++-21") or shutil.which("clang++")
     if not compiler:
-        raise RuntimeError("Host Clang with C++23 std::expected is required for SDK/backend tests; set CXX")
+        raise RuntimeError("Host Clang with C++26 mode and std::expected is required for SDK/backend tests; set CXX")
     run("python3", "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py", "-v")
     sys.path.insert(0, str(ROOT / "tools"))
     from aosp_dex_dependency import host_inputs
@@ -55,7 +55,7 @@ def main() -> int:
         output = Path(directory)
         # Keep fortified-libc diagnostics enabled on hosts whose compiler does
         # not enable them by default, matching the CI failure-path coverage.
-        language_flags = [compiler, "-std=c++23", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-pedantic",
+        language_flags = [compiler, "-std=c++2c", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-pedantic",
                           "-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=3"]
         reference_test = output / "ref_test"
         run(*language_flags, "-Iinclude", "tests/ref_test.cpp", "-o", reference_test)
