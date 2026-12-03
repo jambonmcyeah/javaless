@@ -259,8 +259,13 @@ portable interfaces.
 ## Android and dependency boundaries
 
 `src/sdk/` and the portable public headers compile on a host without an Android
-SDK. Stable NDK wrappers live in `include/javaless/ndk/` and
-`src/platform/ndk/`; they use public native APIs and C++ ownership/error handling.
+SDK. Stable native wrappers share component directories under
+`include/javaless/backend/` with their neutral contracts: for example,
+`audio/audio.hpp` and `audio/contracts.hpp`. Native implementation sources live
+in `src/platform/ndk/`. Concrete headers use public native APIs and C++
+ownership/error handling; portable contracts in the same folder remain free of
+native dependencies. The boundary checker classifies concrete headers explicitly,
+not by exempting the whole component folder.
 Prefer those wrappers to reimplementing existing native APIs through Binder.
 An available API is useful only if its required objects can actually be obtained
 after exec; a JNI-derived pointer is not an acquisition strategy.

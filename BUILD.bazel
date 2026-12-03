@@ -111,7 +111,7 @@ cc_test(
 cc_library(
     name = "audio_contracts",
     hdrs = [
-        "include/javaless/backend/media/audio.hpp",
+        "include/javaless/backend/audio/contracts.hpp",
     ],
     strip_include_prefix = "include",
     deps = [":core", ":backend_contracts"],
@@ -127,7 +127,7 @@ cc_library(
 cc_library(
     name = "ndk_audio",
     srcs = ["src/platform/ndk/media/audio.cpp"],
-    hdrs = ["include/javaless/backend/ndk/media/audio.hpp"],
+    hdrs = ["include/javaless/backend/audio/audio.hpp"],
     strip_include_prefix = "include",
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
     deps = [":audio_contracts"],
@@ -143,7 +143,7 @@ cc_test(
         "tests/aaudio_stub/aaudio/AAudio.h",
         "tests/backends/audio/config.hpp",
         "src/platform/ndk/media/audio.cpp",
-        "include/javaless/backend/ndk/media/audio.hpp",
+        "include/javaless/backend/audio/audio.hpp",
     ],
     includes = ["include", "tests/aaudio_stub"],
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],

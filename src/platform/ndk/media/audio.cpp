@@ -1,4 +1,4 @@
-#include <javaless/backend/ndk/media/audio.hpp>
+#include <javaless/backend/audio/audio.hpp>
 
 #include <exception>
 #include <utility>

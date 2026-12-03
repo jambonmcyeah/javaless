@@ -9,6 +9,13 @@ into the replacement process. Android links the system `libaaudio`.
 
 ## Composition and ownership
 
+The component's public backend headers are
+`javaless/backend/audio/contracts.hpp` for portable concepts and
+`javaless/backend/audio/audio.hpp` for the native implementation. They share a
+component folder while retaining separate dependency boundaries. The frontend
+remains `javaless/media/audio.hpp`; the C++ namespaces and compile-selected
+provider composition are unchanged by the header organization.
+
 A provider supplies `using Audio = jl::backend::ndk::Audio;` and the artifact
 configuration declares `using DefaultBackend = Provider;` in `jl`. This selects
 a thin native module with stream/builder identities, individual native setters

@@ -22,9 +22,9 @@ separate dependency/lifetime constraint. Legacy callers migrate incrementally.
 | Location | Responsibility | Allowed dependencies |
 | --- | --- | --- |
 | `include/javaless/` excluding `backend/` and legacy `ndk/` | Shared frontend and neutral core: public APIs, ownership and policies | C++26, neutral contracts and the single selected configuration boundary |
-| `include/javaless/backend/*.hpp` | Neutral component and exported-value contracts | C++26 standard library and neutral core |
+| `include/javaless/backend/*.hpp`, `include/javaless/backend/<component>/contracts.hpp` | Neutral component and exported-value contracts | C++26 standard library and neutral core |
 | `src/sdk/` | Shared frontend: lifecycle sequencing, canvas operations and common policies | Portable public SDK and standard library |
-| `include/javaless/backend/ndk/`, `src/platform/ndk/` | Reusable backend: C++ views and ownership around stable native Android APIs; old `ndk/` headers remain during migration | Neutral contracts, public NDK headers and native libraries |
+| Explicit concrete headers under `include/javaless/backend/<component>/`, such as `audio/audio.hpp`; `src/platform/ndk/` | Reusable backend: C++ views and ownership around stable native Android APIs | Neutral contracts, public NDK headers and native libraries |
 | `src/platform/android17/bootstrap/` | Android 17 backend: installed framework discovery and native Parcel reader compilation before exec | JNI, AOSP DEX, LLVM, LLD, owned Binder sample readers, backend common types |
 | `src/platform/android17/common/` | Existing private framework types, handoff and Parcel helpers | Backend-local contracts; select files are bootstrap-only |
 | `src/platform/android17/runtime/` | Framework/Binder integration, input transport, application dispatch, graphics adapter | Portable SDK, NDK wrappers, private Android 17 protocol |
@@ -32,6 +32,12 @@ separate dependency/lifetime constraint. Legacy callers migrate incrementally.
 | `examples/demo/` | Application drawing, input response and Back policy | Portable SDK |
 | `third_party/aosp_binder/`, `third_party/android_support/` | Reusable selected AOSP Binder/libutils/libbase port, independent of the SDK frontend | Native Bazel, optional RPC/TLS; app usage limited to bootstrap and host tests |
 | `tests/backends/jni/` | Test-only reference backend calling Java Activity/Window/View APIs through the shared frontend contracts | JNI and a live JVM; excluded from production SDK/APK dependencies |
+
+Neutral contracts and concrete wrappers share component folders without sharing
+permission to use platform APIs. The boundary guard identifies concrete headers
+explicitly; a neighboring `contracts.hpp` remains portable. Physical header
+organization does not change the implementation's C++ namespace or its native
+API provenance.
 
 The `common/` directory remains inside the Android 17 boundary deliberately. Its
 existing structures still express framework wire and discovery assumptions.
