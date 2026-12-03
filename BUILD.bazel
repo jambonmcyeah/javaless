@@ -1,6 +1,7 @@
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("@rules_python//python:defs.bzl", "py_test")
 load("//build_defs:android_apks.bzl", "local_host_test")
 load("//build_defs:android17_codecs.bzl", "android17_rect_codec_bindings")
 load("//build_defs:android_sdk.bzl", "native_apks", "ndk_aidl")
@@ -600,6 +601,56 @@ cc_library(
 
 
 android17_rect_codec_bindings()
+
+cc_library(
+    name = "android17_dex_catalog",
+    srcs = [
+        "src/backend/android17/os/bootstrap/dex/dex_catalog.cpp",
+        "src/backend/android17/os/bootstrap/dex/dex_instruction_decoder.cpp",
+    ],
+    hdrs = [
+        "src/backend/android17/os/bootstrap/dex/dex_catalog.hpp",
+        "src/backend/android17/os/bootstrap/dex/dex_instruction_decoder.hpp",
+        "src/backend/android17/os/bootstrap/framework/framework_snapshot_types.hpp",
+    ],
+    includes = ["src"],
+    copts = _CODEC_COPTS,
+    deps = ["//third_party/aosp_dex:dexfile"],
+)
+
+
+cc_library(
+    name = "android17_codec_dex",
+    srcs = ["src/backend/android17/os/bootstrap/parcel/codec_dex_binding.cpp"],
+    hdrs = ["src/backend/android17/os/bootstrap/parcel/codec_dex_binding.hpp"],
+    includes = ["src"],
+    copts = _CODEC_COPTS,
+    deps = [":android17_codec_schema_headers", ":android17_dex_catalog"],
+)
+
+
+cc_test(
+    name = "codec_dex_binding_test",
+    srcs = ["tests/codec_dex_binding_test.cpp"],
+    copts = _CODEC_COPTS,
+    deps = [":android17_codec_dex"],
+    linkstatic = True,
+)
+
+
+py_test(
+    name = "codec_dex_corpus_test",
+    srcs = [
+        "tests/run_codec_dex_binding_test.py",
+        "tools/test_framework_corpus.py",
+        "tools/system_llvm.py",
+        "tools/native_host_inputs.py",
+    ],
+    main = "tests/run_codec_dex_binding_test.py",
+    args = ["--probe", "$(rootpath :codec_dex_binding_test)"],
+    data = [":codec_dex_binding_test"] + glob(["tests/frameworks/**"]),
+)
+
 
 # Only version-specific targets receive these private include roots/flags.
 cc_library(
