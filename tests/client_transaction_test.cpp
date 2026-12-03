@@ -1,5 +1,6 @@
 #include "backend/android17/app/runtime/client_transaction.hpp"
 #include "native_parcel_fixture.h"
+#include "client_rect_codec_fixture.hpp"
 
 #include <cstdio>
 #include <initializer_list>
@@ -437,7 +438,16 @@ void TestStartTransaction() {
 }
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) noexcept {
+  if (argc != 2) {
+    std::fprintf(stderr, "usage: client_transaction_test VERIFIED_RECT_ARTIFACT\n");
+    return 2;
+  }
+  const auto installed = tests::install_client_rect_codec_fixture(argv[1]);
+  if (!installed) {
+    std::fprintf(stderr, "generated Rect fixture: %s\n", installed.error().message.c_str());
+    return 1;
+  }
   using backend::android17::app::detail::decodeBindApplicationServices;
   AIBinder window{7, 1};
   for (const bool metadata : {false, true}) {
@@ -498,7 +508,7 @@ int main() {
 
   for (const auto& cut : std::vector<std::pair<const char*, int32_t>>{
            {"app.storageUuidMost", 7}, {"app.scanSourceDir", 2}, {"app.scanSourceDir", 5},
-           {"config.fontScale", 3}, {"services.1.valueType", 2}, {"services.1.binder", 23}}) {
+           {"config.fontScale", 3}, {"config.boundsBottom", 3}, {"services.1.valueType", 2}, {"services.1.binder", 23}}) {
     auto truncated = MakeBindFixture(12, true, {{"window", &window}, {"other", &window}});
     truncated.parcel.bytes.resize(static_cast<size_t>(truncated.offset(cut.first) + cut.second));
     CheckFailure(truncated, window, "truncated prefix rejected without partial services");
@@ -516,6 +526,8 @@ int main() {
   Check(!null_parcel.prefix_complete && null_parcel.services.empty(), "null Parcel rejected safely");
   TestAdaptiveReaders(window);
   TestStartTransaction();
+  Check(tests::client_rect_codec_calls() > 0,
+        "protocol fixtures execute the actual generated Rect ELF over the separate host Parcel transport");
   std::printf("client_transaction_test: %d checks, %d failures (synthetic source-derived fixtures)\n",
               checks, failures);
   return failures ? 1 : 0;
