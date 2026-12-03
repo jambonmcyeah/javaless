@@ -170,6 +170,12 @@ cc_test(
     deps = [":codec_abi"],
 )
 
+filegroup(
+    name = "portable_codec_test_backend",
+    testonly = True,
+    srcs = ["tests/backends/codec/config.hpp"],
+)
+
 
 # Host-only NDK C-API adapter. The linked Parcel implementation is genuine AOSP;
 # this target never enters the APK or the Android backend dependency graph.

@@ -126,6 +126,18 @@ cc_test(
 )
 
 cc_test(
+    name = "generated_calls_test",
+    srcs = [
+        "generated_calls_test.cpp",
+        "//:codec_abi_implementation",
+        "//:portable_codec_test_backend",
+    ],
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
+    local_defines = ['JAVALESS_BACKEND_CONFIG=\\"tests/backends/codec/config.hpp\\"'],
+    deps = [":generated_c_abi", "//:codec_abi"],
+)
+
+cc_test(
     name = "binding_test",
     srcs = ["binding_test.cpp"],
     copts = ["-std=c++2c"],

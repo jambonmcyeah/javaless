@@ -126,7 +126,7 @@ is a failure, not permission to rename a field or infer a vendor default.
 ## Calls and lifetimes
 
 Generated C++ calls accept the exact typed native entry pointer and a
-a call satisfying `backend::contracts::os::Codec::Invocation`. The loaded module
+call satisfying `backend::contracts::os::Codec::Invocation`. The loaded module
 resolves entries once; wrappers call that component's nonthrowing `invoke` and
 preserve its exact error type. They do not import native backend C++ headers,
 extract a native pointer, or call a private status conversion helper.
@@ -148,7 +148,10 @@ rejection and recursive reference/value distinctions. It also checks target
 substitution, source admission, ABI identity, and negative concept fixtures.
 `projection_cli_test` verifies that Android 17's real generator rejects an
 otherwise valid manifest with unsupported entry methods. `generated_c_test`
-compiles the actual output as C17. `binding_test` constructs real LLVM types for
+compiles the actual output as C17. `generated_calls_test` invokes generated
+readers and writers through the stable frontend C ABI with an independent
+provider, retaining its exact failure type, source location and operation
+context. `binding_test` constructs real LLVM types for
 the generated fixture closures, checks native function signatures, preserves
 array directions/defaults/oneway metadata, and rejects ABI and field-offset
 mismatches. Generated headers are also compiled using both genuine Android NDK
