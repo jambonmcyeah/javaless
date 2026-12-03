@@ -61,6 +61,11 @@ def main() -> int:
         owned_test = output / "owned_test"
         run(*language_flags, "-Iinclude", "tests/owned_test.cpp", "-o", owned_test)
         run(owned_test)
+        contract_test = output / "backend_contract_test"
+        run(*language_flags, "-Iinclude", "-I.",
+            '-DJAVALESS_BACKEND_CONFIG="tests/backends/contracts/selected.hpp"',
+            "tests/backend_contract_test.cpp", "-o", contract_test)
+        run(contract_test)
         sdk_test = output / "sdk_core_test"
         run(*language_flags, "-Iinclude", "src/sdk/graphics/canvas.cpp", "src/sdk/app/activity_session.cpp",
             "tests/sdk_core_test.cpp", "-o", sdk_test)
