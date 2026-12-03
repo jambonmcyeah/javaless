@@ -94,7 +94,7 @@ cc_library(
     name = "android17_codec_abi",
     hdrs = ["include/backend/android17/os/codec_abi.h", "include/backend/android17/os/codec.hpp"],
     strip_include_prefix = "include",
-    deps = [":core"],
+    deps = [":core", ":parcel_values"],
 )
 
 cc_library(
@@ -777,7 +777,7 @@ cc_library(
         "src/backend/android17/os/parcel/readers/ndk_parcel_reader.cpp",
     ],
     copts = _BACKEND_COPTS,
-    deps = [":android17_headers", ":android17_parcel_wire"],
+    deps = [":android17_headers", ":android17_parcel_wire", ":android17_codec_module"],
     visibility = ["//visibility:private"],
 )
 
@@ -813,6 +813,20 @@ cc_library(
 )
 
 cc_library(
+    name = "android17_rect_codec",
+    srcs = ["src/backend/android17/os/parcel/rect_codec.cpp"],
+    hdrs = ["src/backend/android17/os/parcel/rect_codec.hpp"],
+    copts = _BACKEND_COPTS,
+    local_defines = ['JAVALESS_BACKEND_CONFIG=\\"backend/android17/app/runtime/backend_config.hpp\\"'],
+    deps = [
+        ":android17_headers", ":android17_rect_abi", ":android17_codec_module",
+        ":android17_codec", ":android17_backend", ":sdk_parcel",
+    ],
+    target_compatible_with = ["@platforms//os:android"],
+    visibility = ["//visibility:private"],
+)
+
+cc_library(
     name = "android17_runtime",
     srcs = [
         "src/backend/android17/app/runtime/activity_restart.cpp",
@@ -827,7 +841,7 @@ cc_library(
         "src/backend/android17/view/runtime/window_session.cpp",
     ],
     copts = _BACKEND_COPTS,
-    deps = [":android17_wire", ":android17_aidl", ":sdk", ":ndk"],
+    deps = [":android17_wire", ":android17_aidl", ":android17_rect_codec", ":sdk", ":ndk"],
     visibility = ["//visibility:private"],
 )
 

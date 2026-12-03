@@ -469,7 +469,7 @@ std::expected<void, std::string> validate_elf(
 
 std::expected<NativeElfImage, std::string> link_elf(
     std::span<const std::uint8_t> object, NativeParcelArchitecture architecture,
-    const ElfPolicy& policy) noexcept {
+    const ElfPolicy& policy, std::span<const std::uint8_t> binder_stub = {}) noexcept {
     if (architecture != NativeParcelArchitecture::AArch64 &&
         architecture != NativeParcelArchitecture::X86_64)
         return failure("unsupported native linker architecture");
@@ -486,10 +486,9 @@ std::expected<NativeElfImage, std::string> link_elf(
     if (!source) return std::unexpected(source.error());
     std::optional<LinkFile> library;
     if (policy.binder_dependency) {
-        const auto stub = embedded_binder_link_stub();
-        auto stub_valid = validate_stub(stub, architecture);
+        auto stub_valid = validate_stub(binder_stub, architecture);
         if (!stub_valid) return std::unexpected(stub_valid.error());
-        auto input = input_file("javaless-ndk-link-stub", stub);
+        auto input = input_file("javaless-ndk-link-stub", binder_stub);
         if (!input) return std::unexpected(input.error());
         library = std::move(*input);
     }
@@ -568,7 +567,7 @@ constexpr ElfPolicy legacy_policy{legacy_imports, legacy_functions, true, false}
 
 std::expected<NativeElfImage, std::string> link_native_parcel_elf(
     std::span<const std::uint8_t> object, NativeParcelArchitecture architecture) noexcept {
-    return link_elf(object, architecture, legacy_policy);
+    return link_elf(object, architecture, legacy_policy, embedded_binder_link_stub());
 }
 
 std::expected<void, std::string> validate_native_parcel_elf(

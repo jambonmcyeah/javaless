@@ -535,36 +535,15 @@ Lowered Lowering::array(std::uint32_t type, bool read) noexcept {
 }
 
 Lowered Lowering::validate_plans() const noexcept {
+    if (records_.size() > schema_.types.size() * 2)
+        return invalid(no_codec_type, "Too many DEX read/write plans for the schema");
     for (std::size_t index = 0; index < records_.size(); ++index) {
         const auto& plan = records_[index];
-        if (plan.schema_id != schema_.schema_id || plan.type >= schema_.types.size() ||
-            (plan.role != CodecOperationRole::read_value && plan.role != CodecOperationRole::write_value))
-            return invalid(plan.type, "DEX plan belongs to a different schema, type, or operation");
-        const auto& type = schema_.types[plan.type];
-        if (type.kind != CodecTypeKind::record || type.framing != plan.framing || plan.steps.size() > 8192)
-            return invalid(plan.type, "DEX plan has incompatible record framing or size");
+        auto valid = validate_codec_record_plan(schema_, plan);
+        if (!valid) return invalid(plan.type, valid.error().message);
         if (std::ranges::any_of(records_.first(index), [&](const auto& other) noexcept {
                 return other.type == plan.type && other.role == plan.role;
             })) return invalid(plan.type, "Duplicate DEX plan for one read/write capability");
-        std::vector<bool> covered(type.fields.size(), false);
-        for (const auto& step : plan.steps) {
-            if (step.source_method >= plan.source_methods.size())
-                return invalid(plan.type, "DEX plan step has no source method provenance");
-            if (step.member_index == no_codec_member) {
-                if (!reading(plan.role) && !step.literal_bits)
-                    return invalid(plan.type, "Vendor write has no verified literal default");
-                continue;
-            }
-            const auto field = std::ranges::find(type.fields, step.member_index, &CodecFieldBinding::member_index);
-            if (field == type.fields.end() || step.type != field->type || field->name != step.field.name ||
-                field->java_descriptor != step.field.descriptor)
-                return invalid(plan.type, "DEX field does not match the generated semantic member");
-            const auto ordinal = static_cast<std::size_t>(field - type.fields.begin());
-            if (covered[ordinal]) return invalid(plan.type, "DEX plan assigns the same semantic field twice");
-            covered[ordinal] = true;
-        }
-        if (!std::ranges::all_of(covered, [](bool present) noexcept { return present; }))
-            return invalid(plan.type, "DEX plan omits a required semantic field");
     }
     return {};
 }
@@ -848,6 +827,18 @@ std::expected<CodecArtifact, CodecCompileError> compile_native_codecs(
     if (schema.operations.empty() || schema.operations.size() > max_codec_operations ||
         schema.types.empty() || schema.types.size() > 8192)
         return error(CodecCompileErrorCode::invalid_schema(), "schema", no_codec_type, "Invalid schema size");
+    for (std::size_t index = 0; index < schema.operations.size(); ++index) {
+        const auto name = schema.operations[index].symbol;
+        if (!name.starts_with("javaless_codec_v1_") || name.size() > 1024 ||
+            name == codec_identity_symbol || std::ranges::find(codec_bridge_symbols, name) != codec_bridge_symbols.end() ||
+            !std::ranges::all_of(name, [](char character) noexcept {
+                return (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') ||
+                    (character >= '0' && character <= '9') || character == '_';
+            }) || std::ranges::any_of(schema.operations.first(index), [&](const auto& previous) noexcept {
+                return previous.symbol == name;
+            })) return error(CodecCompileErrorCode::invalid_schema(), std::string{name},
+                              schema.operations[index].type, "Invalid, reserved or duplicate generated operation symbol");
+    }
     std::vector<std::size_t> selected;
     if (selected_operations.empty()) {
         for (std::size_t i = 0; i < schema.operations.size(); ++i) selected.push_back(i);
