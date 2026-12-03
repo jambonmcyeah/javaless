@@ -192,6 +192,108 @@ void test_string8_wire_and_failures() noexcept {
     check(javaless_codec_v1_read_string8(call, &output) == JAVALESS_CODEC_PARCEL_ERROR, "String8 truncation rejected before allocation");
 }
 
+void test_owned_string_copy() noexcept {
+    auto data = parcel();
+    auto* native = data.get().native_handle();
+    require(AParcel_writeInt32(native, 37) == STATUS_OK, "copy string Parcel sentinel");
+    const auto before = bytes(native);
+    const auto position = AParcel_getDataPosition(native);
+    auto owner = context(native);
+    auto* call = owner.get().native_handle();
+    constexpr std::string_view expected = "A\xc3\xa9\xf0\x9f\x8c\x8d";
+    std::array<char, expected.size()> source{};
+    std::copy(expected.begin(), expected.end(), source.begin());
+    javaless_codec_string input{source.data(), static_cast<std::int32_t>(source.size())};
+    javaless_codec_string output{};
+    check(javaless_codec_v1_copy_string(call, &input, &output) == JAVALESS_CODEC_OK &&
+        output.data != input.data && std::string_view(output.data, output.size) == expected &&
+        output.data[output.size] == '\0', "copy owns exact Unicode bytes with a terminator");
+    source.fill('x');
+    check(std::string_view(output.data, output.size) == expected, "copied text outlives source mutations");
+    const auto* previous = output.data;
+    check(javaless_codec_v1_copy_string(call, &output, &output) == JAVALESS_CODEC_OK &&
+        output.data != previous && std::string_view(output.data, output.size) == expected,
+        "copy accepts aliased input and output, including an earlier call-owned view");
+    check(AParcel_getDataPosition(native) == position && bytes(native) == before,
+        "copy changes neither Parcel data nor cursor");
+
+    const javaless_codec_string null{nullptr, -1};
+    const javaless_codec_string empty{nullptr, 0};
+    CodecLimits empty_limits;
+    empty_limits.max_total_bytes = 1;
+    empty_limits.max_string_bytes = 0;
+    empty_limits.max_allocations = 0;
+    auto empty_owner = context(native, empty_limits);
+    auto* empty_call = empty_owner.get().native_handle();
+    check(javaless_codec_v1_copy_string(empty_call, &null, &output) == JAVALESS_CODEC_OK &&
+        output.data == nullptr && output.size == -1, "null copy allocates no storage");
+    check(javaless_codec_v1_copy_string(empty_call, &empty, &output) == JAVALESS_CODEC_OK &&
+        output.size == 0 && output.data && output.data[0] == '\0', "empty copy remains distinct without allocating");
+
+    const javaless_codec_string text{expected.data(), static_cast<std::int32_t>(expected.size())};
+    CodecLimits exact_limits;
+    exact_limits.max_string_bytes = expected.size();
+    exact_limits.max_total_bytes = expected.size() + 1;
+    exact_limits.max_allocations = 1;
+    auto exact_owner = context(native, exact_limits);
+    check(javaless_codec_v1_copy_string(exact_owner.get().native_handle(), &text, &output) == JAVALESS_CODEC_OK,
+        "copy succeeds at exact string, aggregate, and allocation limits");
+
+    std::array<CodecLimits, 3> limits{};
+    limits[0].max_string_bytes = expected.size() - 1;
+    limits[1].max_total_bytes = expected.size();
+    limits[1].max_string_bytes = expected.size();
+    limits[2].max_allocations = 0;
+    constexpr std::array messages{
+        "copy enforces UTF8 byte limit", "copy includes terminator in aggregate budget", "copy enforces allocation count"};
+    constexpr javaless_codec_string sentinel{"kept", 4};
+    for (std::size_t index = 0; index < limits.size(); ++index) {
+        auto limited = context(native, limits[index]);
+        output = sentinel;
+        auto* bounded = limited.get().native_handle();
+        check(javaless_codec_v1_copy_string(bounded, &text, &output) == JAVALESS_CODEC_LIMIT_EXCEEDED &&
+            output.data == sentinel.data && output.size == sentinel.size, messages[index]);
+        check(javaless_codec_v1_copy_string(bounded, &null, &output) == JAVALESS_CODEC_LIMIT_EXCEEDED &&
+            output.data == sentinel.data, "copy retains first failure and leaves output unchanged");
+    }
+    for (const bool allocation_count : {false, true}) {
+        CodecLimits cumulative;
+        cumulative.max_string_bytes = expected.size();
+        cumulative.max_total_bytes = allocation_count ? 64 : 2 * (expected.size() + 1) - 1;
+        cumulative.max_allocations = allocation_count ? 1 : 64;
+        auto limited = context(native, cumulative);
+        auto* bounded = limited.get().native_handle();
+        require(javaless_codec_v1_copy_string(bounded, &text, &output) == JAVALESS_CODEC_OK, "first bounded copy");
+        output = sentinel;
+        check(javaless_codec_v1_copy_string(bounded, &text, &output) == JAVALESS_CODEC_LIMIT_EXCEEDED &&
+            output.data == sentinel.data, "repeated copies share context storage budgets");
+        require(bool(limited.get().reset()), "release copied storage and reset budget");
+        check(javaless_codec_v1_copy_string(bounded, &text, &output) == JAVALESS_CODEC_OK,
+            "reset restores copy storage budget");
+    }
+
+    const std::array malformed{
+        javaless_codec_string{nullptr, -2}, javaless_codec_string{nullptr, 1},
+        javaless_codec_string{"non-null", -1}};
+    for (const auto& invalid : malformed) {
+        require(bool(owner.get().reset()), "reset copy failure");
+        output = sentinel;
+        check(javaless_codec_v1_copy_string(call, &invalid, &output) == JAVALESS_CODEC_INVALID_ARGUMENT &&
+            output.data == sentinel.data && output.size == sentinel.size, "malformed copy view rejected atomically");
+    }
+    require(bool(owner.get().reset()), "reset copy failure");
+    output = sentinel;
+    check(javaless_codec_v1_copy_string(call, nullptr, &output) == JAVALESS_CODEC_INVALID_ARGUMENT &&
+        output.data == sentinel.data, "copy rejects absent input");
+    require(bool(owner.get().reset()), "reset copy failure");
+    check(javaless_codec_v1_copy_string(call, &text, nullptr) == JAVALESS_CODEC_INVALID_ARGUMENT,
+        "copy rejects absent output");
+    check(javaless_codec_v1_copy_string(nullptr, &text, &output) == JAVALESS_CODEC_INVALID_ARGUMENT,
+        "copy rejects absent context");
+    check(AParcel_getDataPosition(native) == position && bytes(native) == before,
+        "copy failures leave Parcel bytes and cursor unchanged");
+}
+
 void test_limits_and_unknown_errors() noexcept {
     auto data = parcel();
     CodecLimits limits;
@@ -298,6 +400,7 @@ int main() noexcept {
     test_scalar_wire();
     test_strings_and_arrays();
     test_string8_wire_and_failures();
+    test_owned_string_copy();
     test_limits_and_unknown_errors();
     test_resource_ownership();
     test_remote_status();
