@@ -1,0 +1,18 @@
+#pragma once
+
+#include "parcel/bundle_codec.h"
+
+namespace jl::testing {
+
+struct BundleProvider {
+    using Parcel = backend::ndk::Parcel;
+    using Bundle = core::BundleData;
+    template<class Value>
+    using ParcelCodec = backend::android17::ParcelCodec<Value>;
+};
+
+} // namespace jl::testing
+
+namespace jl {
+using DefaultBackend = testing::BundleProvider;
+} // namespace jl
