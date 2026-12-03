@@ -20,7 +20,9 @@ def line(message, pid=200, tag="ExecApp"):
 
 def startup(pid=200, mode="wrapped", omit=()):
     messages = [line(f"event=native_entry pid={pid} seq=42 mode={mode}", pid)]
-    messages.extend(line("event=" + milestone, pid)
+    messages.extend(line("event=" + milestone
+                         + (" type=android.graphics.Rect status=ok"
+                            if milestone == "generated_codec_roundtrip" else ""), pid)
                     for milestone in device.REQUIRED_MILESTONES[1:] if milestone not in omit)
     return "".join(messages)
 
@@ -72,6 +74,24 @@ class MilestoneEvidenceTests(unittest.TestCase):
                        + line("event=frame_submitted", tag="OtherApp"))
         report = device.analyze_logs(logs, MARKER)
         self.assertFalse(report["milestones"]["frame_submitted"])
+        self.assertFalse(device.successful(report))
+
+    def test_generated_codec_requires_a_successful_postexec_rect_round_trip(self):
+        prefix = "event=generated_codec_roundtrip"
+        for message, pid, tag in (
+            (prefix, 200, "ExecApp"),
+            (prefix + " type=android.graphics.Rect status=failed", 200, "ExecApp"),
+            (prefix + " type=android.graphics.Other status=ok", 200, "ExecApp"),
+            (prefix + " type=android.graphics.Rect status=ok", 999, "ExecApp"),
+            (prefix + " type=android.graphics.Rect status=ok", 200, "ExecAppBootstrap"),
+        ):
+            with self.subTest(message=message, pid=pid, tag=tag):
+                logs = run_log(startup(omit={"generated_codec_roundtrip"}) + line(message, pid, tag))
+                report = device.analyze_logs(logs, MARKER)
+                self.assertFalse(report["milestones"]["generated_codec_roundtrip"])
+                self.assertFalse(device.successful(report))
+        report = device.analyze_logs(run_log(
+            startup() + line(prefix + " type=android.graphics.Rect status=failed")), MARKER)
         self.assertFalse(device.successful(report))
 
     def test_prior_run_in_same_second_cannot_satisfy_current_run(self):

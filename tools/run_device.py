@@ -26,7 +26,7 @@ PACKAGE = "dev.execapp"
 COMPONENT = PACKAGE + "/android.app.NativeActivity"
 SUPPORTED_ABIS = {"arm64-v8a", "x86_64"}
 REQUIRED_MILESTONES = (
-    "native_entry", "attach_returned", "native_bound", "window_added",
+    "native_entry", "generated_codec_roundtrip", "attach_returned", "native_bound", "window_added",
     "window_relayout", "frame_submitted", "native_launched", "native_resumed",
 )
 MILESTONES = REQUIRED_MILESTONES + ("application_input", "touch_toggle", "back_finish", "native_exit")
@@ -100,6 +100,8 @@ def analyze_logs(logs: str, marker: str | None = None) -> dict:
     errors = [record["line"] for record in (scoped if entry else records)
               if record["event"] == "fatal"
               or (record["event"] and record["event"].endswith("_failed"))
+              or (record["event"] == "generated_codec_roundtrip"
+                  and field(record["message"], "status") != "ok")
               or "BOOTSTRAP_FAILED:" in record["message"]]
     for record in all_records:
         message = record["message"]
@@ -133,6 +135,10 @@ def analyze_logs(logs: str, marker: str | None = None) -> dict:
     clean_exit = any(record["event"] == "native_exit"
                      and field(record["message"], "code") == "0" for record in runtime)
     milestones = {name: name in events for name in MILESTONES}
+    milestones["generated_codec_roundtrip"] = any(
+        record["tag"] == "ExecApp" and record["event"] == "generated_codec_roundtrip"
+        and field(record["message"], "type") == "android.graphics.Rect"
+        and field(record["message"], "status") == "ok" for record in runtime)
     return {
         "run_marker_observed": marker_seen,
         "native_pid": native_pid,
@@ -170,15 +176,16 @@ def successful(evidence: dict, exercise_input: bool = False) -> bool:
 
 
 class Adb:
-    def __init__(self, program: str, serial: str | None):
+    def __init__(self, program: str, serial: str | None, timeout: int = 60):
         self.prefix = [program] + (["-s", serial] if serial else [])
+        self.timeout = timeout
 
     def call(self, *command: str, check: bool = True, binary: bool = False) -> str | bytes:
         arguments = list(command)
         if arguments and arguments[0] == "shell":
             arguments = ["shell", " ".join(shlex.quote(part) for part in arguments[1:])]
         result = subprocess.run(self.prefix + arguments, stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, timeout=60)
+                                stderr=subprocess.PIPE, timeout=self.timeout)
         if check and result.returncode:
             detail = (result.stdout + result.stderr).decode("utf-8", errors="replace")
             raise RuntimeError("adb " + " ".join(command) + "\n" + detail)
@@ -214,14 +221,22 @@ def main() -> int:
     parser.add_argument("apk", type=Path)
     parser.add_argument("--serial", help="adb device serial")
     parser.add_argument("--adb", default="adb", help="adb executable or compatible wrapper")
-    parser.add_argument("--seconds", type=int, default=25, help="observation/startup limit, 1..120 seconds")
+    parser.add_argument("--seconds", type=int, default=25, help="observation/startup limit, 1..1800 seconds")
+    parser.add_argument("--input-timeout", type=int, default=15,
+                        help="limit for each screenshot transition and Back, 1..120 seconds")
+    parser.add_argument("--adb-timeout", type=int, default=60,
+                        help="limit for each adb command, 1..300 seconds")
     parser.add_argument("--output", type=Path, default=Path("device-evidence"))
     parser.add_argument("--no-install", action="store_true", help="observe an installed build; APK still required for ABI verification")
     parser.add_argument("--emulator-only", action="store_true", help="require ro.kernel.qemu=1")
     parser.add_argument("--exercise-input", action="store_true", help="verify screenshot colors, two taps, and Back (requires Pillow)")
     args = parser.parse_args()
-    if not 1 <= args.seconds <= 120:
-        parser.error("--seconds must be in 1..120")
+    if not 1 <= args.seconds <= 1800:
+        parser.error("--seconds must be in 1..1800")
+    if not 1 <= args.input_timeout <= 120:
+        parser.error("--input-timeout must be in 1..120")
+    if not 1 <= args.adb_timeout <= 300:
+        parser.error("--adb-timeout must be in 1..300")
     if not args.apk.is_file():
         parser.error(f"APK does not exist: {args.apk}")
     args.output.mkdir(parents=True, exist_ok=True)
@@ -232,12 +247,15 @@ def main() -> int:
                  "activities.txt", "processes.txt", "package.txt", "window.txt",
                  "input.txt", "result.json"):
         (args.output / name).unlink(missing_ok=True)
-    adb = Adb(args.adb, args.serial)
+    adb = Adb(args.adb, args.serial, args.adb_timeout)
     marker = "BEGIN run_id=" + uuid.uuid4().hex
     evidence = {"observed_at": datetime.now(timezone.utc).isoformat(),
                 "apk": str(args.apk.absolute()),
                 "apk_sha256": hashlib.sha256(args.apk.read_bytes()).hexdigest(),
                 "exercise_input": args.exercise_input,
+                "startup_timeout_seconds": args.seconds,
+                "input_timeout_seconds": args.input_timeout,
+                "adb_timeout_seconds": args.adb_timeout,
                 "run_marker": marker, "screen_pixels_verified": False}
     run_errors = []
     diagnostic_errors = []
@@ -253,7 +271,7 @@ def main() -> int:
                         "-T", since, "ExecApp:V", "ExecAppBootstrap:V", "ExecAppTest:V", "*:S")
 
     def capture_color(name: str, expected: str) -> dict:
-        deadline = time.monotonic() + 15
+        deadline = time.monotonic() + args.input_timeout
         while True:
             adb.screenshot(args.output / name)
             counts = screenshot_colors(args.output / name)
@@ -321,7 +339,7 @@ def main() -> int:
             adb.call("shell", "input", "tap", str(x), str(y))
             capture_color("restored.png", "teal")
             adb.call("shell", "input", "keyevent", "KEYCODE_BACK")
-            back_deadline = time.monotonic() + 15
+            back_deadline = time.monotonic() + args.input_timeout
             while time.monotonic() < back_deadline:
                 logs = read_logs()
                 back = analyze_logs(logs, marker)
