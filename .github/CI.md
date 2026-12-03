@@ -169,7 +169,7 @@ project host tests use the Python 3.12 installed by the workflow.
 
 [`bazel-contrib/setup-bazel`](https://github.com/bazel-contrib/setup-bazel)
 0.19.2 uses the runner's Bazelisk and the version in `.bazelversion`. It also
-restores and saves Bazel's caches. GitHub Actions dependencies are pinned to
+restores and saves Bazel's build-output cache. GitHub Actions dependencies are pinned to
 full commit IDs. The AOSP provenance and LLVM lock record their source and build selections.
 
 [`android-actions/setup-android`](https://github.com/android-actions/setup-android)
@@ -188,16 +188,22 @@ tests and 240 minutes for each Android job, with two Bazel actions requested.
 These are limits, not expected durations. Successful individual native actions can be reused from
 the disk cache even when a later compile or final APK step fails.
 
-## Persistent Bazel caches
+## Cache build outputs only
 
-`setup-bazel` owns cache configuration, restoration, and saving. Its
-`bazelisk-cache`, `disk-cache`, and `repository-cache` inputs are enabled:
+GitHub cache storage is reserved for Bazel action outputs: compiled objects,
+libraries, generated TableGen files, and other completed build actions.
+`setup-bazel` owns their configuration, restoration, and saving through its
+`disk-cache` input. Host and Android ABI cache namespaces remain separate.
 
-| Cache | Contents | Reuse |
-| --- | --- | --- |
-| Bazelisk cache | Bazel downloads selected by `.bazelversion` | Shared by jobs using the same Bazel version |
-| Repository cache | Verified dependency downloads in `$HOME/.cache/bazel-repo` | Shared restore prefix across host and ABI jobs |
-| Disk action cache | Completed actions in `$HOME/.cache/bazel-disk` | Separate host and Android ABI namespaces |
+Downloaded dependencies and tools are not persisted in GitHub caches:
+
+- `bazelisk-cache`, `repository-cache`, and `external-cache` are disabled.
+- Python packages are installed without `setup-python` dependency caching.
+- Android command-line tools, SDK, Build-Tools, and NDK are downloaded without
+  an `actions/cache` step.
+
+Tool and dependency downloads may still use temporary local caches within a
+job; those directories are not uploaded and consume no GitHub cache quota.
 
 There are no separate Bazel `actions/cache` steps. The action saves completed
 outputs in its post step after an ordinary build failure, but skips that step
@@ -221,10 +227,7 @@ into the action environment and supplies a stable action PATH. It does not
 override the cache paths or the output base configured by `setup-bazel`.
 
 The Bazel output base is `$RUNNER_TEMP/javaless-bazel-output`; it is not uploaded.
-`external-cache` is disabled.
-The Android SDK has its own `actions/cache` entry keyed by exact package
-versions, and pip has its standard requirements cache. Signing keys and
-credentials are outside all cache paths. GitHub can evict old entries when its
+Signing keys and credentials are outside all cache paths. GitHub can evict old entries when its
 cache quota is reached; the workflow remains correct with an empty cache.
 
 Native dependency actions receive a separate NDK-only toolchain description.

@@ -34,10 +34,9 @@ identity="$(
 printf 'EXECAPP_HOST_TOOLCHAIN_ID=%s\n' "$identity" >> "$GITHUB_ENV"
 printf 'toolchain_id=%s\n' "$identity" >> "$GITHUB_OUTPUT"
 
-# setup-bazel adds BUILD files to its disk-cache key, but keys downloaded
-# repositories from the dependency manifests alone. A generated empty package
-# gives completed build actions a save opportunity on every run without also
-# uploading another copy of unchanged dependency archives for every job.
+# setup-bazel adds BUILD files to its disk-cache key. A generated empty package
+# gives completed build actions a save opportunity on every run, including
+# source-only changes and retries. This marker is not an input to build actions.
 mkdir -p build/ci-cache-key
 printf '# Generated disk-cache identity; this package has no build targets.\n# commit=%s\n# run=%s\n# attempt=%s\n# job=%s\n# abi=%s\n' \
   "$GITHUB_SHA" "$GITHUB_RUN_ID" "${GITHUB_RUN_ATTEMPT:-1}" \
