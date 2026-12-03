@@ -3,20 +3,22 @@
 `jl::os::Parcel<T>` is the SDK's public non-owning Parcel view. `T` is the same statically
 selected provider composition used throughout the SDK, with
 `jl::DefaultBackend` supplying the default. The frontend contains its selected
-`T::Parcel` by value and exposes neither an `AParcel*` nor a backend view.
+`T::Parcel` by value and exposes neither an `AParcel*` nor the implementation
+view. Its error and code aliases intentionally re-export the types declared by
+the selected component's public contract.
 
 The component contracts live in `include/javaless/backend/parcel.hpp`:
 
 | Contract | Responsibility |
 | --- | --- |
-| `jl::backend::Parcel<View>` | Reference semantics, explicit owning factory results, and the backend error domain |
+| `jl::backend::Parcel<View>` | Reference semantics, explicit owning factory results, and the exported error type |
 | `jl::backend::ParcelReader<Reader, View>` | Bounded cursor operations and typed scalar/string reads |
 | `jl::backend::ParcelWriter<Writer, View>` | Bounded cursor operations and typed scalar/string writes |
 | `jl::backend::ParcelProvider<T>` | The view's `Reader` and `Writer` associated types satisfy the corresponding contracts |
 
 All required operations are `noexcept` and return the specified
 `std::expected` result where failure is recoverable. An implementation with a
-throwing operation, mismatched domain, or incompatible result type is rejected
+throwing operation, mismatched error type, or incompatible result type is rejected
 by the corresponding concept. These checks validate signatures; an implementer
 must also preserve the cursor, lifetime, and ownership semantics below.
 
@@ -31,8 +33,6 @@ Parcel-only artifact, its configuration can be:
 
 namespace example {
 struct Provider {
-    using Context = void;
-    using HardwareBuffer = void;
     using Parcel = jl::backend::ndk::Parcel;
 };
 }
@@ -42,10 +42,11 @@ using DefaultBackend = example::Provider;
 }
 ```
 
-Select that header with `JAVALESS_BACKEND_CONFIG`. An explicit `void` component
-means that this composition does not implement that facility. The Parcel
-frontend additionally requires `ParcelProvider<T>`, so it cannot instantiate
-against a composition without a complete Parcel component. Its reader and
+Select that header with `JAVALESS_BACKEND_CONFIG`. A provider declares only the
+components it supplies. `Backend<T>` accepts a provider with at least one valid
+component; the Parcel frontend additionally requires `ParcelProvider<T>`, so it
+cannot instantiate without a complete Parcel component. An unrelated component
+is checked when its own frontend consumes it, without placeholder aliases. Its reader and
 writer types come from `T::Parcel::Reader` and `T::Parcel::Writer`; the provider
 does not repeat those aliases.
 
@@ -110,12 +111,19 @@ follow the backend's documented recovery behavior. Strings preserve the
 difference between null and empty, and accept an explicit maximum byte count
 to bound allocations. The default is one mebibyte, excluding the final NUL.
 
-`jl::os::ParcelError<T>` and `jl::backend::ndk::ParcelError` are different types.
-Their code classes provide named `constexpr` factories such as
-`out_of_bounds()` and `invalid_data()`, with no public integer construction or
-conversion. The mapping checks correspondence of every named code at compile
-time before translating its private representation. Native status, cursor, and
-static diagnostic text are preserved without allocating a diagnostic string.
+`jl::os::ParcelError<T>` directly aliases `T::Parcel::Error`, and
+`ParcelErrorCode<T>` aliases that error's `Code`. Those are intentional exports
+of the backend contract, so the frontend forwards them without a second wrapper
+or conversion. A backend can use those public types internally or keep separate
+private errors and map them into its exported error at the contract boundary.
+
+Exported code types must satisfy the closed factory contract: named nonthrowing
+factories return the code's own class, equality is nonthrowing, and public
+integer construction/conversion and invalid default construction are rejected.
+The shared code implements `constexpr` factories; runtime-only values remain
+usable without demanding constant evaluation. Native status, cursor, and static
+diagnostic text remain intact. The diagnostic text must outlive the error; the
+NDK implementation uses static strings and does not allocate diagnostics.
 
 ## Build and verification boundaries
 

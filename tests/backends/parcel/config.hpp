@@ -4,8 +4,6 @@
 
 namespace jl::testing::parcel {
 struct Provider {
-    using Context = void;
-    using HardwareBuffer = void;
     using Parcel = backend::ndk::Parcel;
 };
 } // namespace jl::testing::parcel
