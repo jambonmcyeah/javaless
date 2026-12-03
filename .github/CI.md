@@ -195,6 +195,15 @@ libraries, generated TableGen files, and other completed build actions.
 `setup-bazel` owns their configuration, restoration, and saving through its
 `disk-cache` input. Host and Android ABI cache namespaces remain separate.
 
+The repository currently has a 10 GB GitHub Actions cache budget, shared by all
+jobs, branches, and saved cache snapshots. Bazel 9.3.3 has no disk-cache size or
+age pruning enabled by default, and neither this workflow nor `setup-bazel`
+adds a smaller limit. Removing download caches therefore makes the freed
+storage available to build-output snapshots automatically; there is no separate
+Bazel allocation to increase. Keep size and age pruning unset so an arbitrary
+per-job cap does not discard reusable compiler outputs. GitHub's quota and
+retention policy still apply to the saved snapshots.
+
 Downloaded dependencies and tools are not persisted in GitHub caches:
 
 - `bazelisk-cache`, `repository-cache`, and `external-cache` are disabled.
