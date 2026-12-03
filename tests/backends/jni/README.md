@@ -59,7 +59,7 @@ interface beyond the existing frontend contracts and JNI itself.
 
 ## Optional real-JVM fixture test
 
-From the repository root, with an existing Linux JDK and C++23 compiler:
+From the repository root, with an existing Linux JDK and Clang supporting C++26 (`-std=c++2c`):
 
 ```sh
 python3 tests/backends/jni/run_jvm_fixture.py \
@@ -72,7 +72,7 @@ real JVM with `-Xcheck:jni`. It uses temporary output and downloads nothing. The
 optional `--cxx` argument selects an installed compiler. Without `--require-jdk`,
 an unavailable JDK is explicitly reported as a skip.
 
-The focused test passed **39 checks** with GCC14/C++23 and the installed JDK21.
+Validation passed **39 checks** with Clang21 in C++26 mode and the installed JDK21.
 It covers real method invocation counters, shared frontend/session dispatch,
 global-reference lifetime, Java failures and recovery, null/type validation,
 atomic extent refresh, pending exceptions, and foreign-thread rejection.

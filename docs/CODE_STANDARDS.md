@@ -1,4 +1,4 @@
-# C++23 code standards
+# C++26 code standards
 
 These standards apply to project-owned SDK, application, and native backend
 code. All new code must follow them; migrate existing code incrementally as it
@@ -134,12 +134,20 @@ use a narrow boundary, and measure meaningful rendering/input hot paths before
 adding complexity. Existing interfaces migrate as they are touched; this goal
 does not require a speculative template framework or an unrelated rewrite.
 
-Compile project code with Clang and `-std=c++23`. Use
-`[[clang::trivial_abi]]` and `[[clang::always_inline]]` directly, without compiler
+Compile project code in C++26 mode with Clang and `-std=c++2c`, the spelling
+supported by the pinned NDK 30 Clang 21 toolchain and host Clang 21. The public
+build guard requires `__cplusplus >= 202400L`. This is the compiler's C++26 draft
+mode, not a claim that every C++26 language or library facility is implemented.
+Check the [Clang implementation status](https://clang.llvm.org/cxx_status.html#cxx26)
+and add a feature check when code starts requiring a new facility. Imported
+libraries and generated AIDL bindings retain their existing language settings;
+project-authored consumer tests exercise those headers in C++26 mode.
+
+Use `[[clang::trivial_abi]]` and `[[clang::always_inline]]` directly, without compiler
 portability macros. Apply forced inlining to small header-visible forwarding,
 mapping, and accessor operations. A declaration alone cannot force an out-of-line
 body into callers; keep heavy IPC/compiler leaves as ordinary calls unless a
-measured reason justifies moving them. Public SDK builds must verify both C++23
+measured reason justifies moving them. Public SDK builds must verify both C++26
 mode and the library facilities they require, including `std::expected`.
 Prefer the standard library, value semantics, range-based iteration, `constexpr`
 where useful, `[[nodiscard]]` on fallible/ownership results, and const-correctness.

@@ -12,7 +12,7 @@ import sys
 
 def build(root: Path, output: Path, compiler: str) -> None:
     output.mkdir(parents=True, exist_ok=True)
-    base = [compiler, "-std=c++23", "-O2", "-Wall", "-Wextra", "-Werror", "-fPIC",
+    base = [compiler, "-std=c++2c", "-O2", "-Wall", "-Wextra", "-Werror", "-fPIC",
             "-fvisibility=hidden", "-fvisibility-inlines-hidden", "-shared",
             "-Wl,-z,relro,-z,now,-z,noexecstack,-z,max-page-size=16384"]
     fake = output / "libbinder_ndk.so"

@@ -118,7 +118,7 @@ compile framework readers before `execve`; debug does not package the old
 
 CI uses Ubuntu 24.04, Python 3.12, and Temurin JDK 21. Host C++ compilation uses
 Clang 21 with the installed GCC 14 standard library. The setup script compiles
-and executes a C++23 `std::expected` and Clang-attribute probe before enabling
+and executes a probe in C++26 mode for `std::expected` and Clang attributes before enabling
 the cache. This compiler is separate from the installed LLVM/LLD 17 libraries
 used by the host native reader compiler and Android TableGen actions.
 
@@ -245,7 +245,7 @@ After installing the prerequisites in the project README:
 
 ```sh
 python3 -m pip install -r requirements-test.txt
-# Install Clang 21 and a C++23-capable standard library first; CI uses
+# Install Clang 21 and a standard library with std::expected first; CI uses
 # .github/scripts/setup-system-llvm.sh for the pinned Ubuntu setup.
 sudo apt-get install llvm-17-dev llvm-17 liblld-17-dev zlib1g-dev libzstd-dev  # Ubuntu 24.04
 export CC=clang-21 CXX=clang++-21

@@ -55,7 +55,7 @@ cc_library(
 cc_test(
     name = "memory_loader_test",
     srcs = ["tests/memory_loader_test.cpp"],
-    copts = ["-std=c++23"],
+    copts = ["-std=c++2c"],
     deps = [":dexfile"],
 )
 

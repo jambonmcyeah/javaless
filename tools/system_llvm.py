@@ -97,7 +97,7 @@ def probe_lld(include: Path, lld_include: Path, libraries: list[Path],
         source = directory / "probe.cpp"
         executable = directory / "probe"
         source.write_text(LLD_VERSION_PROBE, encoding="utf-8")
-        command = [*compiler, "-std=c++23", "-I" + str(include), "-I" + str(lld_include),
+        command = [*compiler, "-std=c++2c", "-I" + str(include), "-I" + str(lld_include),
                    *cpp_flags, str(source), "-Wl,--start-group", *map(str, lld_libraries),
                    "-Wl,--end-group", *map(str, libraries), *system_flags,
                    *LLD_SYSTEM_LIBRARIES, "-o", str(executable)]
