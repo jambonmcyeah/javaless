@@ -14,7 +14,7 @@ class LLVMContext;
 class Type;
 }
 
-namespace backend::android17::os::detail {
+namespace backend::common::os::detail {
 
 inline constexpr std::uint32_t codec_abi_version = 1;
 inline constexpr std::uint32_t no_codec_type = UINT32_MAX;
@@ -49,6 +49,11 @@ struct CodecFieldBinding {
     std::string_view default_text{};
 };
 
+struct CodecRecordEntryBinding {
+    std::string_view name;
+    std::string_view descriptor;
+};
+
 struct CodecTypeBinding {
     std::string_view canonical_name;
     std::string_view java_descriptor;
@@ -61,6 +66,10 @@ struct CodecTypeBinding {
     std::size_t size = 0;
     std::size_t alignment = 1;
     CodecSequenceEncoding sequence_encoding = CodecSequenceEncoding::none;
+    // Pinned entry identities for externally projected records. Versioned
+    // binders check these against the actual DEX method before proving it.
+    CodecRecordEntryBinding reader{};
+    CodecRecordEntryBinding writer{};
 };
 
 struct CodecOperationBinding {
@@ -107,4 +116,4 @@ build_codec_llvm_bindings(const CodecSchemaBinding& schema,
                          llvm::LLVMContext& context,
                          const llvm::DataLayout& layout) noexcept;
 
-} // namespace backend::android17::os::detail
+} // namespace backend::common::os::detail

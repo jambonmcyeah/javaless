@@ -49,7 +49,7 @@ fixture; there is no production `JniBackend` composition.
 
 | Composition | Header | Supplied components |
 | --- | --- | --- |
-| `backend::ndk::NdkBackend` | `<backend/ndk/ndk.h>` | HardwareBuffer, Audio, Parcel |
+| `backend::ndk::NdkBackend` | `<backend/ndk/ndk.h>` | HardwareBuffer, Audio, Parcel, Codec |
 | `backend::android17::Android17Backend` | `<backend/android17/android17.h>` | Those NDK components, plus Bundle and its Android 17 Parcel codec association |
 
 Compositions are simple provider structs with aliases for real implementations.
@@ -76,6 +76,12 @@ frontend boundary that includes the configuration; all translation units in an
 artifact must use the same selection. A stable-only artifact may select
 `ndk::NdkBackend` instead. Ordinary SDK consumers include headers such as
 `<sdk/os/parcel.hpp>` and `<sdk/media/audio.hpp>`.
+
+The stable generated-code ABI lives at `<sdk/os/codec_abi.h>`. Its C exports wrap
+the selected C++ frontend; native Parcel mechanics live in the NDK Codec
+component. Compile the ABI implementation with the consuming artifact's same
+selection. See [CODEC.md](CODEC.md) for the explicit concepts, opaque resource
+handles and lifetime rules.
 
 ## Implementation sources
 
