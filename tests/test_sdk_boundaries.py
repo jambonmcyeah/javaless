@@ -34,6 +34,24 @@ class SdkBoundaryTests(unittest.TestCase):
         self.write("src/platform/android17/runtime.cpp", '#include "private_protocol.h"\n')
         self.assertEqual(CHECKER.check(self.root), [])
 
+    def test_audio_component_native_header_is_classified_explicitly(self):
+        self.write("include/javaless/backend/audio/contracts.hpp", "#include <concepts>\n")
+        self.write("include/javaless/backend/audio/audio.hpp",
+                   '#include <aaudio/AAudio.h>\n#include "javaless/backend/audio/contracts.hpp"\n')
+        self.write("include/javaless/media/audio.hpp",
+                   '#include "javaless/backend/audio/contracts.hpp"\n')
+        self.write("src/platform/ndk/media/audio.cpp",
+                   '#include "javaless/backend/audio/audio.hpp"\n')
+        self.assertEqual(CHECKER.check(self.root), [])
+
+    def test_audio_contract_neighbor_cannot_import_native_operations(self):
+        self.write("include/javaless/backend/audio/audio.hpp", "#include <aaudio/AAudio.h>\n")
+        for dependency in ("aaudio/AAudio.h", "javaless/backend/audio/audio.hpp"):
+            self.write("include/javaless/backend/audio/contracts.hpp", f"#include <{dependency}>\n")
+            with self.subTest(dependency=dependency):
+                self.assertTrue(any("backend/audio/contracts.hpp:" in error
+                                    for error in CHECKER.check(self.root)))
+
     def test_core_cannot_include_ndk_even_through_public_wrapper(self):
         self.write("include/javaless/ndk/buffer.hpp", "#include <android/hardware_buffer.h>\n")
         self.write("include/javaless/backend/ndk/parcel.hpp", "#include <android/binder_parcel.h>\n")
