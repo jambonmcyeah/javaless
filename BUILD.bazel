@@ -25,6 +25,7 @@ cc_library(
     name = "core",
     hdrs = [
         "include/javaless/core/build.hpp",
+        "include/javaless/core/detail/field_inspection.hpp",
         "include/javaless/core/ref.hpp",
     ],
     strip_include_prefix = "include",
@@ -38,6 +39,13 @@ cc_test(
     deps = [":core"],
 )
 
+cc_test(
+    name = "field_inspection_test",
+    srcs = ["tests/field_inspection_test.cpp"],
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
+    deps = [":core"],
+)
+
 # The portable SDK has no platform or third-party dependencies. Its only public
 # include root is include/javaless; version backends cannot leak through deps.
 cc_library(
@@ -46,6 +54,7 @@ cc_library(
     hdrs = glob(["include/javaless/**/*.hpp"], exclude = [
         "include/javaless/ndk/**",
         "include/javaless/core/build.hpp",
+        "include/javaless/core/detail/**",
         "include/javaless/core/ref.hpp",
     ]),
     strip_include_prefix = "include",
