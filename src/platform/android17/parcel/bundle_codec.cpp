@@ -14,9 +14,22 @@ using Error = Codec::Error;
 template<class T> using Result = std::expected<T, Error>;
 
 // Format and value tags are pinned to Android 17 BaseBundle.java and Parcel.java.
-// Bounds apply across the complete decoded tree, not separately to every child.
 constexpr std::int32_t java_bundle_magic = 0x4c444e42;
 constexpr std::int32_t native_bundle_magic = 0x4c444e44;
+constexpr std::int32_t null_bundle_length = -1;
+constexpr std::int32_t empty_bundle_length = 0;
+constexpr std::int32_t value_tag_null = -1;
+constexpr std::int32_t value_tag_string = 0;
+constexpr std::int32_t value_tag_integer = 1;
+constexpr std::int32_t value_tag_bundle = 3;
+constexpr std::int32_t value_tag_long = 6;
+constexpr std::int32_t value_tag_float = 7;
+constexpr std::int32_t value_tag_double = 8;
+constexpr std::int32_t value_tag_boolean = 9;
+constexpr std::int32_t value_tag_string_array = 14;
+constexpr std::int32_t value_tag_int_array = 18;
+
+// Bounds apply across the complete decoded tree, not separately to every child.
 constexpr std::size_t max_frame_bytes = 1024 * 1024;
 constexpr std::size_t max_items = 4096;
 constexpr std::size_t max_utf8_bytes = 1024 * 1024;
@@ -75,45 +88,45 @@ struct DecodeState {
     const auto tag = reader.read_i32();
     if (!tag) return transport(tag.error());
     switch (*tag) {
-        case -1: return core::BundleValue{std::monostate{}};
-        case 0: {
+        case value_tag_null: return core::BundleValue{std::monostate{}};
+        case value_tag_string: {
             auto value = read_string(reader, state);
             if (!value) return std::unexpected(value.error());
             if (!*value) return core::BundleValue{std::monostate{}};
             return core::BundleValue{std::in_place_type<std::string>, std::move(**value)};
         }
-        case 1: {
+        case value_tag_integer: {
             const auto value = reader.read_i32();
             if (!value) return transport(value.error());
             return core::BundleValue{std::in_place_type<std::int32_t>, *value};
         }
-        case 3: {
+        case value_tag_bundle: {
             auto value = read_bundle(reader, state, depth + 1);
             if (!value) return std::unexpected(value.error());
             if (!*value) return core::BundleValue{std::monostate{}};
             return core::BundleValue{std::in_place_type<core::BundleData>, std::move(**value)};
         }
-        case 6: {
+        case value_tag_long: {
             const auto value = reader.read_i64();
             if (!value) return transport(value.error());
             return core::BundleValue{std::in_place_type<std::int64_t>, *value};
         }
-        case 7: {
+        case value_tag_float: {
             const auto value = reader.read_float();
             if (!value) return transport(value.error());
             return core::BundleValue{std::in_place_type<float>, *value};
         }
-        case 8: {
+        case value_tag_double: {
             const auto value = reader.read_double();
             if (!value) return transport(value.error());
             return core::BundleValue{std::in_place_type<double>, *value};
         }
-        case 9: {
+        case value_tag_boolean: {
             const auto value = reader.read_bool();
             if (!value) return transport(value.error());
             return core::BundleValue{std::in_place_type<bool>, *value};
         }
-        case 14: {
+        case value_tag_string_array: {
             auto value = reader.read_string_array(state.items,
                 std::min(state.utf8_bytes, state.storage_bytes), state.utf8_bytes);
             if (!value) return transport(value.error());
@@ -132,7 +145,7 @@ struct DecodeState {
             }
             return core::BundleValue{std::in_place_type<core::BundleStringArray>, std::move(array)};
         }
-        case 18: {
+        case value_tag_int_array: {
             auto value = reader.read_i32_array(std::min(state.items, state.storage_bytes / sizeof(std::int32_t)));
             if (!value) return transport(value.error());
             if (!*value) return core::BundleValue{std::monostate{}};
@@ -177,14 +190,14 @@ struct DecodeState {
     const auto start = reader.position();
     const auto length = reader.read_i32();
     if (!length) return transport(length.error());
-    if (*length == -1) return std::optional<core::BundleData>{};
+    if (*length == null_bundle_length) return std::optional<core::BundleData>{};
     if (*length < 0 || *length % 4 != 0) {
         return format(BundleErrorCode::invalid_frame(), start, "Java Bundle length is negative or unaligned");
     }
     if (depth >= max_depth) {
         return format(BundleErrorCode::limit_exceeded(), start, "Java Bundle exceeds its nesting limit");
     }
-    if (*length == 0) return std::optional<core::BundleData>{std::in_place};
+    if (*length == empty_bundle_length) return std::optional<core::BundleData>{std::in_place};
     if (static_cast<std::size_t>(*length) > max_frame_bytes) {
         return format(BundleErrorCode::limit_exceeded(), start, "Java Bundle frame exceeds its byte limit");
     }
