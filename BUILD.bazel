@@ -42,14 +42,18 @@ cc_library(
 
 cc_library(
     name = "sdk_parcel",
-    hdrs = ["include/javaless/os/parcel.hpp"],
+    hdrs = ["include/javaless/os/parcel.hpp", "include/javaless/os/bundle.hpp"],
     strip_include_prefix = "include",
     deps = [":backend_contracts"],
 )
 
 cc_library(
     name = "ndk_parcel",
-    srcs = ["src/platform/ndk/parcel.cpp"],
+    srcs = [
+        "src/platform/ndk/parcel.cpp",
+        "src/platform/common/parcel/parcel_arrays.cpp",
+        "src/platform/ndk/parcel/parcel_arrays.cpp",
+    ],
     hdrs = ["include/javaless/backend/ndk/parcel.hpp"],
     strip_include_prefix = "include",
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
@@ -69,6 +73,8 @@ cc_test(
         "tests/ndk_host/android/binder_parcel.h",
         "tests/ndk_host/android/binder_status.h",
         "src/platform/ndk/parcel.cpp",
+        "src/platform/ndk/parcel/parcel_arrays.cpp",
+        "src/platform/common/parcel/parcel_arrays.cpp",
         "include/javaless/backend/ndk/parcel.hpp",
     ],
     includes = ["include", "tests/ndk_host"],
@@ -87,9 +93,11 @@ cc_test(
         "tests/ndk_host/android/binder_parcel.h",
         "tests/ndk_host/android/binder_status.h",
         "src/platform/ndk/parcel.cpp",
+        "src/platform/ndk/parcel/parcel_arrays.cpp",
+        "src/platform/common/parcel/parcel_arrays.cpp",
         "include/javaless/backend/ndk/parcel.hpp",
     ],
-    includes = [".", "include", "tests/ndk_host"],
+    includes = ["include", "tests/ndk_host"],
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
     defines = ['JAVALESS_BACKEND_CONFIG=\\"tests/backends/parcel/config.hpp\\"'],
     deps = [":sdk_parcel", "//third_party/aosp_binder:parcel"],
@@ -160,6 +168,79 @@ cc_library(
     target_compatible_with = ["@platforms//os:android"],
 )
 
+cc_test(
+    name = "ndk_parcel_arrays_test",
+    srcs = [
+        "tests/ndk_parcel_arrays_test.cpp",
+        "tests/ndk_host/binder_parcel.cpp",
+        "tests/ndk_host/parcel_test_support.hpp",
+        "tests/ndk_host/android/binder_parcel.h",
+        "tests/ndk_host/android/binder_status.h",
+        "src/platform/ndk/parcel.cpp",
+        "src/platform/ndk/parcel/parcel_arrays.cpp",
+        "src/platform/common/parcel/parcel_arrays.cpp",
+        "include/javaless/backend/ndk/parcel.hpp",
+    ],
+    includes = ["include", "tests/ndk_host"],
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
+    deps = [":core", ":backend_contracts", "//third_party/aosp_binder:parcel"],
+    linkstatic = True,
+)
+
+cc_test(
+    name = "parcel_codec_test",
+    srcs = [
+        "tests/parcel_codec_test.cpp",
+        "tests/backends/parcel/config.hpp",
+        "tests/ndk_host/binder_parcel.cpp",
+        "tests/ndk_host/parcel_test_support.hpp",
+        "tests/ndk_host/android/binder_parcel.h",
+        "tests/ndk_host/android/binder_status.h",
+        "src/platform/ndk/parcel.cpp",
+        "src/platform/ndk/parcel/parcel_arrays.cpp",
+        "src/platform/common/parcel/parcel_arrays.cpp",
+        "include/javaless/backend/ndk/parcel.hpp",
+    ],
+    includes = ["include", "tests/ndk_host"],
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
+    local_defines = ['JAVALESS_BACKEND_CONFIG=\\"tests/backends/parcel/config.hpp\\"'],
+    deps = [":sdk_parcel", "//third_party/aosp_binder:parcel"],
+    linkstatic = True,
+)
+
+cc_library(
+    name = "android17_parcel_codecs",
+    srcs = ["src/platform/android17/parcel/bundle_codec.cpp"],
+    hdrs = ["src/platform/android17/parcel/bundle_codec.h"],
+    includes = ["src/platform/android17"],
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
+    deps = [":core", ":backend_contracts", ":ndk_parcel"],
+    target_compatible_with = ["@platforms//os:android"],
+)
+
+cc_test(
+    name = "android17_bundle_codec_test",
+    srcs = [
+        "tests/android17_bundle_codec_test.cpp",
+        "tests/backends/android17_bundle/config.hpp",
+        "src/platform/android17/parcel/bundle_codec.cpp",
+        "src/platform/android17/parcel/bundle_codec.h",
+        "tests/ndk_host/binder_parcel.cpp",
+        "tests/ndk_host/parcel_test_support.hpp",
+        "tests/ndk_host/android/binder_parcel.h",
+        "tests/ndk_host/android/binder_status.h",
+        "src/platform/ndk/parcel.cpp",
+        "src/platform/ndk/parcel/parcel_arrays.cpp",
+        "src/platform/common/parcel/parcel_arrays.cpp",
+        "include/javaless/backend/ndk/parcel.hpp",
+    ],
+    includes = ["include", "src/platform/android17", "tests/ndk_host"],
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
+    local_defines = ['JAVALESS_BACKEND_CONFIG=\\"tests/backends/android17_bundle/config.hpp\\"'],
+    deps = [":sdk_parcel", "//third_party/aosp_binder:parcel"],
+    linkstatic = True,
+)
+
 cc_library(
     name = "sdk",
     srcs = glob(["src/sdk/**/*.cpp"]),
@@ -168,6 +249,7 @@ cc_library(
         "include/javaless/core/**",
         "include/javaless/backend/**",
         "include/javaless/os/parcel.hpp",
+        "include/javaless/os/bundle.hpp",
         "include/javaless/graphics/hardware_buffer.hpp",
         "include/javaless/graphics/hardware_buffer_types.hpp",
         "include/javaless/media/audio.hpp",

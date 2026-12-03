@@ -29,6 +29,7 @@
 #include <limits>
 
 using ::android::status_t;
+using ::android::Parcel;
 
 namespace {
 
@@ -328,5 +329,173 @@ binder_status_t AParcel_unmarshal(AParcel* parcel, const uint8_t* buffer,
         return STATUS_NO_MEMORY;
     }
     memcpy(raw, buffer, len);
+    return STATUS_OK;
+}
+
+namespace {
+
+template<class T>
+using ContiguousArrayAllocator = bool (*)(void*, int32_t, T**);
+
+static binder_status_t WriteAndValidateArraySize(AParcel* parcel, bool isNullArray,
+                                                 int32_t length) noexcept {
+    // only -1 can be used to represent a null array
+    if (length < -1) return STATUS_BAD_VALUE;
+
+    if (!isNullArray && length < 0) {
+        return STATUS_BAD_VALUE;
+    }
+    if (isNullArray && length > 0) {
+        return STATUS_BAD_VALUE;
+    }
+
+    Parcel* rawParcel = parcel->get();
+
+    status_t status = rawParcel->writeInt32(length);
+    if (status != STATUS_OK) return prune_status(status);
+
+    return STATUS_OK;
+}
+
+static binder_status_t ReadAndValidateArraySize(const AParcel* parcel,
+                                                int32_t* length) noexcept {
+    if (status_t status = parcel->get()->readInt32(length); status != STATUS_OK) {
+        return prune_status(status);
+    }
+
+    if (*length < -1) return STATUS_BAD_VALUE;  // libbinder_ndk reserves these
+    if (*length <= 0) return STATUS_OK;         // null
+    if (static_cast<size_t>(*length) > parcel->get()->dataAvail()) {
+        return STATUS_NO_MEMORY;
+    }
+
+    return STATUS_OK;
+}
+
+template <typename T>
+binder_status_t WriteArray(AParcel* parcel, const T* array, int32_t length) noexcept {
+    binder_status_t status = WriteAndValidateArraySize(parcel, array == nullptr, length);
+    if (status != STATUS_OK) return status;
+    if (length <= 0) return STATUS_OK;
+
+    int32_t size = 0;
+    if (__builtin_smul_overflow(sizeof(T), length, &size)) {
+        return STATUS_NO_MEMORY;
+    }
+
+    void* const data = parcel->get()->writeInplace(size);
+    if (data == nullptr) return STATUS_NO_MEMORY;
+
+    memcpy(data, array, size);
+
+    return STATUS_OK;
+}
+
+template <typename T>
+binder_status_t ReadArray(const AParcel* parcel, void* arrayData,
+                          ContiguousArrayAllocator<T> allocator) noexcept {
+    const Parcel* rawParcel = parcel->get();
+
+    int32_t length;
+    if (binder_status_t status = ReadAndValidateArraySize(parcel, &length); status != STATUS_OK) {
+        return status;
+    }
+
+    T* array;
+    if (!allocator(arrayData, length, &array)) {
+        if (length < 0) {
+            return STATUS_UNEXPECTED_NULL;
+        } else {
+            return STATUS_NO_MEMORY;
+        }
+    }
+
+    if (length <= 0) return STATUS_OK;
+    if (array == nullptr) return STATUS_NO_MEMORY;
+
+    int32_t size = 0;
+    if (__builtin_smul_overflow(sizeof(T), length, &size)) {
+        return STATUS_NO_MEMORY;
+    }
+
+    const void* data = rawParcel->readInplace(size);
+    if (data == nullptr) {
+        return STATUS_NO_MEMORY;
+    }
+
+    memcpy(array, data, size);
+
+    return STATUS_OK;
+}
+
+} // namespace
+
+binder_status_t AParcel_writeInt32Array(AParcel* parcel,
+                                        const int32_t* arrayData, int32_t length) noexcept {
+    return WriteArray<int32_t>(parcel, arrayData, length);
+}
+
+binder_status_t AParcel_readInt32Array(const AParcel* parcel, void* arrayData,
+                                       AParcel_int32ArrayAllocator allocator) noexcept {
+    return ReadArray<int32_t>(parcel, arrayData, allocator);
+}
+
+binder_status_t AParcel_writeInt64Array(AParcel* parcel,
+                                        const int64_t* arrayData, int32_t length) noexcept {
+    return WriteArray<int64_t>(parcel, arrayData, length);
+}
+
+binder_status_t AParcel_readInt64Array(const AParcel* parcel, void* arrayData,
+                                       AParcel_int64ArrayAllocator allocator) noexcept {
+    return ReadArray<int64_t>(parcel, arrayData, allocator);
+}
+
+binder_status_t AParcel_writeFloatArray(AParcel* parcel, const float* arrayData,
+                                        int32_t length) noexcept {
+    return WriteArray<float>(parcel, arrayData, length);
+}
+
+binder_status_t AParcel_readFloatArray(const AParcel* parcel, void* arrayData,
+                                       AParcel_floatArrayAllocator allocator) noexcept {
+    return ReadArray<float>(parcel, arrayData, allocator);
+}
+
+binder_status_t AParcel_writeDoubleArray(AParcel* parcel,
+                                         const double* arrayData, int32_t length) noexcept {
+    return WriteArray<double>(parcel, arrayData, length);
+}
+
+binder_status_t AParcel_readDoubleArray(const AParcel* parcel, void* arrayData,
+                                        AParcel_doubleArrayAllocator allocator) noexcept {
+    return ReadArray<double>(parcel, arrayData, allocator);
+}
+
+binder_status_t AParcel_writeByteArray(AParcel* parcel, const int8_t* arrayData,
+                                       int32_t length) noexcept {
+    return WriteArray<int8_t>(parcel, arrayData, length);
+}
+
+binder_status_t AParcel_readByteArray(const AParcel* parcel, void* arrayData,
+                                      AParcel_byteArrayAllocator allocator) noexcept {
+    return ReadArray<int8_t>(parcel, arrayData, allocator);
+}
+
+binder_status_t AParcel_writeStringArray(AParcel* parcel, const void* arrayData,
+                                         int32_t length, AParcel_stringArrayElementGetter getter) noexcept {
+    // we have no clue if arrayData represents a null object or not, we can only infer from length
+    bool arrayIsNull = length < 0;
+    binder_status_t status = WriteAndValidateArraySize(parcel, arrayIsNull, length);
+    if (status != STATUS_OK) return status;
+    if (length <= 0) return STATUS_OK;
+
+    for (int32_t i = 0; i < length; i++) {
+        int32_t elementLength = 0;
+        const char* str = getter(arrayData, i, &elementLength);
+        if (str == nullptr && elementLength != -1) return STATUS_BAD_VALUE;
+
+        binder_status_t status = AParcel_writeString(parcel, str, elementLength);
+        if (status != STATUS_OK) return status;
+    }
+
     return STATUS_OK;
 }
