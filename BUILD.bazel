@@ -102,7 +102,6 @@ cc_library(
     name = "audio_contracts",
     hdrs = [
         "include/javaless/backend/media/audio.hpp",
-        "include/javaless/backend/media/audio_types.hpp",
     ],
     strip_include_prefix = "include",
     deps = [":core", ":backend_contracts"],
