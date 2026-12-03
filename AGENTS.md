@@ -44,35 +44,45 @@
   An unrelated missing or invalid alias does not disable a valid component.
   Calls go directly to the
   selected component, without provider instances, function tables, or virtual
-  backend dispatch. Components intentionally export their associated public
-  error and value types; frontends may re-export those exact types. Keep private
-  implementation types private and map them to exports at the backend boundary
-  when needed. Do not add domain tags or wrappers solely to manufacture type
-  identity. These rules apply to the new API; migrate legacy callers gradually.
+  backend dispatch. Provider component aliases select implementations; they are
+  not an excuse for redundant public type aliases. Give each public type one
+  canonical owning scope: for example, `Audio::Format`. Configuration records,
+  builders and streams refer to that type directly; do not re-export it as
+  `Configuration::Format` or `StreamBuilder::Format`. Use shared public types
+  directly where appropriate, without identity-only wrappers or domain tags.
+  Keep private implementation types private. These rules apply to new and
+  touched APIs; migrate legacy callers gradually.
+- Keep backends thin: native-shaped calls, platform transport, ownership and
+  required native status handling belong there. Frontends own public
+  configuration records, defaults, convenience aggregation and validation
+  policy. Do not move frontend policy into a backend and then alias the complete
+  backend as the frontend.
+- Name the actual concept in a constrained template parameter list, for example
+  `template<backend::media::AudioProvider T = DefaultBackend>`. Use the concept
+  required by the implementation, not an invented catch-all constraint.
+  This applies to consuming class, function and alias templates. C++ prohibits
+  associated constraints on every concept definition, so a concept's own
+  parameters remain unconstrained and its prerequisite concepts belong in the
+  expression after `=`. See the `StreamBuilder` example in the code standards.
+  Preserve intentionally unconstrained negative test fixtures, genuinely generic
+  value/result aliases and `owned<T>`'s documented incomplete-type support.
 - Exported codes, flags, and formats follow the closed factory-class contract:
   named nonthrowing factories return the exact code type, equality is
   nonthrowing, and public default/integer construction and integer casts are
   unavailable. Our factories are `constexpr`, not `consteval`; compatible
-  runtime factories are allowed. Concepts validate call shape and value
-  operations without forcing constant evaluation.
+  runtime factories are allowed. This includes backend categorical parameters
+  and results: native-shaped calls use their closed factory classes, with native
+  integer construction/conversion private to the backend. Ordinary counts and
+  IDs remain numeric. Typed native statuses preserve unknown failures through
+  an explicit diagnostic accessor; mixed count/status APIs use `std::expected`.
+  Concepts validate call shape and value operations without forcing constant
+  evaluation.
 - Aim for **zero-cost abstractions**: callers should not pay for unused
   features, and a useful abstraction should compile to the equivalent direct
   operation where practical. Prefer value types, RAII, views and compile-time
   composition. Avoid hidden allocation, copies, type erasure and dynamic
   dispatch; justify necessary runtime costs, especially on hot paths. Do not
   replace clear code with elaborate templates merely to claim zero cost.
-- Put a meaningful named concept directly in a consuming template's parameter
-  list, for example `template<backend::HardwareBufferProvider T = DefaultBackend>`.
-  Use the actual component contract instead of a broader `Backend` constraint
-  followed by the same component requirement. Keep `requires` for relationships
-  or operation-specific conditions that do not fit the parameter declaration.
-  This applies to consuming class, function and alias templates. C++ prohibits
-  associated constraints on every concept definition, so a concept's own
-  parameters remain unconstrained and its prerequisite concepts belong in the
-  expression after `=`. See the `StreamBuilder` example in the code standards.
-  Do not invent an `Any` concept or restrict genuinely generic value/result
-  aliases. Keep the documented late validation in `owned<T>` so factories can
-  mention an incomplete `Self` type.
 - Require Clang and use `[[clang::trivial_abi]]` and
   `[[clang::always_inline]]` directly, without compiler portability macros.
   Apply forced inlining to small header-visible forwarding and mapping paths;

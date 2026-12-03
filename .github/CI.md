@@ -9,9 +9,9 @@ The [CI workflow](workflows/ci.yml) runs on every push, pull request, and manual
 
 | Job | What it does | Downloadable artifact |
 | --- | --- | --- |
-| Host tests | Compiles with Clang 21, builds selected AOSP DEX/Binder/libutils and shared libbase, links system LLVM/LLD 17, runs Python/native/SDK/compiler tests and the Nothing/Pixel framework corpus, tests optional RPC/TLS explicitly, then checks JNI snapshots against JDK 21. | `host-tests` |
-| Android APKs (arm64-v8a) | Builds target bootstrap dependencies, the standalone service facade, and both APK variants for ARM64. | `android17-arm64-v8a` |
-| Android APKs (x86_64) | Builds target bootstrap dependencies, the standalone service facade, and both variants for native x86_64. | `android17-x86_64` |
+| Host tests | Compiles with Clang 21, builds selected AOSP DEX/Binder/libutils and shared libbase, links system LLVM/LLD 17, runs Python/native/SDK/compiler tests, the controlled AAudio wrapper fixture, and the Nothing/Pixel framework corpus, tests optional RPC/TLS explicitly, then checks JNI snapshots against JDK 21. | `host-tests` |
+| Android APKs (arm64-v8a) | Builds target bootstrap dependencies, the standalone service facade, the real-NDK AAudio compile fixture, and both APK variants for ARM64. | `android17-arm64-v8a` |
+| Android APKs (x86_64) | Builds target bootstrap dependencies, the standalone service facade, the real-NDK AAudio compile fixture, and both variants for native x86_64. | `android17-x86_64` |
 
 Host tests and both Android ABI builds start independently in parallel. Each successful Android
 artifact contains:
@@ -29,6 +29,13 @@ Logs are uploaded after failures when available. Artifacts are retained for 14
 days. Download APKs from a successful run's **Artifacts** section at the
 [GitHub workflow page](https://github.com/jambonmcyeah/javaless/actions/workflows/ci.yml).
 An artifact containing only logs is not a completed APK build.
+
+The AAudio component is optional: `//:ndk_audio` links only the platform audio
+library, while `//:aaudio_test` uses an explicit Linux host C ABI fixture.
+Both Android jobs also build `//:aaudio_native_compile_test` against genuine NDK
+headers. These tests establish wrapper and build compatibility, not device audio
+quality or latency; the fixtures are not APK payloads. For a dependency-light
+local run, use `CXX=clang++-21 python3 tests/run_host_tests.py --audio-only`.
 
 ## One Bazel dependency graph
 
