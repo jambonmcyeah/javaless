@@ -8,11 +8,25 @@
 #include <optional>
 #include <span>
 #include <type_traits>
+#include <utility>
 
 namespace jl::backend {
 
+namespace detail {
+
+// Resource-facade borrowing is optional. An explicit opt-in must satisfy its
+// complete representation/constructor contract; otherwise keep ordinary T&.
+template<class T>
+concept MoveOnlyOwner = std::is_class_v<T> &&
+    std::is_nothrow_move_constructible_v<T> &&
+    std::is_nothrow_move_assignable_v<T> && std::is_nothrow_destructible_v<T> &&
+    !std::is_copy_constructible_v<T> && !std::is_copy_assignable_v<T> &&
+    (!jl::enable_resource_ref<T> || jl::ResourceReferenceOwner<T>);
+
+} // namespace detail
+
 template<class Fence>
-concept SyncFenceBackend = ResourceReferenceOwner<Fence> &&
+concept SyncFence = detail::MoveOnlyOwner<Fence> &&
     std::is_nothrow_default_constructible_v<Fence> && requires(const Fence& fence) {
         typename Fence::Domain;
         requires (!semantic::is_frontend_domain<typename Fence::Domain>);
@@ -20,12 +34,11 @@ concept SyncFenceBackend = ResourceReferenceOwner<Fence> &&
     };
 
 template<class Mapping>
-concept RgbaMappingBackend = std::is_nothrow_move_constructible_v<Mapping> &&
-    std::is_nothrow_move_assignable_v<Mapping> && std::is_nothrow_destructible_v<Mapping> &&
-    !std::is_copy_constructible_v<Mapping> && requires(Mapping& mapping, const Mapping& view) {
+concept RgbaMapping = detail::MoveOnlyOwner<Mapping> &&
+    requires(Mapping& mapping, const Mapping& view) {
         typename Mapping::Domain;
         typename Mapping::Fence;
-        requires SyncFenceBackend<typename Mapping::Fence>;
+        requires SyncFence<typename Mapping::Fence>;
         requires std::same_as<typename Mapping::Domain, typename Mapping::Fence::Domain>;
         { view.bytes() } noexcept -> std::same_as<std::span<std::byte>>;
         { view.stride_bytes() } noexcept -> std::same_as<std::size_t>;
@@ -34,16 +47,19 @@ concept RgbaMappingBackend = std::is_nothrow_move_constructible_v<Mapping> &&
     };
 
 template<class Buffer>
-concept HardwareBufferBackend = ResourceReferenceOwner<Buffer> &&
-    std::is_nothrow_default_constructible_v<Buffer> &&
+concept HardwareBuffer = detail::MoveOnlyOwner<Buffer> &&
+    std::is_nothrow_default_constructible_v<Buffer> && requires {
+        typename Buffer::Domain;
+        typename Buffer::Mapping;
+        typename Buffer::Fence;
+        requires RgbaMapping<typename Buffer::Mapping>;
+        requires std::same_as<typename Buffer::Domain, typename Buffer::Mapping::Domain>;
+        requires std::same_as<typename Buffer::Fence, typename Buffer::Mapping::Fence>;
+    } &&
     requires(const Buffer& buffer,
              ref<const semantic::HardwareBufferDescription<typename Buffer::Domain>> description,
              semantic::HardwareBufferUsage<typename Buffer::Domain> usage,
              std::optional<ref<const typename Buffer::Fence>> fence) {
-        typename Buffer::Mapping;
-        requires RgbaMappingBackend<typename Buffer::Mapping>;
-        requires std::same_as<typename Buffer::Domain, typename Buffer::Mapping::Domain>;
-        requires std::same_as<typename Buffer::Fence, typename Buffer::Mapping::Fence>;
         { Buffer::allocate(description) } noexcept -> std::same_as<semantic::Result<typename Buffer::Domain, Buffer>>;
         { buffer.describe() } noexcept ->
             std::same_as<semantic::Result<typename Buffer::Domain,
@@ -57,13 +73,7 @@ concept HardwareBufferBackend = ResourceReferenceOwner<Buffer> &&
 template<class Provider>
 concept HardwareBufferProvider = requires {
     typename Provider::HardwareBuffer;
-    typename Provider::RgbaMapping;
-    typename Provider::SyncFence;
-    requires HardwareBufferBackend<typename Provider::HardwareBuffer>;
-    requires RgbaMappingBackend<typename Provider::RgbaMapping>;
-    requires SyncFenceBackend<typename Provider::SyncFence>;
-    requires std::same_as<typename Provider::HardwareBuffer::Mapping, typename Provider::RgbaMapping>;
-    requires std::same_as<typename Provider::HardwareBuffer::Fence, typename Provider::SyncFence>;
+    requires HardwareBuffer<typename Provider::HardwareBuffer>;
 };
 
 } // namespace jl::backend

@@ -12,21 +12,6 @@
 #include <span>
 #include <utility>
 
-namespace jl::graphics {
-template<backend::HardwareBufferProvider> class HardwareBuffer;
-template<backend::HardwareBufferProvider> class SyncFence;
-} // namespace jl::graphics
-
-namespace jl::backend::ndk {
-class HardwareBuffer;
-class SyncFence;
-} // namespace jl::backend::ndk
-
-namespace jl {
-template<> inline constexpr bool enable_resource_ref<backend::ndk::HardwareBuffer> = true;
-template<> inline constexpr bool enable_resource_ref<backend::ndk::SyncFence> = true;
-} // namespace jl
-
 namespace jl::backend::ndk {
 
 struct NdkDomain {};
@@ -43,7 +28,10 @@ using HardwareBufferUsageFlag = semantic::HardwareBufferUsageFlag<NdkDomain>;
 class [[clang::trivial_abi]] SyncFence {
 public:
     using Domain = NdkDomain;
+    static constexpr bool enable_resource_ref = true;
     SyncFence() noexcept = default;
+    explicit SyncFence(jl::borrowed<SyncFence> source) noexcept
+        : descriptor_(source(&SyncFence::descriptor_)) {}
     ~SyncFence() noexcept;
     SyncFence(const SyncFence&) = delete;
     SyncFence& operator=(const SyncFence&) = delete;
@@ -56,11 +44,7 @@ public:
     [[nodiscard]] int release() noexcept;
 
 private:
-    template<class> friend class jl::ref;
-    template<backend::HardwareBufferProvider> friend class graphics::SyncFence;
     explicit SyncFence(int descriptor) noexcept : descriptor_(descriptor) {}
-    SyncFence(jl::detail::BorrowedReferenceTag, const SyncFence& owner) noexcept
-        : descriptor_(owner.descriptor_) {}
     int descriptor_ = -1;
 };
 
@@ -74,7 +58,10 @@ public:
     using Domain = NdkDomain;
     using Mapping = RgbaMapping;
     using Fence = SyncFence;
+    static constexpr bool enable_resource_ref = true;
     HardwareBuffer() noexcept = default;
+    explicit HardwareBuffer(jl::borrowed<HardwareBuffer> source) noexcept
+        : buffer_(source(&HardwareBuffer::buffer_)) {}
     HardwareBuffer(const HardwareBuffer&) = delete;
     HardwareBuffer& operator=(const HardwareBuffer&) = delete;
     HardwareBuffer(HardwareBuffer&& other) noexcept;
@@ -98,11 +85,7 @@ public:
         std::optional<ref<const SyncFence>> acquire_fence = std::nullopt) const noexcept;
 
 private:
-    template <class> friend class jl::ref;
-    template<backend::HardwareBufferProvider> friend class graphics::HardwareBuffer;
     explicit HardwareBuffer(AHardwareBuffer* owned_buffer) noexcept;
-    HardwareBuffer(jl::detail::BorrowedReferenceTag,
-                   const HardwareBuffer& owner) noexcept : buffer_(owner.buffer_) {}
     AHardwareBuffer* buffer_ = nullptr;
 };
 
@@ -193,6 +176,6 @@ inline Result<RgbaMapping> HardwareBuffer::lock_rgba8888(HardwareBufferUsage usa
 
 static_assert(sizeof(HardwareBuffer) == sizeof(AHardwareBuffer*));
 static_assert(sizeof(SyncFence) == sizeof(int));
-static_assert(backend::HardwareBufferBackend<HardwareBuffer>);
+static_assert(backend::HardwareBuffer<HardwareBuffer>);
 
 } // namespace jl::backend::ndk
