@@ -32,6 +32,7 @@ extern "C" {
 #endif
 
 typedef struct AParcel AParcel;
+typedef struct AIBinder AIBinder;
 typedef bool (*AParcel_stringAllocator)(void* stringData, int32_t length, char** buffer);
 
 AParcel* AParcel_create(void) JAVALESS_NDK_HOST_NOEXCEPT;
@@ -98,6 +99,12 @@ binder_status_t AParcel_writeByteArray(AParcel*, const int8_t*, int32_t)
 typedef const char* (*AParcel_stringArrayElementGetter)(const void*, size_t, int32_t*);
 binder_status_t AParcel_writeStringArray(AParcel*, const void*, int32_t, AParcel_stringArrayElementGetter)
     JAVALESS_NDK_HOST_NOEXCEPT;
+binder_status_t AParcel_writeStrongBinder(AParcel*, AIBinder*) JAVALESS_NDK_HOST_NOEXCEPT;
+binder_status_t AParcel_readStrongBinder(const AParcel*, AIBinder**) JAVALESS_NDK_HOST_NOEXCEPT;
+binder_status_t AParcel_writeParcelFileDescriptor(AParcel*, int) JAVALESS_NDK_HOST_NOEXCEPT;
+binder_status_t AParcel_readParcelFileDescriptor(const AParcel*, int*) JAVALESS_NDK_HOST_NOEXCEPT;
+binder_status_t AParcel_writeStatusHeader(AParcel*, const AStatus*) JAVALESS_NDK_HOST_NOEXCEPT;
+binder_status_t AParcel_readStatusHeader(const AParcel*, AStatus**) JAVALESS_NDK_HOST_NOEXCEPT;
 
 #ifdef __cplusplus
 }
