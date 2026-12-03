@@ -1,50 +1,42 @@
 #pragma once
 
+#include <javaless/backend/value_types.hpp>
 #include <javaless/core/owned.hpp>
 #include <javaless/core/semantic.hpp>
 
 #include <concepts>
+#include <cstdint>
+#include <expected>
+#include <initializer_list>
 #include <string_view>
 
 namespace jl::backend {
 
-template<class DomainTag>
-struct ContextTypes {
-    using Domain = DomainTag;
-    using ErrorCode = semantic::ErrorCode<Domain>;
-    using Error = semantic::Error<Domain>;
-    template<class T>
-    using Result = semantic::Result<Domain, T>;
-    using Status = semantic::Status<Domain>;
-    using Extent = semantic::Extent<Domain>;
-    using Capability = semantic::Capability<Domain>;
-    using Capabilities = semantic::Capabilities<Domain>;
-};
-
-// Component objects are cheap reference views. A const view may perform an
-// operation on its referenced resource; copying the view never acquires it.
+// A const view may operate on its referenced resource. Ordinary view copies
+// preserve identity and do not acquire or release the resource.
 template<class View>
 concept Window = Reference<View> && requires(const View& window) {
-    typename View::Domain;
-    requires (!semantic::is_frontend_domain<typename View::Domain>);
-    { window.extent() } noexcept ->
-        std::same_as<semantic::Extent<typename View::Domain>>;
-    { window.redraw() } noexcept ->
-        std::same_as<semantic::Status<typename View::Domain>>;
+    typename View::Error;
+    requires Error<typename View::Error>;
+    typename View::Extent;
+    requires Extent<typename View::Extent>;
+    { window.extent() } noexcept -> std::same_as<typename View::Extent>;
+    { window.redraw() } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
 };
 
 template<class View>
 concept Context = Reference<View> && requires(const View& context) {
-    typename View::Domain;
+    typename View::Error;
+    requires Error<typename View::Error>;
     typename View::Window;
+    typename View::Capabilities;
     requires Window<typename View::Window>;
-    requires std::same_as<typename View::Domain, typename View::Window::Domain>;
+    requires std::same_as<typename View::Error, typename View::Window::Error>;
+    requires Capabilities<typename View::Capabilities>;
     { context.window() } noexcept -> std::same_as<typename View::Window>;
-    { context.finish() } noexcept ->
-        std::same_as<semantic::Status<typename View::Domain>>;
+    { context.finish() } noexcept -> std::same_as<std::expected<void, typename View::Error>>;
     { context.package_name() } noexcept -> std::same_as<std::string_view>;
-    { context.capabilities() } noexcept ->
-        std::same_as<semantic::Capabilities<typename View::Domain>>;
+    { context.capabilities() } noexcept -> std::same_as<typename View::Capabilities>;
 };
 
 template<class Provider>

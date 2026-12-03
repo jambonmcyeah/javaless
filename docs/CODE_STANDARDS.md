@@ -19,11 +19,25 @@ reproducing Java object hierarchies. Public names live in `jl` and its
 domain namespaces. Types use `PascalCase`; functions, variables, enumerators,
 and fields use `snake_case`; private fields end in an underscore.
 
-Prefer small, typed contracts. Use scoped enums instead of unrelated integers,
+Prefer small, typed contracts. Export semantic codes, flags, and formats as
+closed classes with named nonthrowing factories returning the exact class type,
+nonthrowing equality and value operations, and no public default/integer
+construction or integer casts. Use `constexpr` factories in our implementations;
+runtime-compatible factories are allowed and must not require immediate
+evaluation. Internal representations can use private scoped enums. Use
 `std::variant` for closed event alternatives, `std::span` for borrowed contiguous
 storage, and `std::string_view` for borrowed text. Use strong types or explicit
 units when two numeric values could be confused. Document the lifetime of every
 borrowed view, handle, callback argument, and returned reference.
+
+Backend components name their actual public value and error types in associated
+aliases. Frontends can re-export those exact types; separate identity wrappers
+or domain tags are unnecessary. An implementation with private internal values
+maps them to the exported types at its boundary. Generic payload helpers may
+take actual stored types, such as `Error<Code>` or a description's Format/Usage,
+but must not take phantom parameters solely to distinguish type identities.
+The contracts check code factory call shape, not the `constexpr` spelling of a
+declaration or every semantic property of a private representation.
 
 Use `std::expected<T, E>` (`jl::Result<T, E>`) for expected operational
 failures. Give an API a domain-specific error type. If it has several distinct
