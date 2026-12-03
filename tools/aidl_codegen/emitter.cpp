@@ -20,16 +20,36 @@ namespace {
 constexpr std::uint32_t no_type = UINT32_MAX;
 
 bool namespace_name(std::string_view name) noexcept {
+    // Deliberately admit a conservative ASCII subset. Besides keywords, reject
+    // contextual language names and implementation/standard-library reserves;
+    // a target must not make successful emission produce an invalid namespace.
+    constexpr std::string_view reserved[]{
+        "alignas", "alignof", "and", "and_eq", "asm", "auto", "bitand", "bitor", "bool", "break",
+        "case", "catch", "char", "char8_t", "char16_t", "char32_t", "class", "co_await", "co_return",
+        "co_yield", "compl", "concept", "const", "consteval", "constexpr", "constinit", "const_cast",
+        "continue", "contract_assert", "decltype", "default", "delete", "do", "double", "dynamic_cast",
+        "else", "enum", "explicit", "export", "extern", "false", "final", "float", "for", "friend",
+        "goto", "if", "import", "inline", "int", "long", "module", "mutable", "namespace", "new",
+        "noexcept", "not", "not_eq", "nullptr", "operator", "or", "or_eq", "override", "private",
+        "protected", "public", "register", "reinterpret_cast", "requires", "return", "short", "signed",
+        "sizeof", "static", "static_assert", "static_cast", "struct", "switch", "template", "this",
+        "thread_local", "throw", "true", "try", "typedef", "typeid", "typename", "union", "unsigned",
+        "using", "virtual", "void", "volatile", "wchar_t", "while", "xor", "xor_eq",
+    };
     if (name.empty()) return false;
     while (!name.empty()) {
         const auto end = name.find("::");
         const auto part = name.substr(0, end);
         if (part.empty() || !((part.front() >= 'a' && part.front() <= 'z') ||
-            (part.front() >= 'A' && part.front() <= 'Z') || part.front() == '_') ||
+            (part.front() >= 'A' && part.front() <= 'Z')) ||
             !std::ranges::all_of(part, [](unsigned char value) noexcept {
                 return (value >= 'a' && value <= 'z') || (value >= 'A' && value <= 'Z') ||
                     (value >= '0' && value <= '9') || value == '_';
-            })) return false;
+            }) || part.find("__") != std::string_view::npos ||
+            std::ranges::find(reserved, part) != std::end(reserved) ||
+            (part.starts_with("std") && std::ranges::all_of(part.substr(3), [](char value) noexcept {
+                return value >= '0' && value <= '9';
+            }))) return false;
         if (end == std::string_view::npos) return true;
         name.remove_prefix(end + 2);
     }

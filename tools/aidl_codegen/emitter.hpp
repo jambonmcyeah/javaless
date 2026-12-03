@@ -69,6 +69,8 @@ struct GeneratedFiles {
 };
 
 struct TargetIdentity {
+    // Both views must remain valid throughout emit(), including record planning
+    // and serialization. Target implementations normally return string literals.
     std::string_view name;
     std::string_view cpp_namespace;
     std::uint32_t codec_abi_version;

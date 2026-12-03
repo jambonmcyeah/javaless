@@ -24,6 +24,11 @@ struct InvalidNamespaceTarget : tests::aidl::codegen::FixtureTarget {
     static constexpr cg::TargetIdentity identity() noexcept { return {"invalid", "bad;namespace", 1}; }
 };
 
+struct NamespaceTarget : tests::aidl::codegen::FixtureTarget {
+    inline static std::string_view name;
+    static cg::TargetIdentity identity() noexcept { return {"namespace-fixture", name, 1}; }
+};
+
 struct UnknownAbiTarget : tests::aidl::codegen::FixtureTarget {
     static constexpr cg::TargetIdentity identity() noexcept { return {"unknown", "fixture", 999}; }
 };
@@ -96,6 +101,13 @@ void ordinary_outputs() noexcept {
           "an independent target selects namespaces and participates in schema identity");
     check(!cg::emit<InvalidNamespaceTarget>(*model, options) && !cg::emit<UnknownAbiTarget>(*model, options),
           "unsafe target namespaces and unsupported ABIs fail before generation");
+    for (const auto name : {"class", "fixture::template", "_private", "fixture::__detail",
+            "fixture::_Reserved", "fixture::has__reserve", "std", "std::codec", "std26",
+            "fixture::::codec", "fixture::", "module", "concept", "co_await", "contract_assert"}) {
+        NamespaceTarget::name = name;
+        check(!cg::emit<NamespaceTarget>(*model, options),
+              "keywords, reserved identifiers and empty namespace components fail before generation");
+    }
     check(!cg::emit<backend::android17::os::detail::CodecTarget>(*model, options),
           "Android 17 target rejects a different declared source platform");
     auto versioned = *model;
