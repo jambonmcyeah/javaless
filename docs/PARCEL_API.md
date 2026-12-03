@@ -15,6 +15,8 @@ The component contracts live in `include/javaless/backend/parcel.hpp`:
 | `jl::backend::ParcelReader<Reader, View>` | Bounded cursor operations and typed scalar/string reads |
 | `jl::backend::ParcelWriter<Writer, View>` | Bounded cursor operations and typed scalar/string writes |
 | `jl::backend::ParcelProvider<T>` | The view's `Reader` and `Writer` associated types satisfy the corresponding contracts |
+| `jl::backend::ParcelArrayReader<Reader, View>` | Optional bounded numeric, byte, and nullable string-array reads |
+| `jl::backend::ParcelArrayWriter<Writer, View>` | Optional numeric, byte, and nullable string-array writes |
 | `jl::backend::ParcelCodec<Codec, Value>` | A typed codec exports the exact requested value and its own error payload class or variant |
 | `jl::backend::ParcelReadable<T, Value>` | The selected codec can read that value through this provider's bounded reader |
 | `jl::backend::ParcelWritable<T, Value>` | The selected codec can write that value through this provider's writer |
@@ -75,9 +77,9 @@ std::expected<std::int32_t, Error> round_trip() noexcept {
 ```
 
 The public operations follow Java Parcel's shared mutable cursor model, using
-C++ names, explicit ownership, and typed failures. This initial API covers cursor
-position, object-free byte import, integer/boolean/floating-point values, and
-nullable UTF-8 strings. The NDK implementation performs Android's wire encoding
+C++ names, explicit ownership, and typed failures. This API covers cursor
+position, object-free byte import, integer/boolean/floating-point values,
+nullable UTF-8 strings, and optional array operations. The NDK implementation performs Android's wire encoding
 and string conversion. It does not provide Binder-object or file-descriptor
 serialization through the byte-import interface.
 
@@ -127,6 +129,47 @@ The shared code implements `constexpr` factories; runtime-only values remain
 usable without demanding constant evaluation. Native status, cursor, and static
 diagnostic text remain intact. The diagnostic text must outlive the error; the
 NDK implementation uses static strings and does not allocate diagnostics.
+
+## Optional array operations
+
+When the selected component supplies `ParcelArrayReader` or `ParcelArrayWriter`,
+the corresponding public array methods are available. Reading and writing are
+checked independently; a primitive-only component remains valid without these
+methods.
+
+| Public method suffix | Element type |
+| --- | --- |
+| `int_array` | `std::int32_t` |
+| `long_array` | `std::int64_t` |
+| `float_array` | `float` |
+| `double_array` | `double` |
+| `byte_array` | `std::int8_t` |
+| `string_array` | `std::optional<std::string>` on read; `std::optional<std::string_view>` on write |
+
+Numeric and byte reads return `expected<optional<vector<Element>>, Error>`.
+Writers accept `optional<span<const Element>>`. An absent optional encodes a
+null array; a present empty vector or span encodes an empty array. String-array
+elements separately preserve null strings and empty strings. For example:
+
+```cpp
+const std::array<std::int32_t, 3> values{1, 2, 3};
+auto written = parcel.write_int_array(std::span<const std::int32_t>{values});
+// After seeking to the saved position:
+auto read = parcel.read_int_array();
+```
+
+Every array method accepts an explicit maximum element count, defaulting to
+4096. String-array methods also accept a maximum UTF-8 byte count for each
+string and an aggregate UTF-8 byte count; each defaults to one mebibyte. These
+limits reach the selected backend unchanged. The NDK implementation validates
+counts and padded extents before allocating numeric results. A string-array
+failure can follow earlier successfully read elements; the error and shared
+cursor retain the backend's actual failure position. The frontend adds no
+rollback or extra native owner.
+
+Boolean arrays are not included in this capability yet. The scalar Boolean
+operation remains available; this API does not imply a contiguous
+`std::vector<bool>` buffer or a compatible Boolean-array view.
 
 ## Provider-selected typed codecs
 
@@ -182,7 +225,9 @@ for the whole codec invocation. A read therefore retains one bounded view while
 the codec consumes its fields. A later public operation obtains a fresh view,
 so ordinary writes, typed writes, rewinding and typed reads can share the
 Parcel's mutable cursor. The frontend exposes neither that internal reader nor
-the concrete Parcel pointer.
+the concrete Parcel pointer. A codec must not retain references or pointers to
+its per-call reader or writer, and its returned value must not depend on that
+temporary view's lifetime. Signature constraints cannot prove that obligation.
 
 The codec owns the wire format, limits, allocation policy, nesting rules and
 failure cursor semantics. The frontend does not invent rollback or discard
