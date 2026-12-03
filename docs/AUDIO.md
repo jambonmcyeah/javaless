@@ -1,0 +1,98 @@
+# AAudio stream slice
+
+This slice supplies real public NDK AAudio calls through a compile-selected C++
+frontend. It supports PCM playback and capture, builder configuration and stream
+opening, asynchronous start/pause/flush/stop requests, blocking or polling I/O,
+state inspection and waiting, timestamps, buffer sizing, and actual stream/device
+properties. It installs no callbacks and introduces no JVM or vendored library
+into the replacement process. Android links the system `libaaudio`.
+
+## Composition and ownership
+
+A provider supplies `using Audio = jl::backend::ndk::AudioStreamBuilder;` and the
+artifact configuration declares `using DefaultBackend = Provider;` in `jl`.
+`backend::media::AudioProvider` checks the real component and all associated
+value/error types. It is deliberately module-local until the audio slice is
+integrated into the whole-provider contract. The frontend exposes
+`media::AudioStreamBuilder<T>` and `media::AudioStream<T>`, both defaulting to that
+provider. Public configuration, state, properties, clocks and error aliases
+re-export the component's actual types; no domain tags or conversion wrappers
+are involved.
+
+Builder and stream objects are non-owning views. Copying one copies identity
+only. `create()` and `open()` return `expected<owned<View>, Error>`; owners are
+move-only. Closing a stream invalidates every copy. Keep the owner alive while
+any borrowed view is used. Ordinary view destruction performs no native call.
+
+For checked close, detach the owner, call `close()` on the detached view, and
+re-adopt that view if close fails. Successful close empties the view; failed close
+preserves it for a retry. `release()` is the cleanup operation used by `owned`.
+A native cleanup rejection terminates: silently discarding a still-live native
+resource would lose its ownership obligation. The NDK's own implementation
+rejects unsafe close, for example from a callback. This API does not register
+callbacks; callers must still serialize cleanup against every other stream use.
+
+## Configuration and I/O
+
+Optional sample rate, channel count, device ID and buffer capacity use `nullopt`
+for the platform default; explicit values must be positive. Configuration checks
+all numeric fields before changing the builder, then applies every field so a
+reused builder does not retain a prior optional request. Native `open()` checks
+actual device support. Query `properties()` after opening: sharing mode, device
+selection and buffer capacity may differ from the request.
+
+Supported sample representations are signed native-endian 16-bit PCM, native
+32-bit float PCM, packed 24-bit PCM, and signed native-endian 32-bit PCM. The
+buffer span contains interleaved frames, each with one sample per channel.
+Read/write validate the actual stream format and channel count, buffer size,
+integer multiplication, direction, nonnegative frame count/timeout, and sample
+alignment before calling AAudio. Packed 24-bit data has byte alignment. There is
+no allocation, copying, conversion or silence padding in the I/O wrapper.
+
+A zero timeout polls. Positive timeouts may still return fewer frames than
+requested. The result is the actual complete frame count, including zero;
+callers must not treat the untouched tail of an input buffer as recorded data.
+Errors retain the native result and a static operation name. Error classification
+is a convenience; native error codes may evolve, and unknown errors remain
+`platform_error()` with their original code. In particular, capture permission
+failures are forwarded as the native failure; this slice does not infer a
+permission denial from a generic unavailable/internal status or grant permission.
+
+State-control calls request asynchronous transitions. Success does not mean the
+stream has reached the final state. `wait_for_state_change(input, timeout)` waits
+for a state different from `input`, not for a target state; a timeout remains an
+error and the caller can query state again. Timestamps use either the monotonic
+or boot-time clock and may be unavailable until after startup. Pause/flush on
+capture streams return the native unsupported result. A disconnected stream
+must be closed and reopened; the new stream can have different properties.
+
+## Threading and remaining SDL work
+
+The wrapper adds no mutex, worker thread, callback object or hidden scheduling.
+The caller must synchronize native stream access as required by AAudio,
+especially close versus reads/writes/state waits. Do not race builder mutation
+with open. Borrowed copies do not make operations thread-safe.
+
+This is the direct I/O path, not a complete SDL audio port. High-priority data and
+error callback lifetime management, audio-device enumeration/change notification,
+audio focus, permission requests, and integration into SDL's device lifecycle
+remain work. AAudio itself does not enumerate devices; selecting a known device
+ID is supported here. No behavior on a physical audio device has been verified
+by host tests or compilation.
+
+## Validation and build integration
+
+The initial implementation has strict C++26 syntax checks against the pinned
+NDK 30/API 37 headers. The focused host shim and tests are a separate controlled
+C ABI fixture: they establish wrapper forwarding, bounds and ownership behavior,
+not Android audio-service behavior. Shared Bazel/CI integration is handled with
+the surrounding SDK change; this checkpoint does not yet expose a production
+Bazel target.
+
+## Primary references
+
+- [AAudio guide](https://developer.android.com/ndk/guides/audio/aaudio/aaudio)
+- [NDK audio reference](https://developer.android.com/ndk/reference/group/audio)
+- [AOSP AAudio C entry points](https://android.googlesource.com/platform/frameworks/av/+/refs/heads/main/media/libaaudio/src/core/AAudioAudio.cpp)
+- The declarations and constant mappings are checked against the project's
+  pinned NDK 30 `sysroot/usr/include/aaudio/AAudio.h`, targeting API 37.
