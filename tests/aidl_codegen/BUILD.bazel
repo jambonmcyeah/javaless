@@ -1,4 +1,7 @@
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("//tools/aidl_codegen:defs.bzl", "aidl_bindings")
+load("@rules_python//python:defs.bzl", "py_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -13,4 +16,109 @@ cc_test(
         "//tools/aidl_codegen:model",
         "//tools/aidl_frontend:frontend",
     ],
+)
+
+cc_test(
+    name = "emitter_test",
+    srcs = ["emitter_test.cpp"],
+    data = ["//tests/aidl:inputs"],
+    copts = ["-std=c++2c"],
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = ["//tools/aidl_codegen:emitter"],
+)
+
+aidl_bindings(
+    name = "exercise_bindings",
+    srcs = ["//tests/aidl:fixtures/positive/jl/fixture/IExercise.aidl"],
+    imports = ["//tests/aidl:inputs"],
+    include_roots = ["tests/aidl/fixtures/positive"],
+    platform = "synthetic",
+    revision = "project-fixture",
+    unit = "exercise",
+)
+
+aidl_bindings(
+    name = "arrays_bindings",
+    srcs = ["//tests/aidl:fixtures/codegen/codec/fixture/IArrays.aidl"],
+    imports = ["//tests/aidl:inputs"],
+    include_roots = ["tests/aidl/fixtures/codegen"],
+    platform = "synthetic",
+    revision = "project-fixture",
+    unit = "arrays",
+)
+
+aidl_bindings(
+    name = "service16_bindings",
+    srcs = ["//tests/aidl:android16/android/os/IServiceManager.aidl"],
+    imports = ["//tests/aidl:inputs"],
+    include_roots = ["tests/aidl/android16"],
+    platform = "android16-source-fixture",
+    revision = "pinned-tests/aidl/source-lock.json",
+    unit = "service16",
+)
+
+aidl_bindings(
+    name = "service17_bindings",
+    srcs = ["//tests/aidl:android17/android/os/IServiceManager.aidl"],
+    imports = ["//tests/aidl:inputs"],
+    include_roots = ["tests/aidl/android17"],
+    platform = "android17",
+    revision = "pinned-tests/aidl/source-lock.json",
+    unit = "service17",
+)
+
+filegroup(name = "exercise_c", srcs = [":exercise_bindings"], output_group = "c")
+filegroup(name = "exercise_cpp", srcs = [":exercise_bindings"], output_group = "cpp")
+filegroup(name = "exercise_llvm", srcs = [":exercise_bindings"], output_group = "llvm")
+filegroup(name = "arrays_c", srcs = [":arrays_bindings"], output_group = "c")
+filegroup(name = "arrays_cpp", srcs = [":arrays_bindings"], output_group = "cpp")
+filegroup(name = "arrays_llvm", srcs = [":arrays_bindings"], output_group = "llvm")
+filegroup(name = "service16_c", srcs = [":service16_bindings"], output_group = "c")
+filegroup(name = "service16_llvm", srcs = [":service16_bindings"], output_group = "llvm")
+filegroup(name = "service17_c", srcs = [":service17_bindings"], output_group = "c")
+filegroup(name = "service17_llvm", srcs = [":service17_bindings"], output_group = "llvm")
+
+cc_library(
+    name = "generated_c_abi",
+    hdrs = [":exercise_c", ":exercise_cpp", ":arrays_c", ":arrays_cpp", ":service16_c", ":service17_c"],
+    deps = ["//:android17_codec_abi"],
+)
+
+cc_library(
+    name = "generated_llvm_bindings",
+    hdrs = [":exercise_llvm", ":arrays_llvm", ":service16_llvm", ":service17_llvm"],
+    deps = [":generated_c_abi", "//:android17_codec_schema"],
+)
+
+cc_test(
+    name = "generated_c_test",
+    srcs = ["generated_c_test.c"],
+    copts = ["-std=c17"],
+    deps = [":generated_c_abi"],
+)
+
+cc_test(
+    name = "binding_test",
+    srcs = ["binding_test.cpp"],
+    copts = ["-std=c++2c"],
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [":generated_llvm_bindings", "@execapp_system_llvm//:llvm"],
+)
+
+py_test(
+    name = "projection_test",
+    srcs = ["projection_test.py"],
+    main = "projection_test.py",
+    deps = ["//tools/aidl_codegen:projection_validation"],
+)
+
+py_test(
+    name = "projection_cli_test",
+    srcs = ["projection_cli_test.py"],
+    main = "projection_cli_test.py",
+    args = ["--generator", "$(location //tools/aidl_codegen:generate)"],
+    data = ["//:android17_rect_source_inputs", "//tools/aidl_codegen:generate"],
+    deps = ["//tools/aidl_codegen:projection_validation"],
 )
