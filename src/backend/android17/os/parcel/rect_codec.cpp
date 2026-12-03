@@ -98,7 +98,11 @@ std::expected<void, CodecError> verify_rect_codec_roundtrip() noexcept {
 }
 
 WireRect ParcelReader::rect() {
-    auto value = read_rect_codec(parcel_);
+    // The NDK read API presents a const handle with a mutable cursor. Borrow
+    // that same incoming object; the Binder caller retains its ownership.
+    const auto parcel = sdk::os::Parcel<Android17Backend>::borrow(
+        backend::ndk::os::Parcel::borrow(const_cast<AParcel*>(parcel_)));
+    auto value = parcel.read<RectValue>();
     if (!value) {
         const auto operation = value.error().operation();
         fail("generated Rect " + std::string{operation} + " status=" +

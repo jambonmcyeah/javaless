@@ -5,6 +5,9 @@
 #include "backend/android17/os/parcel/rect_codec.hpp"
 #include "backend/android17/util/log.hpp"
 
+#include <backend/android17/android17.h>
+#include <sdk/os/parcel.hpp>
+
 #include <cstdlib>
 #include <utility>
 
@@ -123,7 +126,9 @@ bool writeLayoutParams(AParcel* p, const ::ndk::SpAIBinder& token, std::string* 
   backend::android17::os::detail::writeInt(p, -1); backend::android17::os::detail::writeFloat(p, 0); backend::android17::os::detail::writeInt(p, 0); backend::android17::os::detail::writeFloat(p, 0); backend::android17::os::detail::writeFloat(p, 0);
   backend::android17::os::detail::writeInt(p, 0); backend::android17::os::detail::writeInt(p, 0); backend::android17::os::detail::writeInt(p, 0); backend::android17::os::detail::writeInt(p, 0);
   backend::android17::os::detail::writeLong(p, -1);
-  const auto surface_insets = backend::android17::os::detail::write_rect_codec(p, {});
+  const auto parcel = sdk::os::Parcel<backend::android17::Android17Backend>::borrow(
+      backend::ndk::os::Parcel::borrow(p));
+  const auto surface_insets = parcel.write(backend::android17::os::RectValue{});
   if (!surface_insets) {
     if (error) *error = "LayoutParams.surfaceInsets: " +
         std::string{surface_insets.error().operation()} + " status=" +

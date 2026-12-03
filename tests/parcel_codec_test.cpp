@@ -224,6 +224,37 @@ void round_trip() noexcept {
     check(testing::ndk_host::live_parcels() == live_before, "typed calls preserve exactly-one-owner cleanup");
 }
 
+void borrowed_codec_dispatch() noexcept {
+    constexpr auto word_bytes = static_cast<std::int32_t>(sizeof(std::int32_t));
+    const auto before = testing::ndk_host::live_parcels();
+    {
+        auto owner = Native::create();
+        check(owner.has_value(), "obtain the external owner for borrowed typed dispatch");
+        const auto native = owner->get();
+        {
+            const auto parcel = Parcel::borrow(native);
+            check(native.write_i32(17).has_value(), "write the native prefix before a typed value");
+            check(parcel.write(Pair{29, -53}).has_value(), "borrowed frontend dispatches the selected typed writer");
+            check(native.position() == word_bytes * 3, "typed writer advances the external backend cursor");
+            check(native.write_i32(71).has_value() && native.set_position(0).has_value(),
+                  "append a native tail and rewind the original Parcel");
+            check(parcel.read_int() == 17 && parcel.read<Pair>() == Pair{29, -53},
+                  "borrowed frontend dispatches the typed reader at the actual native cursor");
+            check(native.read_i32() == 71 && parcel.data_position() == parcel.data_size(),
+                  "typed reader consumes exactly its fields without replacing the native Parcel");
+            const auto rejected = parcel.write(Pair{-5, 0});
+            const auto* error = rejected ? nullptr : std::get_if<FormatError>(&rejected.error());
+            check(error && error->rejected == -5 && error->code == FormatCode::invalid_pair(),
+                  "borrowed typed dispatch preserves the codec's exact error type");
+            check(native.position() == word_bytes * 4 && testing::ndk_host::live_parcels() == before + 1,
+                  "borrowed typed calls acquire no owner and preserve a rejected write's cursor");
+        }
+        check(testing::ndk_host::live_parcels() == before + 1 && native.position() == native.size(),
+              "destroying the typed frontend leaves the external Parcel alive");
+    }
+    check(testing::ndk_host::live_parcels() == before, "the external owner alone cleans up after typed dispatch");
+}
+
 void failures() noexcept {
     auto owner = Parcel::obtain();
     check(owner.has_value(), "obtain failure fixture");
@@ -257,6 +288,7 @@ void failures() noexcept {
 
 int main() noexcept {
     round_trip();
+    borrowed_codec_dispatch();
     failures();
     std::printf("Parcel codec frontend: %d checks passed (genuine AOSP host Parcel)\n", checks);
 }

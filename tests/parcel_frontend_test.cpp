@@ -182,6 +182,8 @@ static_assert(!std::is_copy_constructible_v<core::owned<Parcel>>);
 static_assert(std::is_nothrow_move_constructible_v<core::owned<Parcel>>);
 static_assert(std::is_nothrow_move_assignable_v<core::owned<Parcel>>);
 static_assert(!std::is_convertible_v<core::owned<Parcel>, Parcel>);
+static_assert(noexcept(Parcel::borrow(Native{})));
+static_assert(std::same_as<decltype(Parcel::borrow(Native{})), Parcel>);
 static_assert(std::is_same_v<decltype(std::declval<const Parcel&>().read_int()),
                              std::expected<std::int32_t, Error>>);
 
@@ -229,6 +231,38 @@ void round_trip() noexcept {
         check(moved->data_position() == moved->data_size(), "owner move retains native cursor");
     }
     check(testing::ndk_host::live_parcels() == before, "exactly one owner is destroyed");
+}
+
+void borrow_backend_view() noexcept {
+    constexpr auto word_bytes = static_cast<std::int32_t>(sizeof(std::int32_t));
+    const auto before = testing::ndk_host::live_parcels();
+    {
+        auto owner = Native::create();
+        check(owner.has_value(), "obtain the independently owned backend Parcel");
+        const auto native = owner->get();
+        {
+            const auto parcel = Parcel::borrow(native);
+            const auto copy = parcel;
+            check(testing::ndk_host::live_parcels() == before + 1,
+                  "frontend borrowing acquires no native ownership");
+            check(native.write_i32(73).has_value() && copy.data_position() == word_bytes,
+                  "frontend borrow observes the original backend cursor");
+            check(parcel.write_long(-9000000000LL).has_value(), "frontend borrow writes the original storage");
+            check(native.position() == word_bytes + static_cast<std::int32_t>(sizeof(std::int64_t)) &&
+                  native.size() == parcel.data_size(), "backend observes frontend writes without a Parcel copy");
+            check(native.set_position(0).has_value() && copy.read_int() == 73,
+                  "native rewind immediately changes the frontend cursor");
+            check(native.read_i64() == -9000000000LL && parcel.data_position() == parcel.data_size(),
+                  "frontend and backend reads consume one shared cursor");
+        }
+        check(testing::ndk_host::live_parcels() == before + 1,
+              "frontend view destruction preserves the backend owner");
+        check(native.set_position(0).has_value() && native.read_i32() == 73,
+              "the original backend remains usable after frontend views are destroyed");
+    }
+    check(testing::ndk_host::live_parcels() == before, "only the backend owner deletes the native Parcel");
+    const auto empty = Parcel::borrow(Native{}).read_int();
+    check(!empty && empty.error().code == Code::null_parcel(), "borrowing an empty backend preserves its typed failure");
 }
 
 void explicit_failures() noexcept {
@@ -365,6 +399,7 @@ void array_limits() noexcept {
 
 int main() noexcept {
     round_trip();
+    borrow_backend_view();
     explicit_failures();
     array_round_trip();
     array_null_and_empty();
