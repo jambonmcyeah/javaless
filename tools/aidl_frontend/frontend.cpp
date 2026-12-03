@@ -12,7 +12,7 @@
 #include <set>
 #include <utility>
 
-namespace jl::tools::aidl {
+namespace tools::aidl {
 namespace {
 
 // The selected upstream frontend uses process-global getopt and diagnostic
@@ -124,4 +124,4 @@ std::expected<Schema, LoadError> load_schema(
     return Schema{std::move(types), std::move(roots)};
 }
 
-} // namespace jl::tools::aidl
+} // namespace tools::aidl

@@ -16,12 +16,6 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CPP_SUFFIXES = {".h", ".hpp", ".cpp", ".cc", ".cxx"}
-# Only these concrete headers may expose native APIs; adjacent contracts remain portable.
-NATIVE_BACKEND_HEADERS = {
-    "backend/audio/audio.hpp",
-    "backend/hardware_buffer/hardware_buffer.hpp",
-    "backend/parcel/parcel.hpp",
-}
 STANDARD_HEADERS = set("""
 algorithm any array atomic barrier bit bitset cassert cctype cerrno cfenv cfloat
 charconv chrono cinttypes climits clocale cmath codecvt compare complex concepts
@@ -40,8 +34,8 @@ INCLUDE = re.compile(r'^\s*#\s*include\s*([<"])([^>"]+)[>"]', re.MULTILINE)
 INCLUDE_DIRECTIVE = re.compile(r"^\s*#\s*include\b[^\n]*", re.MULTILINE)
 PRIVATE_NAME = re.compile(
     r"\b(?:JNIEnv|jobject|jclass|jmethodID|jfieldID|jstring|AIBinder|AParcel|"
-    r"ANativeWindow|AHardwareBuffer|__ANDROID_API__|SDK_INT)\b|"
-    r"\b(?:execapp|art|LIEF|llvm)::|\bplatform::android\d+\b"
+    r"ANativeWindow|AHardwareBuffer|AAudioStream|AAudioStreamBuilder|__ANDROID_API__|SDK_INT)\b|"
+    r"\b(?:art|LIEF|llvm)::|\bbackend::android\d+::"
 )
 NDK_OPERATION = re.compile(
     r"\b(?:AParcel|AIBinder|ANativeWindow|AHardwareBuffer|AAudio[A-Za-z0-9]*)_"
@@ -59,29 +53,31 @@ def within(path: Path, root: Path) -> bool:
     return path == root or root in path.parents
 
 
-def native_backend_header(path: Path, public: Path) -> bool:
-    # Keep unmoved wrappers classified until their component migrations land.
-    if any(within(path, public / legacy) for legacy in ("ndk", "backend/ndk")):
-        return True
-    return within(path, public) and path.relative_to(public).as_posix() in NATIVE_BACKEND_HEADERS
-
-
 def check(root: Path) -> list[str]:
     root = root.resolve()
-    public = root / "include/javaless"
-    core = root / "src/sdk"
-    ndk_source = root / "src/platform/ndk"
-    common_source = root / "src/platform/common"
+    public = root / "include"
+    core = public / "core"
+    contracts = public / "backend/contracts"
+    sdk = public / "sdk"
+    selected = public / "backend/selected.hpp"
+    ndk = public / "backend/ndk"
+    android17 = public / "backend/android17"
+    sdk_source = root / "src/sdk"
+    ndk_source = root / "src/backend/ndk"
+    common_source = root / "src/backend/common"
+    android17_source = root / "src/backend/android17"
     errors: list[str] = []
-    for old in ("src/bootstrap", "src/common", "src/runtime", "protocol"):
+    for old in ("include/javaless", "src/platform", "src/bootstrap", "src/common", "src/runtime", "protocol"):
         if (root / old).exists():
-            errors.append(f"{old}: Android-specific implementation belongs under src/platform/android17")
-    for directory in (public, core, ndk_source, common_source):
+            errors.append(f"{old}: use include/core, include/backend, include/sdk and src/backend subsystem paths")
+    for directory in (public, sdk_source, ndk_source, common_source):
         for path in sorted(directory.rglob("*")) if directory.exists() else []:
             if path.suffix not in CPP_SUFFIXES or not path.is_file():
                 continue
-            ndk_layer = native_backend_header(path, public) or within(path, ndk_source)
+            ndk_layer = within(path, ndk) or within(path, ndk_source)
+            version_layer = within(path, android17)
             common_layer = within(path, common_source)
+            sdk_layer = within(path, sdk) or within(path, sdk_source)
             contents = uncomment(path.read_text(encoding="utf-8"))
             relative = path.relative_to(root).as_posix()
 
@@ -91,32 +87,43 @@ def check(root: Path) -> list[str]:
 
             for directive in INCLUDE_DIRECTIVE.finditer(contents):
                 if not INCLUDE.fullmatch(directive.group()) and not (
-                    relative == "include/javaless/backend/selected.hpp" and
+                    path == selected and
                     directive.group().strip() == "#include JAVALESS_BACKEND_CONFIG"
                 ):
                     error(directive.start(), "use literal includes so dependency boundaries can be checked")
             for include in INCLUDE.finditer(contents):
                 delimiter, name = include.groups()
+                if name.startswith("javaless/"):
+                    error(include.start(), "obsolete public include prefix; use core/, backend/ or sdk/")
+                    continue
                 if delimiter == "<" and name in STANDARD_HEADERS:
                     continue
-                if ndk_layer and delimiter == "<" and (
+                if (ndk_layer or version_layer) and delimiter == "<" and (
                     name.startswith(("android/", "aaudio/", "EGL/", "GLES", "vulkan/", "sys/"))
                     or name in {"jni.h", "unistd.h", "fcntl.h", "poll.h", "dlfcn.h", "errno.h"}
                 ):
                     continue
-                candidates = [root / "include" / name, path.parent / name]
+                candidates = [public / name, root / "src" / name, path.parent / name]
                 resolved = next((p.resolve() for p in candidates if p.is_file()), None)
-                allowed_roots = [public] + ([] if within(path, public) else [core])
+                allowed_roots = [core]
+                if not within(path, core):
+                    allowed_roots.append(contracts)
+                if sdk_layer:
+                    allowed_roots += [sdk, selected]
+                if within(path, sdk_source):
+                    allowed_roots.append(sdk_source)
+                if ndk_layer or common_layer or version_layer:
+                    allowed_roots.append(ndk)
                 if ndk_layer:
                     allowed_roots.append(ndk_source)
                 if ndk_layer or common_layer:
                     allowed_roots.append(common_source)
+                if version_layer:
+                    allowed_roots += [android17, android17_source]
                 valid = resolved is not None and any(within(resolved, p) for p in allowed_roots)
-                if not ndk_layer and resolved is not None and native_backend_header(resolved, public):
-                    valid = False
                 if not valid:
-                    error(include.start(), f"include {name!r} crosses the portable/NDK/backend boundary")
-            if not ndk_layer:
+                    error(include.start(), f"include {name!r} crosses the core/contract/SDK/backend boundary")
+            if not (ndk_layer or version_layer):
                 for match in PRIVATE_NAME.finditer(contents):
                     error(match.start(), f"private platform identifier {match.group()!r} belongs in a platform layer")
             if common_layer:

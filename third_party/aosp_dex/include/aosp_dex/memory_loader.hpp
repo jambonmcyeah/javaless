@@ -9,7 +9,7 @@
 
 #include "dex/dex_file.h"
 
-namespace jl::aosp_dex {
+namespace aosp_dex {
 
 using DexFiles = std::vector<std::unique_ptr<const art::DexFile>>;
 
@@ -22,4 +22,4 @@ using DexFiles = std::vector<std::unique_ptr<const art::DexFile>>;
     std::shared_ptr<const std::vector<std::uint8_t>> bytes,
     std::string_view location);
 
-}  // namespace jl::aosp_dex
+}  // namespace aosp_dex

@@ -76,12 +76,12 @@ def main() -> int:
         executable = temporary / "snapshot-jvm-test"
         command = [
             compiler, "-std=c++2c", "-Wall", "-Wextra", "-Werror", "-pedantic",
-            "-I", str(project / "src/platform/android17"), "-I", str(include),
+            "-I", str(project / "src"), "-I", str(project / "include"), "-I", str(include),
         ]
         if (include / "linux").is_dir():
             command += ["-I", str(include / "linux")]
         command += [
-            str(project / "src/platform/android17/bootstrap/framework_snapshot.cpp"),
+            str(project / "src/backend/android17/os/bootstrap/framework/framework_snapshot.cpp"),
             str(project / "tests/framework_snapshot_jvm_test.cpp"),
             "-L", str(server), f"-Wl,-rpath,{server}", "-ljvm", "-o", str(executable),
         ]

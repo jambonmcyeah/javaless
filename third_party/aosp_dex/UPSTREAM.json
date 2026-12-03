@@ -722,8 +722,8 @@
   "adaptations": [
     {
       "path": "adapters/memory_dex_file_loader.cpp",
-      "sha256": "b8b20f53aa9dc44aa9bbe28ed1e9a53d30831194d49f59f64c9a35d17ddf8b5b",
-      "bytes": 6245,
+      "sha256": "dd883f4d1276e932c1cc778b465342a5ebfcc6c4f8d8a859fd4d07dbe23152a5",
+      "bytes": 6244,
       "origin": {
         "project": "art",
         "path": "libdexfile/dex/dex_file_loader.cc",
@@ -736,9 +736,9 @@
       }
     },
     {
-      "path": "include/javaless/aosp_dex.h",
-      "sha256": "2541688f4a6aa590d26fde06220f499be0928af488cafcd002d540cbed04bfe0",
-      "bytes": 835
+      "path": "include/aosp_dex/memory_loader.hpp",
+      "sha256": "c14c66e724c06d698fab28dec2b1cd8d778a7eff5b462ba146afb5e48d23ba0f",
+      "bytes": 827
     },
     {
       "path": "build_config.bzl",
@@ -747,8 +747,8 @@
     },
     {
       "path": "BUILD.bazel",
-      "sha256": "822af609990f84eda519117f612f8aec97fdbea822200e61c41a8a25fdd6d1d7",
-      "bytes": 2034
+      "sha256": "d195d2a6b2c1c7b4240fa4ef1e46b801704ec4d5cfb501c3f49f066bda6085c8",
+      "bytes": 2054
     },
     {
       "path": "patches/libartbase_base_macros.h.patch",

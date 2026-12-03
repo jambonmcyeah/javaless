@@ -8,7 +8,7 @@ package(default_visibility = ["//visibility:public"])
 
 _SERVICE_HEADERS = [BINDER_ROOT + "include/binder/" + name for name in [
     "IServiceManager.h", "IServiceManagerFFI.h", "IShellCallback.h",
-]] + ["include/javaless/android17/kernel_service_manager.h"]
+]] + ["include/aosp_binder/android17/kernel_service_manager.hpp"]
 
 exports_files(["UPSTREAM.json", "README.md", "build_config.bzl", "NOTICE"])
 
@@ -94,7 +94,7 @@ cc_library(
     copts = AOSP_BINDER_COPTS,
     deps = [
         ":binder_kernel",
-        "//src/platform/android17/protocol/binder_services:cpp_bindings",
+        "//src/backend/android17/os/protocol/binder_services:cpp_bindings",
     ],
     target_compatible_with = ["@platforms//os:android"],
     linkstatic = True,

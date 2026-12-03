@@ -1,9 +1,9 @@
-#include <javaless/android17/kernel_service_manager.h>
+#include <aosp_binder/android17/kernel_service_manager.hpp>
 
 #include <binder/IInterface.h>
 #include <binder/ProcessState.h>
 
-namespace jl::android17 {
+namespace aosp_binder::android17 {
 
 std::expected<android::sp<android::os::IServiceManager>, android::status_t>
 connect_kernel_service_manager() noexcept {
@@ -25,4 +25,4 @@ connect_kernel_service_manager() noexcept {
     return manager;
 }
 
-}  // namespace jl::android17
+}  // namespace aosp_binder::android17

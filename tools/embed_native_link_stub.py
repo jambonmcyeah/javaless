@@ -22,14 +22,14 @@ def embed(source: Path, output: Path) -> None:
     text = (
         "// Generated from a declared Binder link stub. Do not edit.\n"
         f"// Exact input SHA-256: {digest}\n"
-        '#include "bootstrap/ndk_link_stub.h"\n\n'
-        "namespace execapp {\nnamespace {\n"
+        '#include "backend/android17/os/bootstrap/native/ndk_link_stub.hpp"\n\n'
+        "namespace backend::android17::os::detail {\nnamespace {\n"
         "alignas(16) constexpr std::uint8_t binder_stub[] = {\n"
         + "\n".join(rows)
         + "\n};\n}  // namespace\n\n"
         "std::span<const std::uint8_t> embedded_binder_link_stub() noexcept {\n"
         "    return binder_stub;\n"
-        "}\n\n}  // namespace execapp\n"
+        "}\n\n}  // namespace backend::android17::os::detail\n"
     )
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(text, encoding="utf-8")

@@ -4,7 +4,7 @@ load("//build_defs:android_sdk.bzl", "cpp_aidl")
 
 package(default_visibility = ["//visibility:public"])
 
-_ROOT = "src/platform/android17/protocol/binder_services/aidl"
+_ROOT = "src/backend/android17/os/protocol/binder_services/aidl"
 _INPUTS = glob(["aidl/android/os/*.aidl"])
 _GENERATED = [":cpp_" + source.rsplit("/", 1)[1][:-len(".aidl")] for source in _INPUTS]
 

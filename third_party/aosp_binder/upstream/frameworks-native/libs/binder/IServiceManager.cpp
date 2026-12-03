@@ -31,7 +31,7 @@
 #include <binder/Parcel.h>
 #include <utils/String8.h>
 #include <binder/ProcessState.h>
-#include <javaless/android17/kernel_service_manager.h>
+#include <aosp_binder/android17/kernel_service_manager.hpp>
 #include <log/log.h>
 #include <atomic>
 #include <map>
@@ -157,7 +157,7 @@ protected:
 sp<IServiceManager> defaultServiceManager() noexcept
 {
     std::call_once(gSmOnce, []() {
-        auto manager = jl::android17::connect_kernel_service_manager();
+        auto manager = aosp_binder::android17::connect_kernel_service_manager();
         if (!manager) {
             ALOGE("Cannot connect to kernel service manager: status=%d", manager.error());
             return;

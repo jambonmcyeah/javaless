@@ -38,19 +38,27 @@ from native_host_inputs import merge_host_inputs
 # Preserve Bazel's declared runfiles paths instead of following tool symlinks
 # back into a developer checkout.
 ROOT = Path(__file__).absolute().parents[1]
-BACKEND = ROOT / "src/platform/android17"
 DEFAULT_MANIFEST = ROOT / "tests/frameworks/manifest.json"
 DEX_NAME = re.compile(r"classes(?P<index>[1-9][0-9]*)?\.dex\Z")
 OBJECT_DESCRIPTOR = re.compile(r"(?:L[^;\s\x00-\x1f]+;|\[+(?:L[^;\s\x00-\x1f]+;|[ZBSCIJFD]))\Z")
 FIELD_KEY = re.compile(r"L[^;\s\x00-\x1f]+;->[^:\s\x00-\x1f]+:(?P<type>.+)\Z")
-SOURCES = [BACKEND / name for name in (
-    "bootstrap/dex_catalog.cpp", "bootstrap/parcel_compiler.cpp",
-    "bootstrap/parcel_dex_compiler.cpp", "bootstrap/dex_instruction_decoder.cpp", "bootstrap/parcel_native_compiler.cpp",
-    "bootstrap/native_elf_linker.cpp",
-    "common/parcel_program.cpp", "common/parcel_wire.cpp", "common/framework_layouts.cpp",
-    "common/owned_parcel_reader.cpp", "common/parcel_memory_reader.cpp",
-    "common/native_parcel.cpp", "common/native_parcel_reader.cpp", "common/ndk_parcel_reader.cpp",
-)] + [ROOT / "tests/parcel_compiler_framework_smoke.cpp"]
+SOURCES = [ROOT / name for name in (
+    "src/backend/android17/os/bootstrap/dex/dex_catalog.cpp",
+    "src/backend/android17/os/bootstrap/parcel/parcel_compiler.cpp",
+    "src/backend/android17/os/bootstrap/parcel/parcel_dex_compiler.cpp",
+    "src/backend/android17/os/bootstrap/dex/dex_instruction_decoder.cpp",
+    "src/backend/android17/os/bootstrap/parcel/parcel_native_compiler.cpp",
+    "src/backend/android17/os/bootstrap/native/native_elf_linker.cpp",
+    "src/backend/android17/os/parcel/parcel_program.cpp",
+    "src/backend/android17/os/parcel/parcel_wire.cpp",
+    "src/backend/android17/os/parcel/framework_layouts.cpp",
+    "src/backend/android17/os/parcel/readers/owned_parcel_reader.cpp",
+    "src/backend/android17/os/parcel/readers/parcel_memory_reader.cpp",
+    "src/backend/android17/os/parcel/native_parcel.cpp",
+    "src/backend/android17/os/parcel/readers/native_parcel_reader.cpp",
+    "src/backend/android17/os/parcel/readers/ndk_parcel_reader.cpp",
+    "tests/parcel_compiler_framework_smoke.cpp",
+)]
 
 
 @dataclass(frozen=True)
@@ -291,7 +299,7 @@ def build_probe(args: argparse.Namespace, directory: Path, report: dict) -> Path
     defines = [flag for flag in shlex.split(llvm("--cppflags")) if flag.startswith("-D")]
     command = [compiler, "-std=c++2c", "-O1", "-Wall", "-Wextra", "-Werror", "-pedantic",
                "-ffunction-sections", "-fdata-sections", "-pthread",
-               "-I" + str(BACKEND), "-I" + str(ROOT / "tests/ndk_stub"),
+               "-I" + str(ROOT / "src"), "-I" + str(ROOT / "include"), "-I" + str(ROOT / "tests/ndk_stub"),
                "-isystem", include, *dependency_includes, *dependency_defines,
                *defines, *(str(path) for path in SOURCES), str(embedded),
                *(str(path) for path in dependencies["libraries"]), *dependencies["link_flags"],

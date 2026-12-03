@@ -10,7 +10,7 @@ import unittest
 
 ROOT = Path(__file__).absolute().parents[1]
 SOURCE = r'''
-#include <javaless/core/build.hpp>
+#include <core/build.hpp>
 #include <expected>
 #include <string>
 #include <utility>

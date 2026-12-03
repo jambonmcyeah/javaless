@@ -18,7 +18,7 @@
 // of DexFileLoader::Open at ART b753cf97923c3695338d21466fa14c57b480a59a.
 // See UPSTREAM.json and README.md for the exact origin and adaptations.
 
-#include "javaless/aosp_dex.h"
+#include "aosp_dex/memory_loader.hpp"
 
 #include <bit>
 #include <limits>
@@ -86,7 +86,7 @@ class DexFileLoader {
 
 }  // namespace art
 
-namespace jl::aosp_dex {
+namespace aosp_dex {
 namespace {
 
 class OwnedMemoryContainer final : public art::MemoryDexFileContainer {
@@ -148,4 +148,4 @@ std::expected<DexFiles, std::string> open_memory(
   }
 }
 
-}  // namespace jl::aosp_dex
+}  // namespace aosp_dex

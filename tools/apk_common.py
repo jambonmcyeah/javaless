@@ -85,7 +85,7 @@ def verify_runtime_engine(path: Path, tools: dict, env: dict, *, runner=run) -> 
         raise ValueError("Post-exec audit requires the full unstripped symbol table")
     forbidden = re.compile(r"(?:\b(?:llvm|LLVM|lld|art|LIEF)::|\bLLVM[A-Z_][A-Za-z_0-9]*|\blief_|"
                            r"\b(?:wasm_runtime_|wasmtime_|wasmer_|m3_))|"
-                           r"\bexecapp::(?:DexCatalog::|parcel_program::RunProgram|CompileNativeParcel|"
+                           r"\bbackend::android17::os::detail::(?:DexCatalog::|parcel_program::RunProgram|CompileNativeParcel|"
                            r"(?:link|validate)_native_parcel_elf|embedded_binder_link_stub|"
                            r"(?:[A-Za-z_][A-Za-z_0-9]*::)*CompileNativeParcel(?:Layouts)?)\b")
     matches = [line.strip() for line in symbols.splitlines() if forbidden.search(line)]
@@ -94,7 +94,7 @@ def verify_runtime_engine(path: Path, tools: dict, env: dict, *, runner=run) -> 
     vendored_binder = re.compile(
         r"\bandroid::(?:Parcel|IBinder|BBinder|BpBinder|IPCThreadState|ProcessState|RefBase|"
         r"String8|String16|VectorImpl|SharedBuffer|RpcSession|RpcServer|RpcState|RpcTransport\w*)\b|"
-        r"\bandroid::base::|\bexecapp::(?:OwnedParcelReader|ParcelMemoryReader)::")
+        r"\bandroid::base::|\bbackend::android17::os::detail::(?:OwnedParcelReader|ParcelMemoryReader)::")
     binder_matches = [line.strip() for line in symbols.splitlines() if vendored_binder.search(line)]
     if binder_matches:
         raise ValueError("Post-exec runtime contains vendored Binder/support or owned-reader symbols: " +
