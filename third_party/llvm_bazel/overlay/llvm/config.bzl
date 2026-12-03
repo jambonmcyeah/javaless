@@ -14,7 +14,7 @@ load(
 
 # The official NDK does not define upstream's STACK_FRAME_UNLIMITED Make
 # variable. Keep the existing LLVM Release/no-EH/no-RTTI policy scoped to these
-# third-party libraries; application code still uses C++23 and exceptions.
+# third-party libraries; application code has its own language and exception policy.
 # NDK toolchains add -g, so the final -g0 is explicit to keep APK/cache size
 # bounded. Clang ignores the C++-only flags for LLVM's C/assembly sources.
 llvm_copts = select({

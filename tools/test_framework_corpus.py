@@ -262,7 +262,7 @@ def build_probe(args: argparse.Namespace, directory: Path, report: dict) -> Path
         llvm_inputs.append({"path": str(path), "sha256": sha256(path)})
     compiler = args.cxx or os.environ.get("CXX") or shutil.which("clang++-21") or shutil.which("clang++")
     if not compiler:
-        raise ValueError("a host C++23 compiler is required")
+        raise ValueError("a host C++26 compiler is required")
     from aosp_dex_dependency import host_inputs
     dex = host_inputs(args.aosp_dex_manifest, ROOT)
     binder_dependency = host_inputs(args.aosp_binder_manifest, ROOT)
@@ -289,7 +289,7 @@ def build_probe(args: argparse.Namespace, directory: Path, report: dict) -> Path
                                          "embedded_source_sha256": sha256(embedded)})
     executable = directory / "parcel_compiler_framework_smoke"
     defines = [flag for flag in shlex.split(llvm("--cppflags")) if flag.startswith("-D")]
-    command = [compiler, "-std=c++23", "-O1", "-Wall", "-Wextra", "-Werror", "-pedantic",
+    command = [compiler, "-std=c++2c", "-O1", "-Wall", "-Wextra", "-Werror", "-pedantic",
                "-ffunction-sections", "-fdata-sections", "-pthread",
                "-I" + str(BACKEND), "-I" + str(ROOT / "tests/ndk_stub"),
                "-isystem", include, *dependency_includes, *dependency_defines,
@@ -316,7 +316,7 @@ def build_probe(args: argparse.Namespace, directory: Path, report: dict) -> Path
                         "provenance": binder_dependency["manifest"]},
         "sources": [{"path": str(path.relative_to(ROOT)), "sha256": sha256(path)} for path in SOURCES],
     })
-    print(f"Building C++23 host probe with system LLVM/LLD {report['llvm']['version']}", flush=True)
+    print(f"Building C++26 host probe with system LLVM/LLD {report['llvm']['version']}", flush=True)
     completed = subprocess.run(command, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                timeout=args.build_timeout, cwd=ROOT)
     report["diagnostics"] = completed.stdout[-65536:]
@@ -425,7 +425,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--manifest", type=Path,
                         help="pinned corpus manifest; defaults to tests/frameworks/manifest.json when no --framework is given")
     parser.add_argument("--output", type=Path, required=True, help="JSON evidence report")
-    parser.add_argument("--cxx", help="one C++23 compiler executable, without shell flags")
+    parser.add_argument("--cxx", help="one C++26 compiler executable, without shell flags")
     parser.add_argument("--timeout", type=float, default=120, help="per-framework seconds")
     parser.add_argument("--build-timeout", type=float, default=600, help="host compile seconds")
     args = parser.parse_args(argv)

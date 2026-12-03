@@ -1,7 +1,7 @@
 # SDK architecture
 
 The SDK has **two logical layers**. The frontend is shared across Android
-versions: familiar Android-style C++23 APIs, common behavior, ownership, typed
+versions: familiar Android-style C++26 APIs, common behavior, ownership, typed
 errors, and wrappers around stable NDK APIs. The backend is kept lean and owns
 only version-specific discovery, private protocols, wire schemas, and platform
 adaptation. **Android 17 is the only implemented backend for now.** Later Android
@@ -16,7 +16,7 @@ are a separate dependency/lifetime constraint within this architecture.
 
 | Location | Responsibility | Allowed dependencies |
 | --- | --- | --- |
-| `include/javaless/` excluding `ndk/` | Shared frontend: public value types, activity/context/window contracts, typed errors, events, capabilities | C++23 standard library and other portable SDK headers |
+| `include/javaless/` excluding `ndk/` | Shared frontend: public value types, activity/context/window contracts, typed errors, events, capabilities | C++26 standard library and other portable SDK headers |
 | `src/sdk/` | Shared frontend: lifecycle sequencing, canvas operations and common policies | Portable public SDK and standard library |
 | `include/javaless/ndk/`, `src/platform/ndk/` | Shared frontend: C++ ownership and errors around stable native Android APIs | Portable SDK, public NDK headers and native libraries |
 | `src/platform/android17/bootstrap/` | Android 17 backend: installed framework discovery and native Parcel reader compilation before exec | JNI, AOSP DEX, LLVM, LLD, owned Binder sample readers, backend common types |

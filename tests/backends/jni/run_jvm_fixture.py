@@ -15,7 +15,7 @@ import tempfile
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--java-home", type=Path)
-    parser.add_argument("--cxx", help="Clang C++23 compiler, default CXX or clang++")
+    parser.add_argument("--cxx", help="Clang C++26 compiler, default CXX or clang++")
     parser.add_argument("--require-jdk", action="store_true", help="fail instead of skip if the host JDK is absent")
     args = parser.parse_args()
     java_home = args.java_home or (Path(os.environ["JAVA_HOME"]) if os.environ.get("JAVA_HOME") else None)
@@ -27,7 +27,7 @@ def main() -> int:
             not (java_home / "include/linux/jni_md.h").is_file() or
             not (java_home / "lib/server/libjvm.so").is_file() or
             not (java_home / "bin/javac").is_file()):
-        print("JNI backend fixture requires Linux, a C++23 compiler and a full JDK" +
+        print("JNI backend fixture requires Linux, a C++26 compiler and a full JDK" +
               (" (required)" if args.require_jdk else " (skipped)"))
         return 1 if args.require_jdk else 0
     java_home = java_home.absolute()
@@ -44,7 +44,7 @@ def main() -> int:
         executable = temporary / "backend-jvm-test"
         server = java_home / "lib/server"
         subprocess.run([
-            compiler, "-std=c++23", "-O1", "-g0", "-Wall", "-Wextra", "-Werror", "-pedantic", "-pthread",
+            compiler, "-std=c++2c", "-O1", "-g0", "-Wall", "-Wextra", "-Werror", "-pedantic", "-pthread",
             "-I", str(root / "include"), "-I", str(java_home / "include"),
             "-I", str(java_home / "include/linux"),
             str(backend / "jni_backend.cpp"), str(backend / "backend_jvm_test.cpp"),

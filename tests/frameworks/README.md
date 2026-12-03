@@ -57,7 +57,7 @@ developer inputs can be supplied as `--framework label=/path/framework.jar`;
 provide `--manifest` as well to run the pinned corpus and those inputs together.
 Supplying only `--framework` selects only those explicitly supplied inputs.
 
-The probe compiles once in C++23, linking the recorded LLD ELF/Common archives
+The probe compiles once in C++26, linking the recorded LLD ELF/Common archives
 before the actual shared LLVM libraries. Python's standard ZIP library extracts
 bounded root `classes*.dex` entries to a temporary directory. AOSP libdexfile verifies and parses DEX;
 the project reader analyzer, LLVM and LLD then generate a complete ELF DSO.
