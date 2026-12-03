@@ -1,5 +1,10 @@
 # SDK architecture
 
+The additive [backend component contracts](BACKEND_CONTRACTS.md) define the new
+compile-time provider composition and neutral semantic domains. Their contract
+target is available before the component implementations migrate; the existing
+application dispatch described below retains its current behavior.
+
 The SDK has **two logical layers**. The frontend is shared across Android
 versions: familiar Android-style C++26 APIs, common behavior, ownership, typed
 errors, and wrappers around stable NDK APIs. The backend is kept lean and owns

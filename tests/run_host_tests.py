@@ -52,10 +52,27 @@ def main() -> int:
         # not enable them by default, matching the CI failure-path coverage.
         language_flags = [compiler, "-std=c++2c", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-pedantic",
                           "-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=3"]
+        ndk_reader_sources = ["src/platform/ndk/parcel.cpp"]
+        ndk_reader_test = output / "ndk_parcel_test"
+        run(*language_flags, "-Iinclude", "-Itests/ndk_host", *binder_includes, *binder_defines,
+            *ndk_reader_sources, "tests/ndk_host/binder_parcel.cpp", "tests/ndk_parcel_test.cpp",
+            *binder_links, "-o", ndk_reader_test)
+        run(ndk_reader_test)
+        parcel_frontend_test = output / "parcel_frontend_test"
+        run(*language_flags, "-I.", '-DJAVALESS_BACKEND_CONFIG="tests/backends/parcel/config.hpp"',
+            "-Iinclude", "-Itests/ndk_host", *binder_includes, *binder_defines,
+            *ndk_reader_sources, "tests/ndk_host/binder_parcel.cpp", "tests/parcel_frontend_test.cpp",
+            *binder_links, "-o", parcel_frontend_test)
+        run(parcel_frontend_test)
         # Portable and stable-NDK tests cannot include Android-version internals.
         owned_test = output / "owned_test"
         run(*language_flags, "-Iinclude", "tests/owned_test.cpp", "-o", owned_test)
         run(owned_test)
+        contract_test = output / "backend_contract_test"
+        run(*language_flags, "-Iinclude", "-I.",
+            '-DJAVALESS_BACKEND_CONFIG="tests/backends/contracts/selected.hpp"',
+            "tests/backend_contract_test.cpp", "-o", contract_test)
+        run(contract_test)
         sdk_test = output / "sdk_core_test"
         run(*language_flags, "-Iinclude", "src/sdk/graphics/canvas.cpp", "src/sdk/app/activity_session.cpp",
             "tests/sdk_core_test.cpp", "-o", sdk_test)
