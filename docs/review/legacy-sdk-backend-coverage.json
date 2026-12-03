@@ -1,0 +1,1651 @@
+{
+  "scope_status": "Checkpoint: complete historical inventory; A and C review recorded, B/D work remains. Not a whole-tree compliance certification.",
+  "repository": "https://github.com/jambonmcyeah/javaless",
+  "pre_pr_baseline": "7749bd47d5d6fbeb8518ebf56364c6f4a8f1a552",
+  "first_pr": {
+    "number": 1,
+    "created_at": "2026-12-02T23:18:51Z",
+    "merge_commit": "9bd3b58439b3da1f2dcda50d4caa00a5a3c6bca0"
+  },
+  "pr11": {
+    "number": 11,
+    "merged_at": "2026-12-03T03:17:58Z",
+    "merge_commit": "54939728cead0c5983f6e559e6634152b6938b1d",
+    "files": [
+      {
+        "historical_path": "AGENTS.md",
+        "current_paths": [
+          "AGENTS.md"
+        ],
+        "review_unit": "A0",
+        "review_status": "reviewed_with_open_findings"
+      },
+      {
+        "historical_path": "BUILD.bazel",
+        "current_paths": [
+          "BUILD.bazel"
+        ],
+        "review_unit": "A0",
+        "review_status": "reviewed_with_open_findings"
+      },
+      {
+        "historical_path": "docs/ARCHITECTURE.md",
+        "current_paths": [
+          "docs/ARCHITECTURE.md"
+        ],
+        "review_unit": "A0",
+        "review_status": "reviewed_with_open_findings"
+      },
+      {
+        "historical_path": "docs/BACKEND_CONTRACTS.md",
+        "current_paths": [
+          "docs/BACKEND_CONTRACTS.md"
+        ],
+        "review_unit": "A0",
+        "review_status": "reviewed_with_open_findings"
+      },
+      {
+        "historical_path": "docs/CODE_STANDARDS.md",
+        "current_paths": [
+          "docs/CODE_STANDARDS.md"
+        ],
+        "review_unit": "A0",
+        "review_status": "reviewed_with_open_findings"
+      },
+      {
+        "historical_path": "docs/OWNERSHIP.md",
+        "current_paths": [
+          "docs/OWNERSHIP.md"
+        ],
+        "review_unit": "A0",
+        "review_status": "reviewed_with_open_findings"
+      },
+      {
+        "historical_path": "include/javaless/backend/backend.hpp",
+        "current_paths": [
+          "include/backend/contracts/backend.hpp"
+        ],
+        "review_unit": "A0",
+        "review_status": "reviewed_with_open_findings"
+      },
+      {
+        "historical_path": "include/javaless/backend/contracts.hpp",
+        "current_paths": [
+          "include/backend/contracts/content/context.hpp",
+          "include/backend/contracts/view/window.hpp"
+        ],
+        "review_unit": "A0",
+        "review_status": "reviewed_with_open_findings"
+      },
+      {
+        "historical_path": "include/javaless/backend/hardware_buffer_types.hpp",
+        "current_paths": [
+          "include/backend/contracts/hardware/hardware_buffer.hpp"
+        ],
+        "review_unit": "A3",
+        "review_status": "fix_submitted"
+      },
+      {
+        "historical_path": "include/javaless/backend/parcel.hpp",
+        "current_paths": [
+          "include/backend/contracts/os/parcel.hpp"
+        ],
+        "review_unit": "A0",
+        "review_status": "reviewed_with_open_findings"
+      },
+      {
+        "historical_path": "include/javaless/backend/selected.hpp",
+        "current_paths": [
+          "include/backend/selected.hpp"
+        ],
+        "review_unit": "A0",
+        "review_status": "reviewed_with_open_findings"
+      },
+      {
+        "historical_path": "include/javaless/backend/value_types.hpp",
+        "current_paths": [
+          "include/backend/contracts/value_types.hpp",
+          "include/backend/contracts/graphics/extent.hpp",
+          "include/backend/contracts/os/capabilities.hpp"
+        ],
+        "review_unit": "A1",
+        "review_status": "fix_submitted"
+      },
+      {
+        "historical_path": "include/javaless/core/hardware_buffer_semantics.hpp",
+        "current_paths": [
+          "include/core/hardware_buffer_semantics.hpp"
+        ],
+        "review_unit": "A3",
+        "review_status": "fix_submitted"
+      },
+      {
+        "historical_path": "include/javaless/core/parcel_semantics.hpp",
+        "current_paths": [
+          "include/core/parcel_semantics.hpp"
+        ],
+        "review_unit": "A0",
+        "review_status": "reviewed_with_open_findings"
+      },
+      {
+        "historical_path": "include/javaless/core/semantic.hpp",
+        "current_paths": [
+          "include/core/semantic.hpp"
+        ],
+        "review_unit": "A1",
+        "review_status": "fix_submitted"
+      },
+      {
+        "historical_path": "tests/backend_contract_test.cpp",
+        "current_paths": [
+          "tests/backend_contract_test.cpp"
+        ],
+        "review_unit": "A0",
+        "review_status": "reviewed_with_open_findings"
+      },
+      {
+        "historical_path": "tests/backends/contracts/selected.hpp",
+        "current_paths": [
+          "tests/backends/contracts/selected.hpp"
+        ],
+        "review_unit": "A0",
+        "review_status": "reviewed_with_open_findings"
+      },
+      {
+        "historical_path": "tests/run_host_tests.py",
+        "current_paths": [
+          "tests/run_host_tests.py"
+        ],
+        "review_unit": "A0",
+        "review_status": "reviewed_with_open_findings"
+      },
+      {
+        "historical_path": "tests/test_sdk_boundaries.py",
+        "current_paths": [
+          "tests/test_sdk_boundaries.py"
+        ],
+        "review_unit": "A0",
+        "review_status": "reviewed_with_open_findings"
+      },
+      {
+        "historical_path": "tools/check_sdk_boundaries.py",
+        "current_paths": [
+          "tools/check_sdk_boundaries.py"
+        ],
+        "review_unit": "A0",
+        "review_status": "reviewed_with_open_findings"
+      }
+    ]
+  },
+  "path_mapping_reference": "caf206ee05d33e6fc525b19d15d8188ce2ab2486",
+  "path_mapping_note": "Current descendants are recorded at the layout checkpoint. Submitted PR30 removes include/sdk/hardware/hardware_buffer_types.hpp; subsequent compiler moves must extend these mappings.",
+  "historical_sdk_backend": [
+    {
+      "historical_path": "include/javaless/app/activity.hpp",
+      "current_paths": [
+        "include/sdk/app/activity.hpp"
+      ],
+      "review_status": "fix_submitted",
+      "review_unit": "B1"
+    },
+    {
+      "historical_path": "include/javaless/app/activity_session.hpp",
+      "current_paths": [
+        "include/sdk/app/activity_session.hpp"
+      ],
+      "review_status": "fix_submitted",
+      "review_unit": "B1"
+    },
+    {
+      "historical_path": "include/javaless/content/context.hpp",
+      "current_paths": [
+        "include/sdk/content/context.hpp"
+      ],
+      "review_status": "review_in_progress",
+      "review_unit": "B2"
+    },
+    {
+      "historical_path": "include/javaless/core/build.hpp",
+      "current_paths": [
+        "include/core/build.hpp"
+      ],
+      "review_status": "reviewed_with_open_findings",
+      "review_unit": "A0"
+    },
+    {
+      "historical_path": "include/javaless/core/result.hpp",
+      "current_paths": [
+        "include/core/result.hpp"
+      ],
+      "review_status": "reviewed_with_open_findings",
+      "review_unit": "A0"
+    },
+    {
+      "historical_path": "include/javaless/graphics/canvas.hpp",
+      "current_paths": [
+        "include/sdk/graphics/canvas.hpp"
+      ],
+      "review_status": "review_in_progress",
+      "review_unit": "B2"
+    },
+    {
+      "historical_path": "include/javaless/ndk/hardware_buffer.hpp",
+      "current_paths": [
+        "include/backend/ndk/hardware/hardware_buffer.hpp",
+        "include/sdk/hardware/hardware_buffer.hpp",
+        "include/sdk/hardware/hardware_buffer_types.hpp"
+      ],
+      "review_status": "fix_submitted",
+      "review_unit": "A3"
+    },
+    {
+      "historical_path": "include/javaless/os/capabilities.hpp",
+      "current_paths": [
+        "include/sdk/os/capabilities.hpp"
+      ],
+      "review_status": "review_in_progress",
+      "review_unit": "B2"
+    },
+    {
+      "historical_path": "include/javaless/view/input_event.hpp",
+      "current_paths": [
+        "include/sdk/view/input_event.hpp"
+      ],
+      "review_status": "review_in_progress",
+      "review_unit": "B2"
+    },
+    {
+      "historical_path": "include/javaless/view/window.hpp",
+      "current_paths": [
+        "include/sdk/view/window.hpp"
+      ],
+      "review_status": "review_in_progress",
+      "review_unit": "B2"
+    },
+    {
+      "historical_path": "src/platform/android17/bootstrap/bootstrap.cpp",
+      "current_paths": [
+        "src/backend/android17/app/bootstrap/bootstrap.cpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/bootstrap/dex_catalog.cpp",
+      "current_paths": [
+        "src/backend/android17/os/bootstrap/dex/dex_catalog.cpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/bootstrap/dex_catalog.h",
+      "current_paths": [
+        "src/backend/android17/os/bootstrap/dex/dex_catalog.hpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/bootstrap/dex_instruction_decoder.cpp",
+      "current_paths": [
+        "src/backend/android17/os/bootstrap/dex/dex_instruction_decoder.cpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/bootstrap/dex_instruction_decoder.h",
+      "current_paths": [
+        "src/backend/android17/os/bootstrap/dex/dex_instruction_decoder.hpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/bootstrap/discovery_progress.h",
+      "current_paths": [
+        "src/backend/android17/os/bootstrap/discovery_progress.hpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/bootstrap/framework_discovery.cpp",
+      "current_paths": [
+        "src/backend/android17/os/bootstrap/framework/framework_discovery.cpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/bootstrap/framework_discovery.h",
+      "current_paths": [
+        "src/backend/android17/os/bootstrap/framework/framework_discovery.hpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/bootstrap/framework_snapshot.cpp",
+      "current_paths": [
+        "src/backend/android17/os/bootstrap/framework/framework_snapshot.cpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/bootstrap/framework_snapshot.h",
+      "current_paths": [
+        "src/backend/android17/os/bootstrap/framework/framework_snapshot.hpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/bootstrap/framework_snapshot_types.h",
+      "current_paths": [
+        "src/backend/android17/os/bootstrap/framework/framework_snapshot_types.hpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/bootstrap/native_elf_linker.cpp",
+      "current_paths": [
+        "src/backend/android17/os/bootstrap/native/native_elf_linker.cpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/bootstrap/native_elf_linker.h",
+      "current_paths": [
+        "src/backend/android17/os/bootstrap/native/native_elf_linker.hpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/bootstrap/ndk_link_stub.h",
+      "current_paths": [
+        "src/backend/android17/os/bootstrap/native/ndk_link_stub.hpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/bootstrap/parcel_compiler.cpp",
+      "current_paths": [
+        "src/backend/android17/os/bootstrap/parcel/parcel_compiler.cpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/bootstrap/parcel_compiler.h",
+      "current_paths": [
+        "src/backend/android17/os/bootstrap/parcel/parcel_compiler.hpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/bootstrap/parcel_dex_compiler.cpp",
+      "current_paths": [
+        "src/backend/android17/os/bootstrap/parcel/parcel_dex_compiler.cpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/bootstrap/parcel_native_compiler.cpp",
+      "current_paths": [
+        "src/backend/android17/os/bootstrap/parcel/parcel_native_compiler.cpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/bootstrap/parcel_native_compiler.h",
+      "current_paths": [
+        "src/backend/android17/os/bootstrap/parcel/parcel_native_compiler.hpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/common/bootstrap_state.cpp",
+      "current_paths": [
+        "src/backend/android17/os/handoff/bootstrap_state.cpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/common/bootstrap_state.h",
+      "current_paths": [
+        "src/backend/android17/os/handoff/bootstrap_state.hpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/common/framework_layouts.cpp",
+      "current_paths": [
+        "src/backend/android17/os/parcel/framework_layouts.cpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/common/framework_layouts.h",
+      "current_paths": [
+        "src/backend/android17/os/parcel/framework_layouts.hpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/common/framework_protocol.cpp",
+      "current_paths": [
+        "src/backend/android17/os/protocol/framework_protocol.cpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/common/framework_protocol.h",
+      "current_paths": [
+        "src/backend/android17/os/protocol/framework_protocol.hpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/common/native_parcel.cpp",
+      "current_paths": [
+        "src/backend/android17/os/parcel/native_parcel.cpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/common/native_parcel.h",
+      "current_paths": [
+        "src/backend/android17/os/parcel/native_parcel.hpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/common/native_parcel_reader.cpp",
+      "current_paths": [
+        "src/backend/android17/os/parcel/readers/native_parcel_reader.cpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/common/native_parcel_reader.h",
+      "current_paths": [
+        "src/backend/android17/os/parcel/readers/native_parcel_reader.hpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/common/ndk_parcel_reader.cpp",
+      "current_paths": [
+        "src/backend/android17/os/parcel/readers/ndk_parcel_reader.cpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/common/ndk_parcel_reader.h",
+      "current_paths": [
+        "src/backend/android17/os/parcel/readers/ndk_parcel_reader.hpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/common/owned_parcel_reader.cpp",
+      "current_paths": [
+        "src/backend/android17/os/parcel/readers/owned_parcel_reader.cpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/common/owned_parcel_reader.h",
+      "current_paths": [
+        "src/backend/android17/os/parcel/readers/owned_parcel_reader.hpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/common/parcel_memory_reader.cpp",
+      "current_paths": [
+        "src/backend/android17/os/parcel/readers/parcel_memory_reader.cpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/common/parcel_memory_reader.h",
+      "current_paths": [
+        "src/backend/android17/os/parcel/readers/parcel_memory_reader.hpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/common/parcel_program.cpp",
+      "current_paths": [
+        "src/backend/android17/os/parcel/parcel_program.cpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/common/parcel_program.h",
+      "current_paths": [
+        "src/backend/android17/os/parcel/parcel_program.hpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/common/parcel_wire.cpp",
+      "current_paths": [
+        "src/backend/android17/os/parcel/parcel_wire.cpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/common/parcel_wire.h",
+      "current_paths": [
+        "src/backend/android17/os/parcel/parcel_wire.hpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/README.md",
+      "current_paths": [
+        "src/backend/android17/os/protocol/README.md"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/android/app/IActivityClientController.aidl",
+      "current_paths": [
+        "src/backend/android17/os/protocol/android/app/IActivityClientController.aidl"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/android/app/IActivityManager.aidl",
+      "current_paths": [
+        "src/backend/android17/os/protocol/android/app/IActivityManager.aidl"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/android/app/IActivityTaskManager.aidl",
+      "current_paths": [
+        "src/backend/android17/os/protocol/android/app/IActivityTaskManager.aidl"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/android/view/IWindowManager.aidl",
+      "current_paths": [
+        "src/backend/android17/os/protocol/android/view/IWindowManager.aidl"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/android17-lock.json",
+      "current_paths": [
+        "src/backend/android17/os/protocol/android17-lock.json"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/bind-sources-lock.json",
+      "current_paths": [
+        "src/backend/android17/os/protocol/bind-sources-lock.json"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/bind-sources/CameraCompatibilityInfo.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/bind-sources/CameraCompatibilityInfo.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/bind-sources/CompatibilityInfo.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/bind-sources/CompatibilityInfo.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/bind-sources/ProviderInfoList.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/bind-sources/ProviderInfoList.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/binder_services/BUILD.bazel",
+      "current_paths": [
+        "src/backend/android17/os/protocol/binder_services/BUILD.bazel"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/binder_services/README.md",
+      "current_paths": [
+        "src/backend/android17/os/protocol/binder_services/README.md"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/binder_services/UPSTREAM.json",
+      "current_paths": [
+        "src/backend/android17/os/protocol/binder_services/UPSTREAM.json"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/binder_services/aidl/android/os/ConnectionInfo.aidl",
+      "current_paths": [
+        "src/backend/android17/os/protocol/binder_services/aidl/android/os/ConnectionInfo.aidl"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/binder_services/aidl/android/os/IClientCallback.aidl",
+      "current_paths": [
+        "src/backend/android17/os/protocol/binder_services/aidl/android/os/IClientCallback.aidl"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/binder_services/aidl/android/os/IServiceCallback.aidl",
+      "current_paths": [
+        "src/backend/android17/os/protocol/binder_services/aidl/android/os/IServiceCallback.aidl"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/binder_services/aidl/android/os/IServiceManager.aidl",
+      "current_paths": [
+        "src/backend/android17/os/protocol/binder_services/aidl/android/os/IServiceManager.aidl"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/binder_services/aidl/android/os/Service.aidl",
+      "current_paths": [
+        "src/backend/android17/os/protocol/binder_services/aidl/android/os/Service.aidl"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/binder_services/aidl/android/os/ServiceDebugInfo.aidl",
+      "current_paths": [
+        "src/backend/android17/os/protocol/binder_services/aidl/android/os/ServiceDebugInfo.aidl"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/binder_services/aidl/android/os/ServiceWithMetadata.aidl",
+      "current_paths": [
+        "src/backend/android17/os/protocol/binder_services/aidl/android/os/ServiceWithMetadata.aidl"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/binder_services/verify_sources.py",
+      "current_paths": [
+        "src/backend/android17/os/protocol/binder_services/verify_sources.py"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/build-flags-lock.json",
+      "current_paths": [
+        "src/backend/android17/os/protocol/build-flags-lock.json"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/input-sources/Input.h",
+      "current_paths": [
+        "src/backend/android17/os/protocol/input-sources/Input.h"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/input-sources/InputChannelCore.aidl.snapshot",
+      "current_paths": [
+        "src/backend/android17/os/protocol/input-sources/InputChannelCore.aidl.snapshot"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/input-sources/InputTransport.cpp",
+      "current_paths": [
+        "src/backend/android17/os/protocol/input-sources/InputTransport.cpp"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/input-sources/InputTransport.h",
+      "current_paths": [
+        "src/backend/android17/os/protocol/input-sources/InputTransport.h"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/input-sources/StructLayout_test.cpp",
+      "current_paths": [
+        "src/backend/android17/os/protocol/input-sources/StructLayout_test.cpp"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/input-sources/Transform.cpp",
+      "current_paths": [
+        "src/backend/android17/os/protocol/input-sources/Transform.cpp"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/input-sources/android_view_InputChannel.cpp",
+      "current_paths": [
+        "src/backend/android17/os/protocol/input-sources/android_view_InputChannel.cpp"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/input-sources/sources.lock.json",
+      "current_paths": [
+        "src/backend/android17/os/protocol/input-sources/sources.lock.json"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/lifecycle-sources-lock.json",
+      "current_paths": [
+        "src/backend/android17/os/protocol/lifecycle-sources-lock.json"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/lifecycle-sources/ActivityLifecycleItem.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/lifecycle-sources/ActivityLifecycleItem.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/lifecycle-sources/StartActivityItem.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/lifecycle-sources/StartActivityItem.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/lifecycle-sources/TransactionExecutor.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/lifecycle-sources/TransactionExecutor.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/lifecycle-sources/TransactionExecutorHelper.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/lifecycle-sources/TransactionExecutorHelper.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/null_calls.h",
+      "current_paths": [
+        "src/backend/android17/os/protocol/null_calls.hpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/protocol_ids.h",
+      "current_paths": [
+        "src/backend/android17/os/protocol/protocol_ids.h"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/ActivityInfo.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/ActivityInfo.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/ActivityTransactionItem.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/ActivityTransactionItem.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/ActivityWindowInfo.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/ActivityWindowInfo.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/ApplicationInfo.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/ApplicationInfo.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/BaseBundle.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/BaseBundle.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/ClientTransaction.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/ClientTransaction.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/ComponentInfo.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/ComponentInfo.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/ComponentName.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/ComponentName.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/Configuration.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/Configuration.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/DestroyActivityItem.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/DestroyActivityItem.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/IActivityClientController.aidl.snapshot",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/IActivityClientController.aidl.snapshot"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/IActivityManager.aidl.snapshot",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/IActivityManager.aidl.snapshot"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/IActivityTaskManager.aidl.snapshot",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/IActivityTaskManager.aidl.snapshot"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/IApplicationThread.aidl.snapshot",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/IApplicationThread.aidl.snapshot"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/IOnBackInvokedCallback.aidl.snapshot",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/IOnBackInvokedCallback.aidl.snapshot"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/IWindow.aidl.snapshot",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/IWindow.aidl.snapshot"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/IWindowManager.aidl.snapshot",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/IWindowManager.aidl.snapshot"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/IWindowSession.aidl.snapshot",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/IWindowSession.aidl.snapshot"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/Intent.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/Intent.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/LaunchActivityItem.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/LaunchActivityItem.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/LocaleList.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/LocaleList.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/OnBackInvokedCallbackInfo.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/OnBackInvokedCallbackInfo.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/PackageItemInfo.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/PackageItemInfo.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/Parcel.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/Parcel.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/Parcelling.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/Parcelling.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/PauseActivityItem.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/PauseActivityItem.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/ProfilerInfo.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/ProfilerInfo.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/ResumeActivityItem.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/ResumeActivityItem.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/StopActivityItem.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/StopActivityItem.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/SystemOverrideOnBackInvokedCallback.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/SystemOverrideOnBackInvokedCallback.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/TextUtils.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/TextUtils.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/TopResumedActivityChangeItem.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/TopResumedActivityChangeItem.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/Uri.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/Uri.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/WindowConfiguration.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/WindowConfiguration.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/WindowStateResizeItem.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/WindowStateResizeItem.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/WindowStateTransactionItem.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/WindowStateTransactionItem.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/cp2a.textproto",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/cp2a.textproto"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/refresh_rate_flags.aconfig",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/refresh_rate_flags.aconfig"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/toolkit_set_frame_rate_read_only_flag_values.textproto",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/toolkit_set_frame_rate_read_only_flag_values.textproto"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/trunk_staging.textproto",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/trunk_staging.textproto"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/source/view_flags.aconfig",
+      "current_paths": [
+        "src/backend/android17/os/protocol/source/view_flags.aconfig"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/window-sources-lock.json",
+      "current_paths": [
+        "src/backend/android17/os/protocol/window-sources-lock.json"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/window-sources/ClientWindowFrames.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/window-sources/ClientWindowFrames.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/window-sources/DisplayCutout.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/window-sources/DisplayCutout.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/window-sources/DisplayShape.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/window-sources/DisplayShape.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/window-sources/ImeTracker.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/window-sources/ImeTracker.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/window-sources/InsetsBoundingRect.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/window-sources/InsetsBoundingRect.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/window-sources/InsetsSource.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/window-sources/InsetsSource.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/window-sources/InsetsSourceControl.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/window-sources/InsetsSourceControl.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/window-sources/InsetsState.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/window-sources/InsetsState.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/window-sources/MergedConfiguration.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/window-sources/MergedConfiguration.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/window-sources/PrivacyIndicatorBounds.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/window-sources/PrivacyIndicatorBounds.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/window-sources/RoundedCorner.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/window-sources/RoundedCorner.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/window-sources/RoundedCorners.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/window-sources/RoundedCorners.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/window-sources/SurfaceControl.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/window-sources/SurfaceControl.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/window-sources/TextUtils.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/window-sources/TextUtils.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/window-sources/WindowManager.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/window-sources/WindowManager.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/window-sources/WindowRelayoutResult.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/window-sources/WindowRelayoutResult.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/protocol/window-sources/WindowStateInsetsControlChangeItem.java",
+      "current_paths": [
+        "src/backend/android17/os/protocol/window-sources/WindowStateInsetsControlChangeItem.java"
+      ],
+      "review_status": "provenance_reviewed_with_open_findings",
+      "review_unit": "P"
+    },
+    {
+      "historical_path": "src/platform/android17/runtime/activity_restart.cpp",
+      "current_paths": [
+        "src/backend/android17/app/runtime/activity_restart.cpp"
+      ],
+      "review_status": "reviewed_with_open_findings",
+      "review_unit": "C2"
+    },
+    {
+      "historical_path": "src/platform/android17/runtime/activity_restart.h",
+      "current_paths": [
+        "src/backend/android17/app/runtime/activity_restart.hpp"
+      ],
+      "review_status": "reviewed_with_open_findings",
+      "review_unit": "C2"
+    },
+    {
+      "historical_path": "src/platform/android17/runtime/client_transaction.cpp",
+      "current_paths": [
+        "src/backend/android17/app/runtime/client_transaction.cpp"
+      ],
+      "review_status": "reviewed_with_open_findings",
+      "review_unit": "C2"
+    },
+    {
+      "historical_path": "src/platform/android17/runtime/client_transaction.h",
+      "current_paths": [
+        "src/backend/android17/app/runtime/client_transaction.hpp"
+      ],
+      "review_status": "reviewed_with_open_findings",
+      "review_unit": "C2"
+    },
+    {
+      "historical_path": "src/platform/android17/runtime/framework_calls.cpp",
+      "current_paths": [
+        "src/backend/android17/app/runtime/framework_calls.cpp"
+      ],
+      "review_status": "reviewed_with_open_findings",
+      "review_unit": "C2"
+    },
+    {
+      "historical_path": "src/platform/android17/runtime/framework_calls.h",
+      "current_paths": [
+        "src/backend/android17/app/runtime/framework_calls.hpp"
+      ],
+      "review_status": "reviewed_with_open_findings",
+      "review_unit": "C2"
+    },
+    {
+      "historical_path": "src/platform/android17/runtime/graphics_bridge.cpp",
+      "current_paths": [
+        "src/backend/android17/graphics/runtime/graphics_bridge.cpp"
+      ],
+      "review_status": "reviewed_with_open_findings",
+      "review_unit": "C3"
+    },
+    {
+      "historical_path": "src/platform/android17/runtime/graphics_bridge.h",
+      "current_paths": [
+        "src/backend/android17/graphics/runtime/graphics_bridge.hpp"
+      ],
+      "review_status": "reviewed_with_open_findings",
+      "review_unit": "C3"
+    },
+    {
+      "historical_path": "src/platform/android17/runtime/input_channel.cpp",
+      "current_paths": [
+        "src/backend/android17/view/runtime/input_channel.cpp"
+      ],
+      "review_status": "caller_correction_in_progress",
+      "review_unit": "C1"
+    },
+    {
+      "historical_path": "src/platform/android17/runtime/input_channel.h",
+      "current_paths": [
+        "src/backend/android17/view/runtime/input_channel.hpp"
+      ],
+      "review_status": "caller_correction_in_progress",
+      "review_unit": "C1"
+    },
+    {
+      "historical_path": "src/platform/android17/runtime/log.h",
+      "current_paths": [
+        "src/backend/android17/util/log.hpp"
+      ],
+      "review_status": "reviewed_no_new_blocker",
+      "review_unit": "C4"
+    },
+    {
+      "historical_path": "src/platform/android17/runtime/main.cpp",
+      "current_paths": [
+        "src/backend/android17/app/runtime/main.cpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/runtime/parcel_reader.h",
+      "current_paths": [
+        "src/backend/android17/os/parcel/parcel_reader.hpp"
+      ],
+      "review_status": "review_pending",
+      "review_unit": "D"
+    },
+    {
+      "historical_path": "src/platform/android17/runtime/platform_binder.cpp",
+      "current_paths": [
+        "src/backend/android17/os/runtime/platform_binder.cpp"
+      ],
+      "review_status": "reviewed_with_open_findings",
+      "review_unit": "C2"
+    },
+    {
+      "historical_path": "src/platform/android17/runtime/platform_binder.h",
+      "current_paths": [
+        "src/backend/android17/os/runtime/platform_binder.hpp"
+      ],
+      "review_status": "reviewed_with_open_findings",
+      "review_unit": "C2"
+    },
+    {
+      "historical_path": "src/platform/android17/runtime/sdk_input.cpp",
+      "current_paths": [
+        "src/backend/android17/view/runtime/sdk_input.cpp"
+      ],
+      "review_status": "review_in_progress",
+      "review_unit": "B2"
+    },
+    {
+      "historical_path": "src/platform/android17/runtime/sdk_input.h",
+      "current_paths": [
+        "src/backend/android17/view/runtime/sdk_input.hpp"
+      ],
+      "review_status": "review_in_progress",
+      "review_unit": "B2"
+    },
+    {
+      "historical_path": "src/platform/android17/runtime/sdk_lifecycle.cpp",
+      "current_paths": [
+        "src/backend/android17/app/runtime/sdk_lifecycle.cpp"
+      ],
+      "review_status": "fix_submitted",
+      "review_unit": "B1"
+    },
+    {
+      "historical_path": "src/platform/android17/runtime/sdk_lifecycle.h",
+      "current_paths": [
+        "src/backend/android17/app/runtime/sdk_lifecycle.hpp"
+      ],
+      "review_status": "fix_submitted",
+      "review_unit": "B1"
+    },
+    {
+      "historical_path": "src/platform/android17/runtime/window_session.cpp",
+      "current_paths": [
+        "src/backend/android17/view/runtime/window_session.cpp"
+      ],
+      "review_status": "reviewed_with_open_findings",
+      "review_unit": "C3"
+    },
+    {
+      "historical_path": "src/platform/android17/runtime/window_session.h",
+      "current_paths": [
+        "src/backend/android17/view/runtime/window_session.hpp"
+      ],
+      "review_status": "reviewed_with_open_findings",
+      "review_unit": "C3"
+    },
+    {
+      "historical_path": "src/platform/ndk/hardware_buffer.cpp",
+      "current_paths": [
+        "src/backend/ndk/hardware/hardware_buffer.cpp"
+      ],
+      "review_status": "fix_submitted",
+      "review_unit": "A3"
+    },
+    {
+      "historical_path": "src/sdk/app/activity_session.cpp",
+      "current_paths": [
+        "src/sdk/app/activity_session.cpp"
+      ],
+      "review_status": "fix_submitted",
+      "review_unit": "B1"
+    },
+    {
+      "historical_path": "src/sdk/graphics/canvas.cpp",
+      "current_paths": [
+        "src/sdk/graphics/canvas.cpp"
+      ],
+      "review_status": "review_in_progress",
+      "review_unit": "B2"
+    }
+  ],
+  "review_units": {
+    "A0": {
+      "status": "reviewed_with_open_findings",
+      "paths_role": "Neutral legacy core and PR11 contract infrastructure",
+      "findings": [
+        "F1",
+        "F2",
+        "F3"
+      ],
+      "evidence": "Clang C++26 contract suite; boundary suite; direct source review. Missing standalone fixture include reproduced."
+    },
+    "A1": {
+      "status": "fix_submitted",
+      "pr": 28,
+      "head": "644be867f404d9518f36323cf490779b003874cf",
+      "finding": "Error::Code requirement removed; empty Extent zero initialized",
+      "validation": "16 contract checks,143 HardwareBuffer checks,18 boundary tests"
+    },
+    "A2": {
+      "status": "fix_submitted",
+      "pr": 30,
+      "head": "e5c9a34126e0b71bbe5a31860a035b05d1bd3336",
+      "finding": "SDK HardwareBuffer type reexports and description field aliases removed",
+      "validation": "16 contract checks,143 HardwareBuffer checks,18 boundary tests,provider composition,NDK30 ARM64/API36 syntax"
+    },
+    "A3": {
+      "status": "fix_submitted",
+      "pr": 31,
+      "head": "8390013d6a52f604790d25e4265bbebfcec2495c",
+      "finding": "Frontend HardwareBuffer configuration validation precedes backend calls",
+      "validation": "159 HardwareBuffer checks,16 contract checks,18 boundary tests,NDK30 ARM64/API36 syntax"
+    },
+    "B1": {
+      "status": "fix_submitted",
+      "pr": 32,
+      "head": "a74673893583eb874aecbda2d06656189511f79e",
+      "finding": "Closed ActivityState and nonthrowing callbacks/session/lifecycle adapter",
+      "validation": "51 SDK core checks,162 lifecycle checks across22 pinned paths,18 boundary tests,1 lifecycle source test,NDK ARM64 syntax"
+    },
+    "B2": {
+      "status": "review_in_progress",
+      "paths_role": "Legacy Context/Window/Canvas/capability/input API; queued coordinated frontend migration",
+      "findings": [
+        "F4",
+        "F5",
+        "F6"
+      ]
+    },
+    "C1": {
+      "status": "caller_correction_in_progress",
+      "pr": 29,
+      "head_reviewed": "5545d8b356608d52f01a60c9b73ecacf832235fd",
+      "finding": "Typed input transport, bounded staged Parcel ownership, single pending ACK",
+      "validation": "591 host socket/packet checks,63 Parcel ownership checks,18 boundary tests,NDK ARM64/API35 syntax at listed head",
+      "remaining": "Main input/back callback can throw WireError on an ordinary expected failure; caller correction required before readiness."
+    },
+    "C2": {
+      "status": "reviewed_with_open_findings",
+      "paths_role": "Binder transaction/framework calls/restart/client decoder",
+      "findings": [
+        "F7",
+        "F8"
+      ],
+      "evidence": "RAII, payload framing, entire-batch completion, cursor rollback and service map clearing inspected; coordinated expected migration remains."
+    },
+    "C3": {
+      "status": "reviewed_with_open_findings",
+      "paths_role": "Graphics and window runtime adapters",
+      "findings": [
+        "F4",
+        "F5",
+        "F6"
+      ],
+      "evidence": "Private ABI/ref-count ownership inspected; signed Rect subtraction issue identified for checked geometry correction."
+    },
+    "C4": {
+      "status": "reviewed_no_new_blocker",
+      "paths_role": "Versioned Bundle composition/codec and logging",
+      "evidence": "Bounded nested frames,budgets,duplicate keys,cursor rollback,typed error variants and explicit unsupported tags inspected."
+    },
+    "D": {
+      "status": "review_pending",
+      "paths_role": "Bootstrap,DEX/native compilers,handoff,Parcel readers/programs,protocol helpers and final runtime compiler integration",
+      "remaining": "Compiler stack must first be captured; current common/version-specific compiler refactors are tracked separately. No completion claim."
+    },
+    "P": {
+      "status": "provenance_reviewed_with_open_findings",
+      "paths_role": "Pinned protocol/reference snapshots,locks,generation and source-verification support",
+      "findings": [
+        "F9",
+        "F10"
+      ],
+      "evidence": "8 interface locks verified;7 service AIDL hashes;6 protocol tests;bind,lifecycle,window source tests;7 input snapshot SHA256/size checks;2 build flag SHA256/git blob checks. This verifies pinned bytes and generation, not OEM runtime compatibility."
+    }
+  },
+  "open_findings": {
+    "F1": "Legacy core::ErrorCode remains a raw public enum. Keep identity during lifecycle migration; replace it atomically with its callers, without mirrored code vocabularies.",
+    "F2": "tests/backends/contracts/selected.hpp omits core/semantic.hpp and fails when included independently; add the direct include.",
+    "F3": "Capabilities::Capability and HardwareBufferUsage::Flag plus concrete component/namespace aliases retain some canonical-scope debt. Context/Window contract shape was kept stable for the coordinated migration; not certified compliant.",
+    "F4": "Custom SDK Canvas remains until the queued removal PR; graphics frame-size policy and callback dispatch remain in native adapters.",
+    "F5": "WindowSession subtracts signed32 Rect edges before validation; widen to int64 and validate conversion before extent/relayout/draw/logging. Coordinated correction pending after generated Rect integration.",
+    "F6": "HardwareBuffer still exposes native AHardwareBuffer_Desc/raw uint64 usage overloads to GraphicsBridge. Closed native categorical values and public configuration ownership need a coordinated follow-up; typed frontend improvements do not certify these native APIs.",
+    "F7": "BinderCall/framework/restart/client/ParcelReader graph still throws/catches WireError for ordinary failures. Convert fallible factories and the complete caller graph to typed expected results; blanket noexcept would turn valid failures into process termination.",
+    "F8": "PlatformBinder writeString narrows a size to int32 without a local range guard; current callers are short literals/names. Diagnostic pointer/name assumptions remain in bool/string service APIs.",
+    "F9": "Seven input source snapshots and two build-flag snapshots match their locks, but no dedicated current host integrity regression references those manifests. Add source-provenance checks alongside existing bind/lifecycle/window checks.",
+    "F10": "build-flags-lock.json observed_flag_evidence uses the old four-parent relative path after moving protocol one level deeper; target path is broken although evidence/release-restart-flags.txt exists."
+  },
+  "limits": [
+    "No new device execution or emulator tests were run.",
+    "Pinned upstream source snapshots retain upstream conventions; provenance review does not convert them into project C++26 code.",
+    "Only PR11-introduced build/test/documentation responsibilities are audited in those files; later unrelated compiler additions have their own review units.",
+    "User explicitly authorized this historical audit despite older broad-audit deferral text."
+  ]
+}
