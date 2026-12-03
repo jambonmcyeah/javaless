@@ -83,24 +83,24 @@ void expect_error(const ParcelResult<T>& result, ParcelErrorCode code,
     if (position) check(result.error().position == *position, "failure retains the correct cursor");
 }
 
-[[nodiscard]] Parcel create_parcel() noexcept { return require_value(Parcel::create()); }
+[[nodiscard]] jl::owned<Parcel> create_parcel() noexcept { return require_value(Parcel::create()); }
 
-[[nodiscard]] Parcel from_fixture(const android::Parcel& fixture) noexcept {
+[[nodiscard]] jl::owned<Parcel> from_fixture(const android::Parcel& fixture) noexcept {
     return require_value(Parcel::from_bytes({fixture.data(), fixture.dataSize()}));
 }
 
-[[nodiscard]] std::vector<std::uint8_t> marshal(const Parcel& owner) noexcept {
-    const auto size = AParcel_getDataSize(owner.native_handle());
+[[nodiscard]] std::vector<std::uint8_t> marshal(Parcel view) noexcept {
+    const auto size = AParcel_getDataSize(view.native_handle());
     require(size >= 0, "nonnegative native size");
     std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
     if (!bytes.empty()) {
-        require_status(AParcel_marshal(owner.native_handle(), bytes.data(), 0, bytes.size()));
+        require_status(AParcel_marshal(view.native_handle(), bytes.data(), 0, bytes.size()));
     }
     return bytes;
 }
 
-void copy_into(const Parcel& owner, android::Parcel& oracle) noexcept {
-    const auto bytes = marshal(owner);
+void copy_into(Parcel view, android::Parcel& oracle) noexcept {
+    const auto bytes = marshal(view);
     if (!bytes.empty()) require_status(oracle.setData(bytes.data(), bytes.size()));
     oracle.setDataPosition(0);
 }
@@ -111,15 +111,16 @@ void test_ownership_and_borrowing() noexcept {
     static_assert(!std::is_convertible_v<ParcelErrorCode, int>);
     static_assert(std::is_trivially_copyable_v<ParcelErrorCode>);
     static_assert(ParcelErrorCode::null_parcel() != ParcelErrorCode::native_failure());
+    static_assert(jl::Reference<Parcel>);
     static_assert(sizeof(Parcel) == sizeof(AParcel*));
-    static_assert(!std::is_copy_constructible_v<Parcel>);
-    static_assert(std::is_nothrow_move_constructible_v<Parcel>);
-    static_assert(std::is_nothrow_move_assignable_v<Parcel>);
-    static_assert(std::is_nothrow_destructible_v<Parcel>);
-    static_assert(jl::ResourceReferenceOwner<Parcel>);
-    static_assert(sizeof(jl::ref<Parcel>) == sizeof(AParcel*));
-    static_assert(!std::is_constructible_v<jl::ref<Parcel>, Parcel&&>);
-    static_assert(!std::is_copy_constructible_v<Parcel>);
+    static_assert(sizeof(jl::owned<Parcel>) == sizeof(AParcel*));
+    static_assert(std::is_trivially_copyable_v<Parcel>);
+    static_assert(std::is_trivially_destructible_v<Parcel>);
+    static_assert(!std::is_copy_constructible_v<jl::owned<Parcel>>);
+    static_assert(!std::is_copy_assignable_v<jl::owned<Parcel>>);
+    static_assert(std::is_nothrow_move_constructible_v<jl::owned<Parcel>>);
+    static_assert(std::is_nothrow_move_assignable_v<jl::owned<Parcel>>);
+    static_assert(!std::is_convertible_v<jl::owned<Parcel>, Parcel>);
     static_assert(std::is_trivially_copyable_v<ParcelReader>);
     static_assert(std::is_trivially_copyable_v<ParcelWriter>);
     static_assert(noexcept(Parcel::create()));
@@ -136,53 +137,57 @@ void test_ownership_and_borrowing() noexcept {
     const auto before = live_parcels();
     {
         Parcel empty;
-        check(empty.native_handle() == nullptr && empty.release() == nullptr,
-              "default owner holds no NDK resource");
+        empty.release();
+        check(empty.native_handle() == nullptr, "releasing a default-empty view is safe");
         auto first = create_parcel();
-        AParcel* const address = first.native_handle();
+        AParcel* const address = first->native_handle();
         check(address != nullptr && live_parcels() == before + 1,
               "factory owns exactly one genuine host Parcel");
-        ParcelWriter writer(address);
+        ParcelWriter writer(first);
         require_ok(writer.write_i32(-23));
         require_ok(writer.set_position(0));
-        ParcelReader reader(address);
+        ParcelReader reader(first);
         check(reader.native_handle() == address && writer.native_handle() == address,
               "reader and writer borrow the original object");
         check(live_parcels() == before + 1, "borrowed views do not acquire another owner");
 
-        Parcel moved(std::move(first));
-        check(first.native_handle() == nullptr && moved.native_handle() == address,
+        auto moved = std::move(first);
+        check(first->native_handle() == nullptr && moved->native_handle() == address,
               "move construction transfers the sole owner");
         check(require_value(reader.read_i32()) == -23,
               "a borrow remains valid when its still-live owner moves");
         auto replacement = create_parcel();
         check(live_parcels() == before + 2, "second factory has a distinct owner");
         replacement = std::move(moved);
-        check(moved.native_handle() == nullptr && replacement.native_handle() == address &&
+        check(moved->native_handle() == nullptr && replacement->native_handle() == address &&
                   live_parcels() == before + 1,
               "move assignment releases the replaced resource exactly once");
-        AParcel* const released = replacement.release();
-        check(released == address && replacement.native_handle() == nullptr &&
+        Parcel detached = replacement.detach();
+        check(detached.native_handle() == address && replacement->native_handle() == nullptr &&
                   live_parcels() == before + 1,
-              "release transfers deletion responsibility without deleting the object");
-        AParcel_delete(released);
+              "detach transfers deletion responsibility without deleting the object");
+        detached.release();
+        check(detached.native_handle() == nullptr && live_parcels() == before,
+              "release deletes the transferred resource and invalidates its view");
+        detached.release();
+        check(live_parcels() == before, "repeated cleanup of an empty view is safe");
     }
     check(live_parcels() == before, "owners leave no host Parcel alive after destruction");
 
     {
         auto owner = create_parcel();
         {
-            jl::ref borrow(owner);
-            const jl::ref<const Parcel> constant_borrow(borrow);
-            auto copied_borrow = borrow;
-            check(borrow->native_handle() == owner.native_handle() &&
-                  copied_borrow->native_handle() == owner.native_handle() &&
-                  constant_borrow->native_handle() == owner.native_handle(),
-                  "resource references copy only the native Parcel identity");
+            Parcel borrowed = owner;
+            const Parcel constant_borrow = borrowed;
+            auto copied_borrow = borrowed;
+            check(borrowed.native_handle() == owner->native_handle() &&
+                  copied_borrow.native_handle() == owner->native_handle() &&
+                  constant_borrow.native_handle() == owner->native_handle(),
+                  "ordinary view copies preserve only the native Parcel identity");
             ParcelReader reader(constant_borrow);
-            ParcelWriter writer(borrow);
+            ParcelWriter writer(borrowed);
             check(reader.size() == 0 && writer.size() == 0, "empty views expose actual zero size");
-            check(live_parcels() == before + 1, "copying resource references does not allocate a Parcel");
+            check(live_parcels() == before + 1, "copying views does not allocate a Parcel");
         }
         check(live_parcels() == before + 1, "destroying borrowed views does not delete their owner");
     }
@@ -211,7 +216,7 @@ void test_null_and_import() noexcept {
     expect_error(writer.set_position(0), ParcelErrorCode::null_parcel());
 
     auto empty = require_value(Parcel::from_bytes({}));
-    ParcelReader empty_reader(empty.native_handle());
+    ParcelReader empty_reader(empty->native_handle());
     check(empty_reader.position() == 0 && empty_reader.size() == 0,
           "empty import owns a valid empty Parcel and resets its cursor");
     expect_error(empty_reader.read_i32(), ParcelErrorCode::out_of_bounds(), 0);
@@ -227,7 +232,7 @@ void test_null_and_import() noexcept {
     auto copied = require_value(Parcel::from_bytes(bytes));
     std::fill(bytes.begin(), bytes.end(), std::uint8_t{0});
     bytes.clear();
-    ParcelReader copied_reader(copied.native_handle());
+    ParcelReader copied_reader(copied->native_handle());
     check(copied_reader.position() == 0 && require_value(copied_reader.read_i32()) == -12345,
           "import copies its input and resets the native unmarshal cursor");
 }
@@ -249,7 +254,7 @@ void test_scalar_reads_and_writes() noexcept {
     for (auto value : doubles) require_status(fixture.writeDouble(value));
     for (auto value : {-7, 0, 2}) require_status(fixture.writeInt32(value));
     auto imported = from_fixture(fixture);
-    ParcelReader reader(imported.native_handle());
+    ParcelReader reader(imported->native_handle());
     for (auto value : values32) check(require_value(reader.read_i32()) == value, "AOSP int32 writer feeds shared reader");
     for (auto value : values64) check(require_value(reader.read_i64()) == value, "AOSP int64 writer feeds shared reader");
     for (auto value : floats) {
@@ -266,7 +271,7 @@ void test_scalar_reads_and_writes() noexcept {
     check(reader.position() == reader.size(), "scalar reads consume exactly the genuine wire size");
 
     auto output = create_parcel();
-    ParcelWriter writer(output.native_handle());
+    ParcelWriter writer(output->native_handle());
     for (auto value : values32) require_ok(writer.write_i32(value));
     for (auto value : values64) require_ok(writer.write_i64(value));
     for (auto value : floats) require_ok(writer.write_float(value));
@@ -310,7 +315,7 @@ void test_cursor_and_truncation() noexcept {
     require_status(fixture.writeInt64(std::numeric_limits<std::int64_t>::min() + 23));
     require_status(fixture.writeInt64(std::numeric_limits<std::int64_t>::max() - 71));
     auto owner = from_fixture(fixture);
-    ParcelReader reader(owner.native_handle());
+    ParcelReader reader(owner->native_handle());
     require_ok(reader.set_position(1));
     fixture.setDataPosition(1);
     std::int32_t oracle32 = 0;
@@ -345,28 +350,28 @@ void test_cursor_and_truncation() noexcept {
     require_ok(reader.skip_bytes(0));
     check(reader.position() == reader.size(), "skip to exact end and zero skip are valid");
 
-    ParcelWriter writer(owner.native_handle());
+    ParcelWriter writer(owner->native_handle());
     require_ok(writer.set_position(0));
     check(!writer.set_position(-1) && writer.position() == 0, "negative writer seek is bounded");
     expect_error(writer.set_position(writer.size() + 1), ParcelErrorCode::out_of_bounds(), 0);
     require_ok(writer.write_i64(456));
-    ParcelReader overwritten(owner.native_handle());
+    ParcelReader overwritten(owner->native_handle());
     require_ok(overwritten.set_position(0));
     check(require_value(overwritten.read_i64()) == 456, "same-sequence bounded overwrite uses the NDK writer");
 }
 
 void test_size_changes() noexcept {
     auto owner = create_parcel();
-    ParcelWriter writer(owner.native_handle());
+    ParcelWriter writer(owner->native_handle());
     require_ok(writer.write_i32(11));
     require_ok(writer.set_position(0));
-    ParcelReader before_growth(owner.native_handle());
+    ParcelReader before_growth(owner->native_handle());
     require_ok(writer.set_position(writer.size()));
     require_ok(writer.write_i32(22));
     expect_error(before_growth.read_i32(), ParcelErrorCode::data_changed());
     expect_error(before_growth.set_position(0), ParcelErrorCode::data_changed());
     check(before_growth.size() == 4, "a borrowed reader never silently extends its original limit");
-    ParcelReader after_growth(owner.native_handle());
+    ParcelReader after_growth(owner->native_handle());
     require_ok(after_growth.set_position(0));
     check(after_growth.size() == 8 && require_value(after_growth.read_i32()) == 11 &&
               require_value(after_growth.read_i32()) == 22,
@@ -381,7 +386,7 @@ void test_nullable_and_unicode_strings() noexcept {
         Example{std::string_view("a\0b", 3), std::u16string_view(u"a\0b", 3)},
     };
     auto owner = create_parcel();
-    ParcelWriter writer(owner.native_handle());
+    ParcelWriter writer(owner->native_handle());
     require_ok(writer.write_string(std::nullopt, 0));
     for (const auto& example : examples) require_ok(writer.write_string(example.utf8));
     android::Parcel oracle;
@@ -400,7 +405,7 @@ void test_nullable_and_unicode_strings() noexcept {
     require_status(fixture.writeInt32(-1));
     for (const auto& example : examples) require_status(fixture.writeString16(example.utf16.data(), example.utf16.size()));
     auto imported = from_fixture(fixture);
-    ParcelReader reader(imported.native_handle());
+    ParcelReader reader(imported->native_handle());
     check(!require_value(reader.read_string(0)), "genuine null String16 reads as null optional with zero budget");
     for (const auto& example : examples) {
         auto value = require_value(reader.read_string(example.utf8.size()));
@@ -411,7 +416,7 @@ void test_nullable_and_unicode_strings() noexcept {
 
 void test_string_failures_and_budgets() noexcept {
     auto owner = create_parcel();
-    ParcelWriter writer(owner.native_handle());
+    ParcelWriter writer(owner->native_handle());
     expect_error(writer.write_string("abcd", 3), ParcelErrorCode::allocation_limit(), 0);
     check(writer.position() == 0 && writer.size() == 0, "writer budget rejection emits no prefix");
     const std::array<char, 1> invalid_utf8{static_cast<char>(0xFF)};
@@ -424,14 +429,14 @@ void test_string_failures_and_budgets() noexcept {
     android::Parcel malformed_length;
     require_status(malformed_length.writeInt32(-2));
     auto negative = from_fixture(malformed_length);
-    ParcelReader negative_reader(negative.native_handle());
+    ParcelReader negative_reader(negative->native_handle());
     expect_error(negative_reader.read_string(), ParcelErrorCode::invalid_data(), 0);
     check(negative_reader.position() == 0, "invalid negative prefix is rejected before consuming data");
 
     android::Parcel truncated;
     require_status(truncated.writeString16(u"abc", 3));
     auto missing_tail = require_value(Parcel::from_bytes({truncated.data(), 8}));
-    ParcelReader truncated_reader(missing_tail.native_handle());
+    ParcelReader truncated_reader(missing_tail->native_handle());
     expect_error(truncated_reader.read_string(), ParcelErrorCode::out_of_bounds(), 0);
     check(truncated_reader.position() == 0, "truncated UTF-16 is rejected before NDK can report it as null");
 
@@ -440,7 +445,7 @@ void test_string_failures_and_budgets() noexcept {
     unterminated.setDataPosition(0);
     require_status(unterminated.writeInt32(1));
     auto bad_terminator = from_fixture(unterminated);
-    ParcelReader bad_reader(bad_terminator.native_handle());
+    ParcelReader bad_reader(bad_terminator->native_handle());
     const auto malformed = bad_reader.read_string();
     expect_error(malformed, ParcelErrorCode::invalid_data());
     check(bad_reader.position() == 8, "native malformed-string failure preserves the actual consumed cursor");
@@ -452,7 +457,7 @@ void test_string_failures_and_budgets() noexcept {
     std::vector<std::uint8_t> odd_bytes(aligned.dataSize() + 4);
     std::copy_n(aligned.data(), aligned.dataSize(), odd_bytes.begin() + 1);
     auto misaligned = require_value(Parcel::from_bytes(odd_bytes));
-    ParcelReader odd_reader(misaligned.native_handle());
+    ParcelReader odd_reader(misaligned->native_handle());
     require_ok(odd_reader.set_position(1));
     expect_error(odd_reader.read_string(), ParcelErrorCode::invalid_data(), 1);
     check(odd_reader.position() == 1, "odd string cursor is rejected before char16_t access");
@@ -460,7 +465,7 @@ void test_string_failures_and_budgets() noexcept {
     android::Parcel expanding;
     require_status(expanding.writeString16(u"\u00E9\u00E9", 2));
     auto unicode = from_fixture(expanding);
-    ParcelReader budget_reader(unicode.native_handle());
+    ParcelReader budget_reader(unicode->native_handle());
     expect_error(budget_reader.read_string(3), ParcelErrorCode::allocation_limit());
     check(budget_reader.position() == budget_reader.size(),
           "UTF-8 allocator rejection preserves the native read's resulting cursor");
@@ -471,7 +476,7 @@ void test_string_failures_and_budgets() noexcept {
 
 void test_shim_matches_ndk_edges() noexcept {
     auto owner = create_parcel();
-    AParcel* const native = owner.native_handle();
+    AParcel* const native = owner->native_handle();
     std::int32_t value = 88;
     check(AParcel_readInt32(native, &value) == STATUS_NOT_ENOUGH_DATA,
           "host scalar shim preserves genuine empty native read status");

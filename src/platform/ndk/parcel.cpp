@@ -50,34 +50,16 @@ bool allocate_string(void* context, std::int32_t length, char** buffer) noexcept
 
 } // namespace
 
-Parcel::~Parcel() noexcept {
-    AParcel_delete(parcel_);
-}
-
-Parcel::Parcel(Parcel&& other) noexcept : parcel_(other.release()) {}
-
-Parcel& Parcel::operator=(Parcel&& other) noexcept {
-    if (this != &other) {
-        AParcel_delete(parcel_);
-        parcel_ = other.release();
-    }
-    return *this;
-}
-
-AParcel* Parcel::release() noexcept {
-    return std::exchange(parcel_, nullptr);
-}
-
-ParcelResult<Parcel> Parcel::create() noexcept {
+ParcelResult<owned<Parcel>> Parcel::create() noexcept {
     auto* parcel = AParcel_create();
     if (parcel == nullptr) {
         return error(ParcelErrorCode::native_failure(), STATUS_NO_MEMORY, -1,
                      "AParcel_create returned null");
     }
-    return Parcel{parcel};
+    return owned<Parcel>::adopt(Parcel{parcel});
 }
 
-ParcelResult<Parcel> Parcel::from_bytes(std::span<const std::uint8_t> bytes) noexcept {
+ParcelResult<owned<Parcel>> Parcel::from_bytes(std::span<const std::uint8_t> bytes) noexcept {
     if (bytes.size() > static_cast<std::size_t>(max_position)) {
         return error(ParcelErrorCode::invalid_argument(), STATUS_BAD_VALUE, 0,
                      "Parcel byte buffer exceeds the NDK position range");
@@ -90,7 +72,7 @@ ParcelResult<Parcel> Parcel::from_bytes(std::span<const std::uint8_t> bytes) noe
     if (!parcel || bytes.empty()) {
         return parcel;
     }
-    auto* native = parcel->native_handle();
+    auto* native = (*parcel)->native_handle();
     const auto status = AParcel_unmarshal(native, bytes.data(), bytes.size());
     if (status != STATUS_OK) {
         return error(ParcelErrorCode::native_failure(), status, AParcel_getDataPosition(native),

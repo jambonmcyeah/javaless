@@ -1,18 +1,18 @@
 # Parcel frontend and backend contract
 
-`jl::os::Parcel<T>` is the SDK's public Parcel owner. `T` is the same statically
+`jl::os::Parcel<T>` is the SDK's public non-owning Parcel view. `T` is the same statically
 selected provider composition used throughout the SDK, with
 `jl::DefaultBackend` supplying the default. The frontend contains its selected
-`T::Parcel` by value and exposes neither an `AParcel*` nor a backend owner.
+`T::Parcel` by value and exposes neither an `AParcel*` nor a backend view.
 
 The component contracts live in `include/javaless/backend/parcel.hpp`:
 
 | Contract | Responsibility |
 | --- | --- |
-| `jl::backend::Parcel<Owner>` | Move-only ownership, fallible construction, and the backend error domain |
-| `jl::backend::ParcelReader<Reader, Owner>` | Bounded cursor operations and typed scalar/string reads |
-| `jl::backend::ParcelWriter<Writer, Owner>` | Bounded cursor operations and typed scalar/string writes |
-| `jl::backend::ParcelProvider<T>` | The owner's `Reader` and `Writer` associated types satisfy the corresponding contracts |
+| `jl::backend::Parcel<View>` | Reference semantics, explicit owning factory results, and the backend error domain |
+| `jl::backend::ParcelReader<Reader, View>` | Bounded cursor operations and typed scalar/string reads |
+| `jl::backend::ParcelWriter<Writer, View>` | Bounded cursor operations and typed scalar/string writes |
+| `jl::backend::ParcelProvider<T>` | The view's `Reader` and `Writer` associated types satisfy the corresponding contracts |
 
 All required operations are `noexcept` and return the specified
 `std::expected` result where failure is recoverable. An implementation with a
@@ -61,32 +61,41 @@ std::expected<std::int32_t, Error> round_trip() noexcept {
     auto parcel = Parcel::obtain();
     if (!parcel) return std::unexpected(parcel.error());
 
-    jl::ref borrowed{*parcel};
-    if (auto result = borrowed->write_int(42); !result)
+    Parcel borrowed = parcel->get();
+    if (auto result = borrowed.write_int(42); !result)
         return std::unexpected(result.error());
-    if (auto result = borrowed->set_data_position(0); !result)
+    if (auto result = borrowed.set_data_position(0); !result)
         return std::unexpected(result.error());
-    return borrowed->read_int();
+    return borrowed.read_int();
 }
 ```
 
-The public operations follow Java Parcel's ownership and shared mutable cursor
-model, using C++ names and typed failures. This initial API covers cursor
+The public operations follow Java Parcel's shared mutable cursor model, using
+C++ names, explicit ownership, and typed failures. This initial API covers cursor
 position, object-free byte import, integer/boolean/floating-point values, and
 nullable UTF-8 strings. The NDK implementation performs Android's wire encoding
 and string conversion. It does not provide Binder-object or file-descriptor
 serialization through the byte-import interface.
 
-`ref<Parcel<T>>` borrows the owner. Copying a borrow does not create another
-native parcel or retain ownership. The owner must outlive all operations through
-the borrow. A const ownership view may change the underlying parcel's data and
-cursor; callers must serialize access.
+`Parcel<T>` is a trivially copyable view. Copying or destroying it does not
+create or destroy a native parcel. `obtain()` and `from_bytes()` return
+`std::expected<jl::owned<Parcel<T>>, ParcelError<T>>`; the owner must remain
+alive for all operations through its views. An lvalue owner converts to the view
+by value, or supplies it through `get()`. Const views can change the referenced
+parcel's data and cursor; callers must serialize access.
 
-The NDK owner marks its native pointer with `using is_resource_type =
-std::true_type`. The frontend needs no borrowing constructor or marker:
-`ref` infers its representation through the private backend member. A resource
-backend uses a non-owning facade; an ordinary backend uses an actual reference.
-Both resource wrappers default-construct empty without acquiring a parcel.
+Both the frontend and NDK view satisfy `jl::Reference`, default-construct empty,
+and provide empty-safe `void release() noexcept`. Only an owner or the holder
+of a detached ownership obligation may call `release()`. To transfer ownership,
+use `owned<T>::detach()` and explicitly adopt its returned view. Calling
+`release()` on an ordinary borrowed copy would invalidate the still-live owner's
+resource and violates the contract.
+
+The frontend contains its backend view directly. A successful frontend factory
+detaches the new backend owner and adopts the resulting frontend view. This
+transfer needs no extra native allocation, retain, or cleanup. Parcel owners
+remain move-only because the view has no infallible owning-copy hooks. There are
+no markers, reflection helpers, or borrowing constructors.
 
 ## Cursor and error semantics
 

@@ -1,7 +1,7 @@
 #pragma once
 
 #include <javaless/backend/parcel.hpp>
-#include <javaless/core/ref.hpp>
+#include <javaless/core/owned.hpp>
 
 #include <android/binder_parcel.h>
 
@@ -13,6 +13,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 
 namespace jl::backend::ndk {
 
@@ -27,43 +28,33 @@ using ParcelResult = std::expected<T, ParcelError>;
 
 inline constexpr std::size_t default_max_parcel_string_bytes = 1024 * 1024;
 
-// Owns exactly one public NDK AParcel. Unexpected dependency/allocation
-// exceptions terminate at the noexcept boundary; reported failures stay typed.
+// A non-owning view of one public NDK AParcel. Factories return an explicit
+// owner; copying the view preserves identity without retaining or deleting it.
 class [[clang::trivial_abi]] Parcel final {
 public:
     using Domain = ParcelDomain;
     using Reader = ParcelReader;
     using Writer = ParcelWriter;
-    using is_resource_type = std::true_type;
-    Parcel() noexcept = default;
-    ~Parcel() noexcept;
-    Parcel(const Parcel&) noexcept = delete;
-    Parcel& operator=(const Parcel&) noexcept = delete;
-    Parcel(Parcel&& other) noexcept;
-    Parcel& operator=(Parcel&& other) noexcept;
+    constexpr Parcel() noexcept = default;
 
-    [[nodiscard]] static ParcelResult<Parcel> create() noexcept;
+    [[nodiscard]] static ParcelResult<owned<Parcel>> create() noexcept;
     // Object-free, in-memory Parcel bytes only. Rejects unaligned lengths:
     // AParcel_unmarshal would otherwise silently append alignment padding.
-    [[nodiscard]] static ParcelResult<Parcel> from_bytes(std::span<const std::uint8_t> bytes) noexcept;
+    [[nodiscard]] static ParcelResult<owned<Parcel>> from_bytes(std::span<const std::uint8_t> bytes) noexcept;
     [[nodiscard]] [[clang::always_inline]] inline AParcel* native_handle() const noexcept { return parcel_; }
-    [[nodiscard]] AParcel* release() noexcept;
+    [[clang::always_inline]] void release() noexcept {
+        if (auto* previous = std::exchange(parcel_, nullptr)) AParcel_delete(previous);
+    }
 
 private:
     explicit Parcel(AParcel* parcel) noexcept : parcel_(parcel) {}
     AParcel* parcel_ = nullptr;
 };
 
+static_assert(Reference<Parcel>);
 static_assert(sizeof(Parcel) == sizeof(AParcel*));
-
-} // namespace jl::backend::ndk
-
-namespace jl {
-static_assert(ResourceReferenceOwner<backend::ndk::Parcel>);
-static_assert(sizeof(ref<backend::ndk::Parcel>) == sizeof(AParcel*));
-} // namespace jl
-
-namespace jl::backend::ndk {
+static_assert(sizeof(owned<Parcel>) == sizeof(AParcel*));
+static_assert(!std::is_copy_constructible_v<owned<Parcel>>);
 
 // Borrows the parcel and its mutable cursor. Lifetime and exclusive cursor/data
 // access belong to the caller. The initial read limit never grows; changing the
@@ -72,7 +63,7 @@ class ParcelReader final {
 public:
     using Domain = ParcelDomain;
     explicit ParcelReader(const AParcel* parcel) noexcept;
-    explicit ParcelReader(ref<const Parcel> parcel) noexcept : ParcelReader(parcel->native_handle()) {}
+    explicit ParcelReader(Parcel parcel) noexcept : ParcelReader(parcel.native_handle()) {}
     [[nodiscard]] [[clang::always_inline]] inline const AParcel* native_handle() const noexcept { return parcel_; }
     [[nodiscard]] std::int32_t position() const noexcept;
     [[nodiscard]] [[clang::always_inline]] inline std::int32_t size() const noexcept { return limit_; }
@@ -106,7 +97,7 @@ class ParcelWriter final {
 public:
     using Domain = ParcelDomain;
     explicit ParcelWriter(AParcel* parcel) noexcept : parcel_(parcel) {}
-    explicit ParcelWriter(ref<const Parcel> parcel) noexcept : ParcelWriter(parcel->native_handle()) {}
+    explicit ParcelWriter(Parcel parcel) noexcept : ParcelWriter(parcel.native_handle()) {}
     [[nodiscard]] [[clang::always_inline]] inline AParcel* native_handle() const noexcept { return parcel_; }
     [[nodiscard]] std::int32_t position() const noexcept;
     [[nodiscard]] std::int32_t size() const noexcept;

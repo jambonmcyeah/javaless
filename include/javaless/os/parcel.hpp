@@ -12,35 +12,33 @@ template<backend::Backend T = DefaultBackend>
     requires backend::ParcelProvider<T>
 using ParcelError = semantic::ParcelError<semantic::FrontendDomain<T>>;
 
-// The public owner follows Java Parcel's shared mutable cursor. Each operation
+// The public view follows Java Parcel's shared mutable cursor. Each operation
 // obtains a fresh bounded backend view, so writes between reads are permitted.
-// Const ownership does not freeze the parcel's data; callers serialize access.
+// Copying the view preserves identity only; callers serialize access and keep
+// the parcel's owner alive for every operation.
 template<backend::Backend T = DefaultBackend>
     requires backend::ParcelProvider<T>
 class [[clang::trivial_abi]] Parcel final {
-    using Owner = typename T::Parcel;
-    using Reader = typename Owner::Reader;
-    using Writer = typename Owner::Writer;
+    using Implementation = typename T::Parcel;
+    using Reader = typename Implementation::Reader;
+    using Writer = typename Implementation::Writer;
     using Domain = semantic::FrontendDomain<T>;
     template<class V> using Result = std::expected<V, ParcelError<T>>;
 
 public:
-    Parcel() noexcept = default;
-    ~Parcel() noexcept = default;
-    Parcel(const Parcel&) noexcept = delete;
-    Parcel& operator=(const Parcel&) noexcept = delete;
-    Parcel(Parcel&&) noexcept = default;
-    Parcel& operator=(Parcel&&) noexcept = default;
-    [[nodiscard]] static Result<Parcel> obtain() noexcept {
-        auto owner = Owner::create();
+    constexpr Parcel() noexcept = default;
+    [[nodiscard]] static Result<owned<Parcel>> obtain() noexcept {
+        auto owner = Implementation::create();
         if (!owner) return std::unexpected(semantic::map_parcel_error<Domain>(owner.error()));
-        return Parcel{std::move(*owner)};
+        return owned<Parcel>::adopt(Parcel{owner->detach()});
     }
-    [[nodiscard]] static Result<Parcel> from_bytes(std::span<const std::uint8_t> bytes) noexcept {
-        auto owner = Owner::from_bytes(bytes);
+    [[nodiscard]] static Result<owned<Parcel>> from_bytes(std::span<const std::uint8_t> bytes) noexcept {
+        auto owner = Implementation::from_bytes(bytes);
         if (!owner) return std::unexpected(semantic::map_parcel_error<Domain>(owner.error()));
-        return Parcel{std::move(*owner)};
+        return owned<Parcel>::adopt(Parcel{owner->detach()});
     }
+
+    [[clang::always_inline]] void release() noexcept { view_.release(); }
 
     [[nodiscard]] [[clang::always_inline]] inline std::int32_t data_position() const noexcept { return reader().position(); }
     [[nodiscard]] [[clang::always_inline]] inline std::int32_t data_size() const noexcept { return reader().size(); }
@@ -90,10 +88,10 @@ public:
     }
 
 private:
-    explicit Parcel(Owner owner) noexcept : owner_(std::move(owner)) {}
-    [[nodiscard]] [[clang::always_inline]] inline Reader reader() const noexcept { return Reader{ref<const Owner>{owner_}}; }
-    [[nodiscard]] [[clang::always_inline]] inline Writer writer() const noexcept { return Writer{ref<const Owner>{owner_}}; }
-    Owner owner_;
+    explicit Parcel(Implementation view) noexcept : view_(view) {}
+    [[nodiscard]] [[clang::always_inline]] inline Reader reader() const noexcept { return Reader{view_}; }
+    [[nodiscard]] [[clang::always_inline]] inline Writer writer() const noexcept { return Writer{view_}; }
+    Implementation view_;
 };
 
 } // namespace jl::os
