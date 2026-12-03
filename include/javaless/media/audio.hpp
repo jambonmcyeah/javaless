@@ -1,6 +1,6 @@
 #pragma once
 
-#include <javaless/backend/media/audio.hpp>
+#include <javaless/backend/audio/contracts.hpp>
 #include <javaless/backend/selected.hpp>
 
 #include <chrono>
