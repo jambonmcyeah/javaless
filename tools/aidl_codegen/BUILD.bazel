@@ -1,5 +1,6 @@
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_python//python:defs.bzl", "py_binary", "py_library")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -30,4 +31,15 @@ cc_binary(
     linkstatic = True,
     target_compatible_with = ["@platforms//os:linux"],
     deps = [":emitter", "//tools/aidl_frontend:frontend"],
+)
+
+py_library(
+    name = "projection_validation",
+    srcs = ["generate_projection.py"],
+)
+
+py_binary(
+    name = "generate_projection",
+    srcs = ["generate_projection.py"],
+    main = "generate_projection.py",
 )
