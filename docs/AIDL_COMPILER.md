@@ -326,6 +326,6 @@ adapters is included in the APK.
 
 Run the full CI target set for a release candidate, including the native
 compiler, loader, corpus and aggregate host tests. Android CI builds both
-supported ABIs, audits the replacement binary and exercises the ARM64 APK in an
-ARM64 Android guest as described in [EMULATOR_TESTING.md](EMULATOR_TESTING.md).
+supported ABIs and audits the replacement binary. Emulator runtime checks are
+separate local runs, described in [EMULATOR_TESTING.md](EMULATOR_TESTING.md).
 Keep exact revision, APK checksum and runtime evidence with the reported result.

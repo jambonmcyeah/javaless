@@ -244,9 +244,9 @@ certificate requires a deliberate uninstall first. APK bytes are not promised
 to be identical between runs.
 
 Both APKs include project and dependency notices under `assets/licenses/`.
-The workflow checks host behavior and APK contents. It does not prove launch,
-drawing, touch, or Back against a physical phone. Use `tools/run_device.py` on
-an actual API 37 device or native-architecture emulator for those checks.
+The workflow checks host behavior and APK contents; it does not install or run
+an emulator. Launch, drawing, touch, and Back are checked separately with
+`tools/run_device.py` on an actual API 37 device or native-architecture emulator.
 
 The authorized Nothing and Pixel framework JARs are committed under
 [`tests/frameworks`](../tests/frameworks/README.md). The host test target verifies
