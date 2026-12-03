@@ -82,8 +82,9 @@ def main() -> int:
             "tests/sdk_core_test.cpp", "-o", sdk_test)
         run(sdk_test)
         buffer_test = output / "hardware_buffer_test"
-        run(*language_flags, "-Iinclude", "-Itests/ndk_stub", "src/platform/ndk/hardware_buffer.cpp",
-            "tests/hardware_buffer_test.cpp", "-o", buffer_test)
+        run(*language_flags, "-Iinclude", "-I.", "-Itests/ndk_stub",
+            '-DJAVALESS_BACKEND_CONFIG="tests/hardware_buffer_config.hpp"',
+            "src/platform/ndk/hardware_buffer.cpp", "tests/hardware_buffer_test.cpp", "-o", buffer_test)
         run(buffer_test)
         common = language_flags + ["-Iinclude", "-I" + BACKEND, "-I" + BACKEND + "/protocol"]
         owned_reader_sources = [BACKEND + "/common/" + name for name in

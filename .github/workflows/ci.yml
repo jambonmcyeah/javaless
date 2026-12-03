@@ -65,7 +65,7 @@ jobs:
       run: |
         mkdir -p build/ci-host
         bash .github/scripts/bazel-ci.sh test \
-          //:host_tests //:sdk_core_test //:parcel_memory_reader_test \
+          //:host_tests //:sdk_core_test //:parcel_memory_reader_test //:hardware_buffer_test \
           //:ndk_parcel_test //:ndk_parcel_arrays_test //:parcel_frontend_test \
           //:parcel_codec_test //:android17_bundle_codec_test \
           //third_party/aosp_dex:memory_loader_test //third_party/aosp_dex:source_integrity_test \

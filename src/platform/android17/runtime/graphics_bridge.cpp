@@ -1,6 +1,6 @@
 #include "runtime/graphics_bridge.h"
 
-#include <javaless/ndk/hardware_buffer.hpp>
+#include <javaless/backend/ndk/hardware_buffer.hpp>
 
 #include <android/binder_parcel.h>
 #include <android/surface_control.h>
@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <type_traits>
+#include <utility>
 
 namespace execapp {
 namespace {
@@ -321,7 +322,7 @@ bool GraphicsBridge::available() const { return impl_->child != nullptr; }
 int32_t GraphicsBridge::surfaceWidth() const { return impl_->width; }
 int32_t GraphicsBridge::surfaceHeight() const { return impl_->height; }
 
-bool GraphicsBridge::draw(int32_t width, int32_t height, const DrawFrame& draw_frame, std::string* error) {
+bool GraphicsBridge::draw(int32_t width, int32_t height, const DrawFrame& draw_frame, std::string* error) noexcept {
     if (!available()) return fail(error, "No native content surface");
     if (!draw_frame) return fail(error, "No application frame callback");
     if (width <= 0 || height <= 0 || width > 4096 || height > 4096) {
@@ -335,24 +336,27 @@ bool GraphicsBridge::draw(int32_t width, int32_t height, const DrawFrame& draw_f
     description.usage = AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN |
                         AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE |
                         AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY;
-    auto buffer = jl::ndk::HardwareBuffer::allocate(description);
-    if (!buffer) return fail(error, buffer.error().message);
-    auto mapping = buffer->lock_rgba8888(AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN);
-    if (!mapping) return fail(error, mapping.error().message);
+    auto allocated = jl::backend::ndk::HardwareBuffer::allocate(description);
+    if (!allocated) return fail(error, allocated.error().message);
+    auto buffer = std::move(*allocated);
+    auto mapped = buffer->lock_rgba8888(AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN);
+    if (!mapped) return fail(error, mapped.error().message);
+    auto mapping = std::move(*mapped);
     auto canvas = jl::graphics::Canvas::from_rgba8888(
         mapping->bytes(), {width, height}, mapping->stride_bytes());
     if (!canvas) return fail(error, canvas.error().message);
     if (const auto drawn = draw_frame(*canvas); !drawn) {
         return fail(error, drawn.error().message);
     }
-    auto fence = mapping->unlock();
-    if (!fence) return fail(error, fence.error().message);
+    auto unlocked = mapping.detach().unlock();
+    if (!unlocked) return fail(error, unlocked.error().message);
+    auto fence = std::move(*unlocked);
 
     using Transaction = std::unique_ptr<ASurfaceTransaction, decltype(&ASurfaceTransaction_delete)>;
     Transaction transaction{ASurfaceTransaction_create(), &ASurfaceTransaction_delete};
     if (!transaction) return fail(error, "Could not allocate surface transaction");
     ASurfaceTransaction_setBuffer(transaction.get(), impl_->child,
-                                  buffer->native_handle(), fence->release());
+                                  buffer->native_handle(), fence.detach().detach_native_handle());
     // Transaction now owns fence. Buffers are never rewritten/reused here: each
     // frame gets a new allocation, retained by the compositor after submission.
     const ARect bounds{0, 0, width, height};
