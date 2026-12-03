@@ -369,12 +369,14 @@ using namespace std::chrono_literals;
 using fixture::check;
 using fixture::control;
 namespace types = jl::backend::media;
-using NativeBuilder = jl::backend::ndk::AudioStreamBuilder;
-using NativeStream = jl::backend::ndk::AudioStream;
-using FrontBuilder = jl::media::AudioStreamBuilder<>;
-using FrontStream = jl::media::AudioStream<>;
-using Code = types::AudioErrorCode;
-using Config = types::AudioConfiguration;
+using NativeAudio = jl::backend::ndk::Audio;
+using NativeBuilder = NativeAudio::StreamBuilder;
+using NativeStream = NativeAudio::Stream;
+using Audio = jl::media::Audio<>;
+using FrontBuilder = Audio::StreamBuilder;
+using FrontStream = Audio::Stream;
+using Code = Audio::Error::Code;
+using Config = Audio::Configuration;
 
 struct MissingProvider {};
 // Declaration-only contract fixtures; no fake runtime implementation is used.
@@ -391,17 +393,19 @@ struct BuilderShape {
 };
 static_assert(types::StreamBuilder<BuilderShape>);
 struct WrongErrorBuilder : BuilderShape { using Error = int; };
-struct WrongErrorProvider { using Audio = WrongErrorBuilder; };
+template<class Builder> struct ModuleShape : NativeAudio { using StreamBuilder = Builder; };
+struct WrongErrorProvider { using Audio = ModuleShape<WrongErrorBuilder>; };
 struct ThrowingBuilder : BuilderShape {
     // Intentional throwing signature is a negative concept fixture.
     static std::expected<jl::owned<ThrowingBuilder>, Error> create() noexcept(false);
 };
-struct ThrowingProvider { using Audio = ThrowingBuilder; };
+struct ThrowingProvider { using Audio = ModuleShape<ThrowingBuilder>; };
 struct MissingOpenBuilder : BuilderShape {
     static std::expected<jl::owned<MissingOpenBuilder>, Error> create() noexcept;
     std::expected<jl::owned<Stream>, Error> open() const noexcept = delete;
 };
 struct InvalidFormatConfiguration { using Format = int; };
+static_assert(types::Audio<ModuleShape<BuilderShape>>);
 static_assert(!types::AudioProvider<MissingProvider>);
 static_assert(!types::AudioProvider<WrongErrorProvider>);
 static_assert(!types::AudioProvider<ThrowingProvider>);
@@ -410,6 +414,14 @@ static_assert(!types::Configuration<InvalidFormatConfiguration>);
 static_assert(!types::SampleFormat<int>);
 enum class PlainFormat { signed_i16 };
 static_assert(!types::SampleFormat<PlainFormat>);
+struct WrongModuleFormat : NativeAudio { using Format = PlainFormat; };
+struct WrongModuleState : NativeAudio { using State = types::AudioDirection; };
+struct WrongModuleError : NativeAudio { using Error = int; };
+struct WrongModuleStream : NativeAudio { using Stream = NativeBuilder; };
+struct BuilderOnlyProvider { using Audio = NativeBuilder; };
+static_assert(!types::Audio<WrongModuleFormat> && !types::Audio<WrongModuleState>);
+static_assert(!types::Audio<WrongModuleError> && !types::Audio<WrongModuleStream>);
+static_assert(!types::AudioProvider<BuilderOnlyProvider>);
 static_assert(jl::Reference<NativeBuilder> && jl::Reference<NativeStream>);
 static_assert(jl::Reference<FrontBuilder> && jl::Reference<FrontStream>);
 static_assert(!std::is_copy_constructible_v<jl::owned<NativeBuilder>>);
@@ -418,8 +430,19 @@ static_assert(!std::is_copy_constructible_v<jl::owned<FrontStream>>);
 static_assert(sizeof(FrontBuilder) == sizeof(AAudioStreamBuilder*));
 static_assert(sizeof(FrontStream) == sizeof(AAudioStream*));
 static_assert(sizeof(jl::owned<FrontStream>) == sizeof(AAudioStream*));
-static_assert(std::same_as<jl::media::AudioError<>, NativeStream::Error>);
-static_assert(std::same_as<jl::media::AudioConfiguration<>, NativeBuilder::Configuration>);
+static_assert(std::same_as<Audio::Error, NativeStream::Error>);
+static_assert(std::same_as<Audio::Configuration, NativeBuilder::Configuration>);
+static_assert(std::same_as<Audio::Direction, NativeAudio::Direction>);
+static_assert(std::same_as<Audio::Format, NativeAudio::Format>);
+static_assert(std::same_as<Audio::SharingMode, NativeAudio::SharingMode>);
+static_assert(std::same_as<Audio::PerformanceMode, NativeAudio::PerformanceMode>);
+static_assert(std::same_as<Audio::Usage, NativeAudio::Usage>);
+static_assert(std::same_as<Audio::ContentType, NativeAudio::ContentType>);
+static_assert(std::same_as<Audio::InputPreset, NativeAudio::InputPreset>);
+static_assert(std::same_as<Audio::State, NativeAudio::State>);
+static_assert(std::same_as<Audio::Clock, NativeAudio::Clock>);
+static_assert(std::same_as<Audio::Properties, NativeStream::Properties>);
+static_assert(std::same_as<Audio::Timestamp, NativeStream::Timestamp>);
 static_assert(jl::backend::ClosedCode<Code>);
 static_assert(jl::backend::ClosedCode<types::AudioState>);
 static_assert(jl::backend::ClosedCode<types::AudioSampleFormat>);
@@ -523,13 +546,13 @@ void ownership() noexcept {
 void configuration() noexcept {
     auto owner = builder();
     Config config;
-    config.direction = Config::Direction::capture();
-    config.format = Config::Format::signed_i16();
-    config.sharing_mode = Config::SharingMode::exclusive();
-    config.performance_mode = Config::PerformanceMode::low_latency();
-    config.usage = Config::Usage::game();
-    config.content_type = Config::ContentType::speech();
-    config.input_preset = Config::InputPreset::unprocessed();
+    config.direction = Audio::Direction::capture();
+    config.format = Audio::Format::signed_i16();
+    config.sharing_mode = Audio::SharingMode::exclusive();
+    config.performance_mode = Audio::PerformanceMode::low_latency();
+    config.usage = Audio::Usage::game();
+    config.content_type = Audio::ContentType::speech();
+    config.input_preset = Audio::InputPreset::unprocessed();
     config.sample_rate_hz = 44100;
     config.channel_count = 1;
     config.device_id = 7;
@@ -547,7 +570,7 @@ void configuration() noexcept {
         for (const auto bad : {0, -1}) {
             auto invalid = config;
             invalid.*field = bad;
-            invalid.direction = Config::Direction::playback();
+            invalid.direction = Audio::Direction::playback();
             error_is(owner->configure(invalid), Code::invalid_argument(), "invalid numeric request rejected before mutation", 0);
             check(control.setters == setters_before && native->direction == before.direction && native->rate == before.rate, "rejected configure is atomic");
         }
@@ -574,15 +597,15 @@ void configuration() noexcept {
     if (!check(opened.has_value(), "open negotiated properties stream")) return;
     auto properties = (*opened)->properties();
     if (!check(properties.has_value(), "query negotiated properties")) return;
-    check(properties->direction == Config::Direction::capture() && properties->format == Config::Format::signed_i16(), "actual format/direction reported");
-    check(properties->device_id == 19 && properties->sharing_mode == Config::SharingMode::shared() && properties->buffer_capacity_frames == 192, "actual device/sharing/capacity override requests");
+    check(properties->direction == Audio::Direction::capture() && properties->format == Audio::Format::signed_i16(), "actual format/direction reported");
+    check(properties->device_id == 19 && properties->sharing_mode == Audio::SharingMode::shared() && properties->buffer_capacity_frames == 192, "actual device/sharing/capacity override requests");
     check(properties->sample_rate_hz == 44100 && properties->channel_count == 1 && properties->frames_per_burst == 64 && properties->buffer_size_frames == 128 && properties->xrun_count == 7, "all queried properties forwarded");
 }
 
 void transfers() noexcept {
     fixture::reset();
     Config config;
-    config.format = Config::Format::float32();
+    config.format = Audio::Format::float32();
     config.channel_count = 2;
     alignas(float) std::array<std::byte, 64> bytes{};
     for (std::size_t i = 0; i < bytes.size(); ++i) bytes[i] = static_cast<std::byte>(i);
@@ -630,7 +653,7 @@ void transfers() noexcept {
         check(properties && properties->frames_written == 6, "actual cumulative written frames reported");
     }
     control.io_result = 2;
-    config.direction = Config::Direction::capture();
+    config.direction = Audio::Direction::capture();
     {
         auto owner = stream(config);
         bytes.fill(std::byte{0x11});
@@ -645,11 +668,11 @@ void transfers() noexcept {
     }
     control.io_result = -1;
     for (const auto& [format, native_format, sample_size] : std::array{
-        std::tuple{Config::Format::signed_i16(), AAUDIO_FORMAT_PCM_I16, std::size_t{2}},
-        std::tuple{Config::Format::float32(), AAUDIO_FORMAT_PCM_FLOAT, std::size_t{4}},
-        std::tuple{Config::Format::packed_i24(), AAUDIO_FORMAT_PCM_I24_PACKED, std::size_t{3}},
-        std::tuple{Config::Format::signed_i32(), AAUDIO_FORMAT_PCM_I32, std::size_t{4}}}) {
-        config.direction = Config::Direction::playback();
+        std::tuple{Audio::Format::signed_i16(), AAUDIO_FORMAT_PCM_I16, std::size_t{2}},
+        std::tuple{Audio::Format::float32(), AAUDIO_FORMAT_PCM_FLOAT, std::size_t{4}},
+        std::tuple{Audio::Format::packed_i24(), AAUDIO_FORMAT_PCM_I24_PACKED, std::size_t{3}},
+        std::tuple{Audio::Format::signed_i32(), AAUDIO_FORMAT_PCM_I32, std::size_t{4}}}) {
+        config.direction = Audio::Direction::playback();
         config.channel_count = 1;
         config.format = format;
         auto owner = stream(config);
@@ -711,7 +734,8 @@ void frontend_and_fatal_cleanup() noexcept {
         if (!check(builder_result.has_value(), "frontend builder factory")) return;
         auto owner = std::move(*builder_result);
         Config config;
-        config.format = Config::Format::signed_i16();
+        auto (*format_factory)() noexcept = &Audio::Format::signed_i16;
+        config.format = format_factory();
         check(owner->configure(config).has_value(), "frontend configuration direct export");
         auto stream_result = owner->open();
         if (!check(stream_result.has_value(), "frontend stream factory")) return;
@@ -719,12 +743,12 @@ void frontend_and_fatal_cleanup() noexcept {
         const auto borrowed = audio.get();
         auto borrowed_copy = borrowed;
         check(borrowed_copy.valid() && control.closes == 0, "frontend ordinary copies do not retain or release");
-        check(borrowed.properties()->format == Config::Format::signed_i16(), "frontend properties direct export");
+        check(borrowed.properties()->format == Audio::Format::signed_i16(), "frontend properties direct export");
         alignas(std::int16_t) std::array<std::byte, 16> samples{};
         check(borrowed.write(samples, 4, 0ns) == 4, "frontend real backend I/O path");
         check(borrowed.request_start().has_value(), "frontend control forwarding");
-        check(borrowed.wait_for_state_change(types::AudioState::starting(), 0ns) == types::AudioState::started(), "frontend state forwarding");
-        check(borrowed.timestamp(types::AudioClock::monotonic()).has_value(), "frontend timestamp forwarding");
+        check(borrowed.wait_for_state_change(Audio::State::starting(), 0ns) == Audio::State::started(), "frontend state forwarding");
+        check(borrowed.timestamp(Audio::Clock::monotonic()).has_value(), "frontend timestamp forwarding");
         check(borrowed.set_buffer_size_frames(64) == 64, "frontend buffer control");
         auto detached = audio.detach();
         check(detached.close().has_value() && !detached.valid() && !audio->valid(), "frontend explicit ownership transfer and close");

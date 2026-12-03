@@ -9,15 +9,36 @@ into the replacement process. Android links the system `libaaudio`.
 
 ## Composition and ownership
 
-A provider supplies `using Audio = jl::backend::ndk::AudioStreamBuilder;` and the
-artifact configuration declares `using DefaultBackend = Provider;` in `jl`.
-`backend::media::AudioProvider` checks the real component and all associated
-value/error types. It is deliberately module-local until the audio slice is
-integrated into the whole-provider contract. The frontend exposes
-`media::AudioStreamBuilder<T>` and `media::AudioStream<T>`, both defaulting to that
-provider. Public configuration, state, properties, clocks and error aliases
-re-export the component's actual types; no domain tags or conversion wrappers
-are involved.
+A provider supplies `using Audio = jl::backend::ndk::Audio;` and the artifact
+configuration declares `using DefaultBackend = Provider;` in `jl`. The selected
+component is an audio module with `StreamBuilder` and `Stream` resource types.
+`backend::media::Audio` checks that those operations use the module's actual
+configuration, properties, errors, and codes; `AudioProvider` selects that
+module. These contracts remain module-local until audio is integrated into the
+whole-provider contract. No module instance or runtime dispatch is involved.
+
+Use `using Audio = jl::media::Audio<>;` to access `Audio::Format`,
+`Audio::Direction`, `Audio::SharingMode`, `Audio::PerformanceMode`, `Audio::Usage`,
+`Audio::ContentType`, `Audio::InputPreset`, `Audio::State`, and `Audio::Clock`.
+The codes are closed classes with `constexpr noexcept` named factories and
+remain callable at runtime. `Audio::Configuration`, `Properties`, `Timestamp`,
+and `Error` re-export the actual backend values without conversion wrappers.
+`Audio::StreamBuilder` configures and opens streams; `Audio::Stream` controls and
+transfers audio. The direct `media::AudioStreamBuilder<T>` and
+`media::AudioStream<T>` templates use the same selected module.
+
+```cpp
+using Audio = jl::media::Audio<>;
+Audio::Configuration config;
+config.direction = Audio::Direction::playback();
+config.format = Audio::Format::signed_i16();
+config.channel_count = 2;
+config.performance_mode = Audio::PerformanceMode::low_latency();
+config.usage = Audio::Usage::game();
+```
+
+The checked creation/configuration/open sequence is in
+[`open_pcm_output.cpp`](../examples/audio/open_pcm_output.cpp).
 
 Builder and stream objects are non-owning views. Copying one copies identity
 only. `create()` and `open()` return `expected<owned<View>, Error>`; owners are
@@ -63,7 +84,7 @@ stream has reached the final state. `wait_for_state_change(input, timeout)` wait
 for a state different from `input`, not for a target state; a timeout remains an
 error and the caller can query state again. `state()` reads AAudio's cached
 client state. To refresh service-driven state while polling, call
-`wait_for_state_change(AudioState::unknown(), 0ns)` using the selected state
+`wait_for_state_change(Audio::State::unknown(), 0ns)` using the selected state
 type; it asks AAudio to process the server state without waiting. Timestamps
 use either the monotonic or boot-time clock and may be unavailable until after
 startup. Pause/flush on

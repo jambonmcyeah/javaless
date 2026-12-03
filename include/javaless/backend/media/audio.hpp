@@ -203,10 +203,46 @@ concept StreamBuilder = Reference<T> && requires {
     { builder.open() } noexcept -> std::same_as<std::expected<owned<typename T::Stream>, typename T::Error>>;
 };
 
+// A provider selects an audio module, not a builder instance. Codes and value
+// types belong to that module; its resource operations must use those exports.
+template<class T>
+concept Audio = requires {
+    typename T::StreamBuilder;
+    requires StreamBuilder<typename T::StreamBuilder>;
+    typename T::Stream;
+    requires std::same_as<typename T::Stream, typename T::StreamBuilder::Stream>;
+    typename T::Error;
+    requires std::same_as<typename T::Error, typename T::StreamBuilder::Error>;
+    typename T::Configuration;
+    requires std::same_as<typename T::Configuration, typename T::StreamBuilder::Configuration>;
+    typename T::Properties;
+    requires std::same_as<typename T::Properties, typename T::Stream::Properties>;
+    typename T::Direction;
+    requires std::same_as<typename T::Direction, typename T::Configuration::Direction>;
+    typename T::Format;
+    requires std::same_as<typename T::Format, typename T::Configuration::Format>;
+    typename T::SharingMode;
+    requires std::same_as<typename T::SharingMode, typename T::Configuration::SharingMode>;
+    typename T::PerformanceMode;
+    requires std::same_as<typename T::PerformanceMode, typename T::Configuration::PerformanceMode>;
+    typename T::Usage;
+    requires std::same_as<typename T::Usage, typename T::Configuration::Usage>;
+    typename T::ContentType;
+    requires std::same_as<typename T::ContentType, typename T::Configuration::ContentType>;
+    typename T::InputPreset;
+    requires std::same_as<typename T::InputPreset, typename T::Configuration::InputPreset>;
+    typename T::State;
+    requires std::same_as<typename T::State, typename T::Stream::State>;
+    typename T::Clock;
+    requires std::same_as<typename T::Clock, typename T::Stream::Clock>;
+    typename T::Timestamp;
+    requires std::same_as<typename T::Timestamp, typename T::Stream::Timestamp>;
+};
+
 template<class T>
 concept AudioProvider = requires {
     typename T::Audio;
-    requires StreamBuilder<typename T::Audio>;
+    requires Audio<typename T::Audio>;
 };
 
 } // namespace jl::backend::media
