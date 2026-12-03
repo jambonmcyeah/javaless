@@ -256,6 +256,12 @@ private:
                     element.java_descriptor.erase(0, 1);
                 }
             }
+            // Java's writeStringArray/writeStringList permit null elements,
+            // independently of the enclosing sequence's @nullable annotation.
+            // The C string view can preserve them without changing its layout.
+            if (element.array == ArrayKind::none && element.builtin == BuiltinKind::string) {
+                element.nullable = true;
+            }
             const auto resolved = type_for(element, declaration, member);
             if (!resolved) return resolved;
             type.element = *resolved;
