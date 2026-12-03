@@ -32,7 +32,7 @@ features. See the pinned [window][window], [dialog][dialog], and
 
 ## SDK shape and platform boundaries
 
-The public SDK uses familiar Android domains with C++23 semantics: `app` for
+The public SDK uses familiar Android domains with C++26 semantics: `app` for
 application and lifecycle; `content` for permissions, intents, assets and content
 URIs; `view` for windows, input and text input; `graphics` for surfaces;
 `media` for audio and camera; `hardware` for controllers, sensors, HID and
@@ -75,7 +75,7 @@ Parcel offsets, DEX instructions or manufacturer conditionals to SDK consumers.
 
 Stable NDK handles remain ordinary runtime dependencies. AOSP DEX and LLVM belong to
 the pre-exec discovery/compiler path; neither becomes a post-exec interpreter,
-compiler service, or JNI substitute. The SDK and its SDL backend are C++23; SDL's
+compiler service, or JNI substitute. The SDK and its SDL backend are C++26; SDL's
 existing portable C implementation need not be rewritten in C++.
 
 ## Java interoperability boundary
@@ -170,7 +170,7 @@ orientation hooks instead of rewriting the media stack.
 
 ## Delivery gates
 
-1. **SDK foundation:** C++23 public types, errors, ownership and dispatch; clean
+1. **SDK foundation:** C++26 public types, errors, ownership and dispatch; clean
    separation of shared NDK wrappers and Android 17 framework adapters; executable
    contract checks. Headers and architecture alone are this gate, not a full port.
 2. **Window and input integration:** a usable native window, lifecycle recovery,
@@ -190,7 +190,7 @@ orientation hooks instead of rewriting the media stack.
    useful diagnostic. A framework fixture proves parsing coverage, not permission,
    SELinux, service, graphics-driver or full-device compatibility.
 
-CI should enforce C++23 and dependency boundaries, compile both supported ABIs,
+CI should enforce C++26 and dependency boundaries, compile both supported ABIs,
 run host contract/transport tests, build the SDL backend and publish APKs and
 conformance artifacts tied to commits. Heavy builds belong in Bazel/CI with cache
 reuse; a successful APK build is not a substitute for device acceptance. Until

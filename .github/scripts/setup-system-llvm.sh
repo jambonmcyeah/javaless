@@ -59,6 +59,7 @@ cat > "$toolchain_temp/probe.cpp" <<'CPP'
 #include <string>
 #include <utility>
 
+static_assert(__cplusplus >= 202400L);
 static_assert(__cpp_lib_expected >= 202211L);
 
 class [[clang::trivial_abi]] NativeIdentity final {
@@ -84,7 +85,7 @@ int main() noexcept {
     return value && *value == 42 && !error && error.error() == "negative" ? 0 : 1;
 }
 CPP
-"$host_cxx" -std=c++23 -O2 -Wall -Wextra -Werror -Wignored-attributes \
+"$host_cxx" -std=c++2c -O2 -Wall -Wextra -Werror -Wignored-attributes \
   "$toolchain_temp/probe.cpp" -o "$toolchain_temp/probe"
 "$toolchain_temp/probe"
 "$host_cxx" --version

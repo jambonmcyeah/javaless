@@ -1,11 +1,11 @@
-# javaless — C++23 Android SDK and exec / Binder experiment
+# javaless — C++26 Android SDK and exec / Binder experiment
 
 A deliberately version-specific C++ Android app. It replaces its process image
 with a native executable, implements its own application-thread Binder endpoint,
 creates a WindowManager window, displays a hardware buffer, and handles touch
 and Back without starting a Java VM after exec.
 
-The project is now being organized as a **C++23 SDK** with Android-like domains,
+The project is now being organized as a **C++26 SDK** with Android-like domains,
 explicit ownership, and `std::expected` errors. The first portable pieces are
 activity lifecycle sequencing, context/window contracts, typed input events,
 and a bounds-checked RGBA canvas. The demo lives in `examples/demo/`; its drawing
@@ -370,7 +370,7 @@ read-only platform flags are retained in `evidence/release-restart-flags.txt`.
 | `src/platform/android17/runtime/window_session.*` | Window creation, relayout, input channel, Back callback and drawing acknowledgment |
 | `src/platform/android17/runtime/graphics_bridge.*` | Private SurfaceControl adapter and native buffer rendering |
 | `src/platform/android17/runtime/input_channel.*` | InputTransport packets and FINISHED acknowledgments |
-| `src/sdk/`, `include/javaless/` | Portable C++23 lifecycle, canvas, public contracts and value types |
+| `src/sdk/`, `include/javaless/` | Portable C++26 lifecycle, canvas, public contracts and value types |
 | `src/platform/ndk/`, `include/javaless/ndk/` | Stable NDK wrappers with RAII ownership |
 | `examples/demo/main.cpp` | Demo activity, drawing and touch policy |
 | `tools/run_device.py` | Emulator/device evidence collection and interaction checks |

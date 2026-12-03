@@ -3,7 +3,9 @@
 ## Language and architecture
 
 - Write all new or substantially changed project-owned SDK, application, and
-  native backend code in modern, idiomatic **C++23**. Follow
+  native backend code in modern, idiomatic **C++26**, using Clang's `-std=c++2c`
+  with the pinned toolchain. Check required language/library features explicitly;
+  the mode alone does not guarantee complete C++26 support. Follow
   [docs/CODE_STANDARDS.md](docs/CODE_STANDARDS.md).
 - **Every new project-owned function is `noexcept`; `throw` is prohibited.**
   Use **`std::expected<T, Error>`** for recoverable failures and
