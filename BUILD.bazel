@@ -2,12 +2,14 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("//build_defs:android_apks.bzl", "local_host_test")
+load("//build_defs:android17_codecs.bzl", "android17_rect_codec_bindings")
 load("//build_defs:android_sdk.bzl", "native_apks", "ndk_aidl")
 load("//build_defs:llvm_native.bzl", "native_llvm_dependency")
 load("//build_defs:aosp_dex.bzl", "aosp_dex_dependency")
 load("//build_defs:aosp_binder.bzl", "aosp_binder_dependency")
 load("//build_defs:native_dependencies.bzl", "system_llvm_dependency")
 load("//build_defs:native_cc.bzl", "embedded_native_link_stub")
+load("//build_defs:system_headers.bzl", "system_library")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -166,6 +168,12 @@ cc_test(
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
     local_defines = ['JAVALESS_BACKEND_CONFIG=\\"tests/backends/codec/config.hpp\\"'],
     deps = [":codec_abi"],
+)
+
+filegroup(
+    name = "portable_codec_test_backend",
+    testonly = True,
+    srcs = ["tests/backends/codec/config.hpp"],
 )
 
 
@@ -543,6 +551,7 @@ config_setting(
 
 config_setting(name = "target_arm64", constraint_values = ["@platforms//cpu:arm64"])
 config_setting(name = "target_x86_64", constraint_values = ["@platforms//cpu:x86_64"])
+config_setting(name = "target_android", constraint_values = ["@platforms//os:android"])
 
 _BACKEND_COPTS = ["-std=c++2c", "-O1", "-g", "-fno-omit-frame-pointer", "-Wall", "-Wextra", "-Werror=return-type"]
 _NATIVE_LINKOPTS = [
@@ -561,7 +570,7 @@ _WIRE_DEFINES = select({
 })
 
 cc_library(
-    name = "llvm_native_components",
+    name = "llvm_native_upstream",
     deps = select({
         ":target_arm64": [
             "@execapp_llvm_aarch64//lld:ELF",
@@ -581,6 +590,13 @@ cc_library(
     target_compatible_with = ["@platforms//os:android"],
 )
 
+
+system_library(
+    name = "llvm_native_components",
+    dependency = ":llvm_native_upstream",
+    target_compatible_with = ["@platforms//os:android"],
+)
+
 native_llvm_dependency(
     name = "llvm_cc",
     dependency = ":llvm_native_components",
@@ -593,6 +609,51 @@ native_llvm_dependency(
 
 alias(name = "llvm_android", actual = ":llvm_cc")
 embedded_native_link_stub(name = "embedded_binder_link_stub")
+
+# The typed compiler shares a generated schema with its C/C++ declarations.
+# Only these bootstrap targets can reach LLVM, LLD, or the AOSP DEX library.
+_CODEC_COPTS = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"]
+_CODEC_LLVM_DEPS = select({
+    ":target_android": [":llvm_native_components"],
+    "//conditions:default": ["@execapp_system_llvm//:llvm", "@execapp_system_llvm//:lld_elf"],
+})
+_CODEC_LLVM_COPTS = _CODEC_COPTS + select({
+    ":target_android": ["-fno-rtti"],
+    "//conditions:default": [],
+})
+
+cc_library(
+    name = "codec_schema_headers",
+    hdrs = ["src/backend/common/os/bootstrap/codec_schema.hpp"],
+    includes = ["src"],
+)
+
+cc_library(
+    name = "codec_schema",
+    srcs = ["src/backend/common/os/bootstrap/codec_schema.cpp"],
+    copts = _CODEC_LLVM_COPTS,
+    deps = [":codec_schema_headers"] + _CODEC_LLVM_DEPS,
+)
+
+cc_library(
+    name = "android17_codec_target",
+    hdrs = ["src/backend/android17/os/bootstrap/codec_target.hpp"],
+    includes = ["src"],
+    deps = ["//tools/aidl_codegen:emitter"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+cc_binary(
+    name = "android17_codec_generator",
+    srcs = ["src/backend/android17/os/bootstrap/codec_generator.cpp"],
+    copts = ["-std=c++2c"],
+    deps = [":android17_codec_target", "//tools/aidl_codegen:driver"],
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+
+android17_rect_codec_bindings()
 
 # Only version-specific targets receive these private include roots/flags.
 cc_library(
@@ -667,6 +728,8 @@ cc_library(
 
 _AIDL_INPUTS = glob(["src/backend/android17/os/protocol/**/*.aidl"], exclude = [
     "src/backend/android17/os/protocol/binder_services/**",
+    "src/backend/android17/os/protocol/semantic/**",
+    "src/backend/android17/os/protocol/android/graphics/Rect.aidl",
 ])
 _AIDL_TARGETS = [":aidl_" + source.rsplit("/", 1)[1][:-len(".aidl")] for source in _AIDL_INPUTS]
 

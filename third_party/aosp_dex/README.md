@@ -85,6 +85,9 @@ pull DEX parsing into the runtime.
    section is nonempty. Upstream otherwise asserts on offset zero for an empty
    string section in a later DEX041 container entry. The verification loop and
    debug checks remain intact.
+5. The project Bazel adapter exposes upstream headers as system includes while
+   keeping its own public adapter header under ordinary project diagnostics.
+   Consumers can retain strict C++26 warnings without modifying upstream code.
 
 `//third_party/aosp_dex:memory_loader_test` checks all six standard versions,
 multi-entry 041 ownership/bounds, complete image framing, malformed input rejection, checksum and map

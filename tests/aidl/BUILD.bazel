@@ -6,3 +6,8 @@ filegroup(
     name = "inputs",
     srcs = glob(["android16/**/*.aidl", "android17/**/*.aidl", "fixtures/**/*.aidl"]),
 )
+
+filegroup(
+    name = "semantic_inputs",
+    srcs = glob(["semantic/**/*.aidl", "semantic/*.json", "semantic/*.md"]),
+)

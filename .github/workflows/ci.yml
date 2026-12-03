@@ -68,7 +68,10 @@ jobs:
           //:codec_bridge_test //:codec_frontend_test \
           //third_party/aosp_dex:memory_loader_test //third_party/aosp_dex:source_integrity_test \
           //tests/aidl_frontend:frontend_test //third_party/aosp_aidl:source_integrity_test \
-          //tests/aidl_codegen:normalize_test \
+          //tests/aidl_codegen:normalize_test //tests/aidl_codegen:emitter_test \
+          //tests/aidl_codegen:generated_c_test //tests/aidl_codegen:generated_calls_test \
+          //tests/aidl_codegen:binding_test \
+          //tests/aidl_codegen:projection_test //tests/aidl_codegen:projection_cli_test \
           //third_party/aosp_binder:libutils_test //third_party/aosp_binder:source_integrity_test \
           //third_party/android_support:android_base_support_test //third_party/android_support:source_integrity_test \
           //src/backend/android17/os/protocol/binder_services:source_integrity_test \

@@ -1,6 +1,7 @@
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("@rules_python//python:defs.bzl", "py_binary", "py_test")
+load("//build_defs:system_headers.bzl", "system_headers")
 load(":build_config.bzl", "AOSP_DEX_DEFINES", "AOSP_DEX_INCLUDE_DIRS", "AOSP_DEX_LINKOPTS", "AOSP_DEX_SRCS")
 
 package(default_visibility = ["//visibility:public"])
@@ -40,16 +41,22 @@ genrule(
     visibility = ["//visibility:private"],
 )
 
+system_headers(
+    name = "upstream_headers",
+    hdrs = glob(["upstream/**/*.h"]),
+    includes = [root for root in AOSP_DEX_INCLUDE_DIRS if root != "include"],
+)
+
 cc_library(
     name = "dexfile",
     srcs = AOSP_DEX_SRCS,
-    hdrs = glob(["include/**/*.hpp", "upstream/**/*.h"]),
+    hdrs = glob(["include/**/*.hpp"]),
     copts = ["-std=gnu++23", "-fvisibility=hidden"],
     defines = AOSP_DEX_DEFINES,
-    includes = AOSP_DEX_INCLUDE_DIRS,
+    includes = ["include"],
     linkopts = AOSP_DEX_LINKOPTS,
     linkstatic = True,
-    deps = ["//third_party/android_support:android_base_support"],
+    deps = [":upstream_headers", "//third_party/android_support:android_base_support"],
 )
 
 cc_test(

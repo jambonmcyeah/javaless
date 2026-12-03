@@ -1,4 +1,5 @@
 exports_files([
+    "android17_codecs.bzl",
     "aosp_dex.bzl",
     "aosp_binder.bzl",
     "aosp_native.bzl",
@@ -10,4 +11,5 @@ exports_files([
     "llvm_source.bzl",
     "native_dependencies.bzl",
     "system_llvm.bzl",
+    "system_headers.bzl",
 ])
