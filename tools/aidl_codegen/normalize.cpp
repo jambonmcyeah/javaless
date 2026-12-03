@@ -82,13 +82,24 @@ std::string_view builtin_descriptor(BuiltinKind kind) noexcept {
     return {};
 }
 
+std::string_view boxed_descriptor(std::string_view primitive) noexcept {
+    constexpr std::array values{
+        std::pair{"Z", "Ljava/lang/Boolean;"}, std::pair{"B", "Ljava/lang/Byte;"},
+        std::pair{"C", "Ljava/lang/Character;"}, std::pair{"I", "Ljava/lang/Integer;"},
+        std::pair{"J", "Ljava/lang/Long;"}, std::pair{"F", "Ljava/lang/Float;"},
+        std::pair{"D", "Ljava/lang/Double;"},
+    };
+    for (const auto& [descriptor, boxed] : values) if (primitive == descriptor) return boxed;
+    return primitive;
+}
+
 class Normalizer final {
 public:
     Normalizer(const Schema& schema, SourceSet sources) noexcept : schema_(schema) {
         model_.sources = std::move(sources);
     }
 
-    std::expected<Model, NormalizeError> run() noexcept {
+    [[nodiscard]] std::expected<Model, NormalizeError> run() noexcept {
         declarations_ = schema_.types().AllDefinedTypes();
         std::ranges::sort(declarations_, [](const AidlDefinedType* left, const AidlDefinedType* right) noexcept {
             return left->GetCanonicalName() < right->GetCanonicalName();
@@ -135,7 +146,7 @@ private:
                                                location(node), std::move(message)});
     }
 
-    std::expected<void, NormalizeError> identity(const AidlDefinedType& source,
+    [[nodiscard]] std::expected<void, NormalizeError> identity(const AidlDefinedType& source,
                                                  Declaration& result) noexcept {
         current_declaration_ = source.GetCanonicalName();
         result.canonical_name = current_declaration_;
@@ -195,7 +206,8 @@ private:
         return {};
     }
 
-    std::expected<TypeUse, NormalizeError> type_use(const AidlTypeSpecifier& source) noexcept {
+    [[nodiscard]] std::expected<TypeUse, NormalizeError> type_use(const AidlTypeSpecifier& source,
+                                                   bool generic_argument = false) noexcept {
         if (!source.IsResolved()) return fail(NormalizeErrorCode::unresolved_type(), source, "Unresolved type use");
         TypeUse result;
         result.canonical_name = source.GetName();
@@ -223,7 +235,7 @@ private:
         }
         if (source.IsGeneric()) {
             for (const auto& argument : source.GetTypeParameters()) {
-                auto value = type_use(*argument);
+                auto value = type_use(*argument, true);
                 if (!value) return std::unexpected(std::move(value.error()));
                 result.arguments.push_back(std::move(*value));
             }
@@ -235,11 +247,15 @@ private:
         } else if (source.IsDynamicArray()) {
             result.array = ArrayKind::dynamic;
             result.java_descriptor.insert(result.java_descriptor.begin(), '[');
+        } else if (generic_argument) {
+            // Java boxes primitive and enum backing types in generic arguments.
+            // Arrays keep their reference descriptor, including primitive arrays.
+            result.java_descriptor = boxed_descriptor(result.java_descriptor);
         }
         return result;
     }
 
-    std::expected<Constant, NormalizeError> constant(const AidlTypeSpecifier& type,
+    [[nodiscard]] std::expected<Constant, NormalizeError> constant(const AidlTypeSpecifier& type,
                                                      const AidlConstantValue& source) noexcept {
         if (!source.Evaluate()) return fail(NormalizeErrorCode::invalid_constant(), source, "Constant evaluation failed");
         Constant result;
@@ -247,7 +263,8 @@ private:
         if (result.expression.empty()) return fail(NormalizeErrorCode::invalid_constant(), source, "Constant has no valid upstream value");
         switch (source.GetType()) {
         case AidlConstantValue::Type::BOOLEAN:
-            result.scalar = source.EvaluatedValue<bool>();
+            if (type.GetName() == "boolean") result.scalar = source.EvaluatedValue<bool>();
+            else result.scalar = static_cast<std::int64_t>(source.EvaluatedValue<bool>());
             break;
         case AidlConstantValue::Type::INT8:
         case AidlConstantValue::Type::INT32:
@@ -280,7 +297,7 @@ private:
         return result;
     }
 
-    std::expected<Method, NormalizeError> method(const AidlMethod& source) noexcept {
+    [[nodiscard]] std::expected<Method, NormalizeError> method(const AidlMethod& source) noexcept {
         current_member_ = source.GetName();
         if (source.GetId() < 0) return fail(NormalizeErrorCode::invalid_ast(), source, "Method ID was not assigned");
         Method result;
@@ -324,7 +341,7 @@ private:
         return result;
     }
 
-    std::expected<void, NormalizeError> contents(const AidlDefinedType& source,
+    [[nodiscard]] std::expected<void, NormalizeError> contents(const AidlDefinedType& source,
                                                  Declaration& result) noexcept {
         for (const auto& field : source.GetFields()) {
             current_member_ = field->GetName();
@@ -365,12 +382,16 @@ private:
                 current_member_ = item->GetName();
                 const auto* value = item->GetValue();
                 if (!value || !value->Evaluate() ||
-                    (value->GetType() != AidlConstantValue::Type::INT8 &&
+                    (value->GetType() != AidlConstantValue::Type::BOOLEAN &&
+                     value->GetType() != AidlConstantValue::Type::INT8 &&
                      value->GetType() != AidlConstantValue::Type::INT32 &&
                      value->GetType() != AidlConstantValue::Type::INT64)) {
                     return fail(NormalizeErrorCode::invalid_constant(), *item, "Enum value did not evaluate to an integer");
                 }
-                result.enumerators.push_back({item->GetName(), value->EvaluatedValue<std::int64_t>(),
+                const auto number = value->GetType() == AidlConstantValue::Type::BOOLEAN ?
+                    static_cast<std::int64_t>(value->EvaluatedValue<bool>()) :
+                    value->EvaluatedValue<std::int64_t>();
+                result.enumerators.push_back({item->GetName(), number,
                                               item->IsValueUserSpecified(), location(*item)});
             }
         }
