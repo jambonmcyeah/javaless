@@ -8,6 +8,8 @@
 #include <cstdio>
 #include <optional>
 #include <exception>
+#include <memory>
+#include <string>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -16,12 +18,15 @@ namespace hardware_test {
 
 // An explicit hardware-capable composition leaves the selected ordinary test
 // provider honest about the capabilities it implements itself.
-struct Provider : jl::Backend {
+struct Provider : jl::DefaultBackend {
     using HardwareBuffer = jl::backend::ndk::HardwareBuffer;
-    using RgbaMapping = jl::backend::ndk::RgbaMapping;
-    using SyncFence = jl::backend::ndk::SyncFence;
 };
 struct OtherProvider : Provider {};
+struct HardwareOnlyProvider {
+    using State = void;
+    using HardwareBuffer = jl::backend::ndk::HardwareBuffer;
+    using Parcel = void;
+};
 
 using Buffer = jl::graphics::HardwareBuffer<Provider>;
 using Mapping = jl::graphics::RgbaMapping<Provider>;
@@ -44,15 +49,18 @@ struct WrongErrorDomain : jl::backend::ndk::RgbaMapping {
 struct ThrowingOperation : jl::backend::ndk::RgbaMapping {
     ThrowingOperation(ThrowingOperation&&) noexcept = default;
     ThrowingOperation& operator=(ThrowingOperation&&) noexcept = default;
-    // Deliberately invalid signature, never defined/executed: the contract
-    // must reject a library operation that lacks noexcept.
-    jl::backend::ndk::Result<jl::backend::ndk::SyncFence> unlock();
+    // Type-only rejection fixture; no throwing operation is implemented.
+    using Signature = jl::backend::ndk::Result<jl::backend::ndk::SyncFence>();
+    inline static Signature* unlock = nullptr;
 };
 
 class [[clang::trivial_abi]] WrongFenceDomain {
 public:
     using Domain = jl::semantic::FrontendDomain<Provider>;
+    static constexpr bool enable_resource_ref = true;
     WrongFenceDomain() noexcept = default;
+    explicit WrongFenceDomain(jl::borrowed<WrongFenceDomain> source) noexcept
+        : descriptor_(source(&WrongFenceDomain::descriptor_)) {}
     WrongFenceDomain(const WrongFenceDomain&) = delete;
     WrongFenceDomain& operator=(const WrongFenceDomain&) = delete;
     WrongFenceDomain(WrongFenceDomain&&) noexcept = default;
@@ -60,9 +68,6 @@ public:
     ~WrongFenceDomain() noexcept = default;
     [[nodiscard]] bool has_fence() const noexcept { return descriptor_ >= 0; }
 private:
-    template<class> friend class jl::ref;
-    WrongFenceDomain(jl::detail::BorrowedReferenceTag, const WrongFenceDomain& other) noexcept
-        : descriptor_(other.descriptor_) {}
     int descriptor_ = -1;
 };
 
@@ -73,17 +78,203 @@ concept ExposesBackend = requires(const T& value) { value.backend(); };
 
 } // namespace hardware_test
 
-namespace jl {
-template<>
-inline constexpr bool enable_resource_ref<hardware_test::WrongFenceDomain> = true;
-} // namespace jl
+// This host-only backend owns ordinary C++ metadata and storage. It exercises
+// generic frontend/reference semantics; it does not claim Android functionality.
+namespace metadata_backend {
+struct Domain {};
+using Code = jl::semantic::ErrorCode<Domain>;
+using Error = jl::semantic::Error<Domain>;
+template<class T> using Result = jl::semantic::Result<Domain, T>;
+using Description = jl::semantic::HardwareBufferDescription<Domain>;
+using Usage = jl::semantic::HardwareBufferUsage<Domain>;
+using Flag = jl::semantic::HardwareBufferUsageFlag<Domain>;
+
+struct Counts {
+    int live_storage = 0;
+    int buffer_moves = 0;
+    int buffer_destructions = 0;
+    int mapping_moves = 0;
+    int mapping_destructions = 0;
+    int fence_moves = 0;
+    int fence_destructions = 0;
+    bool observed_acquire_fence = false;
+} counts;
+
+struct Storage {
+    explicit Storage(Description value) noexcept : description(value),
+        bytes(static_cast<std::size_t>(value.width) * value.height * 4) {
+        description.stride_pixels = description.width;
+        ++counts.live_storage;
+    }
+    ~Storage() noexcept { --counts.live_storage; }
+    Storage(const Storage&) = delete;
+    Storage& operator=(const Storage&) = delete;
+    Description description;
+    std::vector<std::byte> bytes;
+    bool mapped = false;
+};
+
+class Fence {
+public:
+    using Domain = metadata_backend::Domain;
+    Fence() noexcept = default;
+    explicit Fence(bool present) noexcept : metadata_(present ? 96 : 0, 'f'), present_(present) {}
+    ~Fence() noexcept { ++counts.fence_destructions; }
+    Fence(const Fence&) = delete;
+    Fence& operator=(const Fence&) = delete;
+    Fence(Fence&& other) noexcept : metadata_(std::move(other.metadata_)),
+        present_(std::exchange(other.present_, false)) { ++counts.fence_moves; }
+    Fence& operator=(Fence&& other) noexcept {
+        if (this != &other) {
+            metadata_ = std::move(other.metadata_);
+            present_ = std::exchange(other.present_, false);
+            ++counts.fence_moves;
+        }
+        return *this;
+    }
+    [[nodiscard]] bool has_fence() const noexcept { return present_; }
+private:
+    std::string metadata_;
+    bool present_ = false;
+};
+
+class Mapping {
+public:
+    using Domain = metadata_backend::Domain;
+    using Fence = metadata_backend::Fence;
+    explicit Mapping(std::shared_ptr<Storage> storage) noexcept : storage_(std::move(storage)) {}
+    ~Mapping() noexcept { reset(); ++counts.mapping_destructions; }
+    Mapping(const Mapping&) = delete;
+    Mapping& operator=(const Mapping&) = delete;
+    Mapping(Mapping&& other) noexcept : storage_(std::move(other.storage_)) { ++counts.mapping_moves; }
+    Mapping& operator=(Mapping&& other) noexcept {
+        if (this != &other) {
+            reset();
+            storage_ = std::move(other.storage_);
+            ++counts.mapping_moves;
+        }
+        return *this;
+    }
+    [[nodiscard]] std::span<std::byte> bytes() const noexcept {
+        return storage_ ? std::span<std::byte>(storage_->bytes) : std::span<std::byte>{};
+    }
+    [[nodiscard]] std::size_t stride_bytes() const noexcept {
+        return storage_ ? static_cast<std::size_t>(storage_->description.width) * 4 : 0;
+    }
+    [[nodiscard]] Result<Fence> unlock() noexcept {
+        if (!storage_) return std::unexpected(Error{Code::invalid_state(), "Mapping is closed"});
+        reset();
+        return Fence{true};
+    }
+private:
+    void reset() noexcept {
+        if (storage_) {
+            storage_->mapped = false;
+            storage_.reset();
+        }
+    }
+    std::shared_ptr<Storage> storage_;
+};
+
+template<bool InvalidOptIn = false>
+class Buffer {
+public:
+    using Domain = metadata_backend::Domain;
+    using Mapping = metadata_backend::Mapping;
+    using Fence = metadata_backend::Fence;
+    static constexpr bool enable_resource_ref = InvalidOptIn;
+    Buffer() noexcept = default;
+    ~Buffer() noexcept { ++counts.buffer_destructions; }
+    Buffer(const Buffer&) = delete;
+    Buffer& operator=(const Buffer&) = delete;
+    Buffer(Buffer&& other) noexcept : storage_(std::move(other.storage_)),
+        metadata_(std::move(other.metadata_)) { ++counts.buffer_moves; }
+    Buffer& operator=(Buffer&& other) noexcept {
+        if (this != &other) {
+            storage_ = std::move(other.storage_);
+            metadata_ = std::move(other.metadata_);
+            ++counts.buffer_moves;
+        }
+        return *this;
+    }
+    [[nodiscard]] static Result<Buffer> allocate(jl::ref<const Description> description) noexcept {
+        if (description->width == 0 || description->width > 8 || description->height == 0 ||
+            description->height > 8 || description->layers != 1) {
+            return std::unexpected(Error{Code::invalid_argument(), "Unsupported fixture dimensions"});
+        }
+        return Buffer{std::make_shared<Storage>(*description)};
+    }
+    [[nodiscard]] Result<Description> describe() const noexcept {
+        if (!storage_) return std::unexpected(Error{Code::invalid_state(), "Buffer is empty"});
+        return storage_->description;
+    }
+    [[nodiscard]] Result<Mapping> lock_rgba8888(Usage usage,
+        std::optional<jl::ref<const Fence>> acquire_fence) const noexcept {
+        if (!storage_) return std::unexpected(Error{Code::invalid_state(), "Buffer is empty"});
+        if (!usage.supports(Flag::cpu_write()) || usage.supports(Flag::gpu_sampled())) {
+            return std::unexpected(Error{Code::invalid_argument(), "A CPU write mapping is required"});
+        }
+        if (storage_->mapped) return std::unexpected(Error{Code::invalid_state(), "Already mapped"});
+        counts.observed_acquire_fence = acquire_fence && acquire_fence->get().has_fence();
+        storage_->mapped = true;
+        return Mapping{storage_};
+    }
+private:
+    explicit Buffer(std::shared_ptr<Storage> storage) noexcept
+        : storage_(std::move(storage)), metadata_(96, 'b') {}
+    std::shared_ptr<Storage> storage_;
+    std::string metadata_;
+};
+
+struct Provider {
+    using State = void;
+    using HardwareBuffer = Buffer<>;
+    using Parcel = void;
+};
+struct InvalidProvider {
+    using State = void;
+    using HardwareBuffer = Buffer<true>;
+    using Parcel = void;
+};
+using FrontBuffer = jl::graphics::HardwareBuffer<Provider>;
+using FrontFence = jl::graphics::SyncFence<Provider>;
+using FrontMapping = jl::graphics::RgbaMapping<Provider>;
+
+template<class T>
+concept HasHardwareFrontend = requires { typename jl::graphics::HardwareBuffer<T>; };
+
+static_assert(jl::backend::SyncFence<Fence>);
+static_assert(jl::backend::RgbaMapping<Mapping>);
+static_assert(jl::backend::HardwareBuffer<Buffer<>>);
+static_assert(jl::backend::Backend<Provider>);
+static_assert(!jl::ResourceReferenceOwner<Buffer<>> && !jl::ResourceReferenceOwner<Fence>);
+static_assert(!jl::ResourceReferenceOwner<FrontBuffer> && !jl::ResourceReferenceOwner<FrontFence>);
+static_assert(!__is_trivially_relocatable(FrontBuffer) && !__is_trivially_relocatable(FrontFence));
+static_assert(sizeof(FrontBuffer) == sizeof(Buffer<>) && sizeof(FrontBuffer) > sizeof(void*));
+static_assert(sizeof(jl::ref<FrontBuffer>) == sizeof(void*));
+static_assert(sizeof(jl::ref<FrontFence>) == sizeof(void*));
+static_assert(std::same_as<decltype(std::declval<jl::ref<FrontBuffer>>().get()), FrontBuffer&>);
+static_assert(std::same_as<decltype(std::declval<jl::ref<const FrontBuffer>>().get()), const FrontBuffer&>);
+static_assert(!std::is_constructible_v<FrontBuffer, jl::borrowed<FrontBuffer>>);
+static_assert(!std::is_constructible_v<FrontFence, jl::borrowed<FrontFence>>);
+static_assert(!std::is_constructible_v<jl::ref<FrontBuffer>, FrontBuffer&&>);
+static_assert(jl::enable_resource_ref<Buffer<true>> && !jl::ResourceReferenceOwner<Buffer<true>>);
+static_assert(!jl::backend::HardwareBuffer<Buffer<true>>);
+static_assert(!jl::backend::Backend<InvalidProvider>);
+static_assert(!HasHardwareFrontend<InvalidProvider>);
+static_assert(!HasHardwareFrontend<jl::DefaultBackend>);
+} // namespace metadata_backend
 
 static_assert(jl::backend::HardwareBufferProvider<hardware_test::Provider>);
-static_assert(!jl::backend::RgbaMappingBackend<hardware_test::MissingUnlock>);
-static_assert(!jl::backend::RgbaMappingBackend<hardware_test::WrongErrorDomain>);
-static_assert(!jl::backend::RgbaMappingBackend<hardware_test::ThrowingOperation>);
+static_assert(jl::backend::Backend<hardware_test::Provider>);
+static_assert(jl::backend::Backend<hardware_test::HardwareOnlyProvider>);
+static_assert(std::is_nothrow_default_constructible_v<
+    jl::graphics::HardwareBuffer<hardware_test::HardwareOnlyProvider>>);
+static_assert(!jl::backend::RgbaMapping<hardware_test::MissingUnlock>);
+static_assert(!jl::backend::RgbaMapping<hardware_test::WrongErrorDomain>);
+static_assert(!jl::backend::RgbaMapping<hardware_test::ThrowingOperation>);
 static_assert(jl::ResourceReferenceOwner<hardware_test::WrongFenceDomain>);
-static_assert(!jl::backend::SyncFenceBackend<hardware_test::WrongFenceDomain>);
+static_assert(!jl::backend::SyncFence<hardware_test::WrongFenceDomain>);
 static_assert(sizeof(hardware_test::Buffer) == sizeof(jl::backend::ndk::HardwareBuffer));
 static_assert(sizeof(jl::ref<hardware_test::Buffer>) == sizeof(AHardwareBuffer*));
 static_assert(sizeof(jl::ref<hardware_test::Fence>) == sizeof(int));
@@ -433,6 +624,98 @@ void frontend_fence_and_error_domains() noexcept {
           "frontend allocation lost the backend error code or native allocation status");
 }
 
+void ordinary_backend_reference_fallback() noexcept {
+    using Provider = metadata_backend::Provider;
+    using Buffer = metadata_backend::FrontBuffer;
+    using Fence = metadata_backend::FrontFence;
+    using Flag = jl::graphics::HardwareBufferUsageFlag<Provider>;
+    auto& counts = metadata_backend::counts;
+    check(counts.live_storage == 0, "ordinary backend fixture retained old storage");
+    counts = {};
+    {
+        jl::graphics::HardwareBufferDescription<Provider> description{
+            .width = 3, .height = 2, .layers = 1,
+            .format = jl::graphics::HardwareBufferFormat<Provider>::rgba8_unorm(),
+            .usage = {Flag::cpu_write()}, .stride_pixels = 0,
+        };
+        auto allocated = Buffer::allocate(description);
+        check(allocated.has_value(), "ordinary metadata backend allocation failed");
+        auto owner = std::move(*allocated);
+        const auto initial_moves = counts.buffer_moves;
+        const auto initial_destructions = counts.buffer_destructions;
+        {
+            jl::ref borrowed = owner;
+            jl::ref copied = borrowed;
+            jl::ref moved = std::move(copied);
+            jl::ref<const Buffer> constant = moved;
+            check(std::addressof(borrowed.get()) == std::addressof(owner) &&
+                      std::addressof(moved.get()) == std::addressof(owner) &&
+                      std::addressof(constant.get()) == std::addressof(owner),
+                  "ordinary frontend references did not retain the original object address");
+            const auto actual = constant->description();
+            check(actual && actual->width == 3 && actual->height == 2 && actual->stride_pixels == 3,
+                  "ordinary metadata backend lost its typed description");
+            check(counts.buffer_moves == initial_moves && counts.buffer_destructions == initial_destructions,
+                  "ordinary reference construction or copying touched the backend owner");
+        }
+        check(counts.buffer_moves == initial_moves && counts.buffer_destructions == initial_destructions,
+              "ordinary reference destruction touched the backend owner");
+
+        description.width = 4;
+        auto replacement = Buffer::allocate(description);
+        check(replacement.has_value(), "ordinary replacement buffer allocation failed");
+        jl::ref binding = owner;
+        binding = std::move(*replacement);
+        const auto rebound_description = owner.description();
+        check(std::addressof(binding.get()) == std::addressof(owner) &&
+                  rebound_description && rebound_description->width == 4 && counts.live_storage == 1,
+              "ordinary reference assignment rebound instead of writing through to its owner");
+
+        auto mapping = owner.lock_rgba8888({Flag::cpu_write()});
+        check(mapping && mapping->bytes().size() == 32 && mapping->stride_bytes() == 16,
+              "ordinary backend mapping did not expose its retained storage");
+        const auto mapping_moves = counts.mapping_moves;
+        const auto mapping_destructions = counts.mapping_destructions;
+        {
+            jl::ref borrowed = *mapping;
+            jl::ref copied = borrowed;
+            check(std::addressof(copied.get()) == std::addressof(*mapping),
+                  "ordinary mapping borrow copied its owning object");
+            copied->bytes().front() = std::byte{0x71};
+            check(mapping->bytes().front() == std::byte{0x71},
+                  "ordinary mapping borrow did not alias the mapped bytes");
+        }
+        check(counts.mapping_moves == mapping_moves && counts.mapping_destructions == mapping_destructions,
+              "ordinary mapping reference lifetime touched backend ownership");
+
+        auto fence = mapping->unlock();
+        check(fence && fence->has_fence() && mapping->bytes().empty(),
+              "ordinary backend unlock did not end the mapping and return its fence");
+        const auto fence_moves = counts.fence_moves;
+        const auto fence_destructions = counts.fence_destructions;
+        {
+            jl::ref borrowed = *fence;
+            jl::ref copied = borrowed;
+            jl::ref<const Fence> constant = copied;
+            check(std::addressof(constant.get()) == std::addressof(*fence) && constant->has_fence(),
+                  "ordinary frontend fence borrow did not retain its original object address");
+        }
+        check(counts.fence_moves == fence_moves && counts.fence_destructions == fence_destructions,
+              "ordinary fence references moved or destroyed metadata ownership");
+
+        auto retained_mapping = owner.lock_rgba8888({Flag::cpu_write()}, *fence);
+        check(retained_mapping && counts.observed_acquire_fence && fence->has_fence(),
+              "ordinary acquire fence did not cross the frontend as a borrowed backend object");
+        owner = {};
+        check(counts.live_storage == 1 && retained_mapping->bytes().size() == 32,
+              "ordinary mapping lost storage when its original owner was cleared");
+        auto moved_mapping = std::move(*retained_mapping);
+        check(retained_mapping->bytes().empty() && moved_mapping.bytes().size() == 32,
+              "ordinary mapping move did not transfer retained storage");
+    }
+    check(counts.live_storage == 0, "ordinary backend mapping leaked retained storage");
+}
+
 } // namespace
 
 extern "C" {
@@ -501,6 +784,7 @@ int main() noexcept {
     move_assignment_releases_previous_resources();
     frontend_resource_borrowing_and_mapping();
     frontend_fence_and_error_domains();
+    ordinary_backend_reference_fallback();
     std::printf("Hardware buffer ownership and mapping: %d checks passed\n", checks);
     return 0;
 }

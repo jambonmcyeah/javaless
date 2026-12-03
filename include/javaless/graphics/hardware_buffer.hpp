@@ -10,22 +10,33 @@
 
 namespace jl::graphics {
 
-template<backend::HardwareBufferProvider T = Backend>
+template<backend::Backend T = DefaultBackend>
+    requires backend::HardwareBufferProvider<T>
 class SyncFence;
-template<backend::HardwareBufferProvider T = Backend>
+template<backend::Backend T = DefaultBackend>
+    requires backend::HardwareBufferProvider<T>
 class RgbaMapping;
-template<backend::HardwareBufferProvider T = Backend>
+template<backend::Backend T = DefaultBackend>
+    requires backend::HardwareBufferProvider<T>
 class HardwareBuffer;
 
 // T is the same compile-selected provider composition used by Context<T> and
 // Window<T>. Every owner contains its associated backend by value; there is no
 // provider object, dynamic backend dispatch, or public backend-owner accessor.
-template<backend::HardwareBufferProvider T>
+// Only eligible native identities opt into resource-facade borrowing. A backend
+// with ordinary owned data keeps actual frontend T& reference storage, without
+// constructing or destroying another owning implementation when it is borrowed.
+template<backend::Backend T>
+    requires backend::HardwareBufferProvider<T>
 class [[clang::trivial_abi]] SyncFence final {
-    using BackendFence = typename T::SyncFence;
+    using Implementation = typename T::HardwareBuffer::Fence;
 
 public:
+    static constexpr bool enable_resource_ref = jl::ResourceReferenceOwner<Implementation>;
     SyncFence() noexcept = default;
+    explicit SyncFence(jl::borrowed<SyncFence> source) noexcept
+        requires jl::ResourceReferenceOwner<Implementation>
+        : backend_(source(&SyncFence::backend_)) {}
     ~SyncFence() noexcept = default;
     SyncFence(const SyncFence&) = delete;
     SyncFence& operator=(const SyncFence&) = delete;
@@ -36,21 +47,17 @@ public:
     [[nodiscard]] [[clang::always_inline]] inline bool has_fence() const noexcept { return backend_.has_fence(); }
 
 private:
-    template<class> friend class jl::ref;
-    template<backend::HardwareBufferProvider> friend class RgbaMapping;
-    template<backend::HardwareBufferProvider> friend class HardwareBuffer;
-    explicit SyncFence(BackendFence fence) noexcept : backend_(std::move(fence)) {}
-    SyncFence(jl::detail::BorrowedReferenceTag tag, const SyncFence& owner) noexcept
-        : backend_(tag, owner.backend_) {
-        static_assert(sizeof(SyncFence) == sizeof(BackendFence));
-    }
+    friend class RgbaMapping<T>;
+    friend class HardwareBuffer<T>;
+    explicit SyncFence(Implementation&& fence) noexcept : backend_(std::move(fence)) {}
 
-    BackendFence backend_;
+    Implementation backend_;
 };
 
-template<backend::HardwareBufferProvider T>
+template<backend::Backend T>
+    requires backend::HardwareBufferProvider<T>
 class [[clang::trivial_abi]] RgbaMapping final {
-    using BackendMapping = typename T::RgbaMapping;
+    using Implementation = typename T::HardwareBuffer::Mapping;
 
 public:
     ~RgbaMapping() noexcept = default;
@@ -72,17 +79,22 @@ public:
     }
 
 private:
-    template<backend::HardwareBufferProvider> friend class HardwareBuffer;
-    explicit RgbaMapping(BackendMapping mapping) noexcept : backend_(std::move(mapping)) {}
-    BackendMapping backend_;
+    friend class HardwareBuffer<T>;
+    explicit RgbaMapping(Implementation&& mapping) noexcept : backend_(std::move(mapping)) {}
+    Implementation backend_;
 };
 
-template<backend::HardwareBufferProvider T>
+template<backend::Backend T>
+    requires backend::HardwareBufferProvider<T>
 class [[clang::trivial_abi]] HardwareBuffer final {
-    using BackendBuffer = typename T::HardwareBuffer;
+    using Implementation = typename T::HardwareBuffer;
 
 public:
+    static constexpr bool enable_resource_ref = jl::ResourceReferenceOwner<Implementation>;
     HardwareBuffer() noexcept = default;
+    explicit HardwareBuffer(jl::borrowed<HardwareBuffer> source) noexcept
+        requires jl::ResourceReferenceOwner<Implementation>
+        : backend_(source(&HardwareBuffer::backend_)) {}
     ~HardwareBuffer() noexcept = default;
     HardwareBuffer(const HardwareBuffer&) = delete;
     HardwareBuffer& operator=(const HardwareBuffer&) = delete;
@@ -92,8 +104,8 @@ public:
     [[nodiscard]] static Result<HardwareBuffer, Error<T>> allocate(
         ref<const HardwareBufferDescription<T>> description) noexcept {
         const auto native_description = semantic::map_hardware_buffer_description<
-            typename BackendBuffer::Domain>(description.get());
-        auto buffer = BackendBuffer::allocate(native_description);
+            typename Implementation::Domain>(description.get());
+        auto buffer = Implementation::allocate(native_description);
         if (!buffer) {
             return std::unexpected(semantic::map_error<semantic::FrontendDomain<T>>(std::move(buffer.error())));
         }
@@ -112,10 +124,10 @@ public:
     // The optional acquire fence is borrowed, never consumed by this operation.
     [[nodiscard]] Result<RgbaMapping<T>, Error<T>> lock_rgba8888(HardwareBufferUsage<T> usage,
         std::optional<ref<const SyncFence<T>>> acquire_fence = std::nullopt) const noexcept {
-        std::optional<ref<const typename T::SyncFence>> native_fence;
+        std::optional<ref<const typename Implementation::Fence>> native_fence;
         if (acquire_fence) native_fence.emplace(acquire_fence->get().backend_);
         auto mapping = backend_.lock_rgba8888(
-            semantic::map_hardware_buffer_usage<typename BackendBuffer::Domain>(usage), std::move(native_fence));
+            semantic::map_hardware_buffer_usage<typename Implementation::Domain>(usage), std::move(native_fence));
         if (!mapping) {
             return std::unexpected(semantic::map_error<semantic::FrontendDomain<T>>(std::move(mapping.error())));
         }
@@ -123,25 +135,11 @@ public:
     }
 
 private:
-    template<class> friend class jl::ref;
-    explicit HardwareBuffer(BackendBuffer buffer) noexcept : backend_(std::move(buffer)) {
-        static_assert(sizeof(HardwareBuffer) == sizeof(BackendBuffer));
-    }
-    HardwareBuffer(jl::detail::BorrowedReferenceTag tag, const HardwareBuffer& owner) noexcept
-        : backend_(tag, owner.backend_) {
-        static_assert(sizeof(HardwareBuffer) == sizeof(BackendBuffer));
+    explicit HardwareBuffer(Implementation&& buffer) noexcept : backend_(std::move(buffer)) {
+        static_assert(sizeof(HardwareBuffer) == sizeof(Implementation));
     }
 
-    BackendBuffer backend_;
+    Implementation backend_;
 };
 
 } // namespace jl::graphics
-
-namespace jl {
-
-template<backend::HardwareBufferProvider T>
-inline constexpr bool enable_resource_ref<graphics::SyncFence<T>> = true;
-template<backend::HardwareBufferProvider T>
-inline constexpr bool enable_resource_ref<graphics::HardwareBuffer<T>> = true;
-
-} // namespace jl
