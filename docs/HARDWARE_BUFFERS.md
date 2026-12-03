@@ -1,0 +1,103 @@
+# Hardware buffer views and ownership
+
+The hardware-buffer component exposes stable Android NDK allocation, RGBA CPU
+mapping, and sync-fence ownership through a generic frontend. Its three normal
+SDK types are non-owning, trivially copyable views:
+
+- `jl::graphics::HardwareBuffer<T>` identifies a hardware buffer.
+- `jl::graphics::RgbaMapping<T>` identifies a live mapping and its byte span.
+- `jl::graphics::SyncFence<T>` identifies a sync fence.
+
+`T` is the common provider composition, defaulting to `jl::DefaultBackend`.
+The frontend stores the corresponding backend view by value and uses only its
+checked component contract. Native pointers and file descriptors remain in the
+explicit NDK backend API.
+
+## Select a component
+
+The example's `backend.hpp` defines one provider with the NDK HardwareBuffer
+component and `void` Context and Parcel components. The build selects that
+configuration with `JAVALESS_BACKEND_CONFIG`. The provider contract validates
+every component that is present; a `void` component is unavailable.
+
+Build the standalone Android example with the configured SDK/NDK toolchain:
+
+```sh
+bazel build --config=android_arm64 //:hardware_buffers_example
+```
+
+The example allocates and clears a small RGBA buffer. It does not create a
+window or display the buffer. It is not included in the application's APK.
+
+## Keep ownership explicit
+
+Allocation returns `expected<jl::owned<HardwareBuffer<T>>, Error>`. Check the
+result, then move the owner out:
+
+```cpp
+auto allocated = Buffer::allocate(description);
+if (!allocated) return std::unexpected(std::move(allocated.error()));
+auto owner = std::move(*allocated);
+
+Buffer view = owner.get(); // Copies identity; no acquire or release.
+consume_buffer(view);      // The call does not extend its lifetime.
+```
+
+Destroying or resetting the owner calls the view's `release()` operation.
+Ordinary view destruction does nothing. Copies become invalid when the
+underlying resource is released; views do not track other aliases or perform
+weak-reference checks. Do not release an ordinary borrowed copy while another
+owner still represents that same reference.
+
+HardwareBuffer supports owning copies: `auto second_owner = owner;` acquires
+one additional native buffer reference. Copy assignment acquires the incoming
+reference and publishes it before releasing the old one. SyncFence and
+RgbaMapping owners are move-only; ordinary fence and mapping views are still
+cheap to copy.
+
+## Map and finish
+
+A successful mapping retains its own buffer reference, so its owner can outlive
+the original buffer owner. The mapped span includes row padding; use
+`stride_bytes()` when addressing rows. Only single-layer RGBA8888 and writable
+CPU mappings are implemented. A mapping accepts a borrowed acquire-fence view;
+it does not consume that fence.
+
+Default owner cleanup performs a synchronous unlock. To finish explicitly and
+obtain an asynchronous release fence, consume the mapping owner:
+
+```cpp
+auto mapped = buffer.lock_rgba8888({Flag::cpu_write()});
+if (!mapped) return std::unexpected(std::move(mapped.error()));
+auto mapping = std::move(*mapped);
+write_pixels(mapping.get());
+
+auto released = mapping.detach().unlock();
+if (!released) return std::unexpected(std::move(released.error()));
+auto fence = std::move(*released);
+```
+
+Detaching empties the owner before `unlock()` invalidates the view. This avoids
+later cleanup through a stale copy. Explicit unlock ends the mapping even when
+the native call reports an error; any returned fence and the retained buffer
+reference are then cleaned up. Previously obtained spans must not be used after
+the mapping ends.
+
+The NDK-only API can transfer a fence to a consuming native function with
+`fence.detach().detach_native_handle()`. `SyncFence::release()` closes a fence;
+it is not a transfer operation.
+
+## Scope and validation
+
+The frontend and backend have distinct descriptor, usage, format, and error
+types generated from neutral semantic definitions. The frontend's result type
+is `semantic::Result<semantic::FrontendDomain<T>, Value>`; this addition does
+not change the legacy SDK's unrelated global error aliases.
+
+The focused host tests substitute the NDK hardware-buffer functions and use
+real host file descriptors. They verify reference counts, view copies, owning
+copies and moves, mapping cleanup, error paths, reentrant copy assignment, and
+frontend domain conversion. They do not validate a phone's allocator or GPU.
+The actual Android headers and both supported compiler targets are checked
+separately. Hardware buffers and CPU mappings alone are not a window, producer
+queue, graphics swapchain, or completed SDL3 port.
