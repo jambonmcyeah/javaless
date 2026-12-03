@@ -16,9 +16,9 @@ explicit NDK backend API.
 ## Select a component
 
 The example's `backend.hpp` defines one provider with the NDK HardwareBuffer
-component and `void` Context and Parcel components. The build selects that
-configuration with `JAVALESS_BACKEND_CONFIG`. The provider contract validates
-every component that is present; a `void` component is unavailable.
+component. It omits Context and Parcel. The build selects that
+configuration with `JAVALESS_BACKEND_CONFIG`. The frontend checks the hardware component contract before using it; other
+components do not need placeholder aliases.
 
 Build the standalone Android example with the configured SDK/NDK toolchain:
 
@@ -89,15 +89,22 @@ it is not a transfer operation.
 
 ## Scope and validation
 
-The frontend and backend have distinct descriptor, usage, format, and error
-types generated from neutral semantic definitions. The frontend's result type
-is `semantic::Result<semantic::FrontendDomain<T>, Value>`; this addition does
-not change the legacy SDK's unrelated global error aliases.
+Frontend value names select the component's actual exported types:
+`HardwareBufferError<T>`, `HardwareBufferDescription<T>`,
+`HardwareBufferFormat<T>`, `HardwareBufferUsage<T>`, and
+`HardwareBufferUsageFlag<T>`. There are no domain tags or value conversion tables.
+A backend can map its private errors or native formats before exposing these
+public values. The error, format, and flag code classes retain their closed
+named-factory interfaces, and those factories can be called at runtime.
+
+Resource views still contain their selected backend view by value. This
+addition does not change the legacy SDK's unrelated global error aliases.
 
 The focused host tests substitute the NDK hardware-buffer functions and use
 real host file descriptors. They verify reference counts, view copies, owning
 copies and moves, mapping cleanup, error paths, reentrant copy assignment, and
-frontend domain conversion. They do not validate a phone's allocator or GPU.
+selection of actual exported value types, including a different backend representation
+and runtime code-factory behavior. They do not validate a phone's allocator or GPU.
 The actual Android headers and both supported compiler targets are checked
 separately. Hardware buffers and CPU mappings alone are not a window, producer
 queue, graphics swapchain, or completed SDL3 port.
