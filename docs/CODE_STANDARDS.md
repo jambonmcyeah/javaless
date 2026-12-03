@@ -10,6 +10,11 @@ own requirements; Python and shell build tools are not application code.
 
 ## Public API design
 
+SDK features expose Android facilities. Shared C++ code supplies ownership,
+validation, and composition around them. A custom renderer or replacement
+service is outside the SDK's scope; an unsupported Android facility must remain
+unsupported until a usable Android backend exists.
+
 Shape the SDK roughly after Android's Java APIs: preserve familiar
 responsibilities and operations for `Activity`, `Context`, `Window`, services,
 resources, and the `app`, `content`, `view`, `graphics`, `media`, `hardware`, and

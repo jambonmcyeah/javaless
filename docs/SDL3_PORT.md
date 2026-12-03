@@ -32,6 +32,12 @@ features. See the pinned [window][window], [dialog][dialog], and
 
 ## SDK shape and platform boundaries
 
+SDK features must wrap Android functionality. Remove the custom software Canvas;
+its pixel operations do not establish Android Canvas or hardware-renderer
+coverage. After the build/layout refactor, the priority is getting the new
+compiler working and then filling out the SDK. Investigating Android `libhwui`
+remains lower priority.
+
 The public SDK uses familiar Android domains with C++26 semantics: `app` for
 application and lifecycle; `content` for permissions, intents, assets and content
 URIs; `view` for windows, input and text input; `graphics` for surfaces;

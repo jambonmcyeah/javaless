@@ -743,7 +743,7 @@
     {
       "path": "build_config.bzl",
       "sha256": "f1241b977612a5e52990906ddaab969e2bd2c1f8c1459500ac0eb0ce542e6c17",
-      "bytes": 1180
+      "bytes": 911
     },
     {
       "path": "BUILD.bazel",

@@ -121,6 +121,13 @@
   `std::expected<T, E>`; when an operation has several distinct error types,
   use `std::variant<...>` as `E`. Do not collapse typed failures into exceptions
   or a universal string-only error.
+- SDK platform features must expose Android functionality. Shared C++ code may
+  provide ownership, validation, and composition around those operations; do not
+  substitute an independent renderer or service implementation for an Android
+  facility. Remove the custom software Canvas; an Android `libhwui` investigation
+  is lower priority. After the build/layout work, focus on getting the new
+  compiler working, then fill out the remaining SDK. Keep broad audits deferred
+  and fix code as it is touched.
 - New C++ wrappers around stable NDK APIs belong in
   `include/backend/ndk/<subsystem>/`, with implementations in
   `src/backend/ndk/<subsystem>/`. Prefer them whenever a usable public NDK API

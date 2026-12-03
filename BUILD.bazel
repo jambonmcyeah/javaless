@@ -218,7 +218,7 @@ cc_library(
     name = "sdk_audio",
     hdrs = ["include/sdk/media/audio.hpp"],
     strip_include_prefix = "include",
-    deps = [":audio_contracts"],
+    deps = [":audio_contracts", ":backend_contracts"],
 )
 
 cc_library(
