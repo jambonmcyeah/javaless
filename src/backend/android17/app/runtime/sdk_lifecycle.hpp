@@ -11,6 +11,6 @@ enum class LifecycleTarget { started, resumed, paused, stopped, destroyed };
 // A failed callback stops the path and retains the last completed SDK state.
 // The caller reports only the requested transaction after this succeeds.
 [[nodiscard]] core::Status apply_lifecycle_request(
-    sdk::app::ActivitySession& session, LifecycleTarget target);
+    sdk::app::ActivitySession& session, LifecycleTarget target) noexcept;
 
 } // namespace backend::android17::app::detail

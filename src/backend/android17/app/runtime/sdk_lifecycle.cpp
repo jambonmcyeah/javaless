@@ -10,22 +10,19 @@ namespace {
 using sdk::app::ActivitySession;
 using sdk::app::ActivityState;
 
-// Explicit mapping keeps the version backend independent of the public enum's
+// Explicit mapping keeps the version backend independent of the public state's
 // representation. These positions follow AOSP's ON_CREATE..ON_DESTROY order.
-std::optional<std::size_t> position(ActivityState state) {
-    switch (state) {
-        case ActivityState::created: return 0;
-        case ActivityState::started: return 1;
-        case ActivityState::resumed: return 2;
-        case ActivityState::paused: return 3;
-        case ActivityState::stopped: return 4;
-        case ActivityState::destroyed: return 5;
-        case ActivityState::constructed: return std::nullopt;
-    }
+std::optional<std::size_t> position(ActivityState state) noexcept {
+    if (state == ActivityState::created()) return 0;
+    if (state == ActivityState::started()) return 1;
+    if (state == ActivityState::resumed()) return 2;
+    if (state == ActivityState::paused()) return 3;
+    if (state == ActivityState::stopped()) return 4;
+    if (state == ActivityState::destroyed()) return 5;
     return std::nullopt;
 }
 
-std::optional<std::size_t> position(LifecycleTarget target) {
+std::optional<std::size_t> position(LifecycleTarget target) noexcept {
     switch (target) {
         case LifecycleTarget::started: return 1;
         case LifecycleTarget::resumed: return 2;
@@ -36,13 +33,13 @@ std::optional<std::size_t> position(LifecycleTarget target) {
     return std::nullopt;
 }
 
-using Callback = core::Status (ActivitySession::*)();
+using Callback = core::Status (ActivitySession::*)() noexcept;
 constexpr std::array<Callback, 6> callbacks{
     nullptr, &ActivitySession::start, &ActivitySession::resume,
     &ActivitySession::pause, &ActivitySession::stop, &ActivitySession::destroy,
 };
 
-core::Status advance(ActivitySession& session, std::size_t first, std::size_t last) {
+core::Status advance(ActivitySession& session, std::size_t first, std::size_t last) noexcept {
     for (auto next = first; next <= last; ++next) {
         if (auto result = (session.*callbacks[next])(); !result) {
             return result;
@@ -53,7 +50,7 @@ core::Status advance(ActivitySession& session, std::size_t first, std::size_t la
 
 } // namespace
 
-core::Status apply_lifecycle_request(ActivitySession& session, LifecycleTarget target) {
+core::Status apply_lifecycle_request(ActivitySession& session, LifecycleTarget target) noexcept {
     const auto start = position(session.state());
     const auto finish = position(target);
     if (!finish) {
@@ -76,12 +73,12 @@ core::Status apply_lifecycle_request(ActivitySession& session, LifecycleTarget t
     if (*start < *finish) {
         // AOSP only skips resume/pause for an ALREADY started activity moving
         // to stop. Created -> stop takes start, resume, pause, stop.
-        if (session.state() == ActivityState::started && target == LifecycleTarget::stopped) {
+        if (session.state() == ActivityState::started() && target == LifecycleTarget::stopped) {
             return session.stop();
         }
         return advance(session, *start + 1, *finish);
     }
-    if (session.state() == ActivityState::paused && target == LifecycleTarget::resumed) {
+    if (session.state() == ActivityState::paused() && target == LifecycleTarget::resumed) {
         return session.resume();
     }
     // AOSP cycles backwards through stop, ON_RESTART, then start onward. The

@@ -8,12 +8,12 @@ namespace {
 
 class DemoActivity final : public sdk::app::Activity {
 public:
-    [[nodiscard]] core::Status on_create(sdk::content::Context& context) override {
+    [[nodiscard]] core::Status on_create(sdk::content::Context& context) noexcept override {
         context_ = &context;
         return {};
     }
 
-    [[nodiscard]] core::Status on_draw(sdk::graphics::Canvas& canvas) override {
+    [[nodiscard]] core::Status on_draw(sdk::graphics::Canvas& canvas) noexcept override {
         using sdk::graphics::Color;
         canvas.clear(Color{20, 24, 35});
         const auto extent = canvas.extent();
@@ -34,7 +34,7 @@ public:
         return {};
     }
 
-    [[nodiscard]] core::Result<bool> on_input(const sdk::view::InputEvent& event) override {
+    [[nodiscard]] core::Result<bool> on_input(const sdk::view::InputEvent& event) noexcept override {
         const auto* motion = std::get_if<sdk::view::MotionEvent>(&event);
         if (motion == nullptr) {
             return false;
@@ -49,14 +49,14 @@ public:
         return true;
     }
 
-    [[nodiscard]] core::Result<bool> on_back() override {
+    [[nodiscard]] core::Result<bool> on_back() noexcept override {
         if (auto result = context_->finish(); !result) {
             return std::unexpected(result.error());
         }
         return true;
     }
 
-    [[nodiscard]] core::Status on_destroy() override {
+    [[nodiscard]] core::Status on_destroy() noexcept override {
         context_ = nullptr;
         return {};
     }

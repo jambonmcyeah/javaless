@@ -11,19 +11,21 @@ namespace sdk::app {
 // All callbacks run serially on the platform's application thread. Canvas and
 // input references are valid only until their callbacks return. Returning an
 // error leaves the failed lifecycle transition incomplete; the backend must
-// report it rather than acknowledging successful work to the system.
+// report it rather than acknowledging successful work to the system. Callbacks
+// return recoverable failures through expected. They must not throw; unexpected
+// dependency exceptions terminate at the nonthrowing callback boundary.
 class Activity {
 public:
-    virtual ~Activity() = default;
-    [[nodiscard]] virtual core::Status on_create(content::Context&) { return {}; }
-    [[nodiscard]] virtual core::Status on_start() { return {}; }
-    [[nodiscard]] virtual core::Status on_resume() { return {}; }
-    [[nodiscard]] virtual core::Status on_pause() { return {}; }
-    [[nodiscard]] virtual core::Status on_stop() { return {}; }
-    [[nodiscard]] virtual core::Status on_destroy() { return {}; }
-    [[nodiscard]] virtual core::Status on_draw(graphics::Canvas&) { return {}; }
-    [[nodiscard]] virtual core::Result<bool> on_input(const view::InputEvent&) { return false; }
-    [[nodiscard]] virtual core::Result<bool> on_back() { return false; }
+    virtual ~Activity() noexcept = default;
+    [[nodiscard]] virtual core::Status on_create(content::Context&) noexcept { return {}; }
+    [[nodiscard]] virtual core::Status on_start() noexcept { return {}; }
+    [[nodiscard]] virtual core::Status on_resume() noexcept { return {}; }
+    [[nodiscard]] virtual core::Status on_pause() noexcept { return {}; }
+    [[nodiscard]] virtual core::Status on_stop() noexcept { return {}; }
+    [[nodiscard]] virtual core::Status on_destroy() noexcept { return {}; }
+    [[nodiscard]] virtual core::Status on_draw(graphics::Canvas&) noexcept { return {}; }
+    [[nodiscard]] virtual core::Result<bool> on_input(const view::InputEvent&) noexcept { return false; }
+    [[nodiscard]] virtual core::Result<bool> on_back() noexcept { return false; }
 };
 
 // Platform entry point for an app linked with exactly one backend. Takes
