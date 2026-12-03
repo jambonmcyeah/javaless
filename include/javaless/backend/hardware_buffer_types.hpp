@@ -1,10 +1,14 @@
 #pragma once
 
+#include <javaless/backend/value_types.hpp>
 #include <javaless/core/hardware_buffer_semantics.hpp>
 #include <javaless/core/owned.hpp>
 
 #include <concepts>
 #include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <initializer_list>
 #include <optional>
 #include <span>
 #include <type_traits>
@@ -12,51 +16,81 @@
 
 namespace jl::backend {
 
-template<class Fence>
-concept SyncFence = jl::Reference<Fence> &&
-    std::is_nothrow_default_constructible_v<Fence> && requires(const Fence& fence) {
-        typename Fence::Domain;
-        requires (!semantic::is_frontend_domain<typename Fence::Domain>);
-        { fence.has_fence() } noexcept -> std::same_as<bool>;
+template<class Format>
+concept HardwareBufferFormat = ClosedCode<Format> && requires {
+    { Format::rgba8_unorm() } noexcept -> std::same_as<Format>;
+};
+
+template<class Flag>
+concept HardwareBufferUsageFlag = ClosedCode<Flag> && requires {
+    { Flag::cpu_read() } noexcept -> std::same_as<Flag>;
+    { Flag::cpu_write() } noexcept -> std::same_as<Flag>;
+    { Flag::gpu_sampled() } noexcept -> std::same_as<Flag>;
+};
+
+template<class Usage>
+concept HardwareBufferUsage = std::is_nothrow_default_constructible_v<Usage> &&
+    requires { typename Usage::Flag; requires HardwareBufferUsageFlag<typename Usage::Flag>; } &&
+    std::is_nothrow_constructible_v<Usage, std::initializer_list<typename Usage::Flag>> &&
+    requires(Usage& usage, const Usage& constant, typename Usage::Flag flag) {
+        { constant.supports(flag) } noexcept -> std::same_as<bool>;
+        { usage.set(flag, true) } noexcept -> std::same_as<void>;
+        { constant | constant } noexcept -> std::same_as<Usage>;
     };
+
+template<class Description>
+concept HardwareBufferDescription = std::is_nothrow_default_constructible_v<Description> &&
+    requires(Description& description) {
+        typename Description::Format;
+        typename Description::Usage;
+        requires HardwareBufferFormat<typename Description::Format>;
+        requires HardwareBufferUsage<typename Description::Usage>;
+        { Description::Format::rgba8_unorm() } noexcept -> std::same_as<typename Description::Format>;
+        { description.width } -> std::same_as<std::uint32_t&>;
+        { description.height } -> std::same_as<std::uint32_t&>;
+        { description.layers } -> std::same_as<std::uint32_t&>;
+        { description.format } -> std::same_as<typename Description::Format&>;
+        { description.usage } -> std::same_as<typename Description::Usage&>;
+        { description.stride_pixels } -> std::same_as<std::uint32_t&>;
+    };
+
+template<class Fence>
+concept SyncFence = Reference<Fence> && requires(const Fence& fence) {
+    { fence.has_fence() } noexcept -> std::same_as<bool>;
+};
 
 template<class Mapping>
-concept RgbaMapping = jl::Reference<Mapping> &&
-    requires(Mapping& mapping, const Mapping& view) {
-        typename Mapping::Domain;
-        typename Mapping::Fence;
-        requires SyncFence<typename Mapping::Fence>;
-        requires std::same_as<typename Mapping::Domain, typename Mapping::Fence::Domain>;
-        { view.bytes() } noexcept -> std::same_as<std::span<std::byte>>;
-        { view.stride_bytes() } noexcept -> std::same_as<std::size_t>;
-        { mapping.unlock() } noexcept ->
-            std::same_as<semantic::Result<typename Mapping::Domain, owned<typename Mapping::Fence>>>;
-    };
+concept RgbaMapping = Reference<Mapping> && requires(Mapping& mapping, const Mapping& view) {
+    typename Mapping::Error;
+    requires Error<typename Mapping::Error>;
+    typename Mapping::Fence;
+    requires SyncFence<typename Mapping::Fence>;
+    { view.bytes() } noexcept -> std::same_as<std::span<std::byte>>;
+    { view.stride_bytes() } noexcept -> std::same_as<std::size_t>;
+    { mapping.unlock() } noexcept -> std::same_as<std::expected<owned<typename Mapping::Fence>, typename Mapping::Error>>;
+};
 
 template<class Buffer>
-concept HardwareBuffer = jl::Reference<Buffer> &&
-    std::is_nothrow_default_constructible_v<Buffer> && requires {
-        typename Buffer::Domain;
-        typename Buffer::Mapping;
-        typename Buffer::Fence;
-        requires RgbaMapping<typename Buffer::Mapping>;
-        requires std::same_as<typename Buffer::Domain, typename Buffer::Mapping::Domain>;
-        requires std::same_as<typename Buffer::Fence, typename Buffer::Mapping::Fence>;
-    } &&
-    requires(const Buffer& buffer,
-             const semantic::HardwareBufferDescription<typename Buffer::Domain>& description,
-             semantic::HardwareBufferUsage<typename Buffer::Domain> usage,
-             std::optional<typename Buffer::Fence> fence) {
-        { Buffer::allocate(description) } noexcept -> std::same_as<semantic::Result<typename Buffer::Domain, owned<Buffer>>>;
-        { buffer.describe() } noexcept ->
-            std::same_as<semantic::Result<typename Buffer::Domain,
-                semantic::HardwareBufferDescription<typename Buffer::Domain>>>;
-        { buffer.lock_rgba8888(usage, std::move(fence)) } noexcept ->
-            std::same_as<semantic::Result<typename Buffer::Domain, owned<typename Buffer::Mapping>>>;
-    };
+concept HardwareBuffer = Reference<Buffer> && requires {
+    typename Buffer::Error;
+    requires Error<typename Buffer::Error>;
+    typename Buffer::Description;
+    typename Buffer::Usage;
+    typename Buffer::Mapping;
+    typename Buffer::Fence;
+    requires HardwareBufferDescription<typename Buffer::Description>;
+    requires std::same_as<typename Buffer::Usage, typename Buffer::Description::Usage>;
+    requires RgbaMapping<typename Buffer::Mapping>;
+    requires std::same_as<typename Buffer::Error, typename Buffer::Mapping::Error>;
+    requires std::same_as<typename Buffer::Fence, typename Buffer::Mapping::Fence>;
+} && requires(const Buffer& buffer, const typename Buffer::Description& description,
+              typename Buffer::Usage usage, std::optional<typename Buffer::Fence> fence) {
+    { Buffer::allocate(description) } noexcept -> std::same_as<std::expected<owned<Buffer>, typename Buffer::Error>>;
+    { buffer.describe() } noexcept -> std::same_as<std::expected<typename Buffer::Description, typename Buffer::Error>>;
+    { buffer.lock_rgba8888(usage, std::move(fence)) } noexcept ->
+        std::same_as<std::expected<owned<typename Buffer::Mapping>, typename Buffer::Error>>;
+};
 
-// One compile-selected provider supplies every frontend component. The provider
-// is a type-level composition only; no provider object or dispatch is stored.
 template<class Provider>
 concept HardwareBufferProvider = requires {
     typename Provider::HardwareBuffer;

@@ -1,110 +1,122 @@
 # Backend component contracts
 
 The neutral contracts in `include/javaless/backend/` describe the operations
-that a component must provide. They depend only on C++ and the shared value and
-ownership types in `include/javaless/core/`. They contain no NDK, JNI, Android
-version, or frontend implementation.
+and public types supplied by a component. They depend only on C++ and the core
+value/ownership types. They contain no concrete NDK, JNI, Android-version, or
+frontend implementation. They are additive prerequisites: the existing SDK and
+its legacy `jl::Error`, `jl::Result`, and `jl::Status` remain unchanged here.
 
-These contracts are additive prerequisites for the new component API. The
-existing activity/context/window SDK remains unchanged in this change. Its
-legacy `jl::Error`, `jl::Result`, and `jl::Status` aliases coexist with the new
-domain-tagged values until their callers migrate.
+## Select the components that exist
 
-## One provider composition
-
-A provider names three component views. It has no instances, function table,
-state object, or runtime selector:
+A provider is a type-level composition with aliases for the components it
+supplies. It has no provider instance or runtime dispatch table:
 
 ```cpp
-struct Provider {
-    using Context = platform::Context;
+struct GraphicsProvider {
     using HardwareBuffer = platform::HardwareBuffer;
-    using Parcel = platform::Parcel;
 };
-static_assert(jl::backend::Backend<Provider>);
+static_assert(jl::backend::Backend<GraphicsProvider>);
+static_assert(jl::backend::HardwareBufferProvider<GraphicsProvider>);
 ```
 
-This is a composition excerpt: `platform` stands for implementations that
-satisfy the contracts. Use `void` for an unavailable component. All three
-aliases are mandatory, and every non-void component is checked against its full
-contract. A Parcel-only provider therefore needs no window implementation,
-while a provider that supplies an incompatible hardware buffer is rejected.
+This is a composition excerpt; `platform::HardwareBuffer` denotes a real
+implementation satisfying that component contract. There are no placeholder
+aliases for absent components. `Backend<P>` means that at least one of
+`ContextProvider<P>`, `HardwareBufferProvider<P>`, or `ParcelProvider<P>` holds.
+An empty provider is invalid.
 
-Each frontend requires both the aggregate contract and its own component, for
-example `template<jl::backend::Backend T = jl::DefaultBackend>` with an
-additional `jl::backend::ParcelProvider<T>` constraint. A successful aggregate
-check does not mean that every optional component is present.
+Each frontend still requires the component it consumes, for example:
 
-| Component concept | Associated types and required operations |
+```cpp
+template<jl::backend::Backend T = jl::DefaultBackend>
+    requires jl::backend::HardwareBufferProvider<T>
+class HardwareBuffer;
+```
+
+A valid Context therefore does not certify a provider's HardwareBuffer alias.
+An unrelated missing or invalid alias does not disable a valid component; a
+frontend trying to consume that invalid component is rejected by its own
+constraint. This policy avoids coupling independent components.
+
+## Associated types are public exports
+
+| Component | Public types and required operations |
 | --- | --- |
-| `Window<T>` | Backend `Domain`; `extent()` and `redraw()` on a const view |
-| `Context<T>` | Backend `Domain`; `Window` with the same domain; `window()`, `finish()`, `package_name()`, and `capabilities()` on a const view |
-| `HardwareBuffer<T>` | Backend `Domain`, `Mapping`, and `Fence`; owned allocation, description, and owned RGBA mapping |
-| `RgbaMapping<T>` | Matching-domain `Fence`; borrowed bytes, stride, and explicit unlock returning an owned fence |
-| `SyncFence<T>` | Backend `Domain` and `has_fence()` |
-| `Parcel<T>` | Backend `Domain`; creation and data-only import returning `owned<T>` |
-| `ParcelReader<Reader, Parcel>` | Construction from a Parcel view; bounded cursor operations and typed scalar/string reads |
-| `ParcelWriter<Writer, Parcel>` | Construction from a Parcel view; cursor operations and typed scalar/string writes |
+| `Window<T>` | `Error`, `Extent`; const `extent()` and `redraw()` |
+| `Context<T>` | `Error`, `Window`, `Capabilities`; const `window()`, `finish()`, `package_name()`, `capabilities()`; Context and Window share the same Error |
+| `HardwareBuffer<T>` | `Error`, `Description`, `Usage`, `Mapping`, `Fence`; owned allocation, description and owned RGBA mapping |
+| `RgbaMapping<T>` | `Error`, `Fence`; borrowed bytes, stride and unlock returning an owned fence; buffer/mapping Error and Fence must agree |
+| `SyncFence<T>` | `has_fence()`; no error alias is needed for this infallible query |
+| `Parcel<T>` | `Error`; creation and data-only import returning `owned<T>` |
+| `ParcelReader<Reader, Parcel>` | Matching `Error`, construction from a Parcel view, bounded cursor operations and typed scalar/string reads |
+| `ParcelWriter<Writer, Parcel>` | Matching `Error`, construction from a Parcel view, cursor operations and typed scalar/string writes |
 
-`ContextProvider<T>`, `HardwareBufferProvider<T>`, and `ParcelProvider<T>` check
-the corresponding provider alias. The Parcel provider check also validates its
-associated `Reader` and `Writer`; checking the Parcel factories alone is not
-enough. Window is derived from `T::Context::Window`, mapping and fence from
-`T::HardwareBuffer`, and reader and writer from `T::Parcel`. A provider has no
-redundant `State`, `Window`, `Mapping`, or `Fence` aliases.
+Provider concepts check the whole consumed component, including Parcel's
+associated Reader/Writer and HardwareBuffer's Mapping/Fence. Window is derived
+from `Context::Window`. There is no provider State alias or repeated provider
+Window/Mapping/Fence alias.
 
-Every operation in the contracts is `noexcept`. Recoverable operations return
-the exact domain-specific `std::expected` type, including `owned<View>` when
-ownership is acquired. A borrowed return cannot substitute for an owning
-factory result.
+Error, format, usage, geometry and capability types are intentionally exported
+by the backend component. Frontend aliases can name the exact same types; no
+identity wrapper, domain marker or ordinal remapping is required. A backend may
+keep different internal types and convert those to its exports internally.
+Structural concepts validate usable operations and associated types; they do
+not prove that a class was declared in a particular namespace.
+
+The concrete defaults under `semantic` are reusable values. `Error<CodeValue>`,
+`ParcelError<CodeValue>` and
+`HardwareBufferDescription<FormatValue, UsageValue>` parameterize the types
+actually stored in their fields. These are functional storage parameters,
+not tags. Description exports its Format/Usage; Usage exports its Flag; each
+error exports its Code. The general error retains `message` and `native_code`.
+Parcel errors retain native status, cursor and static diagnostic text; that
+text must outlive every copied error, and `message()` returns a borrowed view.
+
+## Factory-class code values
+
+Exported error codes, capabilities, formats and usage flags are closed classes.
+Named factories return the exact class by value and are `noexcept`. Equality,
+copy/move operations and destruction are nonthrowing. Public default
+construction, integer construction and integer casts are rejected. Flags are
+combined through their usage/capability container rather than raw integers.
+
+Our factories are `constexpr`, so callers can use them in constant expressions
+or at runtime. The concept checks factory call shape without forcing constant
+evaluation; compatible runtime factories remain usable for JNI and other
+implementations. It cannot prove the declaration's `constexpr` spelling or all
+semantics of a private representation. No public raw-value escape is supplied
+by the default code classes.
 
 ## Views and lifetime
 
-Resource and context/window components satisfy `jl::Reference`. Their copies
-copy identity only; their default value is empty and their `release()` accepts
-an empty value. `jl::owned<T>` holds a cleanup obligation separately from the
-view. See [OWNERSHIP.md](OWNERSHIP.md) for adoption, optional owning-copy hooks,
-and the lifetime rules that concepts cannot prove.
+Resource and context/window components satisfy `jl::Reference`. Ordinary copies
+copy identity only; default values are empty and `release()` accepts an empty
+value. Factories that acquire ownership return `std::expected<owned<View>,
+Error>`. A borrowed result cannot substitute for an owning factory. All contract
+operations are `noexcept`.
 
-A const view can operate on its referenced resource. This is why `redraw()`
-and `finish()` are const member operations. `Context::window()` returns another
-borrowed view. The context, window, capability data, and package-name text must
-remain valid for the duration promised by the implementation. None of these
-contracts grants permission to clean up a borrowed resource.
+A const view may operate on its referenced resource: `redraw()` and `finish()`
+are const member operations. `Context::window()` returns another borrowed view.
+The implementation documents how long that view and returned package-name text
+remain valid. None of these contracts authorizes cleanup through a borrowed
+view. See [OWNERSHIP.md](OWNERSHIP.md) for adoption and cleanup obligations.
 
-## Distinct semantic domains
+## Configuration and build targets
 
-Backend values use an implementation-specific `Domain`. Frontend values use
-`semantic::FrontendDomain<Provider>`. Their error codes, capabilities, extents,
-buffer descriptions, usage flags, and Parcel errors are distinct C++ types.
-Backend concepts reject frontend domains and mismatched associated domains.
+An artifact supplies one `JAVALESS_BACKEND_CONFIG` header declaring
+`jl::DefaultBackend`. Only `backend/selected.hpp` includes that configuration
+macro. It chooses no platform on its own and requires no Context globally.
+Every translation unit in an executable/library must use the same selection;
+mixing default aliases is not a supported composition mechanism.
 
-Named code values have private representations and `constexpr noexcept`
-factories. They cannot be default-created as an invalid code, constructed from
-integers, or converted to integers through the public API. Explicit mapping
-functions check correspondence between fixed semantic names before translating
-representations. They preserve diagnostic data and native status information.
-The general semantic error keeps its owned `message` string and `native_code`;
-the Parcel error carries a cursor, native status, and static diagnostic text
-accessible through `message()`.
+`//:core` exports values and ownership. `//:backend_contracts` exports the
+component/value concepts and selection header and depends only on core.
+Implementations and frontends consume the contracts separately. The boundary
+checker recognizes `backend/ndk/` as a concrete platform layer and prevents
+portable code from including it directly.
 
-## Selection and build targets
-
-An artifact supplies one `JAVALESS_BACKEND_CONFIG` header that declares
-`jl::DefaultBackend`. `backend/selected.hpp` is the only public header allowed
-to include that configuration macro. It does not choose a concrete platform or
-require a Context globally. Every translation unit in an executable or library
-must use the same configuration; mixing default aliases is an ODR violation,
-not a supported way to combine providers.
-
-`//:core` exports neutral values and ownership. `//:backend_contracts` exports
-the complete component contracts and selection header and depends only on
-`//:core`. Implementations and frontends consume the contract target separately.
-The architecture checker recognizes `backend/ndk/` as a concrete platform layer
-and prevents portable code from reaching through that directory.
-
-The contract test uses signature-only component fixtures. It checks partial
-providers, absent aliases, invalid associated types, wrong domains, throwing
-operations, and borrowed factory results without pretending to implement a
-platform service. Its executable checks value/error mapping. These tests do
-not establish Android device behavior or a complete SDL port.
+The contract test uses signature-only component fixtures, rejects invalid
+factory and associated-type combinations, and checks supplied-component
+selection. Its bounded executable exercises real value storage and factories
+selected at runtime. These checks do not establish Android device behavior or
+a completed SDL port.
