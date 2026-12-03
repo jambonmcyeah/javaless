@@ -23,7 +23,7 @@ class HardwareBuffer;
 // T is the same compile-selected provider composition used by Context<T> and
 // Window<T>. Every owner contains its associated backend by value; there is no
 // provider object, dynamic backend dispatch, or public backend-owner accessor.
-// Only eligible native identities opt into resource-facade borrowing. A backend
+// Resource borrowing is inferred through each single backend member. A backend
 // with ordinary owned data keeps actual frontend T& reference storage, without
 // constructing or destroying another owning implementation when it is borrowed.
 template<backend::Backend T>
@@ -32,11 +32,7 @@ class [[clang::trivial_abi]] SyncFence final {
     using Implementation = typename T::HardwareBuffer::Fence;
 
 public:
-    static constexpr bool enable_resource_ref = jl::ResourceReferenceOwner<Implementation>;
     SyncFence() noexcept = default;
-    explicit SyncFence(jl::borrowed<SyncFence> source) noexcept
-        requires jl::ResourceReferenceOwner<Implementation>
-        : backend_(source(&SyncFence::backend_)) {}
     ~SyncFence() noexcept = default;
     SyncFence(const SyncFence&) = delete;
     SyncFence& operator=(const SyncFence&) = delete;
@@ -90,11 +86,7 @@ class [[clang::trivial_abi]] HardwareBuffer final {
     using Implementation = typename T::HardwareBuffer;
 
 public:
-    static constexpr bool enable_resource_ref = jl::ResourceReferenceOwner<Implementation>;
     HardwareBuffer() noexcept = default;
-    explicit HardwareBuffer(jl::borrowed<HardwareBuffer> source) noexcept
-        requires jl::ResourceReferenceOwner<Implementation>
-        : backend_(source(&HardwareBuffer::backend_)) {}
     ~HardwareBuffer() noexcept = default;
     HardwareBuffer(const HardwareBuffer&) = delete;
     HardwareBuffer& operator=(const HardwareBuffer&) = delete;

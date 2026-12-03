@@ -57,10 +57,8 @@ struct ThrowingOperation : jl::backend::ndk::RgbaMapping {
 class [[clang::trivial_abi]] WrongFenceDomain {
 public:
     using Domain = jl::semantic::FrontendDomain<Provider>;
-    static constexpr bool enable_resource_ref = true;
+    using is_resource_type = std::true_type;
     WrongFenceDomain() noexcept = default;
-    explicit WrongFenceDomain(jl::borrowed<WrongFenceDomain> source) noexcept
-        : descriptor_(source(&WrongFenceDomain::descriptor_)) {}
     WrongFenceDomain(const WrongFenceDomain&) = delete;
     WrongFenceDomain& operator=(const WrongFenceDomain&) = delete;
     WrongFenceDomain(WrongFenceDomain&&) noexcept = default;
@@ -176,13 +174,17 @@ private:
     std::shared_ptr<Storage> storage_;
 };
 
+template<bool Marked>
+struct ResourceMarker {};
+template<>
+struct ResourceMarker<true> { using is_resource_type = std::true_type; };
+
 template<bool InvalidOptIn = false>
-class Buffer {
+class Buffer : public ResourceMarker<InvalidOptIn> {
 public:
     using Domain = metadata_backend::Domain;
     using Mapping = metadata_backend::Mapping;
     using Fence = metadata_backend::Fence;
-    static constexpr bool enable_resource_ref = InvalidOptIn;
     Buffer() noexcept = default;
     ~Buffer() noexcept { ++counts.buffer_destructions; }
     Buffer(const Buffer&) = delete;
@@ -247,6 +249,7 @@ static_assert(jl::backend::SyncFence<Fence>);
 static_assert(jl::backend::RgbaMapping<Mapping>);
 static_assert(jl::backend::HardwareBuffer<Buffer<>>);
 static_assert(jl::backend::Backend<Provider>);
+static_assert(!jl::ResourceType<Buffer<>> && !jl::ResourceType<Fence>);
 static_assert(!jl::ResourceReferenceOwner<Buffer<>> && !jl::ResourceReferenceOwner<Fence>);
 static_assert(!jl::ResourceReferenceOwner<FrontBuffer> && !jl::ResourceReferenceOwner<FrontFence>);
 static_assert(!__is_trivially_relocatable(FrontBuffer) && !__is_trivially_relocatable(FrontFence));
@@ -255,10 +258,9 @@ static_assert(sizeof(jl::ref<FrontBuffer>) == sizeof(void*));
 static_assert(sizeof(jl::ref<FrontFence>) == sizeof(void*));
 static_assert(std::same_as<decltype(std::declval<jl::ref<FrontBuffer>>().get()), FrontBuffer&>);
 static_assert(std::same_as<decltype(std::declval<jl::ref<const FrontBuffer>>().get()), const FrontBuffer&>);
-static_assert(!std::is_constructible_v<FrontBuffer, jl::borrowed<FrontBuffer>>);
-static_assert(!std::is_constructible_v<FrontFence, jl::borrowed<FrontFence>>);
 static_assert(!std::is_constructible_v<jl::ref<FrontBuffer>, FrontBuffer&&>);
-static_assert(jl::enable_resource_ref<Buffer<true>> && !jl::ResourceReferenceOwner<Buffer<true>>);
+static_assert(jl::ResourceType<Buffer<true>>);
+static_assert(!jl::ResourceReferenceOwner<Buffer<true>>);
 static_assert(!jl::backend::HardwareBuffer<Buffer<true>>);
 static_assert(!jl::backend::Backend<InvalidProvider>);
 static_assert(!HasHardwareFrontend<InvalidProvider>);
@@ -279,7 +281,9 @@ static_assert(sizeof(hardware_test::Buffer) == sizeof(jl::backend::ndk::Hardware
 static_assert(sizeof(jl::ref<hardware_test::Buffer>) == sizeof(AHardwareBuffer*));
 static_assert(sizeof(jl::ref<hardware_test::Fence>) == sizeof(int));
 static_assert(sizeof(jl::ref<hardware_test::Mapping>) == sizeof(void*));
-static_assert(!jl::enable_resource_ref<hardware_test::Mapping>);
+static_assert(jl::ResourceReferenceOwner<hardware_test::Buffer>);
+static_assert(jl::ResourceReferenceOwner<hardware_test::Fence>);
+static_assert(!jl::ResourceReferenceOwner<hardware_test::Mapping>);
 static_assert(!hardware_test::ExposesBackend<hardware_test::Buffer>);
 static_assert(!hardware_test::ExposesNativeOwner<hardware_test::Buffer>);
 static_assert(!std::is_default_constructible_v<hardware_test::Format>);

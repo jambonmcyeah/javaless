@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <type_traits>
 #include <utility>
 
 namespace jl::backend::ndk {
@@ -28,10 +29,8 @@ using HardwareBufferUsageFlag = semantic::HardwareBufferUsageFlag<NdkDomain>;
 class [[clang::trivial_abi]] SyncFence {
 public:
     using Domain = NdkDomain;
-    static constexpr bool enable_resource_ref = true;
+    using is_resource_type = std::true_type;
     SyncFence() noexcept = default;
-    explicit SyncFence(jl::borrowed<SyncFence> source) noexcept
-        : descriptor_(source(&SyncFence::descriptor_)) {}
     ~SyncFence() noexcept;
     SyncFence(const SyncFence&) = delete;
     SyncFence& operator=(const SyncFence&) = delete;
@@ -58,10 +57,8 @@ public:
     using Domain = NdkDomain;
     using Mapping = RgbaMapping;
     using Fence = SyncFence;
-    static constexpr bool enable_resource_ref = true;
+    using is_resource_type = std::true_type;
     HardwareBuffer() noexcept = default;
-    explicit HardwareBuffer(jl::borrowed<HardwareBuffer> source) noexcept
-        : buffer_(source(&HardwareBuffer::buffer_)) {}
     HardwareBuffer(const HardwareBuffer&) = delete;
     HardwareBuffer& operator=(const HardwareBuffer&) = delete;
     HardwareBuffer(HardwareBuffer&& other) noexcept;

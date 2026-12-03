@@ -14,14 +14,14 @@ namespace jl::backend {
 
 namespace detail {
 
-// Resource-facade borrowing is optional. An explicit opt-in must satisfy its
-// complete representation/constructor contract; otherwise keep ordinary T&.
+// Resource-facade borrowing is optional. An explicit resource marker must
+// satisfy the structural representation contract; unmarked data owners retain T&.
 template<class T>
 concept MoveOnlyOwner = std::is_class_v<T> &&
     std::is_nothrow_move_constructible_v<T> &&
     std::is_nothrow_move_assignable_v<T> && std::is_nothrow_destructible_v<T> &&
     !std::is_copy_constructible_v<T> && !std::is_copy_assignable_v<T> &&
-    (!jl::enable_resource_ref<T> || jl::ResourceReferenceOwner<T>);
+    (!jl::ResourceType<T> || jl::ResourceReferenceOwner<T>);
 
 } // namespace detail
 

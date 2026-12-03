@@ -88,7 +88,7 @@ cc_library(
     srcs = ["src/platform/ndk/hardware_buffer.cpp"],
     hdrs = ["include/javaless/backend/ndk/hardware_buffer.hpp"],
     strip_include_prefix = "include",
-    copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
     deps = [":core", ":backend_contracts"],
     linkopts = ["-landroid"],
     target_compatible_with = ["@platforms//os:android"],
