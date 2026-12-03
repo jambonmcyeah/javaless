@@ -29,8 +29,8 @@ class SdkBoundaryTests(unittest.TestCase):
         self.write("src/sdk/context.cpp", '#include "javaless/core/result.hpp"\n')
         self.write("include/javaless/ndk/buffer.hpp", '#include <android/hardware_buffer.h>\n#include "javaless/core/result.hpp"\n')
         self.write("src/platform/ndk/buffer.cpp", '#include "javaless/ndk/buffer.hpp"\n')
-        self.write("include/javaless/backend/ndk/parcel.hpp", '#include <android/binder_parcel.h>\n')
-        self.write("src/platform/ndk/parcel.cpp", '#include "javaless/backend/ndk/parcel.hpp"\n')
+        self.write("include/javaless/backend/parcel/parcel.hpp", '#include <android/binder_parcel.h>\n')
+        self.write("src/platform/ndk/parcel.cpp", '#include "javaless/backend/parcel/parcel.hpp"\n')
         self.write("src/platform/android17/runtime.cpp", '#include "private_protocol.h"\n')
         self.assertEqual(CHECKER.check(self.root), [])
 
@@ -54,9 +54,9 @@ class SdkBoundaryTests(unittest.TestCase):
 
     def test_core_cannot_include_ndk_even_through_public_wrapper(self):
         self.write("include/javaless/ndk/buffer.hpp", "#include <android/hardware_buffer.h>\n")
-        self.write("include/javaless/backend/ndk/parcel.hpp", "#include <android/binder_parcel.h>\n")
+        self.write("include/javaless/backend/parcel/parcel.hpp", "#include <android/binder_parcel.h>\n")
         for dependency in ("android/native_window.h", "javaless/ndk/buffer.hpp",
-                           "javaless/backend/ndk/parcel.hpp", "jni.h"):
+                           "javaless/backend/parcel/parcel.hpp", "jni.h"):
             self.write("src/sdk/window.cpp", f"#include <{dependency}>\n")
             with self.subTest(dependency=dependency):
                 self.assertTrue(CHECKER.check(self.root))
@@ -90,20 +90,47 @@ class SdkBoundaryTests(unittest.TestCase):
         self.assertTrue(CHECKER.check(self.root))
 
     def test_common_platform_composition_can_use_checked_ndk_wrappers(self):
-        self.write("include/javaless/backend/ndk/parcel.hpp", "#include <android/binder_parcel.h>\n")
+        self.write("include/javaless/backend/parcel/parcel.hpp", "#include <android/binder_parcel.h>\n")
         self.write("src/platform/common/parcel/parcel_arrays.cpp",
-                   "#include <javaless/backend/ndk/parcel.hpp>\n")
+                   "#include <javaless/backend/parcel/parcel.hpp>\n")
         self.assertEqual(CHECKER.check(self.root), [])
 
     def test_common_platform_composition_cannot_use_native_or_version_operations(self):
-        self.write("include/javaless/backend/ndk/parcel.hpp", "#include <android/binder_parcel.h>\n")
+        self.write("include/javaless/backend/parcel/parcel.hpp", "#include <android/binder_parcel.h>\n")
         self.write("src/platform/android17/wire.hpp", "// private\n")
         for contents in ('#include "../../android17/wire.hpp"\n',
                          '#include <android/binder_parcel.h>\n',
-                         '#include <javaless/backend/ndk/parcel.hpp>\nAParcel_readInt32(parcel, &value);\n'):
+                         '#include <javaless/backend/parcel/parcel.hpp>\nAParcel_readInt32(parcel, &value);\n'):
             with self.subTest(contents=contents):
                 self.write("src/platform/common/parcel/parcel_arrays.cpp", contents)
                 self.assertTrue(CHECKER.check(self.root))
+
+    def test_parcel_contract_neighbors_remain_portable(self):
+        self.write("include/javaless/backend/parcel/parcel.hpp", "#include <android/binder_parcel.h>\n")
+        self.assertEqual(CHECKER.check(self.root), [])
+        for name in ("contracts.hpp", "codec.hpp"):
+            path = "include/javaless/backend/parcel/" + name
+            for contents in ("#include <javaless/backend/parcel/parcel.hpp>\n",
+                             "#include <android/binder_parcel.h>\n", "struct AParcel;\n"):
+                with self.subTest(header=name, contents=contents):
+                    self.write(path, contents)
+                    self.assertTrue(any(error.startswith(path + ":") for error in CHECKER.check(self.root)))
+                    self.write(path, "// portable contract\n")
+
+    def test_parcel_value_headers_cannot_import_native_backend(self):
+        self.write("include/javaless/backend/parcel/parcel.hpp", "#include <android/binder_parcel.h>\n")
+        for name in ("semantics.hpp", "bundle_data.hpp"):
+            path = "include/javaless/parcel/" + name
+            with self.subTest(header=name):
+                self.write(path, "#include <javaless/backend/parcel/parcel.hpp>\n")
+                self.assertTrue(any(error.startswith(path + ":") for error in CHECKER.check(self.root)))
+                self.write(path, "// portable value\n")
+
+    def test_parcel_native_header_cannot_import_android_version_header(self):
+        self.write("src/platform/android17/wire.hpp", "// private\n")
+        self.write("include/javaless/backend/parcel/parcel.hpp",
+                   '#include "../../../../src/platform/android17/wire.hpp"\n')
+        self.assertTrue(CHECKER.check(self.root))
 
     def test_nonliteral_include_and_old_version_roots_are_rejected(self):
         self.write("include/javaless/app.hpp", "#include PRIVATE_BACKEND_HEADER\n")
@@ -119,7 +146,7 @@ class SdkBoundaryTests(unittest.TestCase):
         self.write(path, "#include ANOTHER_BACKEND_CONFIG\n")
         self.assertTrue(CHECKER.check(self.root))
         self.write(path, "#include JAVALESS_BACKEND_CONFIG\n")
-        self.write("include/javaless/os/parcel.hpp", "#include JAVALESS_BACKEND_CONFIG\n")
+        self.write("include/javaless/parcel/parcel.hpp", "#include JAVALESS_BACKEND_CONFIG\n")
         self.assertTrue(CHECKER.check(self.root))
 
     def test_repository_respects_its_dependency_boundaries(self):

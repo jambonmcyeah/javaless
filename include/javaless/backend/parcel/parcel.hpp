@@ -1,6 +1,6 @@
 #pragma once
 
-#include <javaless/backend/parcel.hpp>
+#include <javaless/backend/parcel/contracts.hpp>
 #include <javaless/core/owned.hpp>
 
 #include <android/binder_parcel.h>

@@ -1,8 +1,8 @@
 #pragma once
 
-#include <javaless/backend/ndk/parcel.hpp>
-#include <javaless/backend/parcel_codec.hpp>
-#include <javaless/core/bundle_data.hpp>
+#include <javaless/backend/parcel/parcel.hpp>
+#include <javaless/backend/parcel/codec.hpp>
+#include <javaless/parcel/bundle_data.hpp>
 
 #include <cstdint>
 #include <expected>

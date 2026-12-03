@@ -30,21 +30,35 @@ cc_library(
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
 )
 
-# Neutral contracts depend only on the core value types. Platform implementations
+# Portable Parcel values are a leaf above core, independent of the frontend
+# facade and concrete native implementation.
+cc_library(
+    name = "parcel_values",
+    hdrs = [
+        "include/javaless/parcel/bundle_data.hpp",
+        "include/javaless/parcel/semantics.hpp",
+    ],
+    strip_include_prefix = "include",
+    deps = [":core"],
+)
+
+# Neutral contracts depend only on portable values. Platform implementations
 # and frontend components consume this target without importing each other.
 cc_library(
     name = "backend_contracts",
     hdrs = glob(["include/javaless/backend/*.hpp"]) + [
         "include/javaless/backend/hardware_buffer/contracts.hpp",
+        "include/javaless/backend/parcel/contracts.hpp",
+        "include/javaless/backend/parcel/codec.hpp",
     ],
     strip_include_prefix = "include",
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
-    deps = [":core"],
+    deps = [":core", ":parcel_values"],
 )
 
 cc_library(
     name = "sdk_parcel",
-    hdrs = ["include/javaless/os/parcel.hpp", "include/javaless/os/bundle.hpp"],
+    hdrs = ["include/javaless/parcel/parcel.hpp", "include/javaless/parcel/bundle.hpp"],
     strip_include_prefix = "include",
     deps = [":backend_contracts"],
 )
@@ -56,7 +70,7 @@ cc_library(
         "src/platform/common/parcel/parcel_arrays.cpp",
         "src/platform/ndk/parcel/parcel_arrays.cpp",
     ],
-    hdrs = ["include/javaless/backend/ndk/parcel.hpp"],
+    hdrs = ["include/javaless/backend/parcel/parcel.hpp"],
     strip_include_prefix = "include",
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
     deps = [":core", ":backend_contracts"],
@@ -77,7 +91,7 @@ cc_test(
         "src/platform/ndk/parcel.cpp",
         "src/platform/ndk/parcel/parcel_arrays.cpp",
         "src/platform/common/parcel/parcel_arrays.cpp",
-        "include/javaless/backend/ndk/parcel.hpp",
+        "include/javaless/backend/parcel/parcel.hpp",
     ],
     includes = ["include", "tests/ndk_host"],
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
@@ -97,7 +111,7 @@ cc_test(
         "src/platform/ndk/parcel.cpp",
         "src/platform/ndk/parcel/parcel_arrays.cpp",
         "src/platform/common/parcel/parcel_arrays.cpp",
-        "include/javaless/backend/ndk/parcel.hpp",
+        "include/javaless/backend/parcel/parcel.hpp",
     ],
     includes = ["include", "tests/ndk_host"],
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
@@ -181,7 +195,7 @@ cc_test(
         "src/platform/ndk/parcel.cpp",
         "src/platform/ndk/parcel/parcel_arrays.cpp",
         "src/platform/common/parcel/parcel_arrays.cpp",
-        "include/javaless/backend/ndk/parcel.hpp",
+        "include/javaless/backend/parcel/parcel.hpp",
     ],
     includes = ["include", "tests/ndk_host"],
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
@@ -201,7 +215,7 @@ cc_test(
         "src/platform/ndk/parcel.cpp",
         "src/platform/ndk/parcel/parcel_arrays.cpp",
         "src/platform/common/parcel/parcel_arrays.cpp",
-        "include/javaless/backend/ndk/parcel.hpp",
+        "include/javaless/backend/parcel/parcel.hpp",
     ],
     includes = ["include", "tests/ndk_host"],
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
@@ -234,7 +248,7 @@ cc_test(
         "src/platform/ndk/parcel.cpp",
         "src/platform/ndk/parcel/parcel_arrays.cpp",
         "src/platform/common/parcel/parcel_arrays.cpp",
-        "include/javaless/backend/ndk/parcel.hpp",
+        "include/javaless/backend/parcel/parcel.hpp",
     ],
     includes = ["include", "src/platform/android17", "tests/ndk_host"],
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
@@ -250,8 +264,7 @@ cc_library(
         "include/javaless/ndk/**",
         "include/javaless/core/**",
         "include/javaless/backend/**",
-        "include/javaless/os/parcel.hpp",
-        "include/javaless/os/bundle.hpp",
+        "include/javaless/parcel/**",
         "include/javaless/graphics/hardware_buffer.hpp",
         "include/javaless/graphics/hardware_buffer_types.hpp",
         "include/javaless/media/audio.hpp",

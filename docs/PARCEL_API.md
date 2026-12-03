@@ -7,7 +7,28 @@ selected provider composition used throughout the SDK, with
 view. Its error and code aliases intentionally re-export the types declared by
 the selected component's public contract.
 
-The component contracts live in `include/javaless/backend/parcel.hpp`:
+## Header and build boundaries
+
+Parcel headers are grouped by component, with portable contracts kept separate
+from the concrete native implementation:
+
+| Header under `include/javaless/` | Role |
+| --- | --- |
+| `parcel/parcel.hpp`, `parcel/bundle.hpp` | Selected frontend APIs |
+| `parcel/bundle_data.hpp`, `parcel/semantics.hpp` | Portable snapshot and error values |
+| `backend/parcel/contracts.hpp` | Neutral Parcel component and error concepts |
+| `backend/parcel/codec.hpp` | Neutral typed codec and Bundle provider concepts |
+| `backend/parcel/parcel.hpp` | Concrete public-NDK implementation |
+
+`//:parcel_values` exports the two portable value headers and depends only on
+`//:core`. `//:backend_contracts` consumes those values; `//:sdk_parcel` exports
+the frontend. Core has no Parcel dependency, and the generic SDK header target
+excludes this component's headers. The concrete header belongs only to the
+native implementation or selected application configuration; portable contracts
+cannot include it merely because they share its directory. Existing namespaces,
+including `jl::os`, `jl::core`, `jl::semantic` and `jl::backend::ndk`, are unchanged.
+
+The component and codec contracts require the following operations:
 
 | Contract | Responsibility |
 | --- | --- |
@@ -32,7 +53,7 @@ Parcel-only artifact, its configuration can be:
 
 ```cpp
 #pragma once
-#include <javaless/backend/ndk/parcel.hpp>
+#include <javaless/backend/parcel/parcel.hpp>
 
 namespace example {
 struct Provider {
@@ -57,7 +78,7 @@ component requirement is visible at its declaration.
 ## Using the frontend
 
 ```cpp
-#include <javaless/os/parcel.hpp>
+#include <javaless/parcel/parcel.hpp>
 
 using Parcel = jl::os::Parcel<>;
 using Error = jl::os::ParcelError<>;

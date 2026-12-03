@@ -2,7 +2,7 @@
 
 #include <javaless/backend/contracts.hpp>
 #include <javaless/backend/hardware_buffer/contracts.hpp>
-#include <javaless/backend/parcel.hpp>
+#include <javaless/backend/parcel/contracts.hpp>
 
 namespace jl::backend {
 
