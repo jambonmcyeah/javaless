@@ -91,7 +91,8 @@ ParcelResult<owned<Parcel>> Parcel::from_bytes(std::span<const std::uint8_t> byt
 }
 
 ParcelReader::ParcelReader(const AParcel* parcel) noexcept
-    : parcel_(parcel), limit_(parcel ? AParcel_getDataSize(parcel) : -1) {}
+    : parcel_(parcel), limit_(parcel ? AParcel_getDataSize(parcel) : -1),
+      original_size_(limit_) {}
 
 std::int32_t ParcelReader::position() const noexcept {
     return parcel_ ? AParcel_getDataPosition(parcel_) : -1;
@@ -103,7 +104,7 @@ ParcelResult<std::int32_t> ParcelReader::require_bytes(std::int64_t bytes) const
                      "Parcel reader has no parcel");
     }
     const auto current = position();
-    if (limit_ < 0 || AParcel_getDataSize(parcel_) != limit_) {
+    if (limit_ < 0 || AParcel_getDataSize(parcel_) != original_size_) {
         return error(ParcelErrorCode::data_changed(), STATUS_INVALID_OPERATION, current,
                      "Parcel size changed after the reader was created");
     }
@@ -120,6 +121,18 @@ ParcelResult<std::int32_t> ParcelReader::require_bytes(std::int64_t bytes) const
                      "Parcel read exceeds the initial read extent");
     }
     return current;
+}
+
+ParcelResult<ParcelReader> ParcelReader::bounded(std::int32_t end_position) const noexcept {
+    const auto current = require_bytes(0);
+    if (!current) return std::unexpected(current.error());
+    if (end_position < *current || end_position > limit_) {
+        return error(ParcelErrorCode::out_of_bounds(), STATUS_BAD_VALUE, *current,
+                     "Parcel subframe exceeds its parent's read extent");
+    }
+    auto result = *this;
+    result.limit_ = end_position;
+    return result;
 }
 
 ParcelResult<void> ParcelReader::set_position(std::int32_t target) noexcept {
