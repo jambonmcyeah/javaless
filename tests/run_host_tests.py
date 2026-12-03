@@ -31,10 +31,20 @@ def run_audio_test(language_flags: list[str], output: Path) -> None:
     run(audio_test)
 
 
+def run_looper_test(language_flags: list[str], output: Path) -> None:
+    looper_test = output / "looper_test"
+    run(*language_flags, "-Iinclude", "-I.", "-Itests/looper_stub", "-pthread",
+        '-DJAVALESS_BACKEND_CONFIG="tests/backends/looper/config.hpp"',
+        "src/backend/ndk/os/looper.cpp", "tests/looper_test.cpp", "-o", looper_test)
+    run(looper_test)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--audio-only", action="store_true",
                         help="Run the AAudio host fixture without AOSP/LLVM build inputs")
+    parser.add_argument("--looper-only", action="store_true",
+                        help="Run the Looper host fixture without AOSP/LLVM build inputs")
     arguments = parser.parse_args()
     compiler = os.environ.get("CXX") or shutil.which("clang++-21") or shutil.which("clang++")
     if not compiler:
@@ -42,9 +52,12 @@ def main() -> int:
     # Match the fortified-libc diagnostics used in the full CI suite.
     language_flags = [compiler, "-std=c++2c", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-pedantic",
                       "-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=3"]
-    if arguments.audio_only:
-        with tempfile.TemporaryDirectory(prefix="javaless-audio-tests-", dir=os.environ.get("TEST_TMPDIR")) as directory:
-            run_audio_test(language_flags, Path(directory))
+    if arguments.audio_only or arguments.looper_only:
+        with tempfile.TemporaryDirectory(prefix="javaless-native-tests-", dir=os.environ.get("TEST_TMPDIR")) as directory:
+            if arguments.audio_only:
+                run_audio_test(language_flags, Path(directory))
+            if arguments.looper_only:
+                run_looper_test(language_flags, Path(directory))
         return 0
     run("python3", "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py", "-v")
     sys.path.insert(0, str(ROOT / "tools"))
@@ -90,8 +103,9 @@ def main() -> int:
                 *binder_links, "-o", executable)
             run(executable)
         run_audio_test(language_flags, output)
+        run_looper_test(language_flags, output)
         composition = output / "backend_composition_test"
-        run(*language_flags, "-Iinclude", "-I.", "-Itests/aaudio_stub", "-Itests/ndk_host", "-Itests/ndk_stub",
+        run(*language_flags, "-Iinclude", "-I.", "-Itests/aaudio_stub", "-Itests/ndk_host", "-Itests/ndk_stub", "-Itests/looper_stub",
             '-DJAVALESS_BACKEND_CONFIG="tests/backends/composition/config.hpp"',
             "tests/backend_composition_test.cpp", "-o", composition)
         run(composition)

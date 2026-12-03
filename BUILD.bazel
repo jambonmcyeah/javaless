@@ -60,10 +60,11 @@ cc_library(
     hdrs = glob(["include/backend/contracts/**/*.hpp"], exclude = [
         "include/backend/contracts/value_types.hpp",
         "include/backend/contracts/media/audio.hpp",
+        "include/backend/contracts/os/looper.hpp",
     ]) + ["include/backend/selected.hpp"],
     strip_include_prefix = "include",
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
-    deps = [":core", ":parcel_values", ":backend_value_contracts", ":audio_contracts"],
+    deps = [":core", ":parcel_values", ":backend_value_contracts", ":audio_contracts", ":looper_contracts"],
 )
 
 cc_library(
@@ -203,6 +204,65 @@ cc_test(
     linkstatic = True,
 )
 
+# Native event polling stays optional, with no framework/compiler dependency.
+cc_library(
+    name = "looper_contracts",
+    hdrs = ["include/backend/contracts/os/looper.hpp"],
+    strip_include_prefix = "include",
+    deps = [":core", ":backend_value_contracts"],
+)
+
+cc_library(
+    name = "sdk_looper",
+    hdrs = ["include/sdk/os/looper.hpp"],
+    strip_include_prefix = "include",
+    deps = [":looper_contracts", ":backend_contracts"],
+)
+
+cc_library(
+    name = "ndk_looper",
+    srcs = ["src/backend/ndk/os/looper.cpp"],
+    hdrs = ["include/backend/ndk/os/looper.hpp"],
+    strip_include_prefix = "include",
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
+    deps = [":looper_contracts"],
+    linkopts = ["-landroid"],
+    target_compatible_with = ["@platforms//os:android"],
+)
+
+cc_test(
+    name = "looper_test",
+    srcs = [
+        "tests/looper_test.cpp",
+        "tests/looper_stub/android/looper.h",
+        "tests/backends/looper/config.hpp",
+        "src/backend/ndk/os/looper.cpp",
+        "include/backend/ndk/os/looper.hpp",
+    ],
+    includes = ["include", "tests/looper_stub"],
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
+    local_defines = ['JAVALESS_BACKEND_CONFIG=\\"tests/backends/looper/config.hpp\\"'],
+    deps = [":sdk_looper"],
+    linkopts = ["-pthread"],
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+# Compile against real NDK declarations; the host fixture is never an APK input.
+cc_library(
+    name = "looper_native_compile_test",
+    testonly = True,
+    srcs = [
+        "tests/looper_native_compile_test.cpp",
+        "tests/backends/looper/config.hpp",
+        "examples/looper/poll_events.cpp",
+    ],
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
+    local_defines = ['JAVALESS_BACKEND_CONFIG=\\"tests/backends/looper/config.hpp\\"'],
+    deps = [":sdk_looper", ":ndk_looper"],
+    target_compatible_with = ["@platforms//os:android"],
+)
+
 # Optional audio component: neutral contracts, selected frontend, and a stable
 # NDK implementation. Unrelated SDK/app targets do not acquire an audio link.
 cc_library(
@@ -273,6 +333,7 @@ cc_library(
     hdrs = glob(["include/sdk/**/*.hpp"], exclude = [
         "include/sdk/os/parcel.hpp",
         "include/sdk/os/bundle.hpp",
+        "include/sdk/os/looper.hpp",
         "include/sdk/hardware/**",
         "include/sdk/media/audio.hpp",
     ]),
@@ -341,7 +402,7 @@ cc_library(
     name = "ndk_backend",
     hdrs = ["include/backend/ndk/ndk.h"],
     strip_include_prefix = "include",
-    deps = [":ndk", ":ndk_audio", ":ndk_parcel"],
+    deps = [":ndk", ":ndk_audio", ":ndk_parcel", ":ndk_looper"],
     target_compatible_with = ["@platforms//os:android"],
 )
 
@@ -377,19 +438,21 @@ cc_test(
         "tests/backends/composition/config.hpp",
         "tests/aaudio_stub/aaudio/AAudio.h",
         "tests/ndk_stub/android/hardware_buffer.h",
+        "tests/looper_stub/android/looper.h",
         "tests/ndk_host/android/binder_parcel.h",
         "tests/ndk_host/android/binder_status.h",
         "include/backend/ndk/ndk.h",
         "include/backend/ndk/media/audio.hpp",
         "include/backend/ndk/hardware/hardware_buffer.hpp",
         "include/backend/ndk/os/parcel.hpp",
+        "include/backend/ndk/os/looper.hpp",
         "include/backend/android17/android17.h",
         "include/backend/android17/os/bundle_codec.hpp",
     ],
-    includes = ["include", "tests/aaudio_stub", "tests/ndk_host", "tests/ndk_stub"],
+    includes = ["include", "tests/aaudio_stub", "tests/ndk_host", "tests/ndk_stub", "tests/looper_stub"],
     local_defines = ['JAVALESS_BACKEND_CONFIG=\\"tests/backends/composition/config.hpp\\"'],
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
-    deps = [":sdk_audio", ":sdk_parcel", ":hardware_buffers"],
+    deps = [":sdk_audio", ":sdk_parcel", ":hardware_buffers", ":sdk_looper"],
     linkstatic = True,
     target_compatible_with = ["@platforms//os:linux"],
 )
@@ -400,7 +463,7 @@ cc_library(
     srcs = ["tests/backend_composition_test.cpp", "tests/backends/composition/config.hpp"],
     local_defines = ['JAVALESS_BACKEND_CONFIG=\\"tests/backends/composition/config.hpp\\"'],
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
-    deps = [":sdk_audio", ":sdk_parcel", ":hardware_buffers", ":android17_backend"],
+    deps = [":sdk_audio", ":sdk_parcel", ":hardware_buffers", ":sdk_looper", ":android17_backend"],
     target_compatible_with = ["@platforms//os:android"],
 )
 

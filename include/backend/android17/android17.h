@@ -11,6 +11,7 @@ namespace backend::android17 {
 struct Android17Backend final {
     using HardwareBuffer = ndk::hardware::HardwareBuffer;
     using Audio = ndk::media::Audio;
+    using Looper = ndk::os::Looper;
     using Parcel = ndk::os::Parcel;
     using Bundle = core::BundleData;
     template<contracts::os::ParcelValue Value>
