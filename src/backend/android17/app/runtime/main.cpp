@@ -166,7 +166,7 @@ class Runtime final : public sdk::content::Context, public sdk::view::Window {
         if (exit_) break;
         if (descriptors[1].fd >= 0 && descriptors[1].fd == window_.input().fd() &&
             (descriptors[1].revents & (POLLIN | POLLOUT | POLLHUP | POLLERR))) {
-          if (!window_.input().drain([this](const backend::android17::view::detail::InputEvent& event) { return input(event); }, &error))
+          if (!window_.input().drain([this](const backend::android17::view::detail::InputEvent& event) noexcept { return input(event); }, &error))
             throw backend::android17::os::detail::WireError("input: " + error);
         }
         // Application callbacks can request another frame. Defer it until the
@@ -297,7 +297,17 @@ class Runtime final : public sdk::content::Context, public sdk::view::Window {
       EXECAPP_INFO("event=lifecycle kind=%s", clientEventName(event.kind));
       std::string error;
       if (event.kind == ClientEventKind::Unknown) throw backend::android17::os::detail::WireError(event.class_name);
-      if (event.class_name == "back-invoked") { dispatchBack(); continue; }
+      if (event.class_name == "back-invoked") {
+        const auto handled = dispatchBack();
+        if (!handled) {
+          // This message path is outside InputChannel's callback boundary.
+          // Preserve the legacy main-loop failure reporting until its migration.
+          require(std::unexpected(core::Error{core::ErrorCode::platform_error,
+                      handled.error().detail, handled.error().native_status}),
+                  "framework Back dispatch");
+        }
+        continue;
+      }
       if (event.kind == ClientEventKind::WindowResize || event.kind == ClientEventKind::WindowInsets) {
         if (!window_.resize(event, &error)) throw backend::android17::os::detail::WireError("window update: " + error);
         continue;
@@ -372,14 +382,15 @@ class Runtime final : public sdk::content::Context, public sdk::view::Window {
     }
   }
 
-  bool input(const backend::android17::view::detail::InputEvent& event) {
+  backend::android17::view::detail::InputResult<bool> input(
+      const backend::android17::view::detail::InputEvent& event) noexcept {
     // The framework may send focus/control notifications before resume. They
     // still receive transport ACKs, but inactive applications get no callbacks.
     if (activity_session_.state() != sdk::app::ActivityState::resumed) return false;
     auto translated = backend::android17::view::detail::to_sdk_input(event);
     if (!translated) return false;
-    auto handled = activity_session_.input(*translated);
-    if (!handled) throw backend::android17::os::detail::WireError("application input: " + handled.error().message);
+    auto handled = backend::android17::view::detail::dispatch_sdk_input(activity_session_, *translated);
+    if (!handled) return std::unexpected(handled.error());
     EXECAPP_INFO("event=application_input kind=%s action=%d handled=%d seq=%u",
                  backend::android17::view::detail::inputEventName(event.kind), event.action, *handled, event.seq);
     if (*handled) return true;
@@ -390,12 +401,9 @@ class Runtime final : public sdk::content::Context, public sdk::view::Window {
     return false;
   }
 
-  bool dispatchBack() {
+  backend::android17::view::detail::InputResult<bool> dispatchBack() noexcept {
     if (activity_session_.state() != sdk::app::ActivityState::resumed) return false;
-    auto handled = activity_session_.back();
-    if (!handled) throw backend::android17::os::detail::WireError("application back: " + handled.error().message);
-    if (!*handled) require(finish(), "activity finish");
-    return true;
+    return backend::android17::view::detail::dispatch_sdk_back(activity_session_, *this);
   }
 
   backend::android17::os::detail::LaunchOptions options_;

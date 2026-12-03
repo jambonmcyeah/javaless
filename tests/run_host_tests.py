@@ -127,8 +127,15 @@ def main() -> int:
         run(*common, "tests/discovery_progress_test.cpp", "-o", progress_test)
         run(progress_test)
         sdk_input_test = output / "sdk_input_test"
-        run(*common, "src/backend/android17/view/runtime/sdk_input.cpp", "tests/sdk_input_test.cpp", "-o", sdk_input_test)
+        run(*common, "src/sdk/app/activity_session.cpp",
+            "src/backend/android17/view/runtime/sdk_input.cpp", "tests/sdk_input_test.cpp", "-o", sdk_input_test)
         run(sdk_input_test)
+        sdk_input_dispatch = output / "sdk_input_dispatch_test"
+        run(*common, "src/sdk/app/activity_session.cpp",
+            "src/backend/android17/view/runtime/input_channel.cpp",
+            "src/backend/android17/view/runtime/sdk_input.cpp",
+            "tests/sdk_input_dispatch_test.cpp", "-o", sdk_input_dispatch)
+        run(sdk_input_dispatch)
         lifecycle_test = output / "sdk_lifecycle_test"
         run(*common, "src/sdk/app/activity_session.cpp", "src/backend/android17/app/runtime/sdk_lifecycle.cpp",
             "tests/sdk_lifecycle_test.cpp", "-o", lifecycle_test)

@@ -1,8 +1,22 @@
 #include "backend/android17/view/runtime/sdk_input.hpp"
 
-namespace backend::android17::view::detail {
+#include <sdk/app/activity_session.hpp>
 
-std::optional<sdk::view::InputEvent> to_sdk_input(const InputEvent& event) {
+#include <string>
+#include <string_view>
+
+namespace backend::android17::view::detail {
+namespace {
+
+[[nodiscard]] std::unexpected<InputError> callback_failure(std::string_view operation,
+    const core::Error& error) noexcept {
+    return std::unexpected(InputError{InputErrorCode::callback_failure(), error.native_code,
+                                     std::string(operation) + ": " + error.message});
+}
+
+} // namespace
+
+std::optional<sdk::view::InputEvent> to_sdk_input(const InputEvent& event) noexcept {
     using namespace sdk::view;
     switch (event.kind) {
         case InputEventKind::Key:
@@ -35,6 +49,24 @@ std::optional<sdk::view::InputEvent> to_sdk_input(const InputEvent& event) {
         case InputEventKind::Drag: return DragEvent{event.x, event.y, event.enabled};
     }
     return std::nullopt;
+}
+
+InputResult<bool> dispatch_sdk_input(sdk::app::ActivitySession& session,
+    const sdk::view::InputEvent& event) noexcept {
+    auto result = session.input(event);
+    if (!result) return callback_failure("application input", result.error());
+    return *result;
+}
+
+InputResult<bool> dispatch_sdk_back(sdk::app::ActivitySession& session,
+    sdk::content::Context& context) noexcept {
+    auto handled = session.back();
+    if (!handled) return callback_failure("application back", handled.error());
+    if (!*handled) {
+        auto finished = context.finish();
+        if (!finished) return callback_failure("activity finish", finished.error());
+    }
+    return true;
 }
 
 } // namespace backend::android17::view::detail

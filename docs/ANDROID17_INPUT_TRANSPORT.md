@@ -68,6 +68,13 @@ The existing callback uses `std::function`: its construction may allocate and
 dispatch remains indirect. This compatibility cost is unchanged; a future
 callback-interface change should be coordinated with the runtime caller.
 
+The Android runtime's input and Back dispatchers also return `InputResult<bool>`.
+Their SDK adapter maps a returned application input, Back, or default-finish
+failure to `callback_failure()` with operation context and the original native
+status before returning through the channel callback. That error therefore gets
+an unhandled FINISHED acknowledgment. The framework's separate Back message
+uses the existing main-loop error reporting outside this callback boundary.
+
 This change preserves the current event payload and SDK translation. It does
 not complete multi-pointer snapshots, source-dependent coordinate transforms,
 scroll/button delivery, batching, or resampling. Those limitations remain part
