@@ -7,6 +7,9 @@ namespace jl::backend::ndk {
 namespace {
 
 constexpr auto max_position = std::numeric_limits<std::int32_t>::max();
+// Parcel booleans and floats occupy a 32-bit word; doubles occupy 64 bits.
+constexpr std::int32_t int32_wire_bytes = sizeof(std::int32_t);
+constexpr std::int32_t int64_wire_bytes = sizeof(std::int64_t);
 
 [[nodiscard]] std::unexpected<ParcelError> error(ParcelErrorCode code,
     binder_status_t status, std::int32_t position, const char* detail) noexcept {
@@ -176,23 +179,23 @@ ParcelResult<T> ParcelReader::read_value(std::int32_t bytes) noexcept {
 }
 
 ParcelResult<std::int32_t> ParcelReader::read_i32() noexcept {
-    return read_value<std::int32_t, AParcel_readInt32>(4);
+    return read_value<std::int32_t, AParcel_readInt32>(int32_wire_bytes);
 }
 
 ParcelResult<std::int64_t> ParcelReader::read_i64() noexcept {
-    return read_value<std::int64_t, AParcel_readInt64>(8);
+    return read_value<std::int64_t, AParcel_readInt64>(int64_wire_bytes);
 }
 
 ParcelResult<bool> ParcelReader::read_bool() noexcept {
-    return read_value<bool, AParcel_readBool>(4);
+    return read_value<bool, AParcel_readBool>(int32_wire_bytes);
 }
 
 ParcelResult<float> ParcelReader::read_float() noexcept {
-    return read_value<float, AParcel_readFloat>(4);
+    return read_value<float, AParcel_readFloat>(int32_wire_bytes);
 }
 
 ParcelResult<double> ParcelReader::read_double() noexcept {
-    return read_value<double, AParcel_readDouble>(8);
+    return read_value<double, AParcel_readDouble>(int64_wire_bytes);
 }
 
 ParcelResult<std::optional<std::string>> ParcelReader::read_string(std::size_t max_bytes) noexcept {
@@ -311,23 +314,23 @@ ParcelResult<void> ParcelWriter::write_value(T value, std::int32_t bytes) noexce
 }
 
 ParcelResult<void> ParcelWriter::write_i32(std::int32_t value) noexcept {
-    return write_value<std::int32_t, AParcel_writeInt32>(value, 4);
+    return write_value<std::int32_t, AParcel_writeInt32>(value, int32_wire_bytes);
 }
 
 ParcelResult<void> ParcelWriter::write_i64(std::int64_t value) noexcept {
-    return write_value<std::int64_t, AParcel_writeInt64>(value, 8);
+    return write_value<std::int64_t, AParcel_writeInt64>(value, int64_wire_bytes);
 }
 
 ParcelResult<void> ParcelWriter::write_bool(bool value) noexcept {
-    return write_value<bool, AParcel_writeBool>(value, 4);
+    return write_value<bool, AParcel_writeBool>(value, int32_wire_bytes);
 }
 
 ParcelResult<void> ParcelWriter::write_float(float value) noexcept {
-    return write_value<float, AParcel_writeFloat>(value, 4);
+    return write_value<float, AParcel_writeFloat>(value, int32_wire_bytes);
 }
 
 ParcelResult<void> ParcelWriter::write_double(double value) noexcept {
-    return write_value<double, AParcel_writeDouble>(value, 8);
+    return write_value<double, AParcel_writeDouble>(value, int64_wire_bytes);
 }
 
 ParcelResult<void> ParcelWriter::write_string(std::optional<std::string_view> value,
