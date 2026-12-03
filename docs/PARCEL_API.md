@@ -257,6 +257,13 @@ the neutral component contract. The Android NDK implementation is
 test adapter. That adapter and vendored Binder do not enter the post-exec APK
 dependency graph.
 
+`//:ndk_parcel_arrays_test` checks arrays against genuine AOSP readers and
+writers; `//:parcel_codec_test` checks the optional typed extension.
+`//:android17_parcel_codecs` provides the initial read-only Java Bundle codec,
+with `//:android17_bundle_codec_test` covering its supported values, limits and
+failure semantics. See [ANDROID17_BUNDLE_CODEC.md](ANDROID17_BUNDLE_CODEC.md)
+for its exact format scope and source provenance.
+
 Host tests cover ownership, typed errors, cursor operations, malformed input,
 encoding and optional codec dispatch over the same genuine AOSP-backed Parcel.
 Codec tests also verify independent read/write support, unchanged primitive-only
@@ -265,3 +272,12 @@ invalid hooks. The small pair format in those tests is a test fixture, not an
 Android Parcelable implementation. These checks do not establish device Binder
 behavior or compatibility with a particular manufacturer's private framework
 protocol.
+
+## Generated version bindings
+
+The typed codec hook can also select a generated backend wrapper. The planned
+AIDL generator produces per-version C ABI records, LLVM type/member bindings,
+and nonthrowing C++ wrappers together; device DEX analysis supplies the actual
+marshaling behavior. Those implementation details remain behind the provider's
+codec association. This Parcel change does not implement that generator or
+claim support for another Android runtime version.
