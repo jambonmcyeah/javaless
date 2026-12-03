@@ -52,6 +52,13 @@ struct CodecModuleError {
 class [[clang::trivial_abi]] CodecFile final {
 public:
     constexpr CodecFile() noexcept = default;
+    // Both factories validate immutable seals and exact artifact bytes first.
+    // adopt transfers the supplied descriptor only on success; duplicate
+    // preserves the caller's ownership and returns an independent CLOEXEC FD.
+    [[nodiscard]] static std::expected<core::owned<CodecFile>, CodecModuleError> adopt(
+        const CodecArtifact&, int descriptor) noexcept;
+    [[nodiscard]] static std::expected<core::owned<CodecFile>, CodecModuleError> duplicate(
+        const CodecArtifact&, int descriptor) noexcept;
     [[nodiscard]] constexpr int descriptor() const noexcept { return descriptor_; }
     [[nodiscard]] std::expected<void, CodecModuleError> inherit(bool enabled) const noexcept;
     void release() noexcept;
@@ -63,6 +70,8 @@ private:
 };
 
 [[nodiscard]] std::expected<void, CodecModuleError> validate_codec_artifact(const CodecArtifact&) noexcept;
+[[nodiscard]] std::expected<void, CodecModuleError> validate_codec_descriptor(
+    const CodecArtifact&, int descriptor) noexcept;
 [[nodiscard]] std::expected<std::vector<std::uint8_t>, CodecModuleError> encode_codec_artifact(const CodecArtifact&) noexcept;
 [[nodiscard]] std::expected<CodecArtifact, CodecModuleError> decode_codec_artifact(std::span<const std::uint8_t>) noexcept;
 

@@ -251,6 +251,29 @@ std::expected<void, CodecModuleError> CodecFile::inherit(bool enabled) const noe
     return {};
 }
 
+std::expected<void, CodecModuleError> validate_codec_descriptor(
+    const CodecArtifact& artifact, int descriptor) noexcept {
+    auto valid = validate_codec_artifact(artifact);
+    if (!valid) return std::unexpected(std::move(valid.error()));
+    return validate_file(artifact, descriptor);
+}
+
+std::expected<core::owned<CodecFile>, CodecModuleError> CodecFile::adopt(
+    const CodecArtifact& artifact, int descriptor) noexcept {
+    auto valid = validate_codec_descriptor(artifact, descriptor);
+    if (!valid) return std::unexpected(std::move(valid.error()));
+    return core::owned<CodecFile>::adopt(CodecFile{descriptor});
+}
+
+std::expected<core::owned<CodecFile>, CodecModuleError> CodecFile::duplicate(
+    const CodecArtifact& artifact, int descriptor) noexcept {
+    Descriptor copy(::fcntl(descriptor, F_DUPFD_CLOEXEC, 0));
+    if (copy.get() < 0) return system_error("duplicate codec memfd");
+    auto valid = validate_codec_descriptor(artifact, copy.get());
+    if (!valid) return std::unexpected(std::move(valid.error()));
+    return core::owned<CodecFile>::adopt(CodecFile{copy.detach()});
+}
+
 void CodecFile::release() noexcept {
     const int value = std::exchange(descriptor_, -1);
     if (value >= 0) (void)::close(value);
