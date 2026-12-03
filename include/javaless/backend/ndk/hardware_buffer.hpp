@@ -9,6 +9,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <optional>
 #include <span>
 #include <type_traits>
@@ -16,21 +17,19 @@
 
 namespace jl::backend::ndk {
 
-struct NdkDomain {};
-using ErrorCode = semantic::ErrorCode<NdkDomain>;
-using Error = semantic::Error<NdkDomain>;
-template<class T> using Result = semantic::Result<NdkDomain, T>;
-using HardwareBufferDescription = semantic::HardwareBufferDescription<NdkDomain>;
-using HardwareBufferFormat = semantic::HardwareBufferFormat<NdkDomain>;
-using HardwareBufferUsage = semantic::HardwareBufferUsage<NdkDomain>;
-using HardwareBufferUsageFlag = semantic::HardwareBufferUsageFlag<NdkDomain>;
+using ErrorCode = semantic::ErrorCode;
+using Error = semantic::Error<ErrorCode>;
+template<class T> using Result = std::expected<T, Error>;
+using HardwareBufferDescription = semantic::HardwareBufferDescription<>;
+using HardwareBufferFormat = semantic::HardwareBufferFormat;
+using HardwareBufferUsage = semantic::HardwareBufferUsage;
+using HardwareBufferUsageFlag = semantic::HardwareBufferUsageFlag;
 
 // Borrows an Android sync-fence descriptor. A negative descriptor means that
 // the work is already complete. Copying a view neither duplicates nor closes
 // the descriptor; owned<SyncFence> is responsible for closing it exactly once.
 class [[clang::trivial_abi]] SyncFence {
 public:
-    using Domain = NdkDomain;
     SyncFence() noexcept = default;
     ~SyncFence() noexcept = default;
     SyncFence(const SyncFence&) noexcept = default;
@@ -66,7 +65,9 @@ class RgbaMapping;
 // single-layer RGBA8888 images, not producer windows or graphics swapchains.
 class [[clang::trivial_abi]] HardwareBuffer {
 public:
-    using Domain = NdkDomain;
+    using Error = ndk::Error;
+    using Description = HardwareBufferDescription;
+    using Usage = HardwareBufferUsage;
     using Mapping = RgbaMapping;
     using Fence = SyncFence;
     HardwareBuffer() noexcept = default;
@@ -119,7 +120,7 @@ private:
 // Copies do not extend the mapping lifetime; spans expire when the mapping ends.
 class [[clang::trivial_abi]] RgbaMapping {
 public:
-    using Domain = NdkDomain;
+    using Error = ndk::Error;
     using Fence = SyncFence;
     RgbaMapping() noexcept = default;
     ~RgbaMapping() noexcept = default;
