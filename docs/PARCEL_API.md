@@ -15,6 +15,9 @@ The component contracts live in `include/javaless/backend/parcel.hpp`:
 | `jl::backend::ParcelReader<Reader, View>` | Bounded cursor operations and typed scalar/string reads |
 | `jl::backend::ParcelWriter<Writer, View>` | Bounded cursor operations and typed scalar/string writes |
 | `jl::backend::ParcelProvider<T>` | The view's `Reader` and `Writer` associated types satisfy the corresponding contracts |
+| `jl::backend::ParcelCodec<Codec, Value>` | A typed codec exports the exact requested value and its own error payload class or variant |
+| `jl::backend::ParcelReadable<T, Value>` | The selected codec can read that value through this provider's bounded reader |
+| `jl::backend::ParcelWritable<T, Value>` | The selected codec can write that value through this provider's writer |
 
 All required operations are `noexcept` and return the specified
 `std::expected` result where failure is recoverable. An implementation with a
@@ -125,6 +128,81 @@ usable without demanding constant evaluation. Native status, cursor, and static
 diagnostic text remain intact. The diagnostic text must outlive the error; the
 NDK implementation uses static strings and does not allocate diagnostics.
 
+## Provider-selected typed codecs
+
+Ordinary scalar and string operations remain on `Parcel<T>`. Typed operations
+use that same public view:
+
+```cpp
+// Record is an actual value type supported by the selected provider's codec.
+auto record = parcel.read<Record>();
+if (!record) {
+    // The error is the codec's exported type, possibly a variant containing a
+    // transport error and a format-specific error. It is not normalized here.
+    return std::unexpected(std::move(record.error()));
+}
+auto written = parcel.write(*record); // Available only if writing is supported.
+```
+
+The provider optionally adds an alias template:
+
+```cpp
+struct Provider {
+    using Parcel = SelectedParcelImplementation;
+    template<class Value>
+    using ParcelCodec = SelectedVersionedCodec<Value>;
+};
+```
+
+`SelectedVersionedCodec<Value>` is a codec selected by the composition, not a
+runtime registry. Each supported specialization declares:
+
+```cpp
+using Value = ActualValue;
+using Error = ActualError;
+
+static std::expected<Value, Error> read(BackendReader&) noexcept;
+static std::expected<void, Error> write(BackendWriter&, const Value&) noexcept;
+```
+
+The signatures use this provider's exact `Parcel::Reader` and `Parcel::Writer`.
+`Value` must equal the requested value type. `Error` is the actual exported
+payload class or variant; errors and their code types still follow the project
+error conventions. No common string-only error representation or backend error
+constructor is required.
+
+Read and write support are independent. A read-only codec omits `write`; its
+frontend read remains available and writing is rejected by constraints. An
+unregistered or incomplete codec, mismatched associated type/result, wrong
+transport or throwing call is likewise unavailable. A primitive-only provider
+does not need a codec alias, a placeholder or a runtime unsupported stub.
+
+Each typed operation constructs **one** backend reader or writer and keeps it
+for the whole codec invocation. A read therefore retains one bounded view while
+the codec consumes its fields. A later public operation obtains a fresh view,
+so ordinary writes, typed writes, rewinding and typed reads can share the
+Parcel's mutable cursor. The frontend exposes neither that internal reader nor
+the concrete Parcel pointer.
+
+The codec owns the wire format, limits, allocation policy, nesting rules and
+failure cursor semantics. The frontend does not invent rollback or discard
+native statuses. It forwards the exact expected result, including move-only
+error payloads. Initial codecs use explicit safe internal limits; this hook
+does not add a generic options framework.
+
+`jl::os::Bundle<T>` in `os/bundle.hpp` directly aliases an optional provider
+association, `T::Bundle`. Providers without that association remain valid.
+For a codec whose actual value is a nullable Bundle, the public request is
+`parcel.read<std::optional<jl::os::Bundle<T>>>()`. Exporting the type alone does
+not install a codec or claim that writing is supported.
+
+Version-specific Java Parcelable rules belong in the selected Android backend,
+not in the shared frontend or primitive NDK wrapper. A codec returning `Value`
+must actually materialize that value. A scan/skip operation that reports only
+presence, length or selected fields is not a substitute for a full value codec.
+No compiler ABI, opcode, generated-code frame or register bookkeeping is part
+of this public extension.
+
 ## Build and verification boundaries
 
 `//:sdk_parcel` provides the frontend headers; `//:backend_contracts` provides
@@ -135,5 +213,10 @@ test adapter. That adapter and vendored Binder do not enter the post-exec APK
 dependency graph.
 
 Host tests cover ownership, typed errors, cursor operations, malformed input,
-and encoding. They do not establish device Binder behavior or compatibility
-with a particular manufacturer's private framework protocol.
+encoding and optional codec dispatch over the same genuine AOSP-backed Parcel.
+Codec tests also verify independent read/write support, unchanged primitive-only
+providers, exact error variants, move-only errors and constrained rejection of
+invalid hooks. The small pair format in those tests is a test fixture, not an
+Android Parcelable implementation. These checks do not establish device Binder
+behavior or compatibility with a particular manufacturer's private framework
+protocol.
