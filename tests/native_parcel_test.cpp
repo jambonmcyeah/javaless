@@ -1,5 +1,5 @@
-#include "common/native_parcel_reader.h"
-#include "common/ndk_parcel_reader.h"
+#include "backend/android17/os/parcel/readers/native_parcel_reader.hpp"
+#include "backend/android17/os/parcel/readers/ndk_parcel_reader.hpp"
 #include "native_parcel_fixture.h"
 
 #include <cerrno>
@@ -26,7 +26,7 @@ void Word(std::vector<uint8_t>& bytes, uint32_t value) {
 }
 
 void TestCodec() {
-    using namespace execapp;
+    using namespace backend::android17::os::detail;
     auto layouts = TestNativeParcelLayouts();
     std::string error;
     std::vector<uint8_t> encoded, roundtrip;
@@ -92,18 +92,18 @@ void TestCodec() {
     Check(!ValidateNativeParcelLayouts(layouts, &error), "enforce aggregate native bundle size bound");
 }
 
-int32_t CountRead(execapp::NativeParcelFrame* frame, uint32_t destination, uint32_t flags) {
+int32_t CountRead(backend::android17::os::detail::NativeParcelFrame* frame, uint32_t destination, uint32_t flags) {
     ++*static_cast<int*>(frame->reader);
-    frame->values[destination] = {123 + flags, -1, execapp::kNativeValueInitialized};
+    frame->values[destination] = {123 + flags, -1, backend::android17::os::detail::kNativeValueInitialized};
     return 0;
 }
 
-int32_t RejectRead(execapp::NativeParcelFrame* frame, uint32_t, uint32_t) {
+int32_t RejectRead(backend::android17::os::detail::NativeParcelFrame* frame, uint32_t, uint32_t) {
     ++*static_cast<int*>(frame->reader);
-    return static_cast<int32_t>(execapp::NativeParcelStatus::StepLimit);
+    return static_cast<int32_t>(backend::android17::os::detail::NativeParcelStatus::StepLimit);
 }
 
-bool ReadExecuteOnly(execapp::NativeParcelEntry entry) {
+bool ReadExecuteOnly(backend::android17::os::detail::NativeParcelEntry entry) {
     const auto address = reinterpret_cast<uintptr_t>(entry);
     std::ifstream maps("/proc/self/maps");
     std::string line;
@@ -118,7 +118,7 @@ bool ReadExecuteOnly(execapp::NativeParcelEntry entry) {
 }
 
 void TestMappings() {
-    using namespace execapp;
+    using namespace backend::android17::os::detail;
     std::string error;
     MappedNativeParcelProgram mapped;
     Check(mapped.Load(TestNativeReturn(), &error), "map sealed native image RX");
@@ -164,7 +164,7 @@ void TestMappings() {
 }
 
 void TestSealedFiles() {
-    using namespace execapp;
+    using namespace backend::android17::os::detail;
     std::string error;
     auto program = TestNativeReturn();
     Check(SealNativeParcelProgram(&program, &error), "seal a complete ELF image before loading");
@@ -235,7 +235,7 @@ void TestSealedFiles() {
 }
 
 void TestReader() {
-    using namespace execapp;
+    using namespace backend::android17::os::detail;
     std::string error;
     MappedNativeParcelProgram application, configuration;
     Check(application.Load(TestNativeReader(false), &error), "load native application reader");

@@ -30,6 +30,16 @@ days. Download APKs from a successful run's **Artifacts** section at the
 [GitHub workflow page](https://github.com/jambonmcyeah/javaless/actions/workflows/ci.yml).
 An artifact containing only logs is not a completed APK build.
 
+The public layout uses `core/`, `backend/contracts/`, `backend/<name>/`, and
+`sdk/` include paths. `//:backend_composition_test` checks the actual NDK and
+Android 17 provider declarations and selected frontend types with explicit host
+native-header fixtures. `//:backend_composition_native_compile_test` compiles the
+same assertions with genuine NDK headers in both Android jobs. The checks cover
+component availability and the read-only Bundle codec without invoking a native
+operation. Native target source lists preserve the bootstrap/runtime split even
+when files share an Android subsystem directory; `-fno-rtti` remains confined to
+`libbootstrap.so` to match its pinned LLVM dependency.
+
 The AAudio component is optional: `//:ndk_audio` links only the platform audio
 library, while `//:aaudio_test` uses an explicit Linux host C ABI fixture.
 Both Android jobs also build `//:aaudio_native_compile_test` against genuine NDK

@@ -1,11 +1,11 @@
-#include <javaless/media/audio.hpp>
+#include <sdk/media/audio.hpp>
 
 // The application selects its provider with JAVALESS_BACKEND_CONFIG, keeps the
 // returned owner alive, and serializes its stream/control thread with cleanup.
-std::expected<jl::owned<jl::media::Audio<>::Stream>, jl::media::Audio<>::Error>
+std::expected<core::owned<sdk::media::Audio<>::Stream>, sdk::media::Audio<>::Error>
 open_game_output() noexcept {
-    using Audio = jl::media::Audio<>;
-    using Values = jl::DefaultBackend::Audio;
+    using Audio = sdk::media::Audio<>;
+    using Values = backend::DefaultBackend::Audio;
     auto builder = Audio::StreamBuilder::create();
     if (!builder) return std::unexpected(builder.error());
     Audio::Configuration configuration;

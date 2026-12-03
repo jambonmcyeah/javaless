@@ -1,4 +1,4 @@
-#include "runtime/sdk_lifecycle.h"
+#include "backend/android17/app/runtime/sdk_lifecycle.hpp"
 
 #include <cstdio>
 #include <functional>
@@ -10,54 +10,54 @@
 
 namespace {
 
-using execapp::LifecycleTarget;
-using jl::app::ActivityState;
+using backend::android17::app::detail::LifecycleTarget;
+using sdk::app::ActivityState;
 
 void check(bool condition, const char* description) {
     if (!condition) throw std::runtime_error(description);
 }
 
-class Window final : public jl::view::Window {
+class Window final : public sdk::view::Window {
 public:
-    jl::graphics::Extent extent() const noexcept override { return {1, 1}; }
-    jl::Status redraw() override { return {}; }
+    sdk::graphics::Extent extent() const noexcept override { return {1, 1}; }
+    core::Status redraw() override { return {}; }
 };
 
-class Context final : public jl::content::Context {
+class Context final : public sdk::content::Context {
 public:
-    jl::view::Window& window() override { return window_; }
-    jl::Status finish() override { return {}; }
+    sdk::view::Window& window() override { return window_; }
+    core::Status finish() override { return {}; }
     std::string_view package_name() const noexcept override { return "test.lifecycle"; }
-    const jl::os::Capabilities& capabilities() const noexcept override { return capabilities_; }
+    const sdk::os::Capabilities& capabilities() const noexcept override { return capabilities_; }
 
 private:
     Window window_;
-    jl::os::Capabilities capabilities_;
+    sdk::os::Capabilities capabilities_;
 };
 
-class Activity final : public jl::app::Activity {
+class Activity final : public sdk::app::Activity {
 public:
     std::vector<std::string_view> calls;
     std::optional<std::string_view> fail_next;
     std::function<void()> on_start_hook;
 
-    jl::Status on_create(jl::content::Context&) override { return record("create"); }
-    jl::Status on_start() override {
+    core::Status on_create(sdk::content::Context&) override { return record("create"); }
+    core::Status on_start() override {
         if (on_start_hook) on_start_hook();
         return record("start");
     }
-    jl::Status on_resume() override { return record("resume"); }
-    jl::Status on_pause() override { return record("pause"); }
-    jl::Status on_stop() override { return record("stop"); }
-    jl::Status on_destroy() override { return record("destroy"); }
+    core::Status on_resume() override { return record("resume"); }
+    core::Status on_pause() override { return record("pause"); }
+    core::Status on_stop() override { return record("stop"); }
+    core::Status on_destroy() override { return record("destroy"); }
 
 private:
-    jl::Status record(std::string_view callback) {
+    core::Status record(std::string_view callback) {
         calls.push_back(callback);
         if (fail_next == callback) {
             fail_next.reset();
-            return std::unexpected(jl::Error{
-                jl::ErrorCode::platform_error, std::string(callback), 73});
+            return std::unexpected(core::Error{
+                core::ErrorCode::platform_error, std::string(callback), 73});
         }
         return {};
     }
@@ -66,7 +66,7 @@ private:
 struct Fixture {
     Context context;
     Activity activity;
-    jl::app::ActivitySession session{activity, context};
+    sdk::app::ActivitySession session{activity, context};
 
     explicit Fixture(ActivityState initial = ActivityState::created) {
         if (initial == ActivityState::constructed) return;
@@ -121,7 +121,7 @@ void source_derived_paths() {
     };
     for (const auto& test : cases) {
         Fixture fixture(test.initial);
-        const auto result = execapp::apply_lifecycle_request(fixture.session, test.target);
+        const auto result = backend::android17::app::detail::apply_lifecycle_request(fixture.session, test.target);
         check(result.has_value(), "valid framework lifecycle request failed");
         check(fixture.session.state() == test.final, "framework request reached wrong final SDK state");
         check(fixture.activity.calls == test.expected, "callback order differs from AOSP lifecycle path");
@@ -143,7 +143,7 @@ void failed_intermediate_callback_stops_the_transaction() {
     for (const auto& test : cases) {
         Fixture fixture;
         fixture.activity.fail_next = test.failing;
-        const auto result = execapp::apply_lifecycle_request(fixture.session, LifecycleTarget::stopped);
+        const auto result = backend::android17::app::detail::apply_lifecycle_request(fixture.session, LifecycleTarget::stopped);
         check(!result && result.error().native_code == 73 && result.error().message == test.failing,
               "adapter lost the application's callback failure");
         check(fixture.session.state() == test.retained && fixture.activity.calls == test.expected,
@@ -153,19 +153,19 @@ void failed_intermediate_callback_stops_the_transaction() {
 
 void reject_unavailable_sessions_and_reentry() {
     Fixture uncreated(ActivityState::constructed);
-    check(!execapp::apply_lifecycle_request(uncreated.session, LifecycleTarget::paused) &&
+    check(!backend::android17::app::detail::apply_lifecycle_request(uncreated.session, LifecycleTarget::paused) &&
           uncreated.activity.calls.empty(), "adapter fabricated creation for an unlaunched activity");
     Fixture destroyed(ActivityState::destroyed);
-    check(!execapp::apply_lifecycle_request(destroyed.session, LifecycleTarget::resumed) &&
+    check(!backend::android17::app::detail::apply_lifecycle_request(destroyed.session, LifecycleTarget::resumed) &&
           destroyed.activity.calls.empty(), "adapter silently reused a destroyed activity");
     Fixture fixture;
-    check(!execapp::apply_lifecycle_request(fixture.session, static_cast<LifecycleTarget>(999)),
+    check(!backend::android17::app::detail::apply_lifecycle_request(fixture.session, static_cast<LifecycleTarget>(999)),
           "invalid lifecycle target was accepted");
     fixture.activity.on_start_hook = [&] {
-        check(!execapp::apply_lifecycle_request(fixture.session, LifecycleTarget::started),
+        check(!backend::android17::app::detail::apply_lifecycle_request(fixture.session, LifecycleTarget::started),
               "adapter bypassed the session's callback re-entry guard");
     };
-    check(execapp::apply_lifecycle_request(fixture.session, LifecycleTarget::paused).has_value(),
+    check(backend::android17::app::detail::apply_lifecycle_request(fixture.session, LifecycleTarget::paused).has_value(),
           "rejecting re-entry broke the outer valid transition");
 }
 

@@ -1,4 +1,4 @@
-#include <javaless/graphics/hardware_buffer.hpp>
+#include <sdk/hardware/hardware_buffer.hpp>
 
 #include <algorithm>
 #include <cstddef>
@@ -9,18 +9,18 @@ namespace {
 
 // A normal SDK object is a non-owning view. Passing it by value performs no
 // retain, allocation, or cleanup and does not extend the mapping's lifetime.
-void clear_pixels(jl::graphics::RgbaMapping<> mapping) noexcept {
+void clear_pixels(sdk::hardware::RgbaMapping<> mapping) noexcept {
     std::ranges::fill(mapping.bytes(), std::byte{0});
 }
 
 } // namespace
 
 int main() noexcept {
-    using Buffer = jl::graphics::HardwareBuffer<>;
-    using Flag = jl::graphics::HardwareBufferUsageFlag<>;
-    const jl::graphics::HardwareBufferDescription<> description{
+    using Buffer = sdk::hardware::HardwareBuffer<>;
+    using Flag = sdk::hardware::HardwareBufferUsageFlag<>;
+    const sdk::hardware::HardwareBufferDescription<> description{
         .width = 64, .height = 64, .layers = 1,
-        .format = jl::graphics::HardwareBufferFormat<>::rgba8_unorm(),
+        .format = sdk::hardware::HardwareBufferFormat<>::rgba8_unorm(),
         .usage = {Flag::cpu_write()}, .stride_pixels = 0,
     };
     auto allocated = Buffer::allocate(description);

@@ -1,4 +1,4 @@
-#include <javaless/backend/ndk/parcel.hpp>
+#include <backend/ndk/os/parcel.hpp>
 
 #include "ndk_host/parcel_test_support.hpp"
 
@@ -22,12 +22,12 @@
 
 namespace {
 
-using jl::backend::ndk::Parcel;
-using jl::backend::ndk::ParcelErrorCode;
-using jl::backend::ndk::ParcelReader;
-using jl::backend::ndk::ParcelResult;
-using jl::backend::ndk::ParcelWriter;
-using jl::testing::ndk_host::live_parcels;
+using backend::ndk::os::Parcel;
+using backend::ndk::os::ParcelErrorCode;
+using backend::ndk::os::ParcelReader;
+using backend::ndk::os::ParcelResult;
+using backend::ndk::os::ParcelWriter;
+using testing::ndk_host::live_parcels;
 
 int checks = 0;
 int failures = 0;
@@ -83,9 +83,9 @@ void expect_error(const ParcelResult<T>& result, ParcelErrorCode code,
     if (position) check(result.error().position == *position, "failure retains the correct cursor");
 }
 
-[[nodiscard]] jl::owned<Parcel> create_parcel() noexcept { return require_value(Parcel::create()); }
+[[nodiscard]] core::owned<Parcel> create_parcel() noexcept { return require_value(Parcel::create()); }
 
-[[nodiscard]] jl::owned<Parcel> from_fixture(const android::Parcel& fixture) noexcept {
+[[nodiscard]] core::owned<Parcel> from_fixture(const android::Parcel& fixture) noexcept {
     return require_value(Parcel::from_bytes({fixture.data(), fixture.dataSize()}));
 }
 
@@ -111,16 +111,16 @@ void test_ownership_and_borrowing() noexcept {
     static_assert(!std::is_convertible_v<ParcelErrorCode, int>);
     static_assert(std::is_trivially_copyable_v<ParcelErrorCode>);
     static_assert(ParcelErrorCode::null_parcel() != ParcelErrorCode::native_failure());
-    static_assert(jl::Reference<Parcel>);
+    static_assert(core::Reference<Parcel>);
     static_assert(sizeof(Parcel) == sizeof(AParcel*));
-    static_assert(sizeof(jl::owned<Parcel>) == sizeof(AParcel*));
+    static_assert(sizeof(core::owned<Parcel>) == sizeof(AParcel*));
     static_assert(std::is_trivially_copyable_v<Parcel>);
     static_assert(std::is_trivially_destructible_v<Parcel>);
-    static_assert(!std::is_copy_constructible_v<jl::owned<Parcel>>);
-    static_assert(!std::is_copy_assignable_v<jl::owned<Parcel>>);
-    static_assert(std::is_nothrow_move_constructible_v<jl::owned<Parcel>>);
-    static_assert(std::is_nothrow_move_assignable_v<jl::owned<Parcel>>);
-    static_assert(!std::is_convertible_v<jl::owned<Parcel>, Parcel>);
+    static_assert(!std::is_copy_constructible_v<core::owned<Parcel>>);
+    static_assert(!std::is_copy_assignable_v<core::owned<Parcel>>);
+    static_assert(std::is_nothrow_move_constructible_v<core::owned<Parcel>>);
+    static_assert(std::is_nothrow_move_assignable_v<core::owned<Parcel>>);
+    static_assert(!std::is_convertible_v<core::owned<Parcel>, Parcel>);
     static_assert(std::is_trivially_copyable_v<ParcelReader>);
     static_assert(std::is_trivially_copyable_v<ParcelWriter>);
     static_assert(noexcept(Parcel::create()));
@@ -509,6 +509,35 @@ void test_shim_matches_ndk_edges() noexcept {
           "native null-string refusal remains distinct from allocation failure");
 }
 
+void test_bounded_subframes() noexcept {
+    static_assert(sizeof(ParcelReader) == 2 * sizeof(void*));
+    auto owner = create_parcel();
+    ParcelWriter writer{owner};
+    require_ok(writer.write_i32(17));
+    require_ok(writer.write_string("outside"));
+    require_ok(writer.set_position(0));
+    ParcelReader parent{owner};
+    auto child = require_value(parent.bounded(4));
+    check(child.size() == 4 && parent.size() > 4, "subframe only narrows its own upper bound");
+    check(require_value(child.read_i32()) == 17, "subframe uses the genuine native cursor");
+    check(parent.position() == 4, "parent and subframe share one cursor");
+    expect_error(child.read_string(), ParcelErrorCode::out_of_bounds(), 4);
+    expect_error(child.set_position(8), ParcelErrorCode::out_of_bounds(), 4);
+    expect_error(child.bounded(8), ParcelErrorCode::out_of_bounds(), 4);
+    expect_error(parent.bounded(3), ParcelErrorCode::out_of_bounds(), 4);
+    check(require_value(parent.read_string()) == "outside", "parent can continue after a subframe");
+    require_ok(parent.set_position(0));
+    auto zero = require_value(parent.bounded(0));
+    expect_error(zero.read_i32(), ParcelErrorCode::out_of_bounds(), 0);
+    require_ok(writer.set_position(writer.size()));
+    require_ok(writer.write_i32(29));
+    expect_error(parent.read_i32(), ParcelErrorCode::data_changed());
+    expect_error(child.read_i32(), ParcelErrorCode::data_changed());
+    expect_error(child.bounded(4), ParcelErrorCode::data_changed());
+    ParcelReader empty{nullptr};
+    expect_error(empty.bounded(0), ParcelErrorCode::null_parcel(), -1);
+}
+
 } // namespace
 
 int main() noexcept {
@@ -520,6 +549,7 @@ int main() noexcept {
     test_nullable_and_unicode_strings();
     test_string_failures_and_budgets();
     test_shim_matches_ndk_edges();
+    test_bounded_subframes();
     check(live_parcels() == 0, "complete suite releases every host Parcel owner");
     std::printf("Shared NDK Parcel wrapper: %d checks, %d failures (genuine AOSP host Parcel; no device Binder test)\n",
                 checks, failures);

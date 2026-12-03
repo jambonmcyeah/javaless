@@ -22,11 +22,11 @@ bool check(bool condition, const char* message) noexcept {
     return condition;
 }
 
-std::expected<jl::tools::aidl::Schema, jl::tools::aidl::LoadError> load(
+std::expected<tools::aidl::Schema, tools::aidl::LoadError> load(
     std::string_view root, std::string_view input) noexcept {
     const std::array includes{std::string{root}};
     const std::array inputs{std::string{root} + "/" + std::string{input}};
-    return jl::tools::aidl::load_schema(inputs, includes);
+    return tools::aidl::load_schema(inputs, includes);
 }
 
 const AidlMethod* method(const AidlDefinedType& type, std::string_view name) noexcept {
@@ -119,20 +119,20 @@ void resolved_syntax() noexcept {
 
 void invalid_inputs() noexcept {
     const std::array<std::string, 0> none{};
-    const auto empty = jl::tools::aidl::load_schema(none, none);
-    check(!empty && empty.error().code == jl::tools::aidl::LoadErrorCode::invalid_arguments(),
+    const auto empty = tools::aidl::load_schema(none, none);
+    check(!empty && empty.error().code == tools::aidl::LoadErrorCode::invalid_arguments(),
           "no input returns explicit argument error");
     const std::array invalid{std::string{"bad\0path", 8}};
-    const auto nul = jl::tools::aidl::load_schema(invalid, none);
-    check(!nul && nul.error().code == jl::tools::aidl::LoadErrorCode::invalid_arguments(),
+    const auto nul = tools::aidl::load_schema(invalid, none);
+    check(!nul && nul.error().code == tools::aidl::LoadErrorCode::invalid_arguments(),
           "embedded NUL cannot truncate the input path");
     const auto missing = load("tests/aidl/fixtures/positive", "jl/fixture/Missing.aidl");
-    check(!missing && missing.error().code == jl::tools::aidl::LoadErrorCode::invalid_source(),
+    check(!missing && missing.error().code == tools::aidl::LoadErrorCode::invalid_source(),
           "missing file is a recoverable source error");
     for (const auto name : {"IBadType", "IDuplicateIds", "INullablePrimitive", "IUnresolvedImport"}) {
         const auto invalid_schema = load("tests/aidl/fixtures/negative",
                                         std::string{"jl/fixture/invalid/"} + name + ".aidl");
-        check(!invalid_schema && invalid_schema.error().code == jl::tools::aidl::LoadErrorCode::invalid_source(),
+        check(!invalid_schema && invalid_schema.error().code == tools::aidl::LoadErrorCode::invalid_source(),
               name);
     }
     const auto valid_after_error = load("tests/aidl/fixtures/positive", "jl/fixture/IExercise.aidl");
@@ -144,7 +144,7 @@ void multiple_roots() noexcept {
     const std::array inputs{
         std::string{"tests/aidl/fixtures/positive/jl/fixture/IExercise.aidl"},
         std::string{"tests/aidl/fixtures/positive/jl/fixture/Packet.aidl"}};
-    const auto schema = jl::tools::aidl::load_schema(inputs, includes);
+    const auto schema = tools::aidl::load_schema(inputs, includes);
     if (!check(schema.has_value(), "a previously imported type can also be an explicit root")) return;
     check(schema->roots().size() == 2, "both requested roots are retained in caller order");
     check(schema->types().AllDocuments().size() == 4, "shared imports are owned exactly once");
@@ -155,7 +155,7 @@ void multiple_roots() noexcept {
 
 void complete_import_closure() noexcept {
     const auto invalid = load("tests/aidl/fixtures/import_validation", "jl/imports/IImports.aidl");
-    check(!invalid && invalid.error().code == jl::tools::aidl::LoadErrorCode::invalid_source() &&
+    check(!invalid && invalid.error().code == tools::aidl::LoadErrorCode::invalid_source() &&
           invalid.error().input.ends_with("jl/imports/Broken.aidl"),
           "an unused imported declaration is fully validated with its own source diagnostic");
     const auto valid = load("tests/aidl/android16", "android/os/IServiceManager.aidl");
@@ -174,11 +174,11 @@ void complete_import_closure() noexcept {
           "validating the import closure preserves caller roots and document ownership");
 }
 
-static_assert(!std::default_initializable<jl::tools::aidl::LoadErrorCode>);
-static_assert(!std::constructible_from<jl::tools::aidl::LoadErrorCode, int>);
-static_assert(!std::copy_constructible<jl::tools::aidl::Schema>);
-static_assert(std::is_nothrow_move_constructible_v<jl::tools::aidl::Schema>);
-static_assert(std::is_nothrow_move_assignable_v<jl::tools::aidl::Schema>);
+static_assert(!std::default_initializable<tools::aidl::LoadErrorCode>);
+static_assert(!std::constructible_from<tools::aidl::LoadErrorCode, int>);
+static_assert(!std::copy_constructible<tools::aidl::Schema>);
+static_assert(std::is_nothrow_move_constructible_v<tools::aidl::Schema>);
+static_assert(std::is_nothrow_move_assignable_v<tools::aidl::Schema>);
 
 } // namespace
 

@@ -1,4 +1,4 @@
-#include "runtime/input_channel.h"
+#include "backend/android17/view/runtime/input_channel.hpp"
 
 #include <algorithm>
 #include <array>
@@ -149,7 +149,7 @@ public:
         return true;
     }
     int server = -1;
-    execapp::InputChannel channel;
+    backend::android17::view::detail::InputChannel channel;
 };
 
 void CheckAck(Pair& pair, uint32_t seq, bool handled, int64_t before, int64_t after) {
@@ -173,13 +173,13 @@ void TestKeyAndAck() {
     Check((fcntl(pair.channel.fd(), F_GETFD) & FD_CLOEXEC) != 0, "input socket is close-on-exec");
     pair.send(Key());
     const int64_t before = Now();
-    execapp::InputEvent decoded;
+    backend::android17::view::detail::InputEvent decoded;
     int calls = 0;
     std::string error;
     Check(pair.channel.drain([&](const auto& event) { decoded = event; ++calls; return true; }, &error),
           "drain a key event");
     const int64_t after = Now();
-    Check(calls == 1 && decoded.kind == execapp::InputEventKind::Key,
+    Check(calls == 1 && decoded.kind == backend::android17::view::detail::InputEventKind::Key,
           "deliver exactly one key callback");
     Check(decoded.key_code == 4 && decoded.action == 1 && decoded.flags == 0x20,
           "decode key action, BACK code, and canceled flag at correct offsets");
@@ -199,27 +199,27 @@ void TestEventKinds() {
     pair.send(State(4, 102, false));
     pair.send(Drag(103));
     pair.send(State(7, 104, true));
-    std::vector<execapp::InputEvent> events;
+    std::vector<backend::android17::view::detail::InputEvent> events;
     std::string error;
     const int64_t before = Now();
     Check(pair.channel.drain([&](const auto& event) {
         events.push_back(event);
-        return event.kind == execapp::InputEventKind::Motion;
+        return event.kind == backend::android17::view::detail::InputEventKind::Motion;
     }, &error), "drain motion and all dispatcher state-event kinds");
     const int64_t after = Now();
     Check(events.size() == 5, "receive five distinct dispatcher events");
     if (events.size() == 5) {
-        Check(events[0].kind == execapp::InputEventKind::Motion && events[0].pointer_count == 2 &&
+        Check(events[0].kind == backend::android17::view::detail::InputEventKind::Motion && events[0].pointer_count == 2 &&
                   events[0].action == 0, "decode multi-pointer motion DOWN");
         Check(events[0].x == 151 && events[0].y == 348,
               "decode packed axes and apply non-symmetric window transform correctly");
-        Check(events[1].kind == execapp::InputEventKind::Focus && events[1].enabled,
+        Check(events[1].kind == backend::android17::view::detail::InputEventKind::Focus && events[1].enabled,
               "decode focus state");
-        Check(events[2].kind == execapp::InputEventKind::Capture && !events[2].enabled,
+        Check(events[2].kind == backend::android17::view::detail::InputEventKind::Capture && !events[2].enabled,
               "decode pointer-capture state");
-        Check(events[3].kind == execapp::InputEventKind::Drag && events[3].enabled &&
+        Check(events[3].kind == backend::android17::view::detail::InputEventKind::Drag && events[3].enabled &&
                   events[3].x == 12.5F && events[3].y == -7, "decode drag coordinates and exit state");
-        Check(events[4].kind == execapp::InputEventKind::TouchMode && events[4].enabled,
+        Check(events[4].kind == backend::android17::view::detail::InputEventKind::TouchMode && events[4].enabled,
               "decode touch-mode state");
     }
     for (uint32_t seq = 100; seq <= 104; ++seq) CheckAck(pair, seq, seq == 100, before, after);
@@ -317,7 +317,7 @@ void TestBackpressure() {
 void TestLifetimeAndErrors() {
     int fds[2];
     Check(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0, "create wrong-type socket fixture");
-    execapp::InputChannel channel;
+    backend::android17::view::detail::InputChannel channel;
     std::string error;
     Check(!channel.adoptSocket(fds[1], "wrong socket", &error), "reject byte-stream input socket");
     Check(fcntl(fds[1], F_GETFD) < 0 && errno == EBADF, "failed adoption closes owned FD");
@@ -326,7 +326,7 @@ void TestLifetimeAndErrors() {
 
     Pair pair;
     const int original = pair.channel.fd();
-    execapp::InputChannel moved(std::move(pair.channel));
+    backend::android17::view::detail::InputChannel moved(std::move(pair.channel));
     Check(pair.channel.fd() == -1 && moved.fd() == original, "move transfers socket ownership");
     moved.reset();
     Check(fcntl(original, F_GETFD) < 0 && errno == EBADF, "reset closes input socket");

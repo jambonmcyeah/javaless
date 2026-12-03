@@ -1,5 +1,5 @@
-#include <javaless/app/activity_session.hpp>
-#include <javaless/graphics/canvas.hpp>
+#include <sdk/app/activity_session.hpp>
+#include <sdk/graphics/canvas.hpp>
 
 #include <array>
 #include <cstddef>
@@ -15,7 +15,15 @@
 
 namespace {
 
-using namespace jl;
+namespace app = sdk::app;
+namespace content = sdk::content;
+namespace graphics = sdk::graphics;
+namespace os = sdk::os;
+namespace view = sdk::view;
+using core::Error;
+using core::ErrorCode;
+using core::Result;
+using core::Status;
 
 int checks = 0;
 int failures = 0;

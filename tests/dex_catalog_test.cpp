@@ -1,7 +1,7 @@
 // Optional arguments are verified local DEX fixtures in boot-class-path order.
 // Parser checks always run; supplied framework files additionally exercise real
 // descriptors, code-item metadata, ownership, reuse, and lazy precedence.
-#include "bootstrap/dex_catalog.h"
+#include "backend/android17/os/bootstrap/dex/dex_catalog.hpp"
 
 #include <algorithm>
 #include <cerrno>
@@ -29,16 +29,16 @@ namespace {
 int checks = 0;
 int failures = 0;
 
-static_assert(std::is_nothrow_default_constructible_v<execapp::DexCatalog>);
-static_assert(std::is_nothrow_destructible_v<execapp::DexCatalog>);
-static_assert(noexcept(std::declval<execapp::DexCatalog&>().add_image(
-    std::declval<const execapp::DexImage&>())));
-static_assert(noexcept(std::declval<execapp::DexCatalog&>().find_method(
-    std::declval<const execapp::SnapshotMethod&>())));
-static_assert(noexcept(std::declval<const execapp::DexCatalog&>().method_reference(0, 0)));
-static_assert(noexcept(std::declval<const execapp::DexCatalog&>().field_reference(0, 0)));
-static_assert(noexcept(std::declval<const execapp::DexCatalog&>().type_reference(0, 0)));
-static_assert(noexcept(std::declval<const execapp::DexCatalog&>().string_reference(0, 0)));
+static_assert(std::is_nothrow_default_constructible_v<backend::android17::os::detail::DexCatalog>);
+static_assert(std::is_nothrow_destructible_v<backend::android17::os::detail::DexCatalog>);
+static_assert(noexcept(std::declval<backend::android17::os::detail::DexCatalog&>().add_image(
+    std::declval<const backend::android17::os::detail::DexImage&>())));
+static_assert(noexcept(std::declval<backend::android17::os::detail::DexCatalog&>().find_method(
+    std::declval<const backend::android17::os::detail::SnapshotMethod&>())));
+static_assert(noexcept(std::declval<const backend::android17::os::detail::DexCatalog&>().method_reference(0, 0)));
+static_assert(noexcept(std::declval<const backend::android17::os::detail::DexCatalog&>().field_reference(0, 0)));
+static_assert(noexcept(std::declval<const backend::android17::os::detail::DexCatalog&>().type_reference(0, 0)));
+static_assert(noexcept(std::declval<const backend::android17::os::detail::DexCatalog&>().string_reference(0, 0)));
 
 void check(bool condition, std::string_view message,
            std::source_location location = std::source_location::current()) {
@@ -50,17 +50,17 @@ void check(bool condition, std::string_view message,
 }
 
 template <typename Value>
-void check_error(const execapp::DexCatalog::Result<Value>& result,
+void check_error(const backend::android17::os::detail::DexCatalog::Result<Value>& result,
                  std::string_view expected,
                  std::source_location location = std::source_location::current()) {
     check(!result && result.error().find(expected) != std::string::npos,
           expected, location);
 }
 
-[[nodiscard]] execapp::DexImage load_image(const char* path, unsigned index) {
+[[nodiscard]] backend::android17::os::detail::DexImage load_image(const char* path, unsigned index) {
     std::ifstream input(path, std::ios::binary);
     if (!input) throw std::runtime_error("Cannot open local DEX fixture: " + std::string(path));
-    execapp::DexImage image;
+    backend::android17::os::detail::DexImage image;
     image.source_path = "local-framework.jar";
     image.entry_name = index == 1 ? "classes.dex" : "classes" + std::to_string(index) + ".dex";
     image.bytes.assign(std::istreambuf_iterator<char>(input), {});
@@ -68,7 +68,7 @@ void check_error(const execapp::DexCatalog::Result<Value>& result,
 }
 
 void rejection_checks() {
-    execapp::DexCatalog catalog;
+    backend::android17::os::detail::DexCatalog catalog;
     check_error(catalog.find_method({"Ljava/lang/Object;", "toString", "()Ljava/lang/String;"}),
                 "class definition unavailable");
     check_error(catalog.method_reference(0, 0), "out of range");
@@ -77,7 +77,7 @@ void rejection_checks() {
     check_error(catalog.string_reference(0, 0), "out of range");
     check_error(catalog.find_method({"invalid", "method", "()V"}), "invalid method lookup");
 
-    execapp::DexImage invalid{"invalid.jar", "classes.dex", std::vector<std::uint8_t>(112)};
+    backend::android17::os::detail::DexImage invalid{"invalid.jar", "classes.dex", std::vector<std::uint8_t>(112)};
     check(!catalog.add_image(invalid), "AOSP rejects a zero-filled fake header");
     check(catalog.retained_images() == 0 && catalog.retained_units() == 0 &&
           catalog.retained_bytes() == 0, "invalid images never enter the catalog");
@@ -90,7 +90,7 @@ void rejection_checks() {
     check_error(catalog.add_image(invalid), "64-MiB");
 
     unsigned attempts = 0;
-    catalog.set_class_loader([&](std::string_view owner) -> execapp::DexCatalog::Result<void> {
+    catalog.set_class_loader([&](std::string_view owner) -> backend::android17::os::detail::DexCatalog::Result<void> {
         ++attempts;
         auto nested = catalog.find_method({std::string(owner), "missing", "()V"});
         if (!nested) return std::unexpected(nested.error());
@@ -109,10 +109,10 @@ void fatal_callback_check() noexcept {
         const rlimit no_core{0, 0};
         (void)::setrlimit(RLIMIT_CORE, &no_core);
         if (std::freopen("/dev/null", "w", stderr) == nullptr) ::_exit(124);
-        execapp::DexCatalog catalog;
+        backend::android17::os::detail::DexCatalog catalog;
         // Exercise a real standard-library exception as an unexpected callback
         // failure. It must not escape the noexcept catalog as a recoverable error.
-        catalog.set_class_loader([](std::string_view) -> execapp::DexCatalog::Result<void> {
+        catalog.set_class_loader([](std::string_view) -> backend::android17::os::detail::DexCatalog::Result<void> {
             (void)std::vector<int>{}.at(0);
             return {};
         });
@@ -131,11 +131,11 @@ void fatal_callback_check() noexcept {
 
 void local_framework_checks(int argc, char** argv) {
     if (argc == 1) return;
-    using execapp::DexCatalog;
+    using backend::android17::os::detail::DexCatalog;
     const std::string application_info = "Landroid/content/pm/ApplicationInfo;";
     const std::string configuration = "Landroid/content/res/Configuration;";
-    const execapp::SnapshotMethod writer{application_info, "writeToParcel", "(Landroid/os/Parcel;I)V"};
-    const execapp::SnapshotMethod static_method{configuration, "needNewResources", "(II)Z"};
+    const backend::android17::os::detail::SnapshotMethod writer{application_info, "writeToParcel", "(Landroid/os/Parcel;I)V"};
+    const backend::android17::os::detail::SnapshotMethod static_method{configuration, "needNewResources", "(II)Z"};
     auto first = load_image(argv[1], 1);
     DexCatalog catalog;
     auto added = catalog.add_image(first, application_info);

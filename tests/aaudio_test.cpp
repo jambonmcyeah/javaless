@@ -1,5 +1,5 @@
-#include <javaless/media/audio.hpp>
-#include <javaless/backend/value_types.hpp>
+#include <sdk/media/audio.hpp>
+#include <backend/contracts/value_types.hpp>
 
 #include <algorithm>
 #include <array>
@@ -383,11 +383,11 @@ namespace tests {
 using namespace std::chrono_literals;
 using fixture::check;
 using fixture::control;
-namespace types = jl::backend::media::Audio;
-using NativeAudio = jl::backend::ndk::Audio;
+namespace types = backend::contracts::media::Audio;
+using NativeAudio = backend::ndk::media::Audio;
 using NativeBuilder = NativeAudio::StreamBuilder;
 using NativeStream = NativeAudio::Stream;
-using Audio = jl::media::Audio<>;
+using Audio = sdk::media::Audio<>;
 using FrontBuilder = Audio::StreamBuilder;
 using FrontStream = Audio::Stream;
 using Code = NativeAudio::Status;
@@ -399,8 +399,8 @@ struct BuilderShape {
     NativeBuilder view;
     void release() noexcept;
     bool valid() const noexcept;
-    static std::expected<jl::owned<BuilderShape>, NativeAudio::Status> create() noexcept;
-    std::expected<jl::owned<NativeStream>, NativeAudio::Status> open() const noexcept;
+    static std::expected<core::owned<BuilderShape>, NativeAudio::Status> create() noexcept;
+    std::expected<core::owned<NativeStream>, NativeAudio::Status> open() const noexcept;
     void set_direction(NativeAudio::Direction) const noexcept;
     void set_format(NativeAudio::Format) const noexcept;
     void set_sharing_mode(NativeAudio::SharingMode) const noexcept;
@@ -415,22 +415,22 @@ struct BuilderShape {
 };
 static_assert(types::StreamBuilder<BuilderShape, NativeAudio>);
 struct WrongErrorBuilder : BuilderShape {
-    static std::expected<jl::owned<WrongErrorBuilder>, float> create() noexcept;
+    static std::expected<core::owned<WrongErrorBuilder>, float> create() noexcept;
 };
 template<class Builder> struct ModuleShape : NativeAudio { using StreamBuilder = Builder; };
 struct WrongErrorProvider { using Audio = ModuleShape<WrongErrorBuilder>; };
 struct ThrowingBuilder : BuilderShape {
-    static std::expected<jl::owned<ThrowingBuilder>, NativeAudio::Status> create() noexcept;
+    static std::expected<core::owned<ThrowingBuilder>, NativeAudio::Status> create() noexcept;
     // Deliberate negative contract fixture.
     void set_format(NativeAudio::Format) const noexcept(false);
 };
 struct ThrowingProvider { using Audio = ModuleShape<ThrowingBuilder>; };
 struct MissingOpenBuilder : BuilderShape {
-    static std::expected<jl::owned<MissingOpenBuilder>, NativeAudio::Status> create() noexcept;
-    std::expected<jl::owned<NativeStream>, NativeAudio::Status> open() const noexcept = delete;
+    static std::expected<core::owned<MissingOpenBuilder>, NativeAudio::Status> create() noexcept;
+    std::expected<core::owned<NativeStream>, NativeAudio::Status> open() const noexcept = delete;
 };
 struct RawFormatBuilder : BuilderShape {
-    static std::expected<jl::owned<RawFormatBuilder>, NativeAudio::Status> create() noexcept;
+    static std::expected<core::owned<RawFormatBuilder>, NativeAudio::Status> create() noexcept;
     void set_format(std::int32_t) const noexcept;
 };
 struct WrongNativeCode : NativeAudio { using Format = std::int32_t; };
@@ -649,17 +649,17 @@ private:
 class [[clang::trivial_abi]] RuntimeNativeValues::StreamBuilder final {
 public:
     StreamBuilder() noexcept = default;
-    static std::expected<jl::owned<StreamBuilder>, Status> create() noexcept {
+    static std::expected<core::owned<StreamBuilder>, Status> create() noexcept {
         auto result = NativeBuilder::create();
         if (!result) return std::unexpected(Status{result.error()});
-        return jl::owned<StreamBuilder>::adopt(StreamBuilder{result->detach()});
+        return core::owned<StreamBuilder>::adopt(StreamBuilder{result->detach()});
     }
     bool valid() const noexcept { return view_.valid(); }
     void release() noexcept { view_.release(); }
-    std::expected<jl::owned<Stream>, Status> open() const noexcept {
+    std::expected<core::owned<Stream>, Status> open() const noexcept {
         auto result = view_.open();
         if (!result) return std::unexpected(Status{result.error()});
-        return jl::owned<Stream>::adopt(Stream{result->detach()});
+        return core::owned<Stream>::adopt(Stream{result->detach()});
     }
     void set_direction(Direction value) const noexcept { view_.set_direction(value.value_); }
     void set_format(Format value) const noexcept { view_.set_format(value.value_); }
@@ -693,15 +693,15 @@ static_assert(!types::StreamBuilder<RawFormatBuilder, NativeAudio>);
 static_assert(!types::Component<WrongNativeCode> && !types::Component<WrongModuleStream>);
 static_assert(types::Component<RuntimeNativeValues> && types::Provider<RuntimeValueProvider>);
 static_assert(!types::Provider<BuilderOnlyProvider>);
-static_assert(jl::Reference<NativeBuilder> && jl::Reference<NativeStream>);
-static_assert(jl::Reference<FrontBuilder> && jl::Reference<FrontStream>);
+static_assert(core::Reference<NativeBuilder> && core::Reference<NativeStream>);
+static_assert(core::Reference<FrontBuilder> && core::Reference<FrontStream>);
 static_assert(!std::same_as<FrontBuilder, NativeBuilder> && !std::same_as<FrontStream, NativeStream>);
-static_assert(!std::is_copy_constructible_v<jl::owned<NativeBuilder>>);
-static_assert(!std::is_copy_constructible_v<jl::owned<NativeStream>>);
-static_assert(!std::is_copy_constructible_v<jl::owned<FrontStream>>);
+static_assert(!std::is_copy_constructible_v<core::owned<NativeBuilder>>);
+static_assert(!std::is_copy_constructible_v<core::owned<NativeStream>>);
+static_assert(!std::is_copy_constructible_v<core::owned<FrontStream>>);
 static_assert(sizeof(FrontBuilder) == sizeof(AAudioStreamBuilder*));
 static_assert(sizeof(FrontStream) == sizeof(AAudioStream*));
-static_assert(sizeof(jl::owned<FrontStream>) == sizeof(AAudioStream*));
+static_assert(sizeof(core::owned<FrontStream>) == sizeof(AAudioStream*));
 static_assert(std::same_as<decltype(Config{}.direction), NativeAudio::Direction>);
 static_assert(std::same_as<decltype(Config{}.format), std::optional<NativeAudio::Format>>);
 static_assert(std::same_as<decltype(Config{}.sharing_mode), NativeAudio::SharingMode>);
@@ -711,7 +711,7 @@ static_assert(std::same_as<decltype(Config{}.content_type), NativeAudio::Content
 static_assert(std::same_as<decltype(Config{}.input_preset), NativeAudio::InputPreset>);
 static_assert(std::same_as<decltype(std::declval<const FrontStream&>().state()),
                            std::expected<NativeAudio::State, Audio::Error>>);
-using RuntimeAudio = jl::media::Audio<RuntimeValueProvider>;
+using RuntimeAudio = sdk::media::Audio<RuntimeValueProvider>;
 static_assert(std::same_as<decltype(RuntimeAudio::Configuration{}.direction), RuntimeNativeValues::Direction>);
 static_assert(std::same_as<decltype(RuntimeAudio::Configuration{}.format), std::optional<RuntimeNativeValues::Format>>);
 static_assert(std::same_as<decltype(std::declval<RuntimeAudio::Properties>().format), RuntimeNativeValues::Format>);
@@ -720,8 +720,8 @@ static_assert(std::same_as<decltype(std::declval<const RuntimeAudio::Stream&>().
                            std::expected<RuntimeNativeValues::State, RuntimeAudio::Error>>);
 static_assert(std::same_as<decltype(std::declval<Audio::Properties>().format), NativeAudio::Format>);
 static_assert(std::same_as<decltype(std::declval<Audio::Error>().code), NativeAudio::Status>);
-static_assert(jl::backend::ClosedCode<Code>);
-static_assert(jl::backend::ClosedCode<NativeAudio::State> && jl::backend::ClosedCode<NativeAudio::Format>);
+static_assert(backend::contracts::ClosedCode<Code>);
+static_assert(backend::contracts::ClosedCode<NativeAudio::State> && backend::contracts::ClosedCode<NativeAudio::Format>);
 static_assert(!std::is_default_constructible_v<Code> && !std::is_constructible_v<Code, int>);
 
 static_assert(types::Direction<NativeAudio::Direction>);
@@ -782,13 +782,13 @@ bool error_is(const std::expected<T, Audio::Error>& result, Code code,
     return true;
 }
 
-jl::owned<FrontBuilder> builder() noexcept {
+core::owned<FrontBuilder> builder() noexcept {
     auto result = FrontBuilder::create();
     if (!check(result.has_value(), "create test builder")) std::abort();
     return std::move(*result);
 }
 
-jl::owned<FrontStream> stream(const Config& config = {}) noexcept {
+core::owned<FrontStream> stream(const Config& config = {}) noexcept {
     auto owner = builder();
     if (!check(owner->configure(config).has_value(), "configure test builder")) std::abort();
     auto result = owner->open();
@@ -862,7 +862,7 @@ void thin_native_calls() noexcept {
         const auto view = owner.get();
         const auto copied = view;
         check(copied.native_handle() == view.native_handle(), "native view copy preserves pointer identity");
-        const auto typed_setter = [&]<jl::backend::ClosedCode Value>(
+        const auto typed_setter = [&]<backend::contracts::ClosedCode Value>(
                 void (NativeBuilder::*call)(Value) const noexcept, Value value,
                 std::int32_t expected, std::int32_t AAudioStreamBuilder::*field) noexcept {
             const auto calls = control.setters;
@@ -1100,7 +1100,7 @@ void ownership() noexcept {
         control.close_result = AAUDIO_ERROR_INVALID_STATE;
         error_is(detached.close(), Code::invalid_state(), "close error preserved", AAUDIO_ERROR_INVALID_STATE);
         check(detached.valid() && control.closes == 1, "rejected close preserves ownership for retry");
-        second = jl::owned<FrontStream>::adopt(detached);
+        second = core::owned<FrontStream>::adopt(detached);
         control.close_result = AAUDIO_OK;
         auto retry = second.detach();
         check(retry.close().has_value() && !retry.valid(), "successful explicit close invalidates view");

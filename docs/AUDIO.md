@@ -9,15 +9,17 @@ into the replacement process. Android links the system `libaaudio`.
 
 ## Composition and ownership
 
-The component's public backend headers are
-`javaless/backend/audio/contracts.hpp` for portable concepts and
-`javaless/backend/audio/audio.hpp` for the native implementation. They share a
-component folder while retaining separate dependency boundaries. The frontend
-remains `javaless/media/audio.hpp`; the C++ namespaces and compile-selected
-provider composition are unchanged by the header organization.
+The portable contract is `<backend/contracts/media/audio.hpp>` in
+`backend::contracts::media::Audio`. The native implementation is
+`<backend/ndk/media/audio.hpp>` in `backend::ndk::media`, and the frontend is
+`<sdk/media/audio.hpp>` in `sdk::media`. Definitions and implementation sources
+follow the `media` subsystem described in [DIRECTORY_LAYOUT.md](DIRECTORY_LAYOUT.md).
 
-A provider supplies `using Audio = jl::backend::ndk::Audio;` and the artifact
-configuration declares `using DefaultBackend = Provider;` in `jl`. This selects
+Both named compositions, `backend::ndk::NdkBackend` and
+`backend::android17::Android17Backend`, supply the implemented Audio component.
+An audio-only provider can instead declare
+`using Audio = backend::ndk::media::Audio;`. The artifact configuration defines
+`using DefaultBackend = Provider;` inside namespace `backend`. This selects
 a thin native module with stream/builder identities, individual native setters
 and queries, and typed native values from the installed NDK. The backend defines
 `Audio::Direction`, `Format`, `SharingMode`, `PerformanceMode`, `Usage`,
@@ -27,16 +29,17 @@ classes directly. `Format::unspecified()` represents the native categorical
 default; the named numeric `unspecified` sentinel remains available for rates,
 counts and IDs. The backend has no public `Configuration` record or `configure`
 operation.
-All audio-specific contracts live in the `jl::backend::media::Audio` namespace:
+All audio-specific contracts live in the `backend::contracts::media::Audio` namespace:
 value concepts such as `Direction` and `Format`, the aggregate `Codes`, and
 `Stream`, `StreamBuilder`, `Component`, and `Provider`. `Component` checks the
 native operation shape, and `Provider` selects the module. This leaves the wider
 `media` namespace available for other components. The frontend declares
-`template<backend::media::Audio::Provider T = DefaultBackend>`; these contracts
-remain audio-specific until audio is integrated into the whole-provider contract.
+`template<backend::contracts::media::Audio::Provider T = backend::DefaultBackend>`.
+The aggregate `backend::contracts::Backend` also accepts an Audio-only provider;
+the audio concepts retain their component scope.
 
-Use `using Audio = jl::media::Audio<>;` for the frontend and
-`using Values = jl::DefaultBackend::Audio;` for the selected component's
+Use `using Audio = sdk::media::Audio<>;` for the frontend and
+`using Values = backend::DefaultBackend::Audio;` for the selected component's
 factory classes. The frontend defines `Configuration`, `Properties`, `Timestamp`,
 `Error`, `StreamBuilder` and `Stream`. Its fields and signatures use the exact
 backend-owned value types. It defines no categorical or error-code classes and
@@ -69,8 +72,8 @@ that failure and never adopts a null resource. Check the `expected` state to
 determine success. Stream/builders do not re-export code types.
 
 ```cpp
-using Audio = jl::media::Audio<>;
-using Values = jl::DefaultBackend::Audio;
+using Audio = sdk::media::Audio<>;
+using Values = backend::DefaultBackend::Audio;
 Audio::Configuration config;
 config.direction = Values::Direction::playback();
 config.format = Values::Format::signed_i16();

@@ -1,11 +1,11 @@
 // Compile with Clang -O2 -S against actual NDK headers; compare view ABI.
 // Public control/I/O methods add checked frontend policy to raw native calls.
-#include <javaless/media/audio.hpp>
+#include <sdk/media/audio.hpp>
 
-using NativeAudio = jl::backend::ndk::Audio;
+using NativeAudio = backend::ndk::media::Audio;
 using NativeBuilder = NativeAudio::StreamBuilder;
-using NativeStream = jl::backend::ndk::Audio::Stream;
-using Audio = jl::media::Audio<>;
+using NativeStream = backend::ndk::media::Audio::Stream;
+using Audio = sdk::media::Audio<>;
 using FrontBuilder = Audio::StreamBuilder;
 using FrontStream = Audio::Stream;
 
@@ -13,7 +13,7 @@ static_assert(sizeof(NativeBuilder) == sizeof(void*));
 static_assert(sizeof(NativeStream) == sizeof(void*));
 static_assert(sizeof(FrontBuilder) == sizeof(void*));
 static_assert(sizeof(FrontStream) == sizeof(void*));
-static_assert(sizeof(jl::owned<FrontStream>) == sizeof(void*));
+static_assert(sizeof(core::owned<FrontStream>) == sizeof(void*));
 
 [[gnu::noinline]] NativeBuilder native_builder_identity(NativeBuilder value) noexcept { return value; }
 [[gnu::noinline]] FrontBuilder frontend_builder_identity(FrontBuilder value) noexcept { return value; }

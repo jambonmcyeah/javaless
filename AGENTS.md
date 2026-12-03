@@ -23,27 +23,34 @@
   parallel checker, AST framework, or dependency solely for these checks.
   Checker work must not block product work; the rule applies even when a check
   is unavailable or cannot enforce a particular part of the policy.
-- Keep shared frontend headers in `include/javaless/` outside `backend/`, with
-  shared implementation in `src/sdk/`. Frontend code depends only on neutral
-  core values, backend contracts, and other frontend code. The single
-  `backend/selected.hpp` configuration boundary may include the selected
-  implementation; frontend code must not otherwise include concrete backends,
-  platform headers, JNI, ART DEX APIs, LLVM, transaction numbers, or device wire
-  layouts. Group neutral contracts and concrete backend headers by component
-  under `include/javaless/backend/`, with distinct role filenames such as
-  `audio/contracts.hpp` and `audio/audio.hpp`. Only explicitly classified
-  concrete headers may include native APIs; a shared component directory does
-  not grant native dependencies to its portable contracts.
+- Follow [docs/DIRECTORY_LAYOUT.md](docs/DIRECTORY_LAYOUT.md) for the canonical
+  directory and namespace layout. Public roots are `include/core/`,
+  `include/backend/`, and `include/sdk/`, with no project-name prefix or `jl`
+  namespace. Group contracts, implementations, and SDK frontends by Android Java
+  subsystem: Parcel/Bundle in `os`, Audio in `media`, HardwareBuffer in
+  `hardware`. Their namespaces are `backend::contracts::<subsystem>`,
+  `backend::<backend>::<subsystem>`, and `sdk::<subsystem>`; neutral utilities
+  use `core` and `core::semantic`.
+- Shared frontend code in `include/sdk/` and `src/sdk/` depends only on neutral
+  core values, backend contracts, and other frontend code. Only
+  `backend/selected.hpp` may include the selected configuration. Frontends and
+  contracts must not otherwise import concrete backends, native headers, JNI,
+  compiler APIs, transaction numbers, or device wire layouts. Concrete backend
+  headers live under `include/backend/<backend>/<subsystem>/`; contracts live
+  separately under `include/backend/contracts/<subsystem>/` and remain portable.
+  Use `.hpp` for project C++ headers and `.h` for the named backend composition
+  files; upstream and generated conventions remain unchanged.
 - The SDK has a shared frontend and compile-time-selected backends. Stable NDK
   wrappers are reusable backend implementations, separate from Android 17's
-  version-specific protocol, discovery, and private adaptation. JNI is also a
-  version-independent backend option, with further work remaining lower
-  priority. Implement Android 17 only for private framework integration; do not
-  spread version switches through shared code or invent other version backends.
-- Select one `jl::DefaultBackend` composition consistently throughout each
+  version-specific protocol, discovery, and private adaptation. JNI remains a
+  version-independent backend option; the existing adapter is a test-only legacy
+  fixture, not a production typed provider. Implement Android 17 only for
+  private framework integration; do not spread version switches through shared
+  code or invent other version backends.
+- Select one `backend::DefaultBackend` composition consistently throughout each
   executable or library. A provider declares only the components it supplies;
-  `jl::backend::Backend` accepts a valid Context, HardwareBuffer, or Parcel
-  component, and each frontend additionally checks the component it uses.
+  `backend::contracts::Backend` accepts a valid Context, HardwareBuffer, Parcel,
+  or Audio component, and each frontend additionally checks the component it uses.
   An unrelated missing or invalid alias does not disable a valid component.
   Calls go directly to the
   selected component, without provider instances, function tables, or virtual
@@ -62,8 +69,9 @@
   policy. Do not move frontend policy into a backend and then alias the complete
   backend as the frontend.
 - Name the actual concept in a constrained template parameter list, for example
-  `template<backend::media::Audio::Provider T = DefaultBackend>`. Use the concept
-  required by the implementation, not an invented catch-all constraint.
+  `template<backend::contracts::media::Audio::Provider T = backend::DefaultBackend>`.
+  Use the concept required by the implementation, not an invented catch-all
+  constraint.
   This applies to consuming class, function and alias templates. C++ prohibits
   associated constraints on every concept definition, so a concept's own
   parameters remain unconstrained and its prerequisite concepts belong in the
@@ -98,8 +106,8 @@
   Apply forced inlining to small header-visible forwarding and mapping paths;
   keep substantial IPC/compiler operations as normal leaves.
 - SDK object types are non-owning reference views by default. Their ordinary
-  copies copy identity only; use `jl::owned<T>` for automatic cleanup through
-  `T::release()`. Views satisfy `jl::Reference`, default-construct empty, and
+  copies copy identity only; use `core::owned<T>` for automatic cleanup through
+  `T::release()`. Views satisfy `core::Reference`, default-construct empty, and
   release empty values safely. Use explicit `owned<T>::adopt` for an existing
   ownership obligation and `detach()` to transfer it without cleanup. Optional
   `void copy(T&) noexcept` and `void copy_assign(T&) noexcept` hooks independently
@@ -113,14 +121,24 @@
   `std::expected<T, E>`; when an operation has several distinct error types,
   use `std::variant<...>` as `E`. Do not collapse typed failures into exceptions
   or a universal string-only error.
-- New C++ wrappers around stable NDK APIs belong in component directories
-  under `include/javaless/backend/`, with implementations in `src/platform/ndk/`.
-  Prefer these backends whenever an existing usable NDK API supplies the
-  operation. Native API provenance does not require a special public `ndk/`
-  header directory.
-- Isolate Android-version-specific code under `src/platform/android17/`,
+- SDK platform features must expose Android functionality. Shared C++ code may
+  provide ownership, validation, and composition around those operations; do not
+  substitute an independent renderer or service implementation for an Android
+  facility. Remove the custom software Canvas; an Android `libhwui` investigation
+  is lower priority. After the build/layout work, focus on getting the new
+  compiler working, then fill out the remaining SDK. Keep broad audits deferred
+  and fix code as it is touched.
+- New C++ wrappers around stable NDK APIs belong in
+  `include/backend/ndk/<subsystem>/`, with implementations in
+  `src/backend/ndk/<subsystem>/`. Prefer them whenever a usable public NDK API
+  supplies the operation. The `ndk` directory identifies this concrete backend;
+  it does not grant native dependencies to portable contracts or SDK headers.
+- Isolate Android-version-specific code under `src/backend/android17/`,
   including bootstrap discovery, private Binder adapters, wire formats, AIDL
-  snapshots, input transport, private ABI assumptions, and source locks.
+  snapshots, input transport, private ABI assumptions, and source locks. Group
+  each subsystem's `bootstrap/` and `runtime/` roles separately; private
+  declarations use `backend::android17::<subsystem>::detail`. Shared operation
+  support under `src/backend/common/` is not a selectable backend.
 - The full SDL3 port contract is [docs/SDL3_PORT.md](docs/SDL3_PORT.md). A demo
   window or a list of interfaces does not satisfy that scope. Report unsupported
   operations honestly; do not implement success-returning service stubs.

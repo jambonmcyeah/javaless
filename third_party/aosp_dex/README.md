@@ -32,7 +32,7 @@ supplies the stable NDK `liblog` dependency on Android. The `source_files`
 filegroup exposes all DEX and shared-support inputs for build provenance. The upstream `generate_operator_out.py` script runs
 as a declared Bazel action to generate the selected enum diagnostic functions.
 
-`jl::aosp_dex::open_memory` in `<javaless/aosp_dex.h>` accepts a shared,
+`aosp_dex::open_memory` in `<aosp_dex/memory_loader.hpp>` accepts a shared,
 immutable byte vector and returns every logical DEX in that container. Each
 returned `art::DexFile` retains the byte owner. It supports upstream standard
 DEX versions 035, 037, 038, 039, 040 and 041, including multiple logical DEX files

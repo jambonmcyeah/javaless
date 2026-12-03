@@ -2,8 +2,8 @@
 
 SDK object types represent non-owning reference views. Copying a view copies its
 native identity and any associated metadata; it does not acquire, retain, move,
-or release the resource. `jl::owned<T>` stores one view and calls its `release()`
-when ownership ends. The header is `javaless/core/owned.hpp`; the standalone Bazel
+or release the resource. `core::owned<T>` stores one view and calls its `release()`
+when ownership ends. The header is `core/owned.hpp`; the standalone Bazel
 target is `//:core`.
 
 This separates the ordinary type used by API calls from the lifetime obligation:
@@ -26,7 +26,7 @@ not depend on any Android API or backend type.
 
 ## The reference contract
 
-`jl::Reference<T>` checks that `T` is a complete, mutable object type with:
+`core::Reference<T>` checks that `T` is a complete, mutable object type with:
 
 - Trivial copyability and destruction.
 - Nonthrowing default, copy, and move construction and assignment.
@@ -79,7 +79,7 @@ use_view(owner);                         // Valid while owner remains alive.
 use_view(obtain_owner());                // Rejected: temporary-owner conversion.
 auto moved = std::move(owner);           // Ownership transfer, source becomes empty.
 auto transferred = moved.detach();       // Caller must adopt or release transferred.
-auto replacement = jl::owned<View>::adopt(transferred);
+auto replacement = core::owned<View>::adopt(transferred);
 ```
 
 These checks do not track arbitrary saved views. Destroying, resetting, or

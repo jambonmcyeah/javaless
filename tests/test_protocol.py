@@ -15,7 +15,7 @@ import generate_protocol as protocol
 class ProtocolTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.lock = json.loads((ROOT / "src/platform/android17/protocol/android17-lock.json").read_text())
+        cls.lock = json.loads((ROOT / "src/backend/android17/os/protocol/android17-lock.json").read_text())
 
     def test_all_bundled_sources_match_pinned_git_blobs(self):
         interfaces = protocol.verify_sources(self.lock)
@@ -63,6 +63,9 @@ class ProtocolTests(unittest.TestCase):
     def test_generated_subset_preserves_descriptor_numbers_and_oneway(self):
         with tempfile.TemporaryDirectory() as temporary:
             generated = protocol.generate(self.lock, pathlib.Path(temporary))
+            self.assertEqual(
+                (pathlib.Path(temporary) / "protocol_ids.h").read_bytes(),
+                (ROOT / "src/backend/android17/os/protocol/protocol_ids.h").read_bytes())
             for path in generated:
                 if path.suffix != ".aidl":
                     continue
@@ -80,7 +83,7 @@ class ProtocolTests(unittest.TestCase):
             for entry in self.lock["interfaces"].values():
                 destination = aosp / entry["path"]
                 destination.parent.mkdir(parents=True, exist_ok=True)
-                destination.write_bytes((ROOT / "src/platform/android17/protocol" / entry["snapshot"]).read_bytes())
+                destination.write_bytes((ROOT / "src/backend/android17/os/protocol" / entry["snapshot"]).read_bytes())
             changed = aosp / self.lock["interfaces"]["android.app.IActivityManager"]["path"]
             changed.write_text(changed.read_text().replace(
                 "interface IActivityManager {", "interface IActivityManager { void unexpected();"))

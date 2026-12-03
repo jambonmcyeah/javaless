@@ -5,7 +5,7 @@
 #include <type_traits>
 #include <utility>
 
-namespace jl::testing::jni {
+namespace testing::jni {
 namespace {
 
 [[nodiscard]] Result<void> java_status(JNIEnv& environment, std::string_view operation) noexcept {
@@ -55,7 +55,7 @@ private:
     return value;
 }
 
-[[nodiscard]] Result<graphics::Extent> read_extent(JNIEnv& environment, jobject view,
+[[nodiscard]] Result<sdk::graphics::Extent> read_extent(JNIEnv& environment, jobject view,
         jmethodID width_method, jmethodID height_method) noexcept {
     const jint width = environment.CallIntMethodA(view, width_method, nullptr);
     if (auto state = java_status(environment, "View.getWidth"); !state) {
@@ -67,29 +67,29 @@ private:
     }
     // Zero is a real not-yet-laid-out View; it is not a fabricated window size.
     if (width < 0 || height < 0) { return std::unexpected(InvalidExtent{width, height}); }
-    return graphics::Extent{width, height};
+    return sdk::graphics::Extent{width, height};
 }
 
-[[nodiscard]] Error frontend_error(const Failure& failure) noexcept {
-    return std::visit([](const auto& error) noexcept -> Error {
+[[nodiscard]] core::Error frontend_error(const Failure& failure) noexcept {
+    return std::visit([](const auto& error) noexcept -> core::Error {
         using T = std::remove_cvref_t<decltype(error)>;
         if constexpr (std::is_same_v<T, InvalidArgument>) {
-            return {ErrorCode::invalid_argument, "JNI backend requires a JNIEnv and Activity"};
+            return {core::ErrorCode::invalid_argument, "JNI backend requires a JNIEnv and Activity"};
         } else if constexpr (std::is_same_v<T, JavaException>) {
-            return {ErrorCode::platform_error, "Java exception from " + std::string(error.operation)};
+            return {core::ErrorCode::platform_error, "Java exception from " + std::string(error.operation)};
         } else if constexpr (std::is_same_v<T, JniFailure>) {
-            return {ErrorCode::platform_error, "JNI failure in " + std::string(error.operation), error.status};
+            return {core::ErrorCode::platform_error, "JNI failure in " + std::string(error.operation), error.status};
         } else if constexpr (std::is_same_v<T, NullJavaObject>) {
-            return {ErrorCode::invalid_state, "Null Java object from " + std::string(error.operation)};
+            return {core::ErrorCode::invalid_state, "Null Java object from " + std::string(error.operation)};
         } else if constexpr (std::is_same_v<T, WrongThread>) {
-            return {ErrorCode::invalid_state, "JNI backend must be used on its creating UI thread"};
+            return {core::ErrorCode::invalid_state, "JNI backend must be used on its creating UI thread"};
         } else {
-            return {ErrorCode::platform_error, "Java View reported a negative extent"};
+            return {core::ErrorCode::platform_error, "Java View reported a negative extent"};
         }
     }, failure);
 }
 
-[[nodiscard]] Status frontend_status(const Result<void>& result) noexcept {
+[[nodiscard]] core::Status frontend_status(const Result<void>& result) noexcept {
     if (!result) { return std::unexpected(frontend_error(result.error())); }
     return {};
 }
@@ -166,7 +166,7 @@ Result<std::unique_ptr<Backend>> Backend::create(JNIEnv* environment, jobject ac
 }
 
 Backend::Backend(JNIEnv& environment, jobject activity, Methods methods,
-        std::string package, graphics::Extent extent) noexcept
+        std::string package, sdk::graphics::Extent extent) noexcept
     : environment_(environment), activity_(activity), methods_(methods),
       owner_thread_(std::this_thread::get_id()), package_(std::move(package)),
       extent_(extent), window_(*this) {}
@@ -189,7 +189,7 @@ Result<jobject> Backend::decor_view() noexcept {
     return call_object(environment_, *window, methods_.decor_view, "Window.getDecorView");
 }
 
-Result<graphics::Extent> Backend::refresh_window() noexcept {
+Result<sdk::graphics::Extent> Backend::refresh_window() noexcept {
     if (auto state = ready(); !state) { return std::unexpected(state.error()); }
     LocalFrame frame(environment_);
     if (auto state = frame.status(); !state) { return std::unexpected(state.error()); }
@@ -217,7 +217,7 @@ Result<void> Backend::request_finish() noexcept {
     return java_status(environment_, "Activity.finish");
 }
 
-Status Backend::finish() noexcept { return frontend_status(request_finish()); }
-Status Backend::Window::redraw() noexcept { return frontend_status(owner_.request_redraw()); }
+core::Status Backend::finish() noexcept { return frontend_status(request_finish()); }
+core::Status Backend::Window::redraw() noexcept { return frontend_status(owner_.request_redraw()); }
 
-} // namespace jl::testing::jni
+} // namespace testing::jni

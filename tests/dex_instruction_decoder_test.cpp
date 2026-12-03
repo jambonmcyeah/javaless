@@ -1,4 +1,4 @@
-#include "bootstrap/dex_instruction_decoder.h"
+#include "backend/android17/os/bootstrap/dex/dex_instruction_decoder.hpp"
 
 #include <dex/dex_instruction-inl.h>
 
@@ -17,7 +17,7 @@
 
 namespace {
 
-using execapp::DecodedDexInstructions;
+using backend::android17::os::detail::DecodedDexInstructions;
 using ArtInstruction = art::Instruction;
 int checks = 0;
 int failures = 0;
@@ -56,14 +56,14 @@ DecodedDexInstructions decode(std::initializer_list<std::uint16_t> words) {
 
 void test_noexcept_error_boundary() {
     static_assert(noexcept(DecodedDexInstructions::decode(std::span<const std::uint8_t>{})));
-    static_assert(std::is_nothrow_copy_constructible_v<execapp::DecodeError>);
-    static_assert(std::is_trivially_copyable_v<execapp::DecodeError>);
+    static_assert(std::is_nothrow_copy_constructible_v<backend::android17::os::detail::DecodeError>);
+    static_assert(std::is_trivially_copyable_v<backend::android17::os::detail::DecodeError>);
     const auto malformed = DecodedDexInstructions::decode(bytes({0x000e, 0x003e}));
-    check(!malformed && malformed.error().code == execapp::DecodeErrorCode::invalid_opcode &&
+    check(!malformed && malformed.error().code == backend::android17::os::detail::DecodeErrorCode::invalid_opcode &&
               malformed.error().dex_pc == 1,
           "typed instruction errors retain their exact code-unit position");
     const auto incomplete = DecodedDexInstructions::decode({});
-    check(!incomplete && incomplete.error().code == execapp::DecodeErrorCode::incomplete_code_units &&
+    check(!incomplete && incomplete.error().code == backend::android17::os::detail::DecodeErrorCode::incomplete_code_units &&
               !incomplete.error().dex_pc,
           "errors before a method can be scanned carry no invented code-unit position");
 }
@@ -205,7 +205,7 @@ void test_payload_bounds_and_ownership() {
     check(moved.instruction_at(0)->VRegB_21s() == -1 &&
           moved.instruction_at(4)->Opcode() == ArtInstruction::RETURN_VOID,
           "owned aligned instructions survive source mutation and moving the owner");
-    const std::vector<std::uint8_t> too_large(execapp::kMaxDexInstructionBytes + 2);
+    const std::vector<std::uint8_t> too_large(backend::android17::os::detail::kMaxDexInstructionBytes + 2);
     check(!DecodedDexInstructions::decode(too_large),
           "method byte budget is enforced before allocating decoded instruction storage");
 }

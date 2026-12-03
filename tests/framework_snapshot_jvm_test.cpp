@@ -1,4 +1,4 @@
-#include "bootstrap/framework_snapshot.h"
+#include "backend/android17/os/bootstrap/framework/framework_snapshot.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-using namespace execapp;
+using namespace backend::android17::os::detail;
 
 int main(int argc, char** argv) {
     if (argc != 2) return 2;

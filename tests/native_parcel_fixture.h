@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/native_parcel.h"
+#include "backend/android17/os/parcel/native_parcel.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -14,18 +14,18 @@
 #error "Build the host ELF fixtures and define EXECAPP_NATIVE_FIXTURE_DIR"
 #endif
 
-inline void LoadNativeFixture(execapp::NativeParcelProgram& program, std::string_view fixture) {
+inline void LoadNativeFixture(backend::android17::os::detail::NativeParcelProgram& program, std::string_view fixture) {
     program.module_name = "libjavaless_fixture_" + std::string(fixture) + ".so";
     const auto path = std::filesystem::path(EXECAPP_NATIVE_FIXTURE_DIR) / program.module_name;
     std::ifstream stream(path, std::ios::binary);
     if (!stream) throw std::runtime_error("Missing host ELF fixture: " + path.string());
     program.code.assign(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
     std::string error;
-    if (!execapp::SealNativeParcelProgram(&program, &error)) throw std::runtime_error(error);
+    if (!backend::android17::os::detail::SealNativeParcelProgram(&program, &error)) throw std::runtime_error(error);
 }
 
-inline execapp::NativeParcelProgram TestNativeReader(bool configuration) {
-    execapp::NativeParcelProgram program;
+inline backend::android17::os::detail::NativeParcelProgram TestNativeReader(bool configuration) {
+    backend::android17::os::detail::NativeParcelProgram program;
     program.name = configuration ? "Configuration" : "ApplicationInfo";
     program.register_count = 2;
     program.capture_count = configuration ? 1 : 0;
@@ -36,14 +36,14 @@ inline execapp::NativeParcelProgram TestNativeReader(bool configuration) {
     return program;
 }
 
-inline execapp::NativeParcelLayouts TestNativeParcelLayouts() {
+inline backend::android17::os::detail::NativeParcelLayouts TestNativeParcelLayouts() {
     return {TestNativeReader(false), TestNativeReader(true)};
 }
 
-inline execapp::NativeParcelProgram TestNativeReturn(std::int32_t result = 37) {
+inline backend::android17::os::detail::NativeParcelProgram TestNativeReturn(std::int32_t result = 37) {
     if (result != 37 && result != 51 && result != 77)
         throw std::invalid_argument("Unsupported host ELF return fixture");
-    execapp::NativeParcelProgram program;
+    backend::android17::os::detail::NativeParcelProgram program;
     program.name = "ApplicationInfo";
     program.register_count = 2;
     program.fields = {"test.return"};
