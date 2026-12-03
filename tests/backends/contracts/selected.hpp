@@ -1,15 +1,27 @@
 #pragma once
 
-// A configuration may deliberately select no components. Each frontend must
-// require its own component rather than assuming that every provider has it.
+#include <javaless/backend/contracts.hpp>
+
+// Signature-only selection fixture. No platform operation is implemented.
 namespace contract_selection {
-struct Provider {
-    using Context = void;
-    using HardwareBuffer = void;
-    using Parcel = void;
+struct Window {
+    using Error = jl::semantic::Error<>;
+    using Extent = jl::semantic::Extent;
+    void release() noexcept;
+    Extent extent() const noexcept;
+    std::expected<void, Error> redraw() const noexcept;
 };
+struct Context {
+    using Error = jl::semantic::Error<>;
+    using Window = contract_selection::Window;
+    using Capabilities = jl::semantic::Capabilities;
+    void release() noexcept;
+    Window window() const noexcept;
+    std::expected<void, Error> finish() const noexcept;
+    std::string_view package_name() const noexcept;
+    Capabilities capabilities() const noexcept;
+};
+struct Provider { using Context = contract_selection::Context; };
 } // namespace contract_selection
 
-namespace jl {
-using DefaultBackend = contract_selection::Provider;
-} // namespace jl
+namespace jl { using DefaultBackend = contract_selection::Provider; }

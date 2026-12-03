@@ -8,95 +8,145 @@
 #include <type_traits>
 #include <utility>
 
-namespace semantic_test {
-struct NativeDomain {};
-struct ProviderTag {};
-struct OtherProviderTag {};
-struct SwappedErrorDomain {};
-using FrontDomain = jl::semantic::FrontendDomain<ProviderTag>;
-using OtherFrontDomain = jl::semantic::FrontendDomain<OtherProviderTag>;
-using Types = jl::backend::ContextTypes<NativeDomain>;
+namespace contract_test {
 
-// Signature-only fixtures model compile-time contracts. They neither implement
-// platform services nor report success for an unavailable operation.
-template<class DomainTag>
-struct WindowView {
-    using Domain = DomainTag;
-    void release() noexcept;
-    jl::semantic::Extent<Domain> extent() const noexcept;
-    jl::semantic::Status<Domain> redraw() const noexcept;
+using DefaultError = jl::semantic::Error<>;
+using DefaultParcelError = jl::semantic::ParcelError<>;
+
+// An alternative real value representation, with factories that intentionally
+// run at runtime. No domain marker or ordinal correspondence is involved.
+class RuntimeCode final {
+public:
+    static inline int factory_calls = 0;
+    static RuntimeCode invalid_argument() noexcept { return make(37); }
+    static RuntimeCode invalid_state() noexcept { return make(8); }
+    static RuntimeCode not_supported() noexcept { return make(113); }
+    static RuntimeCode permission_denied() noexcept { return make(4); }
+    static RuntimeCode platform_error() noexcept { return make(91); }
+    friend bool operator==(RuntimeCode, RuntimeCode) noexcept = default;
+private:
+    explicit RuntimeCode(int representation) noexcept : representation_(representation) {}
+    static RuntimeCode make(int representation) noexcept { ++factory_calls; return RuntimeCode(representation); }
+    int representation_;
+};
+using AlternateError = jl::semantic::Error<RuntimeCode>;
+
+// Deliberately incompatible external-value fixtures. No throwing body exists.
+enum class RawCode { failure };
+struct DefaultCode { friend bool operator==(DefaultCode, DefaultCode) noexcept = default; };
+class IntegerConstructibleCode {
+public:
+    explicit IntegerConstructibleCode(unsigned long long) noexcept;
+    friend bool operator==(IntegerConstructibleCode, IntegerConstructibleCode) noexcept = default;
+};
+class IntegerCastCode {
+public:
+    static IntegerCastCode failure() noexcept;
+    explicit operator unsigned long long() const noexcept;
+    friend bool operator==(IntegerCastCode, IntegerCastCode) noexcept = default;
+private:
+    explicit IntegerCastCode(int) noexcept;
+};
+template<bool WrongReturn, bool Throwing>
+class FactoryFixture {
+public:
+    static FactoryFixture invalid_argument() noexcept;
+    static FactoryFixture invalid_state() noexcept;
+    static FactoryFixture not_supported() noexcept;
+    static FactoryFixture permission_denied() noexcept;
+    static std::conditional_t<WrongReturn, int, FactoryFixture> platform_error() noexcept(!Throwing);
+    friend bool operator==(FactoryFixture, FactoryFixture) noexcept = default;
+private:
+    explicit FactoryFixture(int) noexcept;
+};
+struct ThrowingEquality {
+    static ThrowingEquality failure() noexcept;
+    friend bool operator==(ThrowingEquality, ThrowingEquality) noexcept(false);
+private:
+    explicit ThrowingEquality(int) noexcept;
 };
 
-template<class DomainTag, class WindowType = WindowView<DomainTag>>
+// Signature-only views check the API shape without implementing fake services.
+template<class ErrorValue = DefaultError>
+struct WindowView {
+    using Error = ErrorValue;
+    using Extent = jl::semantic::Extent;
+    void release() noexcept;
+    Extent extent() const noexcept;
+    std::expected<void, Error> redraw() const noexcept;
+};
+template<class ErrorValue = DefaultError, class WindowType = WindowView<ErrorValue>>
 struct ContextView {
-    using Domain = DomainTag;
+    using Error = ErrorValue;
     using Window = WindowType;
+    using Capabilities = jl::semantic::Capabilities;
     void release() noexcept;
     Window window() const noexcept;
-    jl::semantic::Status<Domain> finish() const noexcept;
+    std::expected<void, Error> finish() const noexcept;
     std::string_view package_name() const noexcept;
-    jl::semantic::Capabilities<Domain> capabilities() const noexcept;
+    Capabilities capabilities() const noexcept;
 };
+struct MissingFinish : ContextView<> { std::expected<void, Error> finish() const noexcept = delete; };
+struct WrongResult : WindowView<> { bool redraw() const noexcept; };
+struct ThrowingOperation : WindowView<> { std::expected<void, Error> redraw() const noexcept(false); };
+struct WrongError : WindowView<> { std::expected<void, AlternateError> redraw() const noexcept; };
+struct MutableOnlyOperation : WindowView<> { std::expected<void, Error> redraw() noexcept; };
+struct MissingRelease : WindowView<> { void release() noexcept = delete; };
 
-struct MissingFinish : ContextView<NativeDomain> {
-    jl::semantic::Status<NativeDomain> finish() const noexcept = delete;
-};
-struct WrongResult : WindowView<NativeDomain> {
-    bool redraw() const noexcept;
-};
-struct ThrowingOperation : WindowView<NativeDomain> {
-    // Deliberately incompatible declaration; no throwing body exists.
-    jl::semantic::Status<NativeDomain> redraw() const noexcept(false);
-};
-struct WrongErrorDomain : WindowView<NativeDomain> {
-    jl::semantic::Status<FrontDomain> redraw() const noexcept;
-};
-struct MutableOnlyOperation : WindowView<NativeDomain> {
-    jl::semantic::Status<NativeDomain> redraw() noexcept;
-};
-struct MissingRelease : WindowView<NativeDomain> {
-    void release() noexcept = delete;
-};
-
-template<class DomainTag>
 struct FenceView {
-    using Domain = DomainTag;
     void release() noexcept;
     bool has_fence() const noexcept;
 };
-
-template<class DomainTag, class FenceType = FenceView<DomainTag>>
+template<class ErrorValue = DefaultError, class FenceType = FenceView>
 struct MappingView {
-    using Domain = DomainTag;
+    using Error = ErrorValue;
     using Fence = FenceType;
     void release() noexcept;
     std::span<std::byte> bytes() const noexcept;
     std::size_t stride_bytes() const noexcept;
-    jl::semantic::Result<Domain, jl::owned<Fence>> unlock() noexcept;
+    std::expected<jl::owned<Fence>, Error> unlock() noexcept;
 };
-
-template<class DomainTag, class MappingType = MappingView<DomainTag>>
+template<class ErrorValue = DefaultError, class MappingType = MappingView<ErrorValue>,
+         class DescriptionType = jl::semantic::HardwareBufferDescription<>>
 struct BufferView {
-    using Domain = DomainTag;
+    using Error = ErrorValue;
+    using Description = DescriptionType;
+    using Usage = typename Description::Usage;
     using Mapping = MappingType;
     using Fence = typename Mapping::Fence;
     void release() noexcept;
-    static jl::semantic::Result<Domain, jl::owned<BufferView>> allocate(
-        const jl::semantic::HardwareBufferDescription<Domain>&) noexcept;
-    jl::semantic::Result<Domain, jl::semantic::HardwareBufferDescription<Domain>> describe() const noexcept;
-    jl::semantic::Result<Domain, jl::owned<Mapping>> lock_rgba8888(
-        jl::semantic::HardwareBufferUsage<Domain>, std::optional<Fence>) const noexcept;
+    static std::expected<jl::owned<BufferView>, Error> allocate(const Description&) noexcept;
+    std::expected<Description, Error> describe() const noexcept;
+    std::expected<jl::owned<Mapping>, Error> lock_rgba8888(Usage, std::optional<Fence>) const noexcept;
+};
+struct BorrowedAllocation : BufferView<> {
+    static std::expected<BorrowedAllocation, Error> allocate(const Description&) noexcept;
+};
+struct WrongDescriptionFields : jl::semantic::HardwareBufferDescription<> { std::int64_t width = 0; };
+struct WrongUsageAssociation : BufferView<> { using Usage = int; };
+
+class BadFormat {
+public:
+    static int rgba8_unorm() noexcept;
+    friend bool operator==(BadFormat, BadFormat) noexcept = default;
+private:
+    explicit BadFormat(int) noexcept;
+};
+class ThrowingFlag {
+public:
+    static ThrowingFlag cpu_read() noexcept;
+    static ThrowingFlag cpu_write() noexcept(false);
+    static ThrowingFlag gpu_sampled() noexcept;
+    friend bool operator==(ThrowingFlag, ThrowingFlag) noexcept = default;
+private:
+    explicit ThrowingFlag(int) noexcept;
 };
 
-struct BorrowedAllocation : BufferView<NativeDomain> {
-    static jl::semantic::Result<Domain, BorrowedAllocation> allocate(
-        const jl::semantic::HardwareBufferDescription<Domain>&) noexcept;
-};
-
+// Keep the factories' owned<Self> return declarations valid while Self is
+// incomplete, and require the reader/writer to expose that same actual Error.
 template<class View>
 struct ReaderView {
-    using Domain = typename View::Domain;
-    using Error = jl::semantic::ParcelError<Domain>;
+    using Error = typename View::Error;
     explicit ReaderView(View) noexcept;
     std::int32_t position() const noexcept;
     std::int32_t size() const noexcept;
@@ -109,11 +159,9 @@ struct ReaderView {
     std::expected<double, Error> read_double() noexcept;
     std::expected<std::optional<std::string>, Error> read_string(std::size_t) noexcept;
 };
-
 template<class View>
 struct WriterView {
-    using Domain = typename View::Domain;
-    using Error = jl::semantic::ParcelError<Domain>;
+    using Error = typename View::Error;
     explicit WriterView(View) noexcept;
     std::int32_t position() const noexcept;
     std::int32_t size() const noexcept;
@@ -125,11 +173,9 @@ struct WriterView {
     std::expected<void, Error> write_double(double) noexcept;
     std::expected<void, Error> write_string(std::optional<std::string_view>, std::size_t) noexcept;
 };
-
-template<class DomainTag, bool HasReader = true, bool HasWriter = true>
+template<class ErrorValue = DefaultParcelError, bool HasReader = true, bool HasWriter = true>
 struct ParcelView {
-    using Domain = DomainTag;
-    using Error = jl::semantic::ParcelError<Domain>;
+    using Error = ErrorValue;
     using Reader = std::conditional_t<HasReader, ReaderView<ParcelView>, int>;
     using Writer = std::conditional_t<HasWriter, WriterView<ParcelView>, int>;
     void release() noexcept;
@@ -137,118 +183,84 @@ struct ParcelView {
     static std::expected<jl::owned<ParcelView>, Error> from_bytes(std::span<const std::uint8_t>) noexcept;
 };
 
-template<class ContextType = void, class BufferType = void, class ParcelType = void>
-struct Provider {
-    using Context = ContextType;
-    using HardwareBuffer = BufferType;
-    using Parcel = ParcelType;
+struct CompleteProvider {
+    using Context = ContextView<>;
+    using HardwareBuffer = BufferView<>;
+    using Parcel = ParcelView<>;
 };
+struct ContextOnly { using Context = ContextView<>; };
+struct HardwareOnly { using HardwareBuffer = BufferView<>; };
+struct ParcelOnly { using Parcel = ParcelView<>; };
+struct EmptyProvider {};
+struct PartlyInvalid : ContextOnly { using HardwareBuffer = int; };
+struct InvalidContext { using Context = int; };
+struct InvalidHardware { using HardwareBuffer = int; };
+struct InvalidParcel { using Parcel = int; };
+struct MissingReader { using Parcel = ParcelView<DefaultParcelError, false>; };
+struct MissingWriter { using Parcel = ParcelView<DefaultParcelError, true, false>; };
 
-using CompleteProvider = Provider<ContextView<NativeDomain>, BufferView<NativeDomain>, ParcelView<NativeDomain>>;
-using ContextOnly = Provider<ContextView<NativeDomain>>;
-using HardwareOnly = Provider<void, BufferView<NativeDomain>>;
-using ParcelOnly = Provider<void, void, ParcelView<NativeDomain>>;
-struct IncompleteProvider { using Context = void; };
-} // namespace semantic_test
+template<jl::backend::Backend Provider>
+    requires jl::backend::HardwareBufferProvider<Provider>
+using PublicHardwareError = typename Provider::HardwareBuffer::Error;
 
-namespace jl::semantic {
-template<>
-struct ErrorCodes<semantic_test::SwappedErrorDomain> {
-    class [[clang::trivial_abi]] Code final {
-    public:
-        [[nodiscard]] static constexpr Code invalid_argument() noexcept { return Code(Value::invalid_argument); }
-        [[nodiscard]] static constexpr Code invalid_state() noexcept { return Code(Value::invalid_state); }
-        [[nodiscard]] static constexpr Code not_supported() noexcept { return Code(Value::not_supported); }
-        [[nodiscard]] static constexpr Code permission_denied() noexcept { return Code(Value::permission_denied); }
-        [[nodiscard]] static constexpr Code platform_error() noexcept { return Code(Value::platform_error); }
-        friend constexpr bool operator==(Code, Code) noexcept = default;
-    private:
-        friend struct detail::ErrorCodeAccess;
-        // Equal ordinal sets deliberately assign different semantic meanings.
-        enum class Value { invalid_state, invalid_argument, not_supported, permission_denied, platform_error, count };
-        explicit constexpr Code(Value value) noexcept : value_(value) {}
-        Value value_;
-    };
-};
-} // namespace jl::semantic
-
-namespace {
-using namespace semantic_test;
-using FrontCode = jl::semantic::ErrorCode<FrontDomain>;
-using NativeCode = jl::semantic::ErrorCode<NativeDomain>;
-using FrontCapability = jl::semantic::Capability<FrontDomain>;
-using NativeCapability = jl::semantic::Capability<NativeDomain>;
-using FrontFormat = jl::semantic::HardwareBufferFormat<FrontDomain>;
-using NativeFormat = jl::semantic::HardwareBufferFormat<NativeDomain>;
-using FrontFlag = jl::semantic::HardwareBufferUsageFlag<FrontDomain>;
-using NativeFlag = jl::semantic::HardwareBufferUsageFlag<NativeDomain>;
-
-template<class T>
-concept IntegerCastable = requires(T value) { static_cast<int>(value); };
-
-static_assert(jl::backend::Context<ContextView<NativeDomain>>);
-static_assert(jl::backend::Window<WindowView<NativeDomain>>);
+static_assert(jl::backend::ClosedCode<jl::semantic::ErrorCode>);
+static_assert(jl::backend::ErrorCode<jl::semantic::ErrorCode>);
+static_assert(jl::backend::ErrorCode<RuntimeCode>);
+static_assert(jl::backend::Error<DefaultError> && jl::backend::Error<AlternateError>);
+static_assert(!jl::backend::ClosedCode<RawCode> && !jl::backend::ClosedCode<int>);
+static_assert(!jl::backend::ClosedCode<DefaultCode>);
+static_assert(!jl::backend::ClosedCode<IntegerConstructibleCode>);
+static_assert(!jl::backend::ClosedCode<IntegerCastCode>);
+static_assert(!jl::backend::ClosedCode<ThrowingEquality>);
+static_assert(jl::backend::ClosedCode<FactoryFixture<true, false>>);
+static_assert(jl::backend::ClosedCode<FactoryFixture<false, true>>);
+static_assert(!jl::backend::ErrorCode<FactoryFixture<true, false>>);
+static_assert(!jl::backend::ErrorCode<FactoryFixture<false, true>>);
+static_assert(jl::backend::Capability<jl::semantic::Capability>);
+static_assert(jl::backend::Capabilities<jl::semantic::Capabilities>);
+static_assert(jl::backend::HardwareBufferFormat<jl::semantic::HardwareBufferFormat>);
+static_assert(jl::backend::HardwareBufferUsageFlag<jl::semantic::HardwareBufferUsageFlag>);
+static_assert(!jl::backend::HardwareBufferFormat<BadFormat>);
+static_assert(!jl::backend::HardwareBufferUsageFlag<ThrowingFlag>);
+static_assert(jl::backend::ParcelErrorCode<jl::semantic::ParcelErrorCode>);
+static_assert(jl::backend::ParcelError<DefaultParcelError>);
+static_assert(!jl::backend::ParcelError<DefaultError>);
+static_assert(jl::backend::Window<WindowView<>> && jl::backend::Context<ContextView<>>);
+static_assert(jl::backend::Context<ContextView<AlternateError>>);
 static_assert(!jl::backend::Context<MissingFinish>);
-static_assert(!jl::backend::Window<WrongResult>);
-static_assert(!jl::backend::Window<ThrowingOperation>);
-static_assert(!jl::backend::Window<WrongErrorDomain>);
-static_assert(!jl::backend::Window<MutableOnlyOperation>);
+static_assert(!jl::backend::Window<WrongResult> && !jl::backend::Window<ThrowingOperation>);
+static_assert(!jl::backend::Window<WrongError> && !jl::backend::Window<MutableOnlyOperation>);
 static_assert(!jl::backend::Window<MissingRelease>);
-static_assert(!jl::backend::Context<ContextView<FrontDomain>>);
-static_assert(!jl::backend::Context<ContextView<NativeDomain, WindowView<FrontDomain>>>);
-static_assert(!jl::backend::Context<int>);
-static_assert(!jl::backend::Context<void>);
-static_assert(jl::backend::HardwareBuffer<BufferView<NativeDomain>>);
-static_assert(!jl::backend::HardwareBuffer<BufferView<FrontDomain>>);
+static_assert(!jl::backend::Context<ContextView<DefaultError, WindowView<AlternateError>>>);
+static_assert(jl::backend::HardwareBuffer<BufferView<>>);
+static_assert(jl::backend::HardwareBuffer<BufferView<AlternateError>>);
 static_assert(!jl::backend::HardwareBuffer<BorrowedAllocation>);
-static_assert(!jl::backend::HardwareBuffer<BufferView<NativeDomain, MappingView<FrontDomain>>>);
-static_assert(!jl::backend::RgbaMapping<MappingView<NativeDomain, FenceView<FrontDomain>>>);
-static_assert(jl::backend::Parcel<ParcelView<NativeDomain>>);
-static_assert(!jl::backend::Parcel<ParcelView<FrontDomain>>);
+static_assert(!jl::backend::HardwareBuffer<WrongUsageAssociation>);
+static_assert(!jl::backend::HardwareBuffer<BufferView<DefaultError, MappingView<AlternateError>>>);
+static_assert(!jl::backend::HardwareBufferDescription<WrongDescriptionFields>);
+static_assert(jl::backend::Parcel<ParcelView<>>);
+static_assert(!jl::backend::Parcel<ParcelView<DefaultError>>);
 static_assert(jl::backend::Backend<CompleteProvider>);
-static_assert(jl::backend::Backend<Provider<>>);
-static_assert(std::same_as<jl::DefaultBackend, contract_selection::Provider>);
-static_assert(jl::backend::Backend<jl::DefaultBackend>);
-static_assert(!jl::backend::ContextProvider<jl::DefaultBackend>);
-static_assert(!jl::backend::HardwareBufferProvider<jl::DefaultBackend>);
-static_assert(!jl::backend::ParcelProvider<jl::DefaultBackend>);
 static_assert(jl::backend::Backend<ContextOnly> && jl::backend::ContextProvider<ContextOnly>);
 static_assert(jl::backend::Backend<HardwareOnly> && jl::backend::HardwareBufferProvider<HardwareOnly>);
 static_assert(jl::backend::Backend<ParcelOnly> && jl::backend::ParcelProvider<ParcelOnly>);
 static_assert(!jl::backend::ContextProvider<HardwareOnly>);
 static_assert(!jl::backend::HardwareBufferProvider<ParcelOnly>);
 static_assert(!jl::backend::ParcelProvider<ContextOnly>);
-static_assert(!jl::backend::Backend<IncompleteProvider>);
-static_assert(!jl::backend::Backend<int>);
-static_assert(!jl::backend::Backend<void>);
-static_assert(!jl::backend::Backend<Provider<int>>);
-static_assert(!jl::backend::Backend<Provider<void, int>>);
-static_assert(!jl::backend::Backend<Provider<void, void, int>>);
-static_assert(!jl::backend::Backend<Provider<void, void, ParcelView<NativeDomain, false>>>);
-static_assert(!jl::backend::Backend<Provider<void, void, ParcelView<NativeDomain, true, false>>>);
+static_assert(!jl::backend::Backend<EmptyProvider>);
+static_assert(!jl::backend::Backend<int> && !jl::backend::Backend<void>);
+static_assert(!jl::backend::Backend<InvalidContext> && !jl::backend::Backend<InvalidHardware>);
+static_assert(!jl::backend::Backend<InvalidParcel>);
+static_assert(!jl::backend::Backend<MissingReader> && !jl::backend::Backend<MissingWriter>);
+static_assert(jl::backend::Backend<PartlyInvalid> && jl::backend::ContextProvider<PartlyInvalid>);
+static_assert(!jl::backend::HardwareBufferProvider<PartlyInvalid>);
+static_assert(std::same_as<PublicHardwareError<HardwareOnly>, DefaultError>);
+static_assert(std::same_as<jl::DefaultBackend, contract_selection::Provider>);
+static_assert(jl::backend::Backend<jl::DefaultBackend> && jl::backend::ContextProvider<jl::DefaultBackend>);
+static_assert(!jl::backend::HardwareBufferProvider<jl::DefaultBackend>);
 static_assert(std::same_as<jl::Result<int>, std::expected<int, jl::Error>>);
-static_assert(!jl::semantic::error_codes_correspond<SwappedErrorDomain, FrontDomain>());
-static_assert(jl::semantic::error_codes_correspond<NativeDomain, FrontDomain>());
-static_assert(jl::semantic::capabilities_correspond<NativeDomain, FrontDomain>());
-static_assert(jl::semantic::hardware_buffer_codes_correspond<NativeDomain, FrontDomain>());
-static_assert(!std::same_as<FrontCode, NativeCode>);
-static_assert(!std::same_as<jl::semantic::Error<FrontDomain>, jl::semantic::Error<NativeDomain>>);
-static_assert(!std::same_as<jl::semantic::Error<FrontDomain>, jl::semantic::Error<OtherFrontDomain>>);
-static_assert(!std::same_as<jl::semantic::Extent<FrontDomain>, jl::semantic::Extent<NativeDomain>>);
-static_assert(!std::same_as<jl::semantic::Capabilities<FrontDomain>, jl::semantic::Capabilities<NativeDomain>>);
-static_assert(!std::is_enum_v<FrontCode> && !std::is_enum_v<FrontCapability>);
-static_assert(!std::is_default_constructible_v<FrontCode> && !std::is_default_constructible_v<FrontCapability>);
-static_assert(!std::is_constructible_v<FrontCode, int> && !std::is_constructible_v<FrontCapability, int>);
-static_assert(!IntegerCastable<FrontCode> && !IntegerCastable<FrontCapability>);
-static_assert(!std::is_default_constructible_v<FrontFormat> && !std::is_default_constructible_v<FrontFlag>);
-static_assert(!std::is_constructible_v<FrontFormat, int> && !std::is_constructible_v<FrontFlag, int>);
-static_assert(!IntegerCastable<FrontFormat> && !IntegerCastable<FrontFlag>);
-static_assert(!std::is_constructible_v<jl::semantic::HardwareBufferUsage<FrontDomain>, unsigned>);
-static_assert(std::is_trivially_copyable_v<FrontCode> && std::is_trivially_copyable_v<FrontCapability>);
-constexpr auto runtime_factory = &FrontCode::invalid_argument;
-static_assert(runtime_factory() == FrontCode::invalid_argument());
-static_assert(jl::semantic::map_error_code<FrontDomain, NativeDomain>(NativeCode::platform_error()) ==
-              FrontCode::platform_error());
+static_assert(jl::semantic::ErrorCode::invalid_argument() == jl::semantic::ErrorCode::invalid_argument());
+static_assert(jl::semantic::HardwareBufferFormat::rgba8_unorm() == jl::semantic::HardwareBufferFormat::rgba8_unorm());
 
 int checks = 0;
 int failures = 0;
@@ -257,93 +269,62 @@ void check(bool condition, const char* description) noexcept {
     if (!condition) { ++failures; std::fprintf(stderr, "FAIL: %s\n", description); }
 }
 
-void error_mapping() noexcept {
-    constexpr std::array pairs{
-        std::pair{NativeCode::invalid_argument(), FrontCode::invalid_argument()},
-        std::pair{NativeCode::invalid_state(), FrontCode::invalid_state()},
-        std::pair{NativeCode::not_supported(), FrontCode::not_supported()},
-        std::pair{NativeCode::permission_denied(), FrontCode::permission_denied()},
-        std::pair{NativeCode::platform_error(), FrontCode::platform_error()},
-    };
-    for (const auto& [native_code, front_code] : pairs) {
-        jl::semantic::Error<NativeDomain> native{native_code, std::string(128, 'x'), 73};
-        const char* storage = native.message.data();
-        auto mapped = jl::semantic::map_error<FrontDomain>(std::move(native));
-        check(mapped.code == front_code && mapped.native_code == 73 && mapped.message.size() == 128,
-              "named errors preserve meaning and diagnostics");
-        check(mapped.message.data() == storage, "mapping moves existing diagnostic storage");
+void runtime_factories(unsigned input) noexcept {
+    using Code = jl::semantic::ErrorCode;
+    using Factory = Code (*)() noexcept;
+    constexpr std::array<Factory, 5> factories{&Code::invalid_argument, &Code::invalid_state,
+        &Code::not_supported, &Code::permission_denied, &Code::platform_error};
+    constexpr std::array expected{Code::invalid_argument(), Code::invalid_state(),
+        Code::not_supported(), Code::permission_denied(), Code::platform_error()};
+    for (unsigned offset = 0; offset < factories.size(); ++offset) {
+        const auto index = (input + offset) % factories.size();
+        check(factories[index]() == expected[index], "constexpr factory is callable through a runtime-selected pointer");
     }
-    check(jl::semantic::map_status<FrontDomain>(jl::semantic::Status<NativeDomain>{}).has_value(),
-          "successful status stays successful");
-    jl::semantic::Status<NativeDomain> failure = std::unexpected(
-        jl::semantic::Error<NativeDomain>{NativeCode::permission_denied(), "denied", 19});
-    auto mapped = jl::semantic::map_status<FrontDomain>(std::move(failure));
-    check(!mapped && mapped.error().code == FrontCode::permission_denied() &&
-          mapped.error().message == "denied" && mapped.error().native_code == 19,
-          "failed status preserves its error payload");
+    const int before = RuntimeCode::factory_calls;
+    const auto code = RuntimeCode::platform_error();
+    AlternateError error{code, "runtime-created diagnostic", 91};
+    check(RuntimeCode::factory_calls == before + 1 && error.code == code && error.native_code == 91,
+          "non-constexpr backend factory is accepted and executes at runtime");
 }
 
-void value_mapping() noexcept {
-    const auto extent = jl::semantic::map_extent<FrontDomain>(jl::semantic::Extent<NativeDomain>{8, 6});
-    check(extent.width == 8 && extent.height == 6, "extent values preserve dimensions");
-    jl::semantic::Capabilities<NativeDomain> native_caps{NativeCapability::software_window(), NativeCapability::keyboard()};
-    auto caps = jl::semantic::map_capabilities<FrontDomain>(native_caps);
-    check(caps.supports(FrontCapability::software_window()) && caps.supports(FrontCapability::keyboard()) &&
-          !caps.supports(FrontCapability::vulkan()), "capability mapping preserves the supported set");
-    caps.set(FrontCapability::vulkan());
-    check(!native_caps.supports(NativeCapability::vulkan()), "mapped capability storage does not alias its source");
-    jl::semantic::HardwareBufferUsage<NativeDomain> native_usage{NativeFlag::cpu_write(), NativeFlag::gpu_sampled()};
-    auto usage = jl::semantic::map_hardware_buffer_usage<FrontDomain>(native_usage);
-    check(usage.supports(FrontFlag::cpu_write()) && usage.supports(FrontFlag::gpu_sampled()) &&
-          !usage.supports(FrontFlag::cpu_read()), "buffer usage preserves the named flag set");
-    usage.set(FrontFlag::cpu_read());
-    check(!native_usage.supports(NativeFlag::cpu_read()), "mapped buffer usage does not alias its source");
-    const auto descriptor = jl::semantic::map_hardware_buffer_description<FrontDomain>(
-        jl::semantic::HardwareBufferDescription<NativeDomain>{3, 2, 1, NativeFormat::rgba8_unorm(), native_usage, 5});
-    check(descriptor.width == 3 && descriptor.height == 2 && descriptor.layers == 1 &&
-          descriptor.stride_pixels == 5 && descriptor.format == FrontFormat::rgba8_unorm() &&
-          descriptor.usage.supports(FrontFlag::cpu_write()), "buffer descriptor fields cross the domain intact");
-
+void actual_value_storage() noexcept {
+    DefaultError error{jl::semantic::ErrorCode::permission_denied(), std::string(128, 'x'), 19};
+    const auto* storage = error.message.data();
+    auto moved = std::move(error);
+    check(moved.code == jl::semantic::ErrorCode::permission_denied() && moved.native_code == 19,
+          "exported error retains its actual code and native status");
+    check(moved.message.data() == storage, "moving the payload preserves allocated diagnostic storage");
+    jl::semantic::Capabilities capabilities{jl::semantic::Capability::software_window()};
+    check(capabilities.supports(jl::semantic::Capability::software_window()) &&
+          !capabilities.supports(jl::semantic::Capability::vulkan()), "capabilities preserve the exported named values");
+    auto copied = capabilities;
+    copied.set(jl::semantic::Capability::vulkan());
+    check(!capabilities.supports(jl::semantic::Capability::vulkan()), "capability value copies do not alias");
+    copied.set(jl::semantic::Capability::vulkan(), false);
+    check(copied == capabilities, "capability removal restores the same value");
+    using Flag = jl::semantic::HardwareBufferUsageFlag;
+    const jl::semantic::HardwareBufferUsage read{Flag::cpu_read()};
+    const auto usage = read | jl::semantic::HardwareBufferUsage{Flag::cpu_write()};
+    check(usage.supports(Flag::cpu_read()) && usage.supports(Flag::cpu_write()) &&
+          !usage.supports(Flag::gpu_sampled()), "usage combines real flag values");
+    jl::semantic::HardwareBufferDescription<> description{3, 2, 1,
+        jl::semantic::HardwareBufferFormat::rgba8_unorm(), usage, 5};
+    check(description.width == 3 && description.height == 2 && description.stride_pixels == 5 &&
+          description.usage.supports(Flag::cpu_write()), "description stores the selected actual format and usage types");
+    DefaultParcelError failure{jl::semantic::ParcelErrorCode::out_of_bounds(), -22, 3, "bounded fixture"};
+    const auto copied_failure = failure;
+    check(copied_failure.code == failure.code && copied_failure.native_status == -22 &&
+          copied_failure.position == 3 && copied_failure.detail == failure.detail &&
+          copied_failure.message() == "bounded fixture", "Parcel error copies preserve code, cursor and static text");
+    failure.detail = nullptr;
+    check(failure.message().empty(), "Parcel error accepts an absent diagnostic without allocation");
 }
+} // namespace contract_test
 
-void parcel_mapping() noexcept {
-    using Native = jl::semantic::ParcelErrorCode<NativeDomain>;
-    using Front = jl::semantic::ParcelErrorCode<FrontDomain>;
-    static_assert(jl::semantic::parcel_codes_correspond<NativeDomain, FrontDomain>());
-    static_assert(!std::is_default_constructible_v<Front>);
-    static_assert(!std::is_constructible_v<Front, int> && !IntegerCastable<Front>);
-    static_assert(!std::same_as<Native, Front>);
-    constexpr std::array pairs{
-        std::pair{Native::null_parcel(), Front::null_parcel()},
-        std::pair{Native::invalid_argument(), Front::invalid_argument()},
-        std::pair{Native::out_of_bounds(), Front::out_of_bounds()},
-        std::pair{Native::data_changed(), Front::data_changed()},
-        std::pair{Native::invalid_data(), Front::invalid_data()},
-        std::pair{Native::allocation_limit(), Front::allocation_limit()},
-        std::pair{Native::native_failure(), Front::native_failure()},
-    };
-    for (const auto& [native_code, front_code] : pairs) {
-        jl::semantic::ParcelError<NativeDomain> native{native_code, -19, 12, "parcel fixture"};
-        const auto mapped = jl::semantic::map_parcel_error<FrontDomain>(native);
-        check(mapped.code == front_code && mapped.native_status == -19 && mapped.position == 12 &&
-              mapped.detail == native.detail && mapped.message() == "parcel fixture",
-              "Parcel error mapping preserves named code, cursor and static diagnostic");
-    }
-    using NativeResult = std::expected<int, jl::semantic::ParcelError<NativeDomain>>;
-    const auto success = jl::semantic::map_parcel_result<FrontDomain>(NativeResult{17});
-    check(success && *success == 17, "Parcel success mapping preserves the payload");
-    const auto failure = jl::semantic::map_parcel_result<FrontDomain>(NativeResult{
-        std::unexpected(jl::semantic::ParcelError<NativeDomain>{Native::out_of_bounds(), -22, 3, nullptr})});
-    check(!failure && failure.error().code == Front::out_of_bounds() &&
-          failure.error().position == 3 && failure.error().message().empty(),
-          "Parcel failure mapping preserves cursor and supports an empty diagnostic");
-}
-} // namespace
-
-int main() noexcept {
-    error_mapping();
-    value_mapping();
-    parcel_mapping();
+int main(int argc, char**) noexcept {
+    using namespace contract_test;
+    runtime_factories(static_cast<unsigned>(argc));
+    actual_value_storage();
     std::printf("Backend contracts: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

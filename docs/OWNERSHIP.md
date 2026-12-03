@@ -132,11 +132,14 @@ their own class definition. `owned` leaves its primary template unconstrained an
 validates `Reference<T>` in operations after the view is complete. Do not add an
 eager class-level concept or assertion that rejects these declarations.
 
-Frontends and backends use their own view and error types. A frontend can transfer
-a freshly acquired backend view out of `owned<BackendView>` with `detach()`, wrap
-that view, and explicitly adopt the frontend result. No extra native retain or
-cleanup is required during the transfer. Keep such mapping paths small and
-header-visible so the compiler can inline them.
+Frontend resource views wrap the selected backend view to present the SDK's
+operations. A frontend can transfer a freshly acquired backend view out of
+`owned<BackendView>` with `detach()`, wrap that view, and explicitly adopt the
+frontend result. No extra native retain or cleanup is required during the
+transfer. Public error and value types intentionally exported by a backend may
+be aliased directly by the frontend; only private implementation types need
+conversion at the backend boundary. Keep resource forwarding and necessary
+conversion paths small and header-visible so the compiler can inline them.
 
 Review a component's contract before its backend implementation, or submit both
 together. The frontend follows the reviewed contract and backend. A focused PR

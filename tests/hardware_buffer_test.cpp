@@ -7,22 +7,23 @@
 #include <cerrno>
 #include <cstdio>
 #include <exception>
+#include <expected>
+#include <initializer_list>
 #include <optional>
+#include <string>
 #include <type_traits>
 #include <utility>
 #include <vector>
 
 namespace hardware_test {
-template<class Provider> using FrontError = jl::semantic::Error<jl::semantic::FrontendDomain<Provider>>;
-template<class Provider> using FrontCode = jl::semantic::ErrorCode<jl::semantic::FrontendDomain<Provider>>;
+template<class Provider> using FrontError = jl::graphics::HardwareBufferError<Provider>;
+template<class Provider> using FrontCode = jl::graphics::HardwareBufferErrorCode<Provider>;
 struct Provider : jl::DefaultBackend {
     using HardwareBuffer = jl::backend::ndk::HardwareBuffer;
 };
 struct OtherProvider : Provider {};
 struct HardwareOnlyProvider {
-    using Context = void;
     using HardwareBuffer = jl::backend::ndk::HardwareBuffer;
-    using Parcel = void;
 };
 using Buffer = jl::graphics::HardwareBuffer<Provider>;
 using Mapping = jl::graphics::RgbaMapping<Provider>;
@@ -35,8 +36,8 @@ using Flag = jl::graphics::HardwareBufferUsageFlag<Provider>;
 struct MissingUnlock : jl::backend::ndk::RgbaMapping {
     jl::backend::ndk::Result<jl::owned<jl::backend::ndk::SyncFence>> unlock() noexcept = delete;
 };
-struct WrongErrorDomain : jl::backend::ndk::RgbaMapping {
-    jl::semantic::Result<jl::semantic::FrontendDomain<Provider>, jl::owned<jl::backend::ndk::SyncFence>> unlock() noexcept;
+struct WrongErrorResult : jl::backend::ndk::RgbaMapping {
+    std::expected<jl::owned<jl::backend::ndk::SyncFence>, int> unlock() noexcept;
 };
 struct ThrowingOperation : jl::backend::ndk::RgbaMapping {
     using Signature = jl::backend::ndk::Result<jl::owned<jl::backend::ndk::SyncFence>>();
@@ -48,11 +49,29 @@ struct ThrowingRelease : jl::backend::ndk::SyncFence {
     inline static Signature* release = nullptr;
 };
 struct NontrivialView : jl::backend::ndk::SyncFence { ~NontrivialView() noexcept {} };
-struct WrongFenceDomain {
-    using Domain = jl::semantic::FrontendDomain<Provider>;
+struct WrongFenceResult {
     void release() noexcept { descriptor = -1; }
-    [[nodiscard]] bool has_fence() const noexcept { return descriptor >= 0; }
+    [[nodiscard]] int has_fence() const noexcept { return descriptor >= 0; }
     int descriptor = -1;
+};
+enum class PlainErrorCode { invalid_argument, invalid_state, not_supported, permission_denied, platform_error };
+template<class CodeValue>
+struct InvalidError {
+    using Code = CodeValue;
+    Code code;
+    std::string message;
+    int native_code = 0;
+};
+// Every resource operation has the expected signature. Only the exported code
+// family is invalid, so rejection cannot rely on an unrelated result mismatch.
+template<class CodeValue>
+struct InvalidCodeMapping {
+    using Error = InvalidError<CodeValue>;
+    using Fence = jl::backend::ndk::SyncFence;
+    void release() noexcept {}
+    [[nodiscard]] std::span<std::byte> bytes() const noexcept { return {}; }
+    [[nodiscard]] std::size_t stride_bytes() const noexcept { return 0; }
+    [[nodiscard]] std::expected<jl::owned<Fence>, Error> unlock() noexcept;
 };
 template<class T> concept ExposesNativeOwner = requires(const T& value) { value.native_handle(); };
 template<class T> concept ExposesBackend = requires(const T& value) { value.backend(); };
@@ -62,13 +81,74 @@ template<class T> concept ExposesBackend = requires(const T& value) { value.back
 // It proves that the generic frontend does not assume a single native identity,
 // introduce ownership into view copies, or require reflection/borrowing hooks.
 namespace metadata_backend {
-struct Domain {};
-using Code = jl::semantic::ErrorCode<Domain>;
-using Error = jl::semantic::Error<Domain>;
-template<class T> using Result = jl::semantic::Result<Domain, T>;
-using Description = jl::semantic::HardwareBufferDescription<Domain>;
-using Usage = jl::semantic::HardwareBufferUsage<Domain>;
-using Flag = jl::semantic::HardwareBufferUsageFlag<Domain>;
+// Actual exported values may have their own representation and runtime factory
+// behavior. No nominal marker or ordinal map connects this backend to the NDK.
+inline int code_factory_calls = 0;
+class [[clang::trivial_abi]] Code {
+public:
+    [[nodiscard]] static constexpr Code invalid_argument() noexcept { return make(Value::invalid_argument); }
+    [[nodiscard]] static constexpr Code invalid_state() noexcept { return make(Value::invalid_state); }
+    [[nodiscard]] static constexpr Code not_supported() noexcept { return make(Value::not_supported); }
+    [[nodiscard]] static constexpr Code permission_denied() noexcept { return make(Value::permission_denied); }
+    [[nodiscard]] static constexpr Code platform_error() noexcept { return make(Value::platform_error); }
+    friend constexpr bool operator==(Code, Code) noexcept = default;
+private:
+    enum class Value { platform_error, permission_denied, invalid_state, not_supported, invalid_argument };
+    explicit constexpr Code(Value value) noexcept : value_(value) {}
+    [[nodiscard]] static constexpr Code make(Value value) noexcept {
+        if (!std::is_constant_evaluated()) ++code_factory_calls;
+        return Code{value};
+    }
+    Value value_;
+};
+using Error = jl::semantic::Error<Code>;
+template<class T> using Result = std::expected<T, Error>;
+class [[clang::trivial_abi]] Format {
+public:
+    [[nodiscard]] static constexpr Format rgba8_unorm() noexcept { return Format{Value::rgba8_unorm}; }
+    friend constexpr bool operator==(Format, Format) noexcept = default;
+private:
+    enum class Value : std::uint64_t { reserved, rgba8_unorm };
+    explicit constexpr Format(Value value) noexcept : value_(value) {}
+    Value value_;
+};
+class Usage;
+class [[clang::trivial_abi]] Flag {
+public:
+    [[nodiscard]] static constexpr Flag cpu_read() noexcept { return Flag{Value::cpu_read}; }
+    [[nodiscard]] static constexpr Flag cpu_write() noexcept { return Flag{Value::cpu_write}; }
+    [[nodiscard]] static constexpr Flag gpu_sampled() noexcept { return Flag{Value::gpu_sampled}; }
+    friend constexpr bool operator==(Flag, Flag) noexcept = default;
+private:
+    friend class Usage;
+    enum class Value { gpu_sampled, cpu_write, cpu_read };
+    explicit constexpr Flag(Value value) noexcept : value_(value) {}
+    Value value_;
+};
+class [[clang::trivial_abi]] Usage {
+public:
+    using Flag = metadata_backend::Flag;
+    constexpr Usage() noexcept = default;
+    constexpr Usage(std::initializer_list<Flag> flags) noexcept {
+        for (const auto flag : flags) set(flag);
+    }
+    [[nodiscard]] constexpr bool supports(Flag flag) const noexcept { return (bits_ & mask(flag)) != 0; }
+    constexpr void set(Flag flag, bool enabled = true) noexcept {
+        bits_ = enabled ? bits_ | mask(flag) : bits_ & ~mask(flag);
+    }
+    friend constexpr Usage operator|(Usage left, Usage right) noexcept {
+        Usage result;
+        result.bits_ = left.bits_ | right.bits_;
+        return result;
+    }
+    friend constexpr bool operator==(Usage, Usage) noexcept = default;
+private:
+    [[nodiscard]] static constexpr std::uint64_t mask(Flag flag) noexcept {
+        return std::uint64_t{1} << static_cast<unsigned>(flag.value_);
+    }
+    std::uint64_t bits_ = 0;
+};
+using Description = jl::semantic::HardwareBufferDescription<Format, Usage>;
 struct Counts {
     int live_storage = 0;
     int retains = 0;
@@ -99,7 +179,6 @@ void release(Storage* storage) noexcept {
 }
 class Fence {
 public:
-    using Domain = metadata_backend::Domain;
     Fence() noexcept = default;
     explicit Fence(bool present) noexcept : present_(present) {}
     void release() noexcept {
@@ -111,7 +190,7 @@ private:
 };
 class Mapping {
 public:
-    using Domain = metadata_backend::Domain;
+    using Error = metadata_backend::Error;
     using Fence = metadata_backend::Fence;
     Mapping() noexcept = default;
     explicit Mapping(Storage* storage) noexcept : storage_(storage) {}
@@ -139,7 +218,9 @@ private:
 };
 class Buffer {
 public:
-    using Domain = metadata_backend::Domain;
+    using Error = metadata_backend::Error;
+    using Description = metadata_backend::Description;
+    using Usage = metadata_backend::Usage;
     using Mapping = metadata_backend::Mapping;
     using Fence = metadata_backend::Fence;
     Buffer() noexcept = default;
@@ -177,9 +258,7 @@ private:
     std::size_t layout_ = 0;
 };
 struct Provider {
-    using Context = void;
     using HardwareBuffer = Buffer;
-    using Parcel = void;
 };
 using FrontBuffer = jl::graphics::HardwareBuffer<Provider>;
 using FrontFence = jl::graphics::SyncFence<Provider>;
@@ -192,12 +271,21 @@ static_assert(sizeof(FrontBuffer) == sizeof(Buffer) && sizeof(FrontBuffer) > siz
 static_assert(jl::backend::HardwareBufferProvider<hardware_test::Provider>);
 static_assert(jl::backend::Backend<hardware_test::HardwareOnlyProvider>);
 static_assert(!jl::backend::RgbaMapping<hardware_test::MissingUnlock>);
-static_assert(!jl::backend::RgbaMapping<hardware_test::WrongErrorDomain>);
+static_assert(!jl::backend::RgbaMapping<hardware_test::WrongErrorResult>);
 static_assert(!jl::backend::RgbaMapping<hardware_test::ThrowingOperation>);
 static_assert(!jl::backend::SyncFence<hardware_test::MissingRelease>);
 static_assert(!jl::backend::SyncFence<hardware_test::ThrowingRelease>);
 static_assert(!jl::backend::SyncFence<hardware_test::NontrivialView>);
-static_assert(!jl::backend::SyncFence<hardware_test::WrongFenceDomain>);
+static_assert(!jl::backend::SyncFence<hardware_test::WrongFenceResult>);
+static_assert(!jl::backend::RgbaMapping<hardware_test::InvalidCodeMapping<int>>);
+static_assert(!jl::backend::RgbaMapping<hardware_test::InvalidCodeMapping<hardware_test::PlainErrorCode>>);
+static_assert(std::is_class_v<hardware_test::FrontCode<hardware_test::Provider>>);
+static_assert(!std::is_default_constructible_v<hardware_test::FrontCode<hardware_test::Provider>>);
+static_assert(!std::is_constructible_v<hardware_test::FrontCode<hardware_test::Provider>, int>);
+static_assert(!std::is_convertible_v<hardware_test::FrontCode<hardware_test::Provider>, int>);
+static_assert(noexcept(hardware_test::FrontCode<hardware_test::Provider>::platform_error()));
+static_assert(std::is_same_v<decltype(hardware_test::FrontCode<hardware_test::Provider>::platform_error()),
+    typename jl::backend::ndk::HardwareBuffer::Error::Code>);
 static_assert(std::is_trivially_copyable_v<hardware_test::Buffer>);
 static_assert(std::is_trivially_copyable_v<hardware_test::Mapping>);
 static_assert(std::is_trivially_copyable_v<hardware_test::Fence>);
@@ -219,22 +307,24 @@ static_assert(!std::is_default_constructible_v<hardware_test::Flag>);
 static_assert(!std::is_constructible_v<hardware_test::Flag, int>);
 static_assert(!std::is_convertible_v<hardware_test::Flag, int>);
 static_assert(!std::is_constructible_v<hardware_test::Usage, std::uint32_t>);
-static_assert(!std::is_same_v<hardware_test::Description, jl::backend::ndk::HardwareBufferDescription>);
-static_assert(!std::is_same_v<hardware_test::Format, jl::backend::ndk::HardwareBufferFormat>);
-static_assert(!std::is_same_v<hardware_test::Flag, jl::backend::ndk::HardwareBufferUsageFlag>);
-static_assert(!std::is_same_v<hardware_test::Usage, jl::backend::ndk::HardwareBufferUsage>);
-static_assert(!std::is_same_v<hardware_test::FrontError<hardware_test::Provider>, jl::backend::ndk::Error>);
-static_assert(!std::is_same_v<hardware_test::FrontError<hardware_test::Provider>, hardware_test::FrontError<hardware_test::OtherProvider>>);
+static_assert(std::is_same_v<hardware_test::Description, jl::backend::ndk::HardwareBufferDescription>);
+static_assert(std::is_same_v<hardware_test::Format, jl::backend::ndk::HardwareBufferFormat>);
+static_assert(std::is_same_v<hardware_test::Flag, jl::backend::ndk::HardwareBufferUsageFlag>);
+static_assert(std::is_same_v<hardware_test::Usage, jl::backend::ndk::HardwareBufferUsage>);
+static_assert(std::is_same_v<hardware_test::FrontError<hardware_test::Provider>, jl::backend::ndk::Error>);
+static_assert(std::is_same_v<hardware_test::FrontError<hardware_test::Provider>, hardware_test::FrontError<hardware_test::OtherProvider>>);
 static_assert(std::is_same_v<typename decltype(std::declval<const hardware_test::Buffer&>().description())::error_type,
     hardware_test::FrontError<hardware_test::Provider>>);
 static_assert(std::is_same_v<typename decltype(std::declval<hardware_test::Mapping>().unlock())::value_type,
     jl::owned<hardware_test::Fence>>);
-static_assert(jl::semantic::hardware_buffer_codes_correspond<
-    jl::semantic::FrontendDomain<hardware_test::Provider>, jl::backend::ndk::NdkDomain>());
-static_assert(jl::semantic::map_hardware_buffer_format<jl::backend::ndk::NdkDomain>(
-    hardware_test::Format::rgba8_unorm()) == jl::backend::ndk::HardwareBufferFormat::rgba8_unorm());
-static_assert(jl::semantic::map_hardware_buffer_usage_flag<jl::backend::ndk::NdkDomain>(
-    hardware_test::Flag::gpu_sampled()) == jl::backend::ndk::HardwareBufferUsageFlag::gpu_sampled());
+static_assert(std::is_same_v<jl::graphics::HardwareBufferError<metadata_backend::Provider>, metadata_backend::Error>);
+static_assert(std::is_same_v<jl::graphics::HardwareBufferErrorCode<metadata_backend::Provider>, metadata_backend::Code>);
+static_assert(std::is_same_v<jl::graphics::HardwareBufferDescription<metadata_backend::Provider>, metadata_backend::Description>);
+static_assert(std::is_same_v<jl::graphics::HardwareBufferFormat<metadata_backend::Provider>, metadata_backend::Format>);
+static_assert(std::is_same_v<jl::graphics::HardwareBufferUsage<metadata_backend::Provider>, metadata_backend::Usage>);
+static_assert(std::is_same_v<jl::graphics::HardwareBufferUsageFlag<metadata_backend::Provider>, metadata_backend::Flag>);
+static_assert(sizeof(metadata_backend::Format) > sizeof(hardware_test::Format));
+static_assert(sizeof(metadata_backend::Usage) > sizeof(hardware_test::Usage));
 
 struct AHardwareBuffer {
     AHardwareBuffer_Desc description{};
@@ -523,7 +613,7 @@ void frontend_views_and_lifetimes() noexcept {
         check(actual && actual->width == 3 && actual->height == 2 && actual->stride_pixels == 5,
             "frontend view lost dimensions or row padding");
         check(actual->usage.supports(hardware_test::Flag::cpu_write()) &&
-            actual->format == hardware_test::Format::rgba8_unorm(), "frontend semantic map changed values");
+            actual->format == hardware_test::Format::rgba8_unorm(), "frontend exported values changed representation");
         check(fake.acquire_calls == 0 && fake.release_calls == 0,
             "frontend view copy changed backend ownership");
     }
@@ -581,7 +671,7 @@ void frontend_fences_and_errors() noexcept {
         check(is_closed(output), "frontend fence owner did not close the descriptor");
         auto denied = buffer->lock_rgba8888({hardware_test::Flag::gpu_sampled()});
         check(!denied && denied.error().code == hardware_test::FrontCode<hardware_test::Provider>::invalid_argument(),
-            "mapping error did not use the frontend error domain");
+            "mapping error did not preserve the component error code");
         auto failed_mapping = buffer->lock_rgba8888({hardware_test::Flag::cpu_write()});
         check(failed_mapping.has_value(), "frontend error mapping fixture failed");
         const int failed_output = descriptor();
@@ -607,7 +697,28 @@ void frontend_fences_and_errors() noexcept {
     const auto failed = hardware_test::Buffer::allocate(frontend_description());
     check(!failed && failed.error().native_code == -ENOMEM &&
         failed.error().code == hardware_test::FrontCode<hardware_test::Provider>::platform_error(),
-        "frontend allocation lost native status or error domain");
+        "frontend allocation lost native status or exported error code");
+}
+
+void exported_value_types() noexcept {
+    using Provider = metadata_backend::Provider;
+    using Code = jl::graphics::HardwareBufferErrorCode<Provider>;
+    using Usage = jl::graphics::HardwareBufferUsage<Provider>;
+    using Flag = jl::graphics::HardwareBufferUsageFlag<Provider>;
+    const auto before = metadata_backend::code_factory_calls;
+    constexpr auto factory = &Code::permission_denied;
+    const auto value = factory();
+    check(metadata_backend::code_factory_calls == before + 1,
+        "exported code factory was not callable at runtime");
+    check(value == metadata_backend::Code::permission_denied(),
+        "frontend code alias changed the selected factory result");
+    Usage flags{Flag::cpu_read()};
+    flags = flags | Usage{Flag::gpu_sampled()};
+    check(flags.supports(Flag::cpu_read()) && flags.supports(Flag::gpu_sampled()) &&
+        !flags.supports(Flag::cpu_write()), "custom backend usage representation was remapped");
+    flags.set(Flag::cpu_read(), false);
+    check(!flags.supports(Flag::cpu_read()) && flags.supports(Flag::gpu_sampled()),
+        "exported usage mutation did not preserve the backend representation");
 }
 
 void composite_backend_views() noexcept {
@@ -728,6 +839,7 @@ int main() noexcept {
     owning_copy_and_assignment();
     frontend_views_and_lifetimes();
     frontend_fences_and_errors();
+    exported_value_types();
     composite_backend_views();
     std::printf("Hardware views and explicit owners: %d checks passed\n", checks);
     return 0;
