@@ -5,6 +5,7 @@
 #include <javaless/core/owned.hpp>
 
 #include <android/hardware_buffer.h>
+#include <unistd.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -39,13 +40,18 @@ public:
 
     // Ends this reference and closes its descriptor. Use through the sole owner;
     // releasing a copied borrow does not invalidate other aliases.
-    void release() noexcept;
+    [[clang::always_inline]] inline void release() noexcept {
+        const int descriptor = std::exchange(descriptor_, -1);
+        if (descriptor >= 0) static_cast<void>(close(descriptor));
+    }
 
     [[nodiscard]] static owned<SyncFence> adopt(int owned_descriptor) noexcept;
     [[nodiscard]] [[clang::always_inline]] inline int native_handle() const noexcept { return descriptor_; }
     [[nodiscard]] [[clang::always_inline]] inline bool has_fence() const noexcept { return descriptor_ >= 0; }
     // Transfers the descriptor to a consuming native API without closing it.
-    [[nodiscard]] int detach_native_handle() noexcept;
+    [[nodiscard]] [[clang::always_inline]] inline int detach_native_handle() noexcept {
+        return std::exchange(descriptor_, -1);
+    }
 
 private:
     explicit SyncFence(int descriptor) noexcept : descriptor_(descriptor) {}
@@ -69,11 +75,22 @@ public:
     HardwareBuffer(HardwareBuffer&&) noexcept = default;
     HardwareBuffer& operator=(HardwareBuffer&&) noexcept = default;
     ~HardwareBuffer() noexcept = default;
-    void release() noexcept;
+    [[clang::always_inline]] inline void release() noexcept {
+        auto* buffer = std::exchange(buffer_, nullptr);
+        if (buffer) AHardwareBuffer_release(buffer);
+    }
     // Owning-copy hooks used by owned<T>. Ordinary C++ view copies stay shallow.
     // copy() receives an empty destination; assignment retains before releasing.
-    void copy(HardwareBuffer& source) noexcept;
-    void copy_assign(HardwareBuffer& source) noexcept;
+    [[clang::always_inline]] inline void copy(HardwareBuffer& source) noexcept {
+        buffer_ = source.buffer_;
+        if (buffer_) AHardwareBuffer_acquire(buffer_);
+    }
+    [[clang::always_inline]] inline void copy_assign(HardwareBuffer& source) noexcept {
+        auto* next = source.buffer_;
+        if (next) AHardwareBuffer_acquire(next);
+        release();
+        buffer_ = next;
+    }
 
     [[nodiscard]] static Result<owned<HardwareBuffer>> allocate(
         const AHardwareBuffer_Desc& description) noexcept;
@@ -110,7 +127,9 @@ public:
     RgbaMapping& operator=(const RgbaMapping&) noexcept = default;
     RgbaMapping(RgbaMapping&&) noexcept = default;
     RgbaMapping& operator=(RgbaMapping&&) noexcept = default;
-    void release() noexcept;
+    [[clang::always_inline]] inline void release() noexcept {
+        if (buffer_.native_handle()) release_mapped();
+    }
 
     [[nodiscard]] [[clang::always_inline]] inline std::span<std::byte> bytes() const noexcept { return bytes_; }
     [[nodiscard]] [[clang::always_inline]] inline std::size_t stride_bytes() const noexcept { return stride_bytes_; }
@@ -121,6 +140,7 @@ private:
     friend class HardwareBuffer;
     RgbaMapping(HardwareBuffer buffer, std::span<std::byte> bytes,
                 std::size_t stride_bytes) noexcept;
+    void release_mapped() noexcept;
 
     HardwareBuffer buffer_;
     std::span<std::byte> bytes_;

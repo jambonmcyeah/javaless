@@ -1,7 +1,5 @@
 #include <javaless/backend/ndk/hardware_buffer.hpp>
 
-#include <unistd.h>
-
 #include <limits>
 #include <string>
 #include <utility>
@@ -16,24 +14,15 @@ Error platform_error(std::string operation, int status) noexcept {
 
 } // namespace
 
-void SyncFence::release() noexcept {
-    const int descriptor = std::exchange(descriptor_, -1);
-    if (descriptor >= 0) static_cast<void>(close(descriptor));
-}
-
 owned<SyncFence> SyncFence::adopt(int owned_descriptor) noexcept {
     return owned<SyncFence>::adopt(SyncFence{owned_descriptor});
-}
-
-int SyncFence::detach_native_handle() noexcept {
-    return std::exchange(descriptor_, -1);
 }
 
 RgbaMapping::RgbaMapping(HardwareBuffer buffer, std::span<std::byte> bytes,
                          std::size_t stride_bytes) noexcept
     : buffer_(buffer), bytes_(bytes), stride_bytes_(stride_bytes) {}
 
-void RgbaMapping::release() noexcept {
+void RgbaMapping::release_mapped() noexcept {
     auto retained_buffer = std::exchange(buffer_, {});
     bytes_ = {};
     stride_bytes_ = 0;
@@ -62,23 +51,6 @@ Result<owned<SyncFence>> RgbaMapping::unlock() noexcept {
 }
 
 HardwareBuffer::HardwareBuffer(AHardwareBuffer* buffer) noexcept : buffer_(buffer) {}
-
-void HardwareBuffer::release() noexcept {
-    auto* buffer = std::exchange(buffer_, nullptr);
-    if (buffer) AHardwareBuffer_release(buffer);
-}
-
-void HardwareBuffer::copy(HardwareBuffer& source) noexcept {
-    buffer_ = source.buffer_;
-    if (buffer_) AHardwareBuffer_acquire(buffer_);
-}
-
-void HardwareBuffer::copy_assign(HardwareBuffer& source) noexcept {
-    auto* next = source.buffer_;
-    if (next) AHardwareBuffer_acquire(next);
-    release();
-    buffer_ = next;
-}
 
 Result<owned<HardwareBuffer>> HardwareBuffer::allocate(const AHardwareBuffer_Desc& description) noexcept {
     AHardwareBuffer* pointer = nullptr;
