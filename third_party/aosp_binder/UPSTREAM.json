@@ -1757,7 +1757,7 @@
   "adaptations": [
     {
       "path": "BUILD.bazel",
-      "sha256": "46f2e67101caac54eb7fa12b77f23d5f2de52897d894045c08580a5454a16fca",
+      "sha256": "3c359275bf760df20ab4f1605bd0037ab34edbf5d2955fb1811b501d8a166c17",
       "bytes": 4992
     },
     {
