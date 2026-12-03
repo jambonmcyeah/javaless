@@ -29,8 +29,11 @@
   `backend/selected.hpp` configuration boundary may include the selected
   implementation; frontend code must not otherwise include concrete backends,
   platform headers, JNI, ART DEX APIs, LLVM, transaction numbers, or device wire
-  layouts. Neutral contracts live directly under `include/javaless/backend/`;
-  concrete implementation headers live in its backend-specific subdirectories.
+  layouts. Neutral contracts live under `include/javaless/backend/<component>/`;
+  concrete implementation headers use `include/javaless/backend/<backend>/<component>/`.
+  Keep matching implementations under `src/platform/<backend>/<component>/`.
+  [docs/DIRECTORY_LAYOUT.md](docs/DIRECTORY_LAYOUT.md) assigns the remaining
+  source, test, and tool directories.
 - The SDK has a shared frontend and compile-time-selected backends. Stable NDK
   wrappers are reusable backend implementations, separate from Android 17's
   version-specific protocol, discovery, and private adaptation. JNI is also a
@@ -104,9 +107,11 @@
   use `std::variant<...>` as `E`. Do not collapse typed failures into exceptions
   or a universal string-only error.
 - New C++ wrappers around stable NDK APIs belong in
-  `include/javaless/backend/ndk/`, with implementations in `src/platform/ndk/`.
+  `include/javaless/backend/ndk/<component>/`, with implementations in
+  `src/platform/ndk/<component>/`.
   Prefer these backends whenever an existing usable NDK API supplies the
-  operation. The old `include/javaless/ndk/` path remains only during migration.
+  operation. Version-independent compositions of those wrappers belong in
+  `src/platform/common/<component>/`; direct NDK calls remain in the NDK layer.
 - Isolate Android-version-specific code under `src/platform/android17/`,
   including bootstrap discovery, private Binder adapters, wire formats, AIDL
   snapshots, input transport, private ABI assumptions, and source locks.

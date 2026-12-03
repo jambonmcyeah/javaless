@@ -22,7 +22,7 @@ def embed(source: Path, output: Path) -> None:
     text = (
         "// Generated from a declared Binder link stub. Do not edit.\n"
         f"// Exact input SHA-256: {digest}\n"
-        '#include "bootstrap/ndk_link_stub.h"\n\n'
+        '#include "bootstrap/native/ndk_link_stub.hpp"\n\n'
         "namespace execapp {\nnamespace {\n"
         "alignas(16) constexpr std::uint8_t binder_stub[] = {\n"
         + "\n".join(rows)

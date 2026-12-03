@@ -22,9 +22,11 @@ EGL/Vulkan-capable `ANativeWindow` producer.
 The repository's required standards are in [AGENTS.md](AGENTS.md) and
 [docs/CODE_STANDARDS.md](docs/CODE_STANDARDS.md). The portable SDK uses
 `include/javaless/` and `src/sdk/`; stable NDK wrappers use
-`include/javaless/ndk/` and `src/platform/ndk/`; Android 17 private framework code
+`include/javaless/backend/ndk/<component>/` and `src/platform/ndk/<component>/`; Android 17 private framework code
 and source snapshots are isolated under `src/platform/android17/`.
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for dependency and process boundaries.
+See [docs/DIRECTORY_LAYOUT.md](docs/DIRECTORY_LAYOUT.md) for component ownership,
+header/source locations, and the matching tool and test directories.
 
 **The archived x86_64 APK variants passed a real Android 17 emulator run:** launch,
 visible teal rectangle and white cross, touch to purple, second touch back to
@@ -354,24 +356,24 @@ read-only platform flags are retained in `evidence/release-restart-flags.txt`.
 | Source | Responsibility |
 | --- | --- |
 | `src/platform/android17/bootstrap/bootstrap.cpp` | NativeActivity startup, discovery, start-sequence capture, Binder FD retention and exec |
-| `src/platform/android17/bootstrap/framework_snapshot.*` | Pre-exec framework objects, exact member resolution and public ZIP/Parcel access |
-| `src/platform/android17/bootstrap/dex_catalog.*`, `dex_instruction_decoder.*`, `parcel_compiler.*` | Verified AOSP DEX metadata, typed instruction decoding, and bounded reader extraction |
-| `src/platform/android17/bootstrap/parcel_native_compiler.*` | Bootstrap-only LLVM code generation with direct public NDK scalar reads |
-| `src/platform/android17/bootstrap/native_elf_linker.*` | Embedded LLD linking against the selected NDK stub and generated ELF validation |
-| `src/platform/android17/bootstrap/framework_discovery.*` | Probe equivalence and native/reference writer-oracle validation |
-| `src/platform/android17/common/bootstrap_state.*` | Sealed handoff, argument validation, PID pipe |
-| `src/platform/android17/common/native_parcel.*` | Native artifact validation, sealed library ownership, FD loading and immutable installation |
-| `src/platform/android17/common/native_parcel_reader.*`, `parcel_wire.*` | App-owned native Parcel helpers and generated-code entry ABI |
-| `src/platform/android17/common/framework_protocol.*` | Validated immutable table of device transaction IDs |
-| `src/platform/android17/runtime/framework_calls.*` | Native framework calls using the captured table |
+| `src/platform/android17/bootstrap/framework/framework_snapshot.*` | Pre-exec framework objects, exact member resolution and public ZIP/Parcel access |
+| `src/platform/android17/bootstrap/dex/dex_catalog.*`, `dex_instruction_decoder.*`, `parcel_compiler.*` | Verified AOSP DEX metadata, typed instruction decoding, and bounded reader extraction |
+| `src/platform/android17/bootstrap/parcel/parcel_native_compiler.*` | Bootstrap-only LLVM code generation with direct public NDK scalar reads |
+| `src/platform/android17/bootstrap/native/native_elf_linker.*` | Embedded LLD linking against the selected NDK stub and generated ELF validation |
+| `src/platform/android17/bootstrap/framework/framework_discovery.*` | Probe equivalence and native/reference writer-oracle validation |
+| `src/platform/android17/common/handoff/bootstrap_state.*` | Sealed handoff, argument validation, PID pipe |
+| `src/platform/android17/common/parcel/native_parcel.*` | Native artifact validation, sealed library ownership, FD loading and immutable installation |
+| `src/platform/android17/common/parcel/native_parcel_reader.*`, `parcel_wire.*` | App-owned native Parcel helpers and generated-code entry ABI |
+| `src/platform/android17/common/framework/framework_protocol.*` | Validated immutable table of device transaction IDs |
+| `src/platform/android17/runtime/framework/framework_calls.*` | Native framework calls using the captured table |
 | `src/platform/android17/runtime/main.cpp` | Native application-thread endpoint, main loop and lifecycle acknowledgments |
-| `src/platform/android17/runtime/client_transaction.*` | Bound service-map prefix and launch/lifecycle decoding |
-| `src/platform/android17/runtime/activity_restart.*` | One native activity recreation after release handoff |
-| `src/platform/android17/runtime/window_session.*` | Window creation, relayout, input channel, Back callback and drawing acknowledgment |
-| `src/platform/android17/runtime/graphics_bridge.*` | Private SurfaceControl adapter and native buffer rendering |
-| `src/platform/android17/runtime/input_channel.*` | InputTransport packets and FINISHED acknowledgments |
+| `src/platform/android17/runtime/activity/client_transaction.*` | Bound service-map prefix and launch/lifecycle decoding |
+| `src/platform/android17/runtime/activity/activity_restart.*` | One native activity recreation after release handoff |
+| `src/platform/android17/runtime/window/window_session.*` | Window creation, relayout, input channel, Back callback and drawing acknowledgment |
+| `src/platform/android17/runtime/graphics/graphics_bridge.*` | Private SurfaceControl adapter and native buffer rendering |
+| `src/platform/android17/runtime/input/input_channel.*` | InputTransport packets and FINISHED acknowledgments |
 | `src/sdk/`, `include/javaless/` | Portable C++26 lifecycle, canvas, public contracts and value types |
-| `src/platform/ndk/`, `include/javaless/ndk/` | Stable NDK wrappers with RAII ownership |
+| `src/platform/ndk/<component>/`, `include/javaless/backend/ndk/<component>/` | Stable NDK wrappers with RAII ownership |
 | `examples/demo/main.cpp` | Demo activity, drawing and touch policy |
 | `tools/run_device.py` | Emulator/device evidence collection and interaction checks |
 

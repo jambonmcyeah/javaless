@@ -26,7 +26,7 @@ auto read_bundle(jl::os::Parcel<Android17BundleProvider> parcel) noexcept {
 ```
 
 The provider belongs in the application's selected backend configuration. Its
-backend header is `src/platform/android17/parcel/bundle_codec.h`; the frontend
+backend header is `src/platform/android17/parcel/bundle_codec.hpp`; the frontend
 continues to depend only on the provider contract. The test configuration in
 `tests/backends/android17_bundle/config.hpp` supplies a complete example.
 

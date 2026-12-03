@@ -1,6 +1,6 @@
 #pragma once
 
-#include <javaless/backend/contracts.hpp>
+#include <javaless/backend/context/context.hpp>
 
 // Signature-only selection fixture. No platform operation is implemented.
 namespace contract_selection {

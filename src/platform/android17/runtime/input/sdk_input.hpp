@@ -1,0 +1,15 @@
+#pragma once
+
+#include "runtime/input/input_channel.hpp"
+
+#include <javaless/view/input_event.hpp>
+
+#include <optional>
+
+namespace execapp {
+
+// The private transport has already validated the packet. Unsupported actions
+// are left unhandled rather than fabricated as another public input event.
+[[nodiscard]] std::optional<jl::view::InputEvent> to_sdk_input(const InputEvent& event);
+
+} // namespace execapp

@@ -14,9 +14,9 @@ fixtures exercise source-version differences without claiming Android 16 runtime
 support. SDK frontends remain independent of either version.
 
 The source frontend and normalization stage are implemented. The host-only
-`//tools/aidl_frontend:frontend` loads the pinned AOSP parser and validates every
+`//tools/aidl/frontend:frontend` loads the pinned AOSP parser and validates every
 discovered source document, including imported declarations that no root uses
-directly. `//tools/aidl_codegen:model` converts that resolved AST to owning
+directly. `//tools/aidl/codegen:model` converts that resolved AST to owning
 project values through `normalize(const Schema&, SourceSet)`. Both Android 16
 and Android 17 fixtures exercise the same implementation.
 

@@ -44,13 +44,13 @@ DEX_NAME = re.compile(r"classes(?P<index>[1-9][0-9]*)?\.dex\Z")
 OBJECT_DESCRIPTOR = re.compile(r"(?:L[^;\s\x00-\x1f]+;|\[+(?:L[^;\s\x00-\x1f]+;|[ZBSCIJFD]))\Z")
 FIELD_KEY = re.compile(r"L[^;\s\x00-\x1f]+;->[^:\s\x00-\x1f]+:(?P<type>.+)\Z")
 SOURCES = [BACKEND / name for name in (
-    "bootstrap/dex_catalog.cpp", "bootstrap/parcel_compiler.cpp",
-    "bootstrap/parcel_dex_compiler.cpp", "bootstrap/dex_instruction_decoder.cpp", "bootstrap/parcel_native_compiler.cpp",
-    "bootstrap/native_elf_linker.cpp",
-    "common/parcel_program.cpp", "common/parcel_wire.cpp", "common/framework_layouts.cpp",
-    "common/owned_parcel_reader.cpp", "common/parcel_memory_reader.cpp",
-    "common/native_parcel.cpp", "common/native_parcel_reader.cpp", "common/ndk_parcel_reader.cpp",
-)] + [ROOT / "tests/parcel_compiler_framework_smoke.cpp"]
+    "bootstrap/dex/dex_catalog.cpp", "bootstrap/parcel/parcel_compiler.cpp",
+    "bootstrap/parcel/parcel_dex_compiler.cpp", "bootstrap/dex/dex_instruction_decoder.cpp", "bootstrap/parcel/parcel_native_compiler.cpp",
+    "bootstrap/native/native_elf_linker.cpp",
+    "common/parcel/parcel_program.cpp", "common/parcel/parcel_wire.cpp", "common/framework/framework_layouts.cpp",
+    "common/parcel/owned_parcel_reader.cpp", "common/parcel/parcel_memory_reader.cpp",
+    "common/parcel/native_parcel.cpp", "common/parcel/native_parcel_reader.cpp", "common/parcel/ndk_parcel_reader.cpp",
+)] + [ROOT / "tests/android17/parcel/parcel_compiler_framework_smoke.cpp"]
 
 
 @dataclass(frozen=True)

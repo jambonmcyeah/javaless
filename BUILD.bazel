@@ -34,7 +34,12 @@ cc_library(
 # and frontend components consume this target without importing each other.
 cc_library(
     name = "backend_contracts",
-    hdrs = glob(["include/javaless/backend/*.hpp"]),
+    hdrs = glob([
+        "include/javaless/backend/*.hpp",
+        "include/javaless/backend/context/*.hpp",
+        "include/javaless/backend/hardware_buffer/*.hpp",
+        "include/javaless/backend/parcel/*.hpp",
+    ]),
     strip_include_prefix = "include",
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
     deps = [":core"],
@@ -50,11 +55,11 @@ cc_library(
 cc_library(
     name = "ndk_parcel",
     srcs = [
-        "src/platform/ndk/parcel.cpp",
+        "src/platform/ndk/parcel/parcel.cpp",
         "src/platform/common/parcel/parcel_arrays.cpp",
         "src/platform/ndk/parcel/parcel_arrays.cpp",
     ],
-    hdrs = ["include/javaless/backend/ndk/parcel.hpp"],
+    hdrs = ["include/javaless/backend/ndk/parcel/parcel.hpp"],
     strip_include_prefix = "include",
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
     deps = [":core", ":backend_contracts"],
@@ -67,15 +72,15 @@ cc_library(
 cc_test(
     name = "ndk_parcel_test",
     srcs = [
-        "tests/ndk_parcel_test.cpp",
+        "tests/parcel/ndk_parcel_test.cpp",
         "tests/ndk_host/binder_parcel.cpp",
         "tests/ndk_host/parcel_test_support.hpp",
         "tests/ndk_host/android/binder_parcel.h",
         "tests/ndk_host/android/binder_status.h",
-        "src/platform/ndk/parcel.cpp",
+        "src/platform/ndk/parcel/parcel.cpp",
         "src/platform/ndk/parcel/parcel_arrays.cpp",
         "src/platform/common/parcel/parcel_arrays.cpp",
-        "include/javaless/backend/ndk/parcel.hpp",
+        "include/javaless/backend/ndk/parcel/parcel.hpp",
     ],
     includes = ["include", "tests/ndk_host"],
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
@@ -86,16 +91,16 @@ cc_test(
 cc_test(
     name = "parcel_frontend_test",
     srcs = [
-        "tests/parcel_frontend_test.cpp",
+        "tests/parcel/parcel_frontend_test.cpp",
         "tests/backends/parcel/config.hpp",
         "tests/ndk_host/binder_parcel.cpp",
         "tests/ndk_host/parcel_test_support.hpp",
         "tests/ndk_host/android/binder_parcel.h",
         "tests/ndk_host/android/binder_status.h",
-        "src/platform/ndk/parcel.cpp",
+        "src/platform/ndk/parcel/parcel.cpp",
         "src/platform/ndk/parcel/parcel_arrays.cpp",
         "src/platform/common/parcel/parcel_arrays.cpp",
-        "include/javaless/backend/ndk/parcel.hpp",
+        "include/javaless/backend/ndk/parcel/parcel.hpp",
     ],
     includes = ["include", "tests/ndk_host"],
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
@@ -109,7 +114,7 @@ cc_test(
 cc_library(
     name = "audio_contracts",
     hdrs = [
-        "include/javaless/backend/media/audio.hpp",
+        "include/javaless/backend/audio/audio.hpp",
     ],
     strip_include_prefix = "include",
     deps = [":core", ":backend_contracts"],
@@ -124,8 +129,8 @@ cc_library(
 
 cc_library(
     name = "ndk_audio",
-    srcs = ["src/platform/ndk/media/audio.cpp"],
-    hdrs = ["include/javaless/backend/ndk/media/audio.hpp"],
+    srcs = ["src/platform/ndk/audio/audio.cpp"],
+    hdrs = ["include/javaless/backend/ndk/audio/audio.hpp"],
     strip_include_prefix = "include",
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
     deps = [":audio_contracts"],
@@ -137,13 +142,13 @@ cc_library(
 cc_test(
     name = "aaudio_test",
     srcs = [
-        "tests/aaudio_test.cpp",
-        "tests/aaudio_stub/aaudio/AAudio.h",
+        "tests/audio/aaudio_test.cpp",
+        "tests/audio/stub/aaudio/AAudio.h",
         "tests/backends/audio/config.hpp",
-        "src/platform/ndk/media/audio.cpp",
-        "include/javaless/backend/ndk/media/audio.hpp",
+        "src/platform/ndk/audio/audio.cpp",
+        "include/javaless/backend/ndk/audio/audio.hpp",
     ],
-    includes = ["include", "tests/aaudio_stub"],
+    includes = ["include", "tests/audio/stub"],
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
     local_defines = ['JAVALESS_BACKEND_CONFIG=\\"tests/backends/audio/config.hpp\\"'],
     deps = [":sdk_audio"],
@@ -157,8 +162,8 @@ cc_library(
     name = "aaudio_native_compile_test",
     testonly = True,
     srcs = [
-        "tests/aaudio_native_constants_test.cpp",
-        "tests/aaudio_abi_test.cpp",
+        "tests/audio/aaudio_native_constants_test.cpp",
+        "tests/audio/aaudio_abi_test.cpp",
         "tests/backends/audio/config.hpp",
         "examples/audio/open_pcm_output.cpp",
     ],
@@ -171,15 +176,15 @@ cc_library(
 cc_test(
     name = "ndk_parcel_arrays_test",
     srcs = [
-        "tests/ndk_parcel_arrays_test.cpp",
+        "tests/parcel/ndk_parcel_arrays_test.cpp",
         "tests/ndk_host/binder_parcel.cpp",
         "tests/ndk_host/parcel_test_support.hpp",
         "tests/ndk_host/android/binder_parcel.h",
         "tests/ndk_host/android/binder_status.h",
-        "src/platform/ndk/parcel.cpp",
+        "src/platform/ndk/parcel/parcel.cpp",
         "src/platform/ndk/parcel/parcel_arrays.cpp",
         "src/platform/common/parcel/parcel_arrays.cpp",
-        "include/javaless/backend/ndk/parcel.hpp",
+        "include/javaless/backend/ndk/parcel/parcel.hpp",
     ],
     includes = ["include", "tests/ndk_host"],
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
@@ -190,16 +195,16 @@ cc_test(
 cc_test(
     name = "parcel_codec_test",
     srcs = [
-        "tests/parcel_codec_test.cpp",
+        "tests/parcel/parcel_codec_test.cpp",
         "tests/backends/parcel/config.hpp",
         "tests/ndk_host/binder_parcel.cpp",
         "tests/ndk_host/parcel_test_support.hpp",
         "tests/ndk_host/android/binder_parcel.h",
         "tests/ndk_host/android/binder_status.h",
-        "src/platform/ndk/parcel.cpp",
+        "src/platform/ndk/parcel/parcel.cpp",
         "src/platform/ndk/parcel/parcel_arrays.cpp",
         "src/platform/common/parcel/parcel_arrays.cpp",
-        "include/javaless/backend/ndk/parcel.hpp",
+        "include/javaless/backend/ndk/parcel/parcel.hpp",
     ],
     includes = ["include", "tests/ndk_host"],
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
@@ -211,7 +216,7 @@ cc_test(
 cc_library(
     name = "android17_parcel_codecs",
     srcs = ["src/platform/android17/parcel/bundle_codec.cpp"],
-    hdrs = ["src/platform/android17/parcel/bundle_codec.h"],
+    hdrs = ["src/platform/android17/parcel/bundle_codec.hpp"],
     includes = ["src/platform/android17"],
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
     deps = [":core", ":backend_contracts", ":ndk_parcel"],
@@ -221,18 +226,18 @@ cc_library(
 cc_test(
     name = "android17_bundle_codec_test",
     srcs = [
-        "tests/android17_bundle_codec_test.cpp",
+        "tests/android17/parcel/android17_bundle_codec_test.cpp",
         "tests/backends/android17_bundle/config.hpp",
         "src/platform/android17/parcel/bundle_codec.cpp",
-        "src/platform/android17/parcel/bundle_codec.h",
+        "src/platform/android17/parcel/bundle_codec.hpp",
         "tests/ndk_host/binder_parcel.cpp",
         "tests/ndk_host/parcel_test_support.hpp",
         "tests/ndk_host/android/binder_parcel.h",
         "tests/ndk_host/android/binder_status.h",
-        "src/platform/ndk/parcel.cpp",
+        "src/platform/ndk/parcel/parcel.cpp",
         "src/platform/ndk/parcel/parcel_arrays.cpp",
         "src/platform/common/parcel/parcel_arrays.cpp",
-        "include/javaless/backend/ndk/parcel.hpp",
+        "include/javaless/backend/ndk/parcel/parcel.hpp",
     ],
     includes = ["include", "src/platform/android17", "tests/ndk_host"],
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
@@ -263,8 +268,8 @@ cc_library(
 # stable NDK layer; the APK's native targets depend on it directly.
 cc_library(
     name = "ndk",
-    srcs = ["src/platform/ndk/hardware_buffer.cpp"],
-    hdrs = ["include/javaless/backend/ndk/hardware_buffer.hpp"],
+    srcs = ["src/platform/ndk/hardware_buffer/hardware_buffer.cpp"],
+    hdrs = ["include/javaless/backend/ndk/hardware_buffer/hardware_buffer.hpp"],
     strip_include_prefix = "include",
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
     deps = [":core", ":backend_contracts"],
@@ -288,14 +293,14 @@ cc_library(
 cc_test(
     name = "hardware_buffer_test",
     srcs = [
-        "src/platform/ndk/hardware_buffer.cpp",
-        "include/javaless/backend/ndk/hardware_buffer.hpp",
-        "tests/hardware_buffer_test.cpp",
-        "tests/hardware_buffer_config.hpp",
+        "src/platform/ndk/hardware_buffer/hardware_buffer.cpp",
+        "include/javaless/backend/ndk/hardware_buffer/hardware_buffer.hpp",
+        "tests/hardware_buffer/hardware_buffer_test.cpp",
+        "tests/backends/hardware_buffer/config.hpp",
         "tests/ndk_stub/android/hardware_buffer.h",
     ],
     includes = ["include", "tests/ndk_stub"],
-    local_defines = ['JAVALESS_BACKEND_CONFIG=\\"tests/hardware_buffer_config.hpp\\"'],
+    local_defines = ['JAVALESS_BACKEND_CONFIG=\\"tests/backends/hardware_buffer/config.hpp\\"'],
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
     deps = [":hardware_buffers"],
 )
@@ -315,14 +320,14 @@ cc_binary(
 
 cc_test(
     name = "owned_test",
-    srcs = ["tests/owned_test.cpp"],
+    srcs = ["tests/core/owned_test.cpp"],
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
     deps = [":core"],
 )
 
 cc_test(
     name = "backend_contract_test",
-    srcs = ["tests/backend_contract_test.cpp", "tests/backends/contracts/selected.hpp"],
+    srcs = ["tests/core/backend_contract_test.cpp", "tests/backends/contracts/selected.hpp"],
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
     local_defines = ['JAVALESS_BACKEND_CONFIG=\\"tests/backends/contracts/selected.hpp\\"'],
     deps = [":backend_contracts", ":hardware_buffers"],
@@ -330,7 +335,7 @@ cc_test(
 
 cc_test(
     name = "sdk_core_test",
-    srcs = ["tests/sdk_core_test.cpp"],
+    srcs = ["tests/core/sdk_core_test.cpp"],
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
     deps = [":sdk"],
 )
@@ -432,7 +437,7 @@ embedded_native_link_stub(name = "embedded_binder_link_stub")
 # Only version-specific targets receive these private include roots/flags.
 cc_library(
     name = "android17_headers",
-    hdrs = glob(["src/platform/android17/**/*.h"]),
+    hdrs = glob(["src/platform/android17/**/*.h", "src/platform/android17/**/*.hpp"]),
     includes = ["src/platform/android17", "src/platform/android17/protocol"],
     defines = _WIRE_DEFINES,
     deps = ["@android17_toolchain//:aidl_cpp_headers"],
@@ -441,10 +446,10 @@ cc_library(
 
 cc_library(
     name = "android17_parcel_wire",
-    srcs = ["src/platform/android17/common/parcel_wire.cpp"],
+    srcs = ["src/platform/android17/common/parcel/parcel_wire.cpp"],
     hdrs = [
-        "src/platform/android17/common/parcel_wire.h",
-        "src/platform/android17/common/parcel_program.h",
+        "src/platform/android17/common/parcel/parcel_wire.hpp",
+        "src/platform/android17/common/parcel/parcel_program.hpp",
     ],
     includes = ["src/platform/android17"],
     copts = _BACKEND_COPTS,
@@ -456,12 +461,12 @@ cc_library(
 cc_library(
     name = "android17_owned_parcel",
     srcs = [
-        "src/platform/android17/common/owned_parcel_reader.cpp",
-        "src/platform/android17/common/parcel_memory_reader.cpp",
+        "src/platform/android17/common/parcel/owned_parcel_reader.cpp",
+        "src/platform/android17/common/parcel/parcel_memory_reader.cpp",
     ],
     hdrs = [
-        "src/platform/android17/common/owned_parcel_reader.h",
-        "src/platform/android17/common/parcel_memory_reader.h",
+        "src/platform/android17/common/parcel/owned_parcel_reader.hpp",
+        "src/platform/android17/common/parcel/parcel_memory_reader.hpp",
     ],
     includes = ["src/platform/android17"],
     copts = _BACKEND_COPTS,
@@ -472,7 +477,7 @@ cc_library(
 
 cc_test(
     name = "parcel_memory_reader_test",
-    srcs = ["tests/parcel_memory_reader_test.cpp"],
+    srcs = ["tests/android17/parcel/parcel_memory_reader_test.cpp"],
     copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror=return-type"],
     deps = [":android17_owned_parcel"],
     linkstatic = True,
@@ -480,12 +485,12 @@ cc_test(
 
 cc_library(
     name = "android17_wire",
-    srcs = glob(["src/platform/android17/common/*.cpp"], exclude = [
-        "src/platform/android17/common/parcel_program.cpp",
-        "src/platform/android17/common/framework_layouts.cpp",
-        "src/platform/android17/common/parcel_wire.cpp",
-        "src/platform/android17/common/owned_parcel_reader.cpp",
-        "src/platform/android17/common/parcel_memory_reader.cpp",
+    srcs = glob(["src/platform/android17/common/**/*.cpp"], exclude = [
+        "src/platform/android17/common/parcel/parcel_program.cpp",
+        "src/platform/android17/common/framework/framework_layouts.cpp",
+        "src/platform/android17/common/parcel/parcel_wire.cpp",
+        "src/platform/android17/common/parcel/owned_parcel_reader.cpp",
+        "src/platform/android17/common/parcel/parcel_memory_reader.cpp",
     ]),
     copts = _BACKEND_COPTS,
     deps = [":android17_headers", ":android17_parcel_wire"],
@@ -494,7 +499,7 @@ cc_library(
 
 cc_library(
     name = "android17_compiler_ir",
-    srcs = ["src/platform/android17/common/parcel_program.cpp", "src/platform/android17/common/framework_layouts.cpp"],
+    srcs = ["src/platform/android17/common/parcel/parcel_program.cpp", "src/platform/android17/common/framework/framework_layouts.cpp"],
     copts = _BACKEND_COPTS,
     deps = [":android17_wire"],
     visibility = ["//visibility:private"],
@@ -523,7 +528,7 @@ cc_library(
 
 cc_library(
     name = "android17_runtime",
-    srcs = glob(["src/platform/android17/runtime/*.cpp"]),
+    srcs = glob(["src/platform/android17/runtime/**/*.cpp"]),
     copts = _BACKEND_COPTS,
     deps = [":android17_wire", ":android17_aidl", ":sdk", ":ndk"],
     visibility = ["//visibility:private"],
@@ -542,7 +547,7 @@ cc_library(
 
 cc_binary(
     name = "libbootstrap.so",
-    srcs = glob(["src/platform/android17/bootstrap/*.cpp"]) + [":embedded_binder_link_stub"],
+    srcs = glob(["src/platform/android17/bootstrap/**/*.cpp"]) + [":embedded_binder_link_stub"],
     copts = _BACKEND_COPTS,
     deps = [":android17_compiler_ir", ":android17_owned_parcel", ":llvm_cc", ":dex_android"],
     linkopts = _NATIVE_LINKOPTS + ["-lbinder_ndk", "-landroid", "-llog", "-ldl"],

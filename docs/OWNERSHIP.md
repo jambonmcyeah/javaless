@@ -158,7 +158,7 @@ from or detached owner can optimize to no work. Substantial nonempty cleanup can
 remain an out-of-line platform call. A wholly out-of-line `release()` may leave
 an unnecessary empty cleanup call even when its implementation is safe.
 
-`tests/owned_test.cpp` covers unique and native-reference-counted ownership,
+`tests/core/owned_test.cpp` covers unique and native-reference-counted ownership,
 independent copy hooks, source snapshots, direct self-assignment, aliasing,
 empty states, move and detach behavior, multi-field views, overloaded unary
 address operators, incomplete factory declarations, temporary borrowing,

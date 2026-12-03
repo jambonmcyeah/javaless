@@ -81,8 +81,8 @@ def main() -> int:
         if (include / "linux").is_dir():
             command += ["-I", str(include / "linux")]
         command += [
-            str(project / "src/platform/android17/bootstrap/framework_snapshot.cpp"),
-            str(project / "tests/framework_snapshot_jvm_test.cpp"),
+            str(project / "src/platform/android17/bootstrap/framework/framework_snapshot.cpp"),
+            str(project / "tests/android17/framework/framework_snapshot_jvm_test.cpp"),
             "-L", str(server), f"-Wl,-rpath,{server}", "-ljvm", "-o", str(executable),
         ]
         subprocess.run(command, check=True, timeout=120)

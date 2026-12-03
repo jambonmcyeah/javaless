@@ -250,8 +250,8 @@ portable interfaces.
 ## Android and dependency boundaries
 
 `src/sdk/` and the portable public headers compile on a host without an Android
-SDK. Stable NDK wrappers live in `include/javaless/ndk/` and
-`src/platform/ndk/`; they use public native APIs and C++ ownership/error handling.
+SDK. Stable NDK wrappers live in `include/javaless/backend/ndk/<component>/` and
+`src/platform/ndk/<component>/`; they use public native APIs and C++ ownership/error handling.
 Prefer those wrappers to reimplementing existing native APIs through Binder.
 An available API is useful only if its required objects can actually be obtained
 after exec; a JNI-derived pointer is not an acquisition strategy.
@@ -265,6 +265,8 @@ public API availability, but they may not import private framework definitions.
 AOSP DEX/LLVM/LLD and any semantic discovery representation belong to the pre-exec
 compiler path. The runtime boundary is audited from the linked executable, not
 only from source naming conventions. See [ARCHITECTURE.md](ARCHITECTURE.md).
+Follow [DIRECTORY_LAYOUT.md](DIRECTORY_LAYOUT.md) when adding component headers,
+implementations, host tools, or tests.
 
 The vendored Binder/libutils/libbase implementation can be linked into bootstrap
 and host tests. Its independent Bazel targets also serve other projects. The

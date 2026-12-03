@@ -1,6 +1,6 @@
 #pragma once
 
-#include <javaless/backend/ndk/hardware_buffer.hpp>
+#include <javaless/backend/ndk/hardware_buffer/hardware_buffer.hpp>
 
 namespace hardware_buffer_example {
 

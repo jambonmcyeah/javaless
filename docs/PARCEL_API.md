@@ -7,7 +7,7 @@ selected provider composition used throughout the SDK, with
 view. Its error and code aliases intentionally re-export the types declared by
 the selected component's public contract.
 
-The component contracts live in `include/javaless/backend/parcel.hpp`:
+The component contracts live in `include/javaless/backend/parcel/parcel.hpp`:
 
 | Contract | Responsibility |
 | --- | --- |
@@ -32,7 +32,7 @@ Parcel-only artifact, its configuration can be:
 
 ```cpp
 #pragma once
-#include <javaless/backend/ndk/parcel.hpp>
+#include <javaless/backend/ndk/parcel/parcel.hpp>
 
 namespace example {
 struct Provider {

@@ -1,6 +1,6 @@
-#include "common/bootstrap_state.h"
-#include "common/framework_protocol.h"
-#include "bootstrap/framework_discovery.h"
+#include "common/handoff/bootstrap_state.hpp"
+#include "common/framework/framework_protocol.hpp"
+#include "bootstrap/framework/framework_discovery.hpp"
 
 #include <android/log.h>
 #include <android/native_activity.h>

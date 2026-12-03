@@ -1,6 +1,6 @@
 #pragma once
 
-#include <javaless/backend/ndk/parcel.hpp>
+#include <javaless/backend/ndk/parcel/parcel.hpp>
 
 namespace jl::testing::parcel {
 struct Provider {

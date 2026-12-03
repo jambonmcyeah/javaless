@@ -1,6 +1,6 @@
 #pragma once
 
-#include <javaless/backend/hardware_buffer_types.hpp>
+#include <javaless/backend/hardware_buffer/hardware_buffer.hpp>
 #include <javaless/graphics/hardware_buffer_types.hpp>
 
 #include <expected>

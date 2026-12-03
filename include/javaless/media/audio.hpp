@@ -1,6 +1,6 @@
 #pragma once
 
-#include <javaless/backend/media/audio.hpp>
+#include <javaless/backend/audio/audio.hpp>
 #include <javaless/backend/selected.hpp>
 #include <javaless/backend/value_types.hpp>
 

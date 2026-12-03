@@ -1,4 +1,4 @@
-#include "parcel/bundle_codec.h"
+#include "parcel/bundle_codec.hpp"
 
 #include <algorithm>
 #include <cstddef>

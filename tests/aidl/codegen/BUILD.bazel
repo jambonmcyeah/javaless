@@ -1,0 +1,14 @@
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+cc_test(
+    name = "normalize_test",
+    srcs = ["normalize_test.cpp"],
+    data = ["//tests/aidl:inputs"],
+    copts = ["-std=c++2c"],
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//tools/aidl/codegen:model",
+        "//tools/aidl/frontend:frontend",
+    ],
+)

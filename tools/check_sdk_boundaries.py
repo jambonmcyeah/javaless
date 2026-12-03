@@ -57,18 +57,20 @@ def check(root: Path) -> list[str]:
     root = root.resolve()
     public = root / "include/javaless"
     core = root / "src/sdk"
-    ndk_public = (public / "ndk", public / "backend" / "ndk")
+    ndk_public = public / "backend" / "ndk"
     ndk_source = root / "src/platform/ndk"
     common_source = root / "src/platform/common"
     errors: list[str] = []
     for old in ("src/bootstrap", "src/common", "src/runtime", "protocol"):
         if (root / old).exists():
             errors.append(f"{old}: Android-specific implementation belongs under src/platform/android17")
+    if (public / "ndk").exists():
+        errors.append("include/javaless/ndk: native headers belong under include/javaless/backend/ndk/<component>")
     for directory in (public, core, ndk_source, common_source):
         for path in sorted(directory.rglob("*")) if directory.exists() else []:
             if path.suffix not in CPP_SUFFIXES or not path.is_file():
                 continue
-            ndk_layer = any(within(path, directory) for directory in ndk_public) or within(path, ndk_source)
+            ndk_layer = within(path, ndk_public) or within(path, ndk_source)
             common_layer = within(path, common_source)
             contents = uncomment(path.read_text(encoding="utf-8"))
             relative = path.relative_to(root).as_posix()
@@ -100,7 +102,7 @@ def check(root: Path) -> list[str]:
                 if ndk_layer or common_layer:
                     allowed_roots.append(common_source)
                 valid = resolved is not None and any(within(resolved, p) for p in allowed_roots)
-                if not (ndk_layer or common_layer) and resolved is not None and any(within(resolved, directory) for directory in ndk_public):
+                if not (ndk_layer or common_layer) and resolved is not None and within(resolved, ndk_public):
                     valid = False
                 if not valid:
                     error(include.start(), f"include {name!r} crosses the portable/NDK/backend boundary")

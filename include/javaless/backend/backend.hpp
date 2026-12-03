@@ -1,8 +1,8 @@
 #pragma once
 
-#include <javaless/backend/contracts.hpp>
-#include <javaless/backend/hardware_buffer_types.hpp>
-#include <javaless/backend/parcel.hpp>
+#include <javaless/backend/context/context.hpp>
+#include <javaless/backend/hardware_buffer/hardware_buffer.hpp>
+#include <javaless/backend/parcel/parcel.hpp>
 
 namespace jl::backend {
 

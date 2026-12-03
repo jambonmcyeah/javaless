@@ -21,10 +21,11 @@ separate dependency/lifetime constraint. Legacy callers migrate incrementally.
 
 | Location | Responsibility | Allowed dependencies |
 | --- | --- | --- |
-| `include/javaless/` excluding `backend/` and legacy `ndk/` | Shared frontend and neutral core: public APIs, ownership and policies | C++26, neutral contracts and the single selected configuration boundary |
-| `include/javaless/backend/*.hpp` | Neutral component and exported-value contracts | C++26 standard library and neutral core |
+| `include/javaless/` excluding `backend/` | Shared frontend and neutral core: public APIs, ownership and policies | C++26, neutral contracts and the single selected configuration boundary |
+| `include/javaless/backend/<component>/` and backend root composition headers | Neutral component and exported-value contracts | C++26 standard library and neutral core |
 | `src/sdk/` | Shared frontend: lifecycle sequencing, canvas operations and common policies | Portable public SDK and standard library |
-| `include/javaless/backend/ndk/`, `src/platform/ndk/` | Reusable backend: C++ views and ownership around stable native Android APIs; old `ndk/` headers remain during migration | Neutral contracts, public NDK headers and native libraries |
+| `include/javaless/backend/ndk/<component>/`, `src/platform/ndk/<component>/` | Reusable backend: C++ views and ownership around stable native Android APIs | Neutral contracts, public NDK headers and native libraries |
+| `src/platform/common/<component>/` | Version-independent composition of checked native backend operations | Neutral contracts and reusable backend wrappers; no direct native calls or versioned wire layouts |
 | `src/platform/android17/bootstrap/` | Android 17 backend: installed framework discovery and native Parcel reader compilation before exec | JNI, AOSP DEX, LLVM, LLD, owned Binder sample readers, backend common types |
 | `src/platform/android17/common/` | Existing private framework types, handoff and Parcel helpers | Backend-local contracts; select files are bootstrap-only |
 | `src/platform/android17/runtime/` | Framework/Binder integration, input transport, application dispatch, graphics adapter | Portable SDK, NDK wrappers, private Android 17 protocol |
@@ -33,7 +34,7 @@ separate dependency/lifetime constraint. Legacy callers migrate incrementally.
 | `third_party/aosp_binder/`, `third_party/android_support/` | Reusable selected AOSP Binder/libutils/libbase port, independent of the SDK frontend | Native Bazel, optional RPC/TLS; app usage limited to bootstrap and host tests |
 | `tests/backends/jni/` | Test-only reference backend calling Java Activity/Window/View APIs through the shared frontend contracts | JNI and a live JVM; excluded from production SDK/APK dependencies |
 
-The `common/` directory remains inside the Android 17 boundary deliberately. Its
+The `src/platform/android17/common/` directory remains inside the Android 17 boundary deliberately. Its
 existing structures still express framework wire and discovery assumptions.
 Reusable code can be promoted after its contract is independent of those
 assumptions; a directory rename alone does not establish portability.
@@ -41,6 +42,7 @@ Move genuinely shared behavior out of the version backend as it is touched.
 Keep protocol snapshots and version-specific platform assumptions in the
 backend, and share reusable compiler/dependency machinery without making it a
 post-exec frontend dependency.
+The component and phase ownership map is [DIRECTORY_LAYOUT.md](DIRECTORY_LAYOUT.md).
 
 Frontend operations return `std::expected<T, E>` for recoverable errors. Use a
 domain error type, or `std::variant<...>` when several distinct error types are

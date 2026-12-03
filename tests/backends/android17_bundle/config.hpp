@@ -1,6 +1,6 @@
 #pragma once
 
-#include "parcel/bundle_codec.h"
+#include "parcel/bundle_codec.hpp"
 
 namespace jl::testing {
 

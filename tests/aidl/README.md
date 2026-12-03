@@ -106,7 +106,7 @@ framework classes such as `ApplicationInfo`, `Configuration` or `Bundle`.
 
 The later normalization/import-closure fixtures are project-authored additions
 and are not included in that historical SDK validation count. Run
-`bazel test //tests/aidl_frontend:frontend_test //tests/aidl_codegen:normalize_test`
+`bazel test //tests/aidl/frontend:frontend_test //tests/aidl/codegen:normalize_test`
 to exercise the real frontend and normalized model, including these additions.
 All fixture inputs are declared through `//tests/aidl:inputs`; no fixture claims
 to provide a replacement Android API or a device Parcel layout.
