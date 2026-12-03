@@ -34,11 +34,11 @@ identity="$(
 printf 'EXECAPP_HOST_TOOLCHAIN_ID=%s\n' "$identity" >> "$GITHUB_ENV"
 printf 'toolchain_id=%s\n' "$identity" >> "$GITHUB_OUTPUT"
 
-# setup-bazel restores by a stable namespace prefix, then saves under an input
-# hash. Include this run/job marker in that hash so newly completed actions can
-# be saved even when BUILD files are unchanged. Host and both ABI jobs each get
-# a save opportunity; their repository-cache restore prefix remains shared.
-mkdir -p build
-printf 'commit=%s\nrun=%s\nattempt=%s\njob=%s\nabi=%s\n' \
+# setup-bazel adds BUILD files to its disk-cache key, but keys downloaded
+# repositories from the dependency manifests alone. A generated empty package
+# gives completed build actions a save opportunity on every run without also
+# uploading another copy of unchanged dependency archives for every job.
+mkdir -p build/ci-cache-key
+printf '# Generated disk-cache identity; this package has no build targets.\n# commit=%s\n# run=%s\n# attempt=%s\n# job=%s\n# abi=%s\n' \
   "$GITHUB_SHA" "$GITHUB_RUN_ID" "${GITHUB_RUN_ATTEMPT:-1}" \
-  "${GITHUB_JOB:-unknown}" "${ABI:-host}" > build/ci-cache-key.txt
+  "${GITHUB_JOB:-unknown}" "${ABI:-host}" > build/ci-cache-key/BUILD.bazel

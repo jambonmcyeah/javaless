@@ -57,7 +57,6 @@ jobs:
           - third_party/aosp_binder/UPSTREAM.json
           - third_party/android_support/UPSTREAM.json
           - third_party/llvm.lock.json
-          - build/ci-cache-key.txt
         external-cache: false
         cache-version: javaless-v3
         output-base: ${{ runner.temp }}/javaless-bazel-output
@@ -150,7 +149,6 @@ jobs:
           - third_party/aosp_binder/UPSTREAM.json
           - third_party/android_support/UPSTREAM.json
           - third_party/llvm.lock.json
-          - build/ci-cache-key.txt
         external-cache: false
         cache-version: javaless-v3
         output-base: ${{ runner.temp }}/javaless-bazel-output
