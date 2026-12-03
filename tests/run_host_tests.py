@@ -177,7 +177,7 @@ def main() -> int:
         run(*common, *layout_sources, "tests/framework_layouts_test.cpp", "-o", layouts)
         run(layouts)
         compiler_test = output / "parcel_compiler_test"
-        decoder_sources = ["src/backend/android17/os/bootstrap/dex/dex_instruction_decoder.cpp"]
+        decoder_sources = ["src/backend/common/os/bootstrap/dex/dex_instruction_decoder.cpp"]
         run(*common, *combined_includes, *combined_defines, "tests/parcel_compiler_test.cpp",
             "src/backend/android17/os/bootstrap/parcel/parcel_compiler.cpp", *decoder_sources,
             "src/backend/android17/os/parcel/parcel_program.cpp", "src/backend/android17/os/parcel/parcel_wire.cpp",
@@ -242,7 +242,7 @@ def main() -> int:
             run(llvm_test)
         catalog_test = output / "dex_catalog_test"
         run(*common, *dex_includes, *dex_defines, "-ffunction-sections", "-fdata-sections",
-            "src/backend/android17/os/bootstrap/dex/dex_catalog.cpp", "tests/dex_catalog_test.cpp",
+            "src/backend/common/os/bootstrap/dex/dex_catalog.cpp", "tests/dex_catalog_test.cpp",
             *dex_links, "-Wl,--gc-sections", "-Wl,--exclude-libs,ALL", "-o", catalog_test)
         run(catalog_test)
         corpus = os.environ.get("EXECAPP_FRAMEWORK_CORPUS")

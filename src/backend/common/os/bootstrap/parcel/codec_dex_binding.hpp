@@ -1,15 +1,18 @@
 #pragma once
 
-#include "backend/android17/os/bootstrap/dex/dex_catalog.hpp"
-#include "backend/android17/os/bootstrap/native/codec_schema.hpp"
+#include "backend/common/os/bootstrap/dex/dex_catalog.hpp"
+#include "backend/common/os/bootstrap/codec_schema.hpp"
 
+#include <concepts>
 #include <cstdint>
+#include <span>
+#include <string_view>
 #include <expected>
 #include <optional>
 #include <string>
 #include <vector>
 
-namespace backend::android17::os::detail {
+namespace backend::common::os::detail {
 
 inline constexpr std::uint32_t no_codec_member = UINT32_MAX;
 
@@ -37,6 +40,7 @@ struct CodecWireStep {
 
 struct CodecRecordPlan {
     std::string schema_id;
+    std::string target_id;
     std::uint32_t type = no_codec_type;
     CodecOperationRole role = CodecOperationRole::read_value;
     SnapshotMethod method;
@@ -88,24 +92,85 @@ struct CodecDexSource {
     std::expected<SnapshotField, std::string> (*field_reference)(void*, std::uint32_t, std::uint32_t) noexcept = nullptr;
 };
 
-// Recheck the complete semantic/wire binding before native lowering. This is a
-// structural validation of owned compiler IR, not a substitute for obtaining
-// source methods from the verified production DexCatalog. It uses no LLVM API.
+// Versioned binding specification. The common analyzer supports instance
+// entries with a receiver, one Parcel input and at most one int flags input.
+// Slots count DEX words from the first incoming register; receiver is slot zero.
+struct CodecDexEntryBinding {
+    std::string_view name;
+    std::string_view descriptor;
+    std::uint32_t input_words = 0;
+    std::uint32_t parcel_input_word = 0;
+    std::optional<std::uint32_t> flags_input_word;
+};
+
+// One native primitive equivalence asserted by the selected version. Reads are
+// virtual zero-argument value calls; writes are virtual one-value void calls.
+// These signatures and semantic encodings are part of the target's contract,
+// not guessed from a method name in the common analyzer.
+struct CodecDexOperationBinding {
+    CodecOperationRole role = CodecOperationRole::read_value;
+    std::string_view name;
+    std::string_view descriptor;
+    std::string_view value_descriptor;
+    CodecWireEncoding encoding = CodecWireEncoding::int32;
+};
+
+struct CodecDexTargetBinding {
+    std::string_view identity;
+    std::string_view platform;
+    std::string_view parcel_descriptor;
+    std::optional<CodecDexEntryBinding> reader;
+    std::optional<CodecDexEntryBinding> writer;
+    std::span<const CodecDexOperationBinding> operations;
+};
+
+// The returned borrowed metadata must outlive binding/validation. Its contents
+// are checked before use; this concept checks only the declared operation shape.
+template<class T>
+concept CodecDexTarget = requires {
+    { T::binding() } noexcept -> std::same_as<CodecDexTargetBinding>;
+};
+
+// Compiled analysis leaves. The constrained public entry points below select
+// immutable target metadata without introducing a runtime backend vtable.
+[[nodiscard]] std::expected<void, CodecBindError> validate_codec_record_plan_with_target(
+    const CodecSchemaBinding& schema, const CodecRecordPlan& plan,
+    const CodecDexTargetBinding& target) noexcept;
+
+[[nodiscard]] std::expected<CodecRecordPlan, CodecBindError> bind_codec_record_with_target(
+    const CodecSchemaBinding& schema, std::uint32_t type,
+    CodecOperationRole role, const SnapshotMethod& method,
+    const CodecDexSource& source, const CodecDexTargetBinding& target) noexcept;
+
+[[nodiscard]] std::expected<CodecRecordPlan, CodecBindError> bind_codec_record_with_target(
+    const CodecSchemaBinding& schema, std::uint32_t type,
+    CodecOperationRole role, const SnapshotMethod& method,
+    DexCatalog& catalog, const CodecDexTargetBinding& target) noexcept;
+
+// Recheck owned compiler IR before native lowering. This structural validation
+// does not replace verified DexCatalog input or a version's primitive semantics.
+template<CodecDexTarget Target>
 [[nodiscard]] std::expected<void, CodecBindError> validate_codec_record_plan(
-    const CodecSchemaBinding& schema, const CodecRecordPlan& plan) noexcept;
+    const CodecSchemaBinding& schema, const CodecRecordPlan& plan) noexcept {
+    return validate_codec_record_plan_with_target(schema, plan, Target::binding());
+}
 
-// Bind read and write capabilities independently. Every requested semantic field
-// must have an unambiguous, descriptor-compatible dataflow to its actual Parcel
-// operation. Unsupported control flow and unknown vendor writes are errors.
-// The supplied method is exact: no source-order, naming or sample-value guessing.
+// Read/write capabilities are independent. Root entry identity comes from the
+// exact generated record metadata and must be admitted by the selected target.
+template<CodecDexTarget Target>
 [[nodiscard]] std::expected<CodecRecordPlan, CodecBindError> bind_codec_record(
     const CodecSchemaBinding& schema, std::uint32_t type,
     CodecOperationRole role, const SnapshotMethod& method,
-    const CodecDexSource& source) noexcept;
+    const CodecDexSource& source) noexcept {
+    return bind_codec_record_with_target(schema, type, role, method, source, Target::binding());
+}
 
+template<CodecDexTarget Target>
 [[nodiscard]] std::expected<CodecRecordPlan, CodecBindError> bind_codec_record(
     const CodecSchemaBinding& schema, std::uint32_t type,
     CodecOperationRole role, const SnapshotMethod& method,
-    DexCatalog& catalog) noexcept;
+    DexCatalog& catalog) noexcept {
+    return bind_codec_record_with_target(schema, type, role, method, catalog, Target::binding());
+}
 
-} // namespace backend::android17::os::detail
+} // namespace backend::common::os::detail

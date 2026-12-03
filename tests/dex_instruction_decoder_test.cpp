@@ -1,4 +1,4 @@
-#include "backend/android17/os/bootstrap/dex/dex_instruction_decoder.hpp"
+#include "backend/common/os/bootstrap/dex/dex_instruction_decoder.hpp"
 
 #include <dex/dex_instruction-inl.h>
 
@@ -17,7 +17,7 @@
 
 namespace {
 
-using backend::android17::os::detail::DecodedDexInstructions;
+using backend::common::os::detail::DecodedDexInstructions;
 using ArtInstruction = art::Instruction;
 int checks = 0;
 int failures = 0;
@@ -44,8 +44,8 @@ std::vector<std::uint8_t> bytes(std::initializer_list<std::uint16_t> words) {
     return bytes(std::span(words.begin(), words.size()));
 }
 
-DecodedDexInstructions decode(std::initializer_list<std::uint16_t> words) {
-    auto result = DecodedDexInstructions::decode(bytes(words));
+backend::common::os::detail::DecodedDexInstructions decode(std::initializer_list<std::uint16_t> words) {
+    auto result = backend::common::os::detail::DecodedDexInstructions::decode(bytes(words));
     if (!result) {
         const auto message = result.error().message();
         std::fprintf(stderr, "decoder fixture failed: %.*s\n", static_cast<int>(message.size()), message.data());
@@ -55,15 +55,15 @@ DecodedDexInstructions decode(std::initializer_list<std::uint16_t> words) {
 }
 
 void test_noexcept_error_boundary() {
-    static_assert(noexcept(DecodedDexInstructions::decode(std::span<const std::uint8_t>{})));
-    static_assert(std::is_nothrow_copy_constructible_v<backend::android17::os::detail::DecodeError>);
-    static_assert(std::is_trivially_copyable_v<backend::android17::os::detail::DecodeError>);
-    const auto malformed = DecodedDexInstructions::decode(bytes({0x000e, 0x003e}));
-    check(!malformed && malformed.error().code == backend::android17::os::detail::DecodeErrorCode::invalid_opcode &&
+    static_assert(noexcept(backend::common::os::detail::DecodedDexInstructions::decode(std::span<const std::uint8_t>{})));
+    static_assert(std::is_nothrow_copy_constructible_v<backend::common::os::detail::DecodeError>);
+    static_assert(std::is_trivially_copyable_v<backend::common::os::detail::DecodeError>);
+    const auto malformed = backend::common::os::detail::DecodedDexInstructions::decode(bytes({0x000e, 0x003e}));
+    check(!malformed && malformed.error().code == backend::common::os::detail::DecodeErrorCode::invalid_opcode() &&
               malformed.error().dex_pc == 1,
           "typed instruction errors retain their exact code-unit position");
-    const auto incomplete = DecodedDexInstructions::decode({});
-    check(!incomplete && incomplete.error().code == backend::android17::os::detail::DecodeErrorCode::incomplete_code_units &&
+    const auto incomplete = backend::common::os::detail::DecodedDexInstructions::decode({});
+    check(!incomplete && incomplete.error().code == backend::common::os::detail::DecodeErrorCode::incomplete_code_units() &&
               !incomplete.error().dex_pc,
           "errors before a method can be scanned carry no invented code-unit position");
 }
@@ -115,7 +115,7 @@ void test_branches_and_invokes() {
     for (const auto& words : std::vector<std::vector<std::uint16_t>>{
              {0xff28}, {0x0029, 0xffff}, {0x002a, 0xffff, 0xffff},
              {0x1032, 0xffff}, {0x0038, 0xffff}}) {
-        const auto decoded = DecodedDexInstructions::decode(bytes(words));
+        const auto decoded = backend::common::os::detail::DecodedDexInstructions::decode(bytes(words));
         check(decoded && decoded->instruction_at(0)->GetTargetOffset() == -1,
               "ART returns a signed backward branch displacement for every supported branch format");
     }
@@ -131,7 +131,7 @@ void test_branches_and_invokes() {
     check(instruction->VRegA_3rc() == 255 && instruction->VRegB_3rc() == 0xabcd &&
           instruction->VRegC_3rc() == 0xff00,
           "ART exposes range-invoke count, reference, and first register independently");
-    const auto invalid = DecodedDexInstructions::decode(bytes({0x6071, 0, 0}));
+    const auto invalid = backend::common::os::detail::DecodedDexInstructions::decode(bytes({0x6071, 0, 0}));
     check(!invalid && invalid.error().message().find("argument count") != std::string::npos,
           "a short invoke count larger than the ART argument array is rejected before access");
 }
@@ -153,16 +153,16 @@ void test_bounded_formats() {
     };
     for (const auto& words : instructions) {
         const auto complete = bytes(words);
-        const auto decoded = DecodedDexInstructions::decode(complete);
+        const auto decoded = backend::common::os::detail::DecodedDexInstructions::decode(complete);
         check(decoded && decoded->boundaries().size() == 1 &&
               decoded->boundaries().front().byte_size == complete.size(),
               "complete fixed-width instruction has its exact bounded ART extent");
         for (std::size_t length = 0; length < complete.size(); ++length) {
-            const auto partial = DecodedDexInstructions::decode(std::span(complete).first(length));
+            const auto partial = backend::common::os::detail::DecodedDexInstructions::decode(std::span(complete).first(length));
             check(!partial, "every truncated prefix is rejected before typed operand access");
         }
     }
-    const auto invalid = DecodedDexInstructions::decode(bytes({0x003e}));
+    const auto invalid = backend::common::os::detail::DecodedDexInstructions::decode(bytes({0x003e}));
     check(!invalid && invalid.error().message().find("opcode") != std::string::npos,
           "ART's reserved-opcode verification flag rejects an invalid opcode");
 }
@@ -175,28 +175,28 @@ void test_payload_bounds_and_ownership() {
     };
     for (const auto& words : payloads) {
         const auto complete = bytes(words);
-        const auto decoded = DecodedDexInstructions::decode(complete);
+        const auto decoded = backend::common::os::detail::DecodedDexInstructions::decode(complete);
         check(decoded && decoded->boundaries().size() == 1 &&
               decoded->boundaries().front().is_payload &&
               decoded->boundaries().front().byte_size == complete.size() &&
               decoded->instruction_at(0) == nullptr,
               "bounded ART payload is recorded as data and cannot become an executable instruction");
         for (std::size_t length = 0; length < complete.size(); ++length) {
-            check(!DecodedDexInstructions::decode(std::span(complete).first(length)),
+            check(!backend::common::os::detail::DecodedDexInstructions::decode(std::span(complete).first(length)),
                   "truncated payload header and content fail without unbounded ART size access");
         }
     }
-    const auto huge = DecodedDexInstructions::decode(bytes({0x0300, 0xffff, 0xffff, 0xffff}));
+    const auto huge = backend::common::os::detail::DecodedDexInstructions::decode(bytes({0x0300, 0xffff, 0xffff, 0xffff}));
     check(!huge && huge.error().message().find("truncated array-data") != std::string::npos,
           "64-bit payload arithmetic rejects length multiplication overflow attempts");
-    const auto unknown = DecodedDexInstructions::decode(bytes({0x0400}));
+    const auto unknown = backend::common::os::detail::DecodedDexInstructions::decode(bytes({0x0400}));
     check(!unknown && unknown.error().message().find("signature") != std::string::npos,
           "unknown NOP-encoded payload signatures do not become silent no-ops");
-    const auto unaligned = DecodedDexInstructions::decode(bytes({0, 0x0200, 0}));
+    const auto unaligned = backend::common::os::detail::DecodedDexInstructions::decode(bytes({0, 0x0200, 0}));
     check(!unaligned && unaligned.error().message().find("unaligned") != std::string::npos,
           "payloads require their DEX four-byte alignment");
     auto source = bytes({0x0113, 0xffff, 0x000e});
-    auto decoded = DecodedDexInstructions::decode(source);
+    auto decoded = backend::common::os::detail::DecodedDexInstructions::decode(source);
     check(decoded && decoded->instruction_at(1) == nullptr && decoded->instruction_at(2) == nullptr &&
           decoded->instruction_at(source.size()) == nullptr,
           "unaligned, operand, and one-past-end offsets never expose ART instruction pointers");
@@ -205,8 +205,8 @@ void test_payload_bounds_and_ownership() {
     check(moved.instruction_at(0)->VRegB_21s() == -1 &&
           moved.instruction_at(4)->Opcode() == ArtInstruction::RETURN_VOID,
           "owned aligned instructions survive source mutation and moving the owner");
-    const std::vector<std::uint8_t> too_large(backend::android17::os::detail::kMaxDexInstructionBytes + 2);
-    check(!DecodedDexInstructions::decode(too_large),
+    const std::vector<std::uint8_t> too_large(backend::common::os::detail::kMaxDexInstructionBytes + 2);
+    check(!backend::common::os::detail::DecodedDexInstructions::decode(too_large),
           "method byte budget is enforced before allocating decoded instruction storage");
 }
 

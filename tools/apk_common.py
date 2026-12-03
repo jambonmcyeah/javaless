@@ -87,7 +87,9 @@ def verify_runtime_engine(path: Path, tools: dict, env: dict, *, runner=run) -> 
                            r"\b(?:wasm_runtime_|wasmtime_|wasmer_|m3_))|"
                            r"\bbackend::android17::os::detail::(?:DexCatalog::|parcel_program::RunProgram|CompileNativeParcel|"
                            r"(?:link|validate)_native_parcel_elf|embedded_binder_link_stub|"
-                           r"(?:[A-Za-z_][A-Za-z_0-9]*::)*CompileNativeParcel(?:Layouts)?)\b")
+                           r"(?:[A-Za-z_][A-Za-z_0-9]*::)*CompileNativeParcel(?:Layouts)?)\b|"
+                           r"\bbackend::common::os::detail::(?:DexCatalog::|DecodedDexInstructions::|DecodeError::|"
+                           r"bind_codec_record(?:_with_target)?|validate_codec_record_plan(?:_with_target)?)\b")
     matches = [line.strip() for line in symbols.splitlines() if forbidden.search(line)]
     if matches:
         raise ValueError("Post-exec runtime contains compiler/VM/interpreter symbols: " + "; ".join(matches[:8]))

@@ -1,4 +1,4 @@
-#include "backend/android17/os/bootstrap/dex/dex_catalog.hpp"
+#include "backend/common/os/bootstrap/dex/dex_catalog.hpp"
 #include "backend/android17/os/bootstrap/parcel/parcel_compiler.hpp"
 #include "backend/android17/os/bootstrap/parcel/parcel_native_compiler.hpp"
 
@@ -26,7 +26,7 @@ constexpr std::uintmax_t max_dex_bytes = 64U * 1024U * 1024U;
 constexpr std::size_t max_dex_images = 32;
 
 struct ReaderReport {
-    backend::android17::os::detail::SnapshotMethod root;
+    backend::common::os::detail::SnapshotMethod root;
     std::size_t instructions = 0;
     std::uint32_t registers = 0;
     std::size_t native_bytes = 0;
@@ -107,7 +107,7 @@ template<class Range>
     return result;
 }
 
-[[nodiscard]] std::expected<backend::android17::os::detail::DexImage, std::string>
+[[nodiscard]] std::expected<backend::common::os::detail::DexImage, std::string>
 read_dex(const std::filesystem::path& path) {
     std::error_code error;
     const auto size = std::filesystem::file_size(path, error);
@@ -115,7 +115,7 @@ read_dex(const std::filesystem::path& path) {
         return std::unexpected("cannot read bounded DEX input: " + path.string());
     }
     std::ifstream input(path, std::ios::binary);
-    backend::android17::os::detail::DexImage image{path.string(), path.filename().string(), {}};
+    backend::common::os::detail::DexImage image{path.string(), path.filename().string(), {}};
     image.bytes.resize(static_cast<std::size_t>(size));
     if (!input.read(reinterpret_cast<char*>(image.bytes.data()),
                     static_cast<std::streamsize>(image.bytes.size()))) {
@@ -127,7 +127,7 @@ read_dex(const std::filesystem::path& path) {
 // These are synthetic source-inspection assumptions, not device observations.
 // The actual Android bootstrap snapshots real fields and writer probes instead.
 struct SyntheticResolver {
-    backend::android17::os::detail::DexCatalog& catalog;
+    backend::common::os::detail::DexCatalog& catalog;
     SyntheticProfile profile;
     std::map<std::string, backend::android17::os::detail::SnapshotObjectId> object_ids;
     std::map<backend::android17::os::detail::SnapshotObjectId, std::string> descriptors{
@@ -139,7 +139,7 @@ struct SyntheticResolver {
     std::set<std::string> used_reference_types;
     std::set<std::string> used_class_loaders;
 
-    explicit SyntheticResolver(backend::android17::os::detail::DexCatalog& source, SyntheticProfile assumptions)
+    explicit SyntheticResolver(backend::common::os::detail::DexCatalog& source, SyntheticProfile assumptions)
         : catalog(source), profile(std::move(assumptions)) {}
 
     [[nodiscard]] backend::android17::os::detail::SnapshotValue object(std::string key, const std::string& type) {
@@ -164,7 +164,7 @@ struct SyntheticResolver {
 
     [[nodiscard]] backend::android17::os::detail::ParcelCompileResolver resolver() {
         backend::android17::os::detail::ParcelCompileResolver result;
-        result.read_field = [this](const backend::android17::os::detail::SnapshotField& field,
+        result.read_field = [this](const backend::common::os::detail::SnapshotField& field,
                                    backend::android17::os::detail::SnapshotObjectId receiver,
                                    backend::android17::os::detail::SnapshotValue* value, std::string* error) {
             *value = {};
@@ -196,14 +196,14 @@ struct SyntheticResolver {
             *value = object(std::to_string(receiver) + ":" + field_key, type);
             return true;
         };
-        result.read_static = [](const backend::android17::os::detail::SnapshotMethod& method,
+        result.read_static = [](const backend::common::os::detail::SnapshotMethod& method,
                                 backend::android17::os::detail::SnapshotValue*, std::string* error) {
             *error = "fixture cannot execute framework method " + method.owner + "->" + method.name;
             return false;
         };
         result.resolve_virtual = [this](backend::android17::os::detail::SnapshotObjectId receiver,
-                                        const backend::android17::os::detail::SnapshotMethod& method,
-                                        backend::android17::os::detail::SnapshotMethod* resolved, std::string* error) {
+                                        const backend::common::os::detail::SnapshotMethod& method,
+                                        backend::common::os::detail::SnapshotMethod* resolved, std::string* error) {
             const auto found = descriptors.find(receiver);
             if (found == descriptors.end()) {
                 *error = "fixture cannot prove concrete dispatch for " + method.owner + "->" + method.name;
@@ -220,14 +220,14 @@ struct SyntheticResolver {
             }
             return true;
         };
-        result.resolve_class = [this](const backend::android17::os::detail::SnapshotMethod&, const std::string& descriptor,
+        result.resolve_class = [this](const backend::common::os::detail::SnapshotMethod&, const std::string& descriptor,
                                       backend::android17::os::detail::SnapshotMetadata* metadata, std::string*) {
             metadata->value = class_object(descriptor);
             metadata->dependency = "synthetic class descriptor=" + descriptor;
             return true;
         };
         result.read_class_metadata = [this](backend::android17::os::detail::SnapshotObjectId receiver,
-                                            const backend::android17::os::detail::SnapshotMethod& method,
+                                            const backend::common::os::detail::SnapshotMethod& method,
                                             backend::android17::os::detail::SnapshotMetadata* metadata, std::string* error) {
             if (method.owner == "Ljava/lang/Object;" && method.name == "getClass" &&
                 method.descriptor == "()Ljava/lang/Class;") {
@@ -272,9 +272,9 @@ struct SyntheticResolver {
     }
 };
 
-[[nodiscard]] ReaderReport inspect_reader(backend::android17::os::detail::DexCatalog& catalog,
+[[nodiscard]] ReaderReport inspect_reader(backend::common::os::detail::DexCatalog& catalog,
                                           const backend::android17::os::detail::ParcelCompileResolver& resolver,
-                                          const backend::android17::os::detail::SnapshotMethod& root,
+                                          const backend::common::os::detail::SnapshotMethod& root,
                                           backend::android17::os::detail::SnapshotObjectId receiver) {
     ReaderReport report{};
     report.root = root;
@@ -378,7 +378,7 @@ int main(int argc, char** argv) {
         }
         profile = std::move(*parsed);
     }
-    backend::android17::os::detail::DexCatalog catalog;
+    backend::common::os::detail::DexCatalog catalog;
     SyntheticResolver assumptions(catalog, std::move(profile));
     for (const auto& path : images) {
         auto image = read_dex(path);
@@ -394,8 +394,8 @@ int main(int argc, char** argv) {
     }
     const auto resolver = assumptions.resolver();
     const std::array roots{
-        backend::android17::os::detail::SnapshotMethod{"Landroid/content/pm/ApplicationInfo;", "<init>", "(Landroid/os/Parcel;)V"},
-        backend::android17::os::detail::SnapshotMethod{"Landroid/content/res/Configuration;", "readFromParcel", "(Landroid/os/Parcel;)V"},
+        backend::common::os::detail::SnapshotMethod{"Landroid/content/pm/ApplicationInfo;", "<init>", "(Landroid/os/Parcel;)V"},
+        backend::common::os::detail::SnapshotMethod{"Landroid/content/res/Configuration;", "readFromParcel", "(Landroid/os/Parcel;)V"},
     };
     std::vector<ReaderReport> reports;
     bool passed = true;

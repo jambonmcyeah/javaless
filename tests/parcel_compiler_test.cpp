@@ -18,7 +18,7 @@ void Check(bool condition, const char* description) {
   ++checks;
   if (!condition) { ++failures; std::fprintf(stderr, "FAIL: %s\n", description); }
 }
-std::string Key(const SnapshotMethod& method) { return method.owner + method.name + method.descriptor; }
+std::string Key(const backend::common::os::detail::SnapshotMethod& method) { return method.owner + method.name + method.descriptor; }
 
 // These are tiny assembled instruction fixtures, not DEX files. The production
 // AOSP decoder validates their widths and operands; only indexed reference
@@ -52,12 +52,12 @@ struct Code {
 };
 
 struct Fixture {
-  std::map<std::string, ReaderMethod> methods;
-  std::map<uint32_t, SnapshotMethod> method_refs;
-  std::map<uint32_t, SnapshotField> field_refs;
+  std::map<std::string, backend::common::os::detail::ReaderMethod> methods;
+  std::map<uint32_t, backend::common::os::detail::SnapshotMethod> method_refs;
+  std::map<uint32_t, backend::common::os::detail::SnapshotField> field_refs;
   std::map<uint32_t, std::string> type_refs;
   ParcelCompileResolver resolver;
-  SnapshotMethod root{"Lfixture/Record;", "<init>", "(Landroid/os/Parcel;)V"};
+  backend::common::os::detail::SnapshotMethod root{"Lfixture/Record;", "<init>", "(Landroid/os/Parcel;)V"};
 
   Fixture() {
     method_refs[1] = {"Landroid/os/Parcel;", "readInt", "()I"};
@@ -68,9 +68,9 @@ struct Fixture {
     field_refs[2] = {root.owner, "addedName", "Ljava/lang/String;", false};
     field_refs[3] = {root.owner, "enabled", "Z", false};
   }
-  void add(const SnapshotMethod& key, uint32_t registers, uint32_t inputs, const Code& code,
+  void add(const backend::common::os::detail::SnapshotMethod& key, uint32_t registers, uint32_t inputs, const Code& code,
            bool is_static = false) {
-    ReaderMethod method;
+    backend::common::os::detail::ReaderMethod method;
     method.key = key; method.register_count = registers; method.input_words = inputs;
     method.is_static = is_static; method.bytecode = code.bytes;
     method.source = "synthetic-instructions";
@@ -78,17 +78,17 @@ struct Fixture {
   }
   ParcelBytecodeSource source() {
     ParcelBytecodeSource source;
-    source.find_method = [&](const SnapshotMethod& key, ReaderMethod* output, std::string* error) {
+    source.find_method = [&](const backend::common::os::detail::SnapshotMethod& key, backend::common::os::detail::ReaderMethod* output, std::string* error) {
       const auto found = methods.find(Key(key));
       if (found == methods.end()) { *error = "fixture method absent"; return false; }
       *output = found->second; return true;
     };
-    source.method_reference = [&](uint32_t, uint32_t index, SnapshotMethod* output, std::string* error) {
+    source.method_reference = [&](uint32_t, uint32_t index, backend::common::os::detail::SnapshotMethod* output, std::string* error) {
       const auto found = method_refs.find(index);
       if (found == method_refs.end()) { *error = "fixture method reference absent"; return false; }
       *output = found->second; return true;
     };
-    source.field_reference = [&](uint32_t, uint32_t index, SnapshotField* output, std::string* error) {
+    source.field_reference = [&](uint32_t, uint32_t index, backend::common::os::detail::SnapshotField* output, std::string* error) {
       const auto found = field_refs.find(index);
       if (found == field_refs.end()) { *error = "fixture field reference absent"; return false; }
       *output = found->second; return true;
@@ -160,7 +160,7 @@ void TestPrimitiveFields() {
 void TestShadowAndBranch() {
   Fixture fixture;
   int snapshots = 0;
-  fixture.resolver.read_field = [&](const SnapshotField&, SnapshotObjectId, SnapshotValue*, std::string*) {
+  fixture.resolver.read_field = [&](const backend::common::os::detail::SnapshotField&, SnapshotObjectId, SnapshotValue*, std::string*) {
     ++snapshots; return false;
   };
   Code code;
@@ -208,7 +208,7 @@ void TestReadLoop() {
 
 void TestInheritedBody() {
   Fixture fixture;
-  SnapshotMethod base{"Lfixture/Base;", "<init>", "(Landroid/os/Parcel;)V"};
+  backend::common::os::detail::SnapshotMethod base{"Lfixture/Base;", "<init>", "(Landroid/os/Parcel;)V"};
   fixture.method_refs[5] = base;
   fixture.field_refs[4] = {base.owner, "inherited", "I", false};
   Code parent;
@@ -228,7 +228,7 @@ void TestStaticGateAndUnreachableHandler() {
   Fixture fixture;
   fixture.field_refs[5] = {"Lfixture/Flags;", "extra", "Z", true};
   bool enabled = false;
-  fixture.resolver.read_field = [&](const SnapshotField&, SnapshotObjectId id, SnapshotValue* value, std::string*) {
+  fixture.resolver.read_field = [&](const backend::common::os::detail::SnapshotField&, SnapshotObjectId id, SnapshotValue* value, std::string*) {
     Check(id == 0, "static flag resolves without an instance handle");
     value->bits = enabled; return true;
   };
@@ -254,8 +254,8 @@ void TestStaticGateAndUnreachableHandler() {
 
 void TestConcreteDispatchAndIdentity() {
   Fixture fixture;
-  const SnapshotMethod declared{"Lfixture/Helper;", "read", "(Landroid/os/Parcel;)V"};
-  const SnapshotMethod actual{"Lfixture/Concrete;", "read", "(Landroid/os/Parcel;)V"};
+  const backend::common::os::detail::SnapshotMethod declared{"Lfixture/Helper;", "read", "(Landroid/os/Parcel;)V"};
+  const backend::common::os::detail::SnapshotMethod actual{"Lfixture/Concrete;", "read", "(Landroid/os/Parcel;)V"};
   fixture.method_refs[5] = declared;
   fixture.field_refs[5] = {fixture.root.owner, "helper", declared.owner, false};
   Code helper;
@@ -266,11 +266,11 @@ void TestConcreteDispatchAndIdentity() {
   fixture.add(fixture.root, 3, 2, root);
   SnapshotObjectId helper_id = 3001;
   bool resolve = true;
-  fixture.resolver.read_field = [&](const SnapshotField&, SnapshotObjectId, SnapshotValue* value, std::string*) {
+  fixture.resolver.read_field = [&](const backend::common::os::detail::SnapshotField&, SnapshotObjectId, SnapshotValue* value, std::string*) {
     value->kind = SnapshotValue::Kind::Object; value->object = helper_id;
     value->runtime_descriptor = actual.owner; return true;
   };
-  fixture.resolver.resolve_virtual = [&](SnapshotObjectId id, const SnapshotMethod&, SnapshotMethod* output, std::string*) {
+  fixture.resolver.resolve_virtual = [&](SnapshotObjectId id, const backend::common::os::detail::SnapshotMethod&, backend::common::os::detail::SnapshotMethod* output, std::string*) {
     Check(id == helper_id, "dispatch resolves using the concrete captured receiver");
     *output = actual; return resolve;
   };
@@ -317,9 +317,9 @@ void TestContainerShadow() {
 
 void TestStableFactoryCapture() {
   Fixture fixture;
-  const SnapshotMethod factory{"Lfixture/Factory;", "make", "(Lfixture/Token;)Ljava/lang/Object;"};
-  const SnapshotMethod declared{"Lfixture/Helper;", "read", "(Landroid/os/Parcel;)V"};
-  const SnapshotMethod actual{"Lfixture/Implementation;", "read", "(Landroid/os/Parcel;)V"};
+  const backend::common::os::detail::SnapshotMethod factory{"Lfixture/Factory;", "make", "(Lfixture/Token;)Ljava/lang/Object;"};
+  const backend::common::os::detail::SnapshotMethod declared{"Lfixture/Helper;", "read", "(Landroid/os/Parcel;)V"};
+  const backend::common::os::detail::SnapshotMethod actual{"Lfixture/Implementation;", "read", "(Landroid/os/Parcel;)V"};
   fixture.method_refs[5] = factory;
   fixture.method_refs[6] = declared;
   fixture.type_refs[1] = declared.owner;
@@ -334,7 +334,7 @@ void TestStableFactoryCapture() {
   root.invoke(0x72, 6, {0, 3}); root.emit({0x000e});
   fixture.add(fixture.root, 4, 2, root);
   int field_reads = 0;
-  fixture.resolver.read_field = [&](const SnapshotField& field, SnapshotObjectId receiver,
+  fixture.resolver.read_field = [&](const backend::common::os::detail::SnapshotField& field, SnapshotObjectId receiver,
                                      SnapshotValue* value, std::string*) {
     ++field_reads;
     Check(field.is_static ? receiver == 0 : receiver == 17,
@@ -345,8 +345,8 @@ void TestStableFactoryCapture() {
     return true;
   };
   bool missing = false;
-  fixture.resolver.resolve_virtual = [&](SnapshotObjectId receiver, const SnapshotMethod&,
-                                          SnapshotMethod* output, std::string*) {
+  fixture.resolver.resolve_virtual = [&](SnapshotObjectId receiver, const backend::common::os::detail::SnapshotMethod&,
+                                          backend::common::os::detail::SnapshotMethod* output, std::string*) {
     Check(receiver == 602, "factory-derived dispatch uses the captured concrete extension");
     *output = actual;
     if (missing) output->owner = "Lfixture/MissingImplementation;";
@@ -376,12 +376,12 @@ void TestTypedObjectsAndBounds() {
   code.emit({0x0062, 6}); code.invoke(0x6e, 6, {2, 0}); code.emit({0x000c});
   code.emit({0x105b, 7}); code.emit({0x000e});
   fixture.add(fixture.root, 3, 2, code);
-  fixture.resolver.read_field = [&](const SnapshotField&, SnapshotObjectId, SnapshotValue* value, std::string*) {
+  fixture.resolver.read_field = [&](const backend::common::os::detail::SnapshotField&, SnapshotObjectId, SnapshotValue* value, std::string*) {
     value->kind = SnapshotValue::Kind::Object; value->object = 51;
     value->runtime_descriptor = "Landroid/graphics/Rect;"; return true;
   };
-  fixture.resolver.resolve_virtual = [&](SnapshotObjectId, const SnapshotMethod& method,
-                                          SnapshotMethod* output, std::string*) {
+  fixture.resolver.resolve_virtual = [&](SnapshotObjectId, const backend::common::os::detail::SnapshotMethod& method,
+                                          backend::common::os::detail::SnapshotMethod* output, std::string*) {
     *output = method; return true;
   };
   const auto reader = Compile(fixture);
@@ -403,8 +403,8 @@ void TestTypedObjectsAndBounds() {
     captures += instruction.op == parcel_program::Op::ReadRect &&
                 (instruction.flags & parcel_program::kCaptureRect);
   Check(captures == 1, "optional app bounds do not duplicate the required bounds capture");
-  fixture.resolver.resolve_virtual = [&](SnapshotObjectId, const SnapshotMethod& method,
-                                          SnapshotMethod* output, std::string*) {
+  fixture.resolver.resolve_virtual = [&](SnapshotObjectId, const backend::common::os::detail::SnapshotMethod& method,
+                                          backend::common::os::detail::SnapshotMethod* output, std::string*) {
     *output = method; output->owner = "Lfixture/OverridingRect;"; return true;
   };
   CompiledParcelReader rejected;
@@ -431,14 +431,14 @@ void TestPublicClassMetadata() {
   fixture.add(fixture.root, 5, 2, code);
   unsigned private_reads = 0, dispatches = 0, queries = 0;
   SnapshotObjectId root_id = 17, class_id = 201, name_id = 202;
-  fixture.resolver.read_field = [&](const SnapshotField&, SnapshotObjectId, SnapshotValue*, std::string*) {
+  fixture.resolver.read_field = [&](const backend::common::os::detail::SnapshotField&, SnapshotObjectId, SnapshotValue*, std::string*) {
     ++private_reads; return false;
   };
-  fixture.resolver.resolve_virtual = [&](SnapshotObjectId, const SnapshotMethod&, SnapshotMethod*, std::string*) {
+  fixture.resolver.resolve_virtual = [&](SnapshotObjectId, const backend::common::os::detail::SnapshotMethod&, backend::common::os::detail::SnapshotMethod*, std::string*) {
     ++dispatches; return false;
   };
   bool bad_boolean = false;
-  fixture.resolver.read_class_metadata = [&](SnapshotObjectId receiver, const SnapshotMethod& method,
+  fixture.resolver.read_class_metadata = [&](SnapshotObjectId receiver, const backend::common::os::detail::SnapshotMethod& method,
                                               SnapshotMetadata* value, std::string*) {
     ++queries;
     *value = {};
@@ -496,7 +496,7 @@ void TestClassLiteralAndIncomingRejection() {
   const auto done = code.here(); code.emit({0x000e}); code.branch(skip, done);
   fixture.add(fixture.root, 3, 2, code);
   unsigned literals = 0, queries = 0;
-  fixture.resolver.resolve_class = [&](const SnapshotMethod& context, const std::string& descriptor,
+  fixture.resolver.resolve_class = [&](const backend::common::os::detail::SnapshotMethod& context, const std::string& descriptor,
                                        SnapshotMetadata* value, std::string*) {
     ++literals;
     Check(context.owner == fixture.root.owner && descriptor == "I",
@@ -508,7 +508,7 @@ void TestClassLiteralAndIncomingRejection() {
     value->dependency = "class=I";
     return true;
   };
-  fixture.resolver.read_class_metadata = [&](SnapshotObjectId receiver, const SnapshotMethod&,
+  fixture.resolver.read_class_metadata = [&](SnapshotObjectId receiver, const backend::common::os::detail::SnapshotMethod&,
                                               SnapshotMetadata* value, std::string*) {
     ++queries;
     Check(receiver == 30, "primitive Class query uses resolved literal handle");
@@ -546,8 +546,8 @@ void TestClassLiteralAndIncomingRejection() {
 
 void TestPrimitiveSnapshotGuardAndCallerChain() {
   Fixture fixture;
-  const SnapshotMethod first{fixture.root.owner, "levelOne", "(Landroid/os/Parcel;)V"};
-  const SnapshotMethod second{fixture.root.owner, "levelTwo", "(Landroid/os/Parcel;)V"};
+  const backend::common::os::detail::SnapshotMethod first{fixture.root.owner, "levelOne", "(Landroid/os/Parcel;)V"};
+  const backend::common::os::detail::SnapshotMethod second{fixture.root.owner, "levelTwo", "(Landroid/os/Parcel;)V"};
   fixture.method_refs[5] = first;
   fixture.method_refs[6] = second;
   Code root; root.invoke(0x70, 5, {1, 2}); root.emit({0x000e});
@@ -557,7 +557,7 @@ void TestPrimitiveSnapshotGuardAndCallerChain() {
   fixture.add(first, 3, 2, nested);
   fixture.add(second, 3, 2, leaf);
   unsigned snapshots = 0;
-  fixture.resolver.read_field = [&](const SnapshotField&, SnapshotObjectId, SnapshotValue*, std::string*) {
+  fixture.resolver.read_field = [&](const backend::common::os::detail::SnapshotField&, SnapshotObjectId, SnapshotValue*, std::string*) {
     ++snapshots; return true;
   };
   CompiledParcelReader rejected;

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "backend/common/os/bootstrap/dex/dex_types.hpp"
+
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -13,31 +15,11 @@ struct BootClasspath {
     std::string source;
 };
 
-struct DexImage {
-    std::string source_path;
-    std::string entry_name;
-    std::vector<uint8_t> bytes;
-};
-
 enum class DexVisitResult { Continue, Stop, Error };
-using DexVisitor = std::function<DexVisitResult(const DexImage&, std::string*)>;
+using DexVisitor = std::function<DexVisitResult(const backend::common::os::detail::DexImage&, std::string*)>;
 
 using SnapshotObjectId = uint32_t;
 inline constexpr SnapshotObjectId kNullSnapshotObject = 0;
-
-// Full DEX descriptors, including the owning class's L...; wrapper.
-struct SnapshotField {
-    std::string owner;
-    std::string name;
-    std::string descriptor;
-    bool is_static = false;
-};
-
-struct SnapshotMethod {
-    std::string owner;
-    std::string name;
-    std::string descriptor;
-};
 
 struct SnapshotValue {
     enum class Kind { Int32, Int64, Float32, Float64, Object };

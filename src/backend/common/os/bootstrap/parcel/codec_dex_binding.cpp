@@ -1,6 +1,6 @@
-#include "backend/android17/os/bootstrap/parcel/codec_dex_binding.hpp"
+#include "backend/common/os/bootstrap/parcel/codec_dex_binding.hpp"
 
-#include "backend/android17/os/bootstrap/dex/dex_instruction_decoder.hpp"
+#include "backend/common/os/bootstrap/dex/dex_instruction_decoder.hpp"
 
 #include <dex/dex_instruction-inl.h>
 
@@ -16,7 +16,7 @@
 #include <utility>
 #include <vector>
 
-namespace backend::android17::os::detail {
+namespace backend::common::os::detail {
 namespace {
 
 using Instruction = art::Instruction;
@@ -27,36 +27,6 @@ inline constexpr std::size_t max_codec_types = 8192;
 inline constexpr std::size_t max_codec_name_bytes = 1024;
 inline constexpr std::size_t max_codec_source_bytes = 8192;
 inline constexpr std::size_t dex_hash_characters = 40;
-inline constexpr std::string_view parcel_descriptor = "Landroid/os/Parcel;";
-inline constexpr std::string_view reader_descriptor = "(Landroid/os/Parcel;)V";
-inline constexpr std::string_view writer_descriptor = "(Landroid/os/Parcel;I)V";
-
-struct ParcelOperation {
-    std::string_view reader;
-    std::string_view writer;
-    std::string_view value_descriptor;
-    CodecWireEncoding encoding;
-};
-
-inline constexpr std::array parcel_operations{
-    ParcelOperation{"readInt", "writeInt", "I", CodecWireEncoding::int32},
-    ParcelOperation{"readLong", "writeLong", "J", CodecWireEncoding::int64},
-    ParcelOperation{"readFloat", "writeFloat", "F", CodecWireEncoding::float32},
-    ParcelOperation{"readDouble", "writeDouble", "D", CodecWireEncoding::float64},
-    ParcelOperation{"readBoolean", "writeBoolean", "Z", CodecWireEncoding::boolean},
-    ParcelOperation{"readByte", "writeByte", "B", CodecWireEncoding::byte},
-    ParcelOperation{"readString", "writeString", "Ljava/lang/String;", CodecWireEncoding::string16},
-    ParcelOperation{"readString16", "writeString16", "Ljava/lang/String;", CodecWireEncoding::string16},
-    ParcelOperation{"readString8", "writeString8", "Ljava/lang/String;", CodecWireEncoding::string8},
-    ParcelOperation{"createBooleanArray", "writeBooleanArray", "[Z", CodecWireEncoding::boolean_array},
-    ParcelOperation{"createByteArray", "writeByteArray", "[B", CodecWireEncoding::byte_array},
-    ParcelOperation{"createCharArray", "writeCharArray", "[C", CodecWireEncoding::char_array},
-    ParcelOperation{"createIntArray", "writeIntArray", "[I", CodecWireEncoding::int32_array},
-    ParcelOperation{"createLongArray", "writeLongArray", "[J", CodecWireEncoding::int64_array},
-    ParcelOperation{"createFloatArray", "writeFloatArray", "[F", CodecWireEncoding::float32_array},
-    ParcelOperation{"createDoubleArray", "writeDoubleArray", "[D", CodecWireEncoding::float64_array},
-};
-
 [[nodiscard]] bool same_method(const SnapshotMethod& left, const SnapshotMethod& right) noexcept {
     return left.owner == right.owner && left.name == right.name && left.descriptor == right.descriptor;
 }
@@ -201,10 +171,74 @@ struct Value {
     return !text.empty() && std::ranges::all_of(text, [](char c) noexcept { return c >= '0' && c <= '9'; });
 }
 
+[[nodiscard]] std::string_view wire_value_descriptor(CodecWireEncoding encoding) noexcept {
+    switch (encoding) {
+    case CodecWireEncoding::int32: return "I";
+    case CodecWireEncoding::int64: return "J";
+    case CodecWireEncoding::float32: return "F";
+    case CodecWireEncoding::float64: return "D";
+    case CodecWireEncoding::boolean: return "Z";
+    case CodecWireEncoding::byte: return "B";
+    case CodecWireEncoding::string16: case CodecWireEncoding::string8: return "Ljava/lang/String;";
+    case CodecWireEncoding::boolean_array: return "[Z";
+    case CodecWireEncoding::byte_array: return "[B";
+    case CodecWireEncoding::char_array: return "[C";
+    case CodecWireEncoding::int32_array: return "[I";
+    case CodecWireEncoding::int64_array: return "[J";
+    case CodecWireEncoding::float32_array: return "[F";
+    case CodecWireEncoding::float64_array: return "[D";
+    }
+    return {};
+}
+
 [[nodiscard]] bool wire_field_descriptor(CodecWireEncoding encoding, std::string_view descriptor) noexcept {
-    const auto operation = std::ranges::find(parcel_operations, encoding, &ParcelOperation::encoding);
-    return operation != parcel_operations.end() && (operation->value_descriptor == descriptor ||
+    const auto value = wire_value_descriptor(encoding);
+    return !value.empty() && (value == descriptor ||
         (encoding == CodecWireEncoding::int32 && (descriptor == "B" || descriptor == "C")));
+}
+
+[[nodiscard]] bool valid_entry_binding(const CodecDexEntryBinding& entry, std::string_view parcel) noexcept {
+    const auto inputs = entry.flags_input_word ? 3u : 2u;
+    if (!bounded_name(entry.name) || entry.name == "<clinit>" || !bounded_name(entry.descriptor) ||
+        entry.input_words != inputs || entry.parcel_input_word == 0 || entry.parcel_input_word >= inputs ||
+        (entry.flags_input_word && (*entry.flags_input_word == 0 || *entry.flags_input_word >= inputs ||
+                                   *entry.flags_input_word == entry.parcel_input_word))) return false;
+    std::string descriptor = "(";
+    for (std::uint32_t slot = 1; slot < inputs; ++slot)
+        descriptor += slot == entry.parcel_input_word ? parcel : "I";
+    descriptor += ")V";
+    return entry.descriptor == descriptor;
+}
+
+[[nodiscard]] bool valid_target_binding(const CodecDexTargetBinding& target) noexcept {
+    if (!bounded_name(target.identity) || !bounded_name(target.platform) ||
+        !bounded_name(target.parcel_descriptor) || !target.parcel_descriptor.starts_with('L') ||
+        !target.parcel_descriptor.ends_with(';') || (!target.reader && !target.writer) ||
+        (target.reader && !valid_entry_binding(*target.reader, target.parcel_descriptor)) ||
+        (target.writer && !valid_entry_binding(*target.writer, target.parcel_descriptor)) ||
+        target.operations.empty() || target.operations.size() > 128) return false;
+    for (std::size_t index = 0; index < target.operations.size(); ++index) {
+        const auto& operation = target.operations[index];
+        const bool read = operation.role == CodecOperationRole::read_value;
+        if ((!read && operation.role != CodecOperationRole::write_value) ||
+            !bounded_name(operation.name) || !bounded_name(operation.descriptor) ||
+            wire_value_descriptor(operation.encoding).empty() ||
+            operation.value_descriptor != wire_value_descriptor(operation.encoding)) return false;
+        const auto descriptor = read ? "()" + std::string(operation.value_descriptor)
+                                     : "(" + std::string(operation.value_descriptor) + ")V";
+        if (operation.descriptor != descriptor) return false;
+        for (std::size_t previous = 0; previous < index; ++previous) {
+            const auto& other = target.operations[previous];
+            if (operation.role == other.role && operation.name == other.name &&
+                operation.descriptor == other.descriptor) return false;
+        }
+    }
+    return true;
+}
+
+[[nodiscard]] const std::optional<CodecDexEntryBinding>& target_entry(
+    const CodecDexTargetBinding& target, CodecOperationRole role) noexcept {
+    return role == CodecOperationRole::read_value ? target.reader : target.writer;
 }
 
 [[nodiscard]] bool safe_literal(CodecWireEncoding encoding, std::uint64_t bits) noexcept {
@@ -232,9 +266,10 @@ class RecordBinder final {
 public:
     RecordBinder(const CodecSchemaBinding& schema, std::uint32_t type,
                  CodecOperationRole role, const SnapshotMethod& method,
-                 const CodecDexSource& source) noexcept
-        : schema_(schema), source_(source) {
+                 const CodecDexSource& source, const CodecDexTargetBinding& target) noexcept
+        : schema_(schema), source_(source), target_(target) {
         plan_.schema_id = schema.schema_id;
+        plan_.target_id = target.identity;
         plan_.type = type;
         plan_.role = role;
         plan_.method = method;
@@ -252,7 +287,7 @@ public:
                             "Semantic field has no supported Parcel dataflow in the selected DEX method");
             }
         }
-        valid = validate_codec_record_plan(schema_, plan_);
+        valid = validate_codec_record_plan_with_target(schema_, plan_, target_);
         if (!valid) return std::unexpected(std::move(valid.error()));
         return std::move(plan_);
     }
@@ -260,6 +295,7 @@ public:
 private:
     [[nodiscard]] const CodecTypeBinding& record() const noexcept { return schema_.types[plan_.type]; }
     [[nodiscard]] bool reading() const noexcept { return plan_.role == CodecOperationRole::read_value; }
+    [[nodiscard]] const CodecDexEntryBinding& entry() const noexcept { return *target_entry(target_, plan_.role); }
 
     [[nodiscard]] std::unexpected<CodecBindError> fail(
         CodecBindErrorCode code, const SnapshotMethod& method,
@@ -268,24 +304,28 @@ private:
     }
 
     [[nodiscard]] std::expected<void, CodecBindError> validate_schema() noexcept {
-        if (schema_.abi_version != codec_abi_version || !bounded_name(schema_.schema_id) ||
+        if (!valid_target_binding(target_) || schema_.platform != target_.platform ||
+            !target_entry(target_, plan_.role) || schema_.abi_version != codec_abi_version || !bounded_name(schema_.schema_id) ||
             schema_.types.size() > max_codec_types || plan_.type >= schema_.types.size() ||
             (plan_.role != CodecOperationRole::read_value && plan_.role != CodecOperationRole::write_value) ||
             !source_.find_method || !source_.method_reference || !source_.field_reference) {
             return fail(CodecBindErrorCode::invalid_schema(), plan_.method, {}, {},
                         "Record binding requires a valid schema, value operation and complete DEX source");
         }
-        if (record().kind != CodecTypeKind::record || record().fields.size() > max_codec_steps ||
+        const auto& declared_entry = reading() ? record().reader : record().writer;
+        if (record().kind != CodecTypeKind::record || record().framing != CodecRecordFraming::none ||
+            record().fields.size() > max_codec_steps ||
             !bounded_name(record().java_descriptor) ||
             record().java_descriptor != plan_.method.owner ||
-            plan_.method.descriptor != (reading() ? reader_descriptor : writer_descriptor)) {
+            declared_entry.name != entry().name || declared_entry.descriptor != entry().descriptor ||
+            plan_.method.name != declared_entry.name || plan_.method.descriptor != declared_entry.descriptor) {
             return fail(CodecBindErrorCode::invalid_schema(), plan_.method, {}, {},
                         "Selected method must be an exact instance Parcel reader/writer of the semantic record");
         }
         fields_seen_.resize(record().fields.size());
         for (std::size_t index = 0; index < record().fields.size(); ++index) {
             const auto& field = record().fields[index];
-            if (field.name.empty() || field.java_descriptor.empty() || field.type >= schema_.types.size() ||
+            if (!bounded_name(field.name) || !bounded_name(field.java_descriptor) || field.type >= schema_.types.size() ||
                 field.member_index == no_codec_member) {
                 return fail(CodecBindErrorCode::invalid_schema(), plan_.method, {}, std::string(field.name),
                             "Semantic field has an invalid name, descriptor, type or member identity");
@@ -360,9 +400,10 @@ private:
         auto loaded = source_.find_method(source_.context, key);
         if (!loaded) return fail(CodecBindErrorCode::unavailable_method(), key, {}, {}, std::move(loaded.error()));
         auto& method = *loaded;
-        const auto inputs = reading() ? 2u : 3u;
+        const auto inputs = entry().input_words;
         if (!same_method(method.key, key) || method.is_static || method.input_words != inputs ||
-            method.register_count < method.input_words || method.register_count > max_codec_registers) {
+            method.register_count < method.input_words || method.register_count > max_codec_registers ||
+            !source_identity(method.source)) {
             return fail(CodecBindErrorCode::invalid_bytecode(), key, {}, {},
                         "Method identity or instance register metadata is incompatible with the selected operation");
         }
@@ -386,11 +427,11 @@ private:
         const auto receiver_register = method.register_count - method.input_words;
         registers[receiver_register].kind = ValueKind::receiver;
         registers[receiver_register].descriptor = key.owner;
-        registers[receiver_register + 1].kind = ValueKind::parcel;
-        registers[receiver_register + 1].descriptor = parcel_descriptor;
-        if (!reading()) {
-            registers[receiver_register + 2].kind = ValueKind::flags;
-            registers[receiver_register + 2].descriptor = "I";
+        registers[receiver_register + entry().parcel_input_word].kind = ValueKind::parcel;
+        registers[receiver_register + entry().parcel_input_word].descriptor = target_.parcel_descriptor;
+        if (entry().flags_input_word) {
+            registers[receiver_register + *entry().flags_input_word].kind = ValueKind::flags;
+            registers[receiver_register + *entry().flags_input_word].descriptor = "I";
         }
         std::optional<Value> pending;
         bool returned = false;
@@ -555,17 +596,17 @@ private:
                     key.name == "<init>" && receiver->kind == ValueKind::receiver && arguments.size() == 1 &&
                     (opcode == Instruction::INVOKE_DIRECT || opcode == Instruction::INVOKE_DIRECT_RANGE)) continue;
                 if (target->owner == key.owner && target->descriptor == key.descriptor && receiver->kind == ValueKind::receiver &&
-                    arguments.size() == inputs && registers[arguments[1]].kind == ValueKind::parcel &&
-                    (reading() || registers[arguments[2]].kind == ValueKind::flags) &&
+                    arguments.size() == inputs && registers[arguments[entry().parcel_input_word]].kind == ValueKind::parcel &&
+                    (!entry().flags_input_word || registers[arguments[*entry().flags_input_word]].kind == ValueKind::flags) &&
                     opcode != Instruction::INVOKE_STATIC && opcode != Instruction::INVOKE_STATIC_RANGE) {
                     auto nested = bind_method(*target);
                     if (!nested) return nested;
                     continue;
                 }
-                const ParcelOperation* operation = nullptr;
-                for (const auto& candidate : parcel_operations) {
-                    const auto descriptor = reading() ? "()" + std::string(candidate.value_descriptor) : "(" + std::string(candidate.value_descriptor) + ")V";
-                    if (target->owner == parcel_descriptor && target->name == (reading() ? candidate.reader : candidate.writer) && target->descriptor == descriptor) {
+                const CodecDexOperationBinding* operation = nullptr;
+                for (const auto& candidate : target_.operations) {
+                    if (candidate.role == plan_.role && target->owner == target_.parcel_descriptor &&
+                        target->name == candidate.name && target->descriptor == candidate.descriptor) {
                         operation = &candidate;
                         break;
                     }
@@ -626,6 +667,7 @@ private:
 
     const CodecSchemaBinding& schema_;
     const CodecDexSource& source_;
+    const CodecDexTargetBinding& target_;
     CodecRecordPlan plan_;
     std::vector<bool> fields_seen_;
     std::vector<SnapshotMethod> active_methods_;
@@ -633,8 +675,9 @@ private:
 
 } // namespace
 
-std::expected<void, CodecBindError> validate_codec_record_plan(
-    const CodecSchemaBinding& schema, const CodecRecordPlan& plan) noexcept {
+std::expected<void, CodecBindError> validate_codec_record_plan_with_target(
+    const CodecSchemaBinding& schema, const CodecRecordPlan& plan,
+    const CodecDexTargetBinding& target) noexcept {
     const auto fail = [&](CodecBindErrorCode code, std::string message,
                           const CodecWireStep* step = nullptr) noexcept -> std::expected<void, CodecBindError> {
         const auto& method = step && step->source_method < plan.source_methods.size()
@@ -643,19 +686,23 @@ std::expected<void, CodecBindError> validate_codec_record_plan(
             step ? std::optional{step->dex_pc} : std::nullopt,
             step ? step->field.name : std::string{}, std::move(message)});
     };
-    if (schema.abi_version != codec_abi_version || !bounded_name(schema.schema_id) ||
+    if (!valid_target_binding(target) || schema.platform != target.platform || plan.target_id != target.identity ||
+        !target_entry(target, plan.role) || schema.abi_version != codec_abi_version || !bounded_name(schema.schema_id) ||
         schema.types.size() > max_codec_types || plan.schema_id != schema.schema_id ||
         plan.type >= schema.types.size() ||
         (plan.role != CodecOperationRole::read_value && plan.role != CodecOperationRole::write_value))
         return fail(CodecBindErrorCode::invalid_schema(), "Plan has an invalid schema identity, record type or value capability");
     const bool read = plan.role == CodecOperationRole::read_value;
     const auto& record = schema.types[plan.type];
-    const auto descriptor = read ? reader_descriptor : writer_descriptor;
+    const auto& entry = *target_entry(target, plan.role);
+    const auto& declared_entry = read ? record.reader : record.writer;
+    const auto descriptor = entry.descriptor;
     if (record.kind != CodecTypeKind::record || record.framing != CodecRecordFraming::none ||
         plan.framing != record.framing || record.fields.size() > max_codec_steps ||
         !bounded_name(record.java_descriptor) || !record.java_descriptor.starts_with('L') ||
         !record.java_descriptor.ends_with(';') || plan.method.owner != record.java_descriptor ||
-        !bounded_name(plan.method.name) || plan.method.name == "<clinit>" || plan.method.descriptor != descriptor)
+        declared_entry.name != entry.name || declared_entry.descriptor != descriptor ||
+        plan.method.name != declared_entry.name || plan.method.descriptor != declared_entry.descriptor)
         return fail(CodecBindErrorCode::invalid_schema(), "Plan requires one exact unframed instance reader/writer of the semantic Java record");
     if (plan.steps.size() > max_codec_steps || plan.source_methods.empty() ||
         plan.source_methods.size() > max_codec_methods || plan.source_methods.size() != plan.source_identities.size() ||
@@ -686,8 +733,10 @@ std::expected<void, CodecBindError> validate_codec_record_plan(
     std::vector<bool> covered(record.fields.size());
     std::vector<std::optional<std::uint32_t>> previous_pc(plan.source_methods.size());
     for (const auto& step : plan.steps) {
-        const auto operation = std::ranges::find(parcel_operations, step.encoding, &ParcelOperation::encoding);
-        if (operation == parcel_operations.end() || step.source_method >= plan.source_methods.size() ||
+        const auto operation = std::ranges::find_if(target.operations, [&](const auto& candidate) noexcept {
+            return candidate.role == plan.role && candidate.encoding == step.encoding;
+        });
+        if (operation == target.operations.end() || step.source_method >= plan.source_methods.size() ||
             step.dex_pc >= kMaxDexInstructionBytes / sizeof(std::uint16_t))
             return fail(CodecBindErrorCode::invalid_bytecode(), "Wire step has an unsupported encoding or invalid source instruction", &step);
         auto& previous = previous_pc[step.source_method];
@@ -728,23 +777,24 @@ std::expected<void, CodecBindError> validate_codec_record_plan(
     return {};
 }
 
-std::expected<CodecRecordPlan, CodecBindError> bind_codec_record(
+std::expected<CodecRecordPlan, CodecBindError> bind_codec_record_with_target(
     const CodecSchemaBinding& schema, std::uint32_t type,
     CodecOperationRole role, const SnapshotMethod& method,
-    const CodecDexSource& source) noexcept {
-    return RecordBinder{schema, type, role, method, source}.run();
+    const CodecDexSource& source, const CodecDexTargetBinding& target) noexcept {
+    return RecordBinder{schema, type, role, method, source, target}.run();
 }
 
-std::expected<CodecRecordPlan, CodecBindError> bind_codec_record(
+std::expected<CodecRecordPlan, CodecBindError> bind_codec_record_with_target(
     const CodecSchemaBinding& schema, std::uint32_t type,
-    CodecOperationRole role, const SnapshotMethod& method, DexCatalog& catalog) noexcept {
+    CodecOperationRole role, const SnapshotMethod& method, DexCatalog& catalog,
+    const CodecDexTargetBinding& target) noexcept {
     const CodecDexSource source{
         &catalog,
         [](void* context, const SnapshotMethod& key) noexcept { return static_cast<DexCatalog*>(context)->find_method(key); },
         [](void* context, std::uint32_t unit, std::uint32_t index) noexcept { return static_cast<DexCatalog*>(context)->method_reference(unit, index); },
         [](void* context, std::uint32_t unit, std::uint32_t index) noexcept { return static_cast<DexCatalog*>(context)->field_reference(unit, index); },
     };
-    return bind_codec_record(schema, type, role, method, source);
+    return bind_codec_record_with_target(schema, type, role, method, source, target);
 }
 
-} // namespace backend::android17::os::detail
+} // namespace backend::common::os::detail

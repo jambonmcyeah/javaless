@@ -79,7 +79,15 @@ class BuildIntegrationTests(unittest.TestCase):
         for name in ("libLLVM.so", "liblldELF.so", "liblldCommon.so", "libdexfile.so", "libart.so", "libwasm3.so"):
             with self.subTest(library=name), self.assertRaisesRegex(ValueError, "compiler/VM libraries"):
                 audit(dynamic + " (NEEDED) Shared library: [" + name + "]\n")
-        for symbol in ("llvm::IRBuilderBase::clear()", "art::DexFile::Open()", "art::Instruction::DumpString()", "backend::android17::os::detail::DexCatalog::find_method()",
+        for symbol in ("llvm::IRBuilderBase::clear()", "art::DexFile::Open()", "art::Instruction::DumpString()",
+                       "backend::android17::os::detail::DexCatalog::find_method()",
+                       "backend::common::os::detail::DexCatalog::find_method()",
+                       "backend::common::os::detail::DecodedDexInstructions::decode()",
+                       "backend::common::os::detail::DecodeError::message()",
+                       "backend::common::os::detail::bind_codec_record_with_target()",
+                       "backend::common::os::detail::bind_codec_record<Target>()",
+                       "backend::common::os::detail::validate_codec_record_plan_with_target()",
+                       "backend::common::os::detail::validate_codec_record_plan<Target>()",
                        "lld::lldMain()", "lld::elf::link()", "backend::android17::os::detail::link_native_parcel_elf()",
                        "backend::android17::os::detail::validate_native_parcel_elf()", "backend::android17::os::detail::embedded_binder_link_stub()",
                        "LLVMInitializeAArch64Target", "backend::android17::os::detail::CompileNativeParcelLayouts()",

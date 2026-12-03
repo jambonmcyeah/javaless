@@ -1,6 +1,6 @@
 #pragma once
 
-#include "backend/android17/os/bootstrap/framework/framework_snapshot_types.hpp"
+#include "backend/common/os/bootstrap/dex/dex_types.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -12,7 +12,7 @@
 #include <string_view>
 #include <vector>
 
-namespace backend::android17::os::detail {
+namespace backend::common::os::detail {
 
 struct ReaderExceptionHandler {
     // DEX program counters count 16-bit code units, not bytes.
@@ -92,4 +92,4 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace backend::android17::os::detail
+}  // namespace backend::common::os::detail

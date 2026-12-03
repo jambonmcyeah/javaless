@@ -439,8 +439,8 @@ bool FrameworkSnapshot::CreateCopyObject(SnapshotObjectId source, SnapshotObject
 }
 
 bool FrameworkSnapshot::ResolveVirtualMethod(SnapshotObjectId receiver,
-                                             const SnapshotMethod& declared,
-                                             SnapshotMethod* resolved, std::string* error) {
+                                             const backend::common::os::detail::SnapshotMethod& declared,
+                                             backend::common::os::detail::SnapshotMethod* resolved, std::string* error) {
     if (!env_ || !resolved || !Lookup(receiver)) return Fail(error, "invalid virtual method receiver");
     std::string owner;
     std::vector<std::string> parameters;
@@ -493,7 +493,7 @@ bool FrameworkSnapshot::ResolveVirtualMethod(SnapshotObjectId receiver,
     if (!Require(env_, declaring_class, "reading actual method declaring class", error)) return false;
     auto return_class = static_cast<jclass>(env_->CallObjectMethod(reflected, get_return));
     if (!Require(env_, return_class, "reading actual method return type", error)) return false;
-    SnapshotMethod actual;
+    backend::common::os::detail::SnapshotMethod actual;
     actual.name = declared.name;
     if (!ClassDescriptor(env_, declaring_class, &actual.owner, error) ||
         !ClassDescriptor(env_, return_class, &return_type, error)) return false;
@@ -504,7 +504,7 @@ bool FrameworkSnapshot::ResolveVirtualMethod(SnapshotObjectId receiver,
     return true;
 }
 
-bool FrameworkSnapshot::ReadField(const SnapshotField& field, SnapshotObjectId receiver,
+bool FrameworkSnapshot::ReadField(const backend::common::os::detail::SnapshotField& field, SnapshotObjectId receiver,
                                   SnapshotValue* result, std::string* error) {
     DiscoveryStage field_stage(observer_, "read_field", " member=" + DiscoveryField(field.owner + "." + field.name));
     if (!env_ || !result) return Fail(error, "invalid field snapshot output");
@@ -555,7 +555,7 @@ bool FrameworkSnapshot::ReadField(const SnapshotField& field, SnapshotObjectId r
     return true;
 }
 
-bool FrameworkSnapshot::ResolveClassLiteral(const SnapshotMethod& context,
+bool FrameworkSnapshot::ResolveClassLiteral(const backend::common::os::detail::SnapshotMethod& context,
                                              const std::string& descriptor,
                                              SnapshotMetadata* result, std::string* error) {
     DiscoveryStage stage(observer_, "class_literal",
@@ -589,7 +589,7 @@ bool FrameworkSnapshot::ResolveClassLiteral(const SnapshotMethod& context,
 }
 
 bool FrameworkSnapshot::ReadClassMetadata(SnapshotObjectId receiver,
-                                          const SnapshotMethod& method,
+                                          const backend::common::os::detail::SnapshotMethod& method,
                                           SnapshotMetadata* result, std::string* error) {
     const std::string member = method.owner + "->" + method.name + method.descriptor;
     DiscoveryStage stage(observer_, "class_metadata", " member=" + DiscoveryField(member));
@@ -656,7 +656,7 @@ bool FrameworkSnapshot::ReadClassMetadata(SnapshotObjectId receiver,
     return true;
 }
 
-bool FrameworkSnapshot::ReadStaticPrimitive(const SnapshotMethod& method, SnapshotValue* result,
+bool FrameworkSnapshot::ReadStaticPrimitive(const backend::common::os::detail::SnapshotMethod& method, SnapshotValue* result,
                                             std::string* error) {
     DiscoveryStage flag_stage(observer_, "read_static_flag", " member=" + DiscoveryField(method.owner + "." + method.name));
     if (!env_ || !result) return Fail(error, "invalid static flag output");
@@ -839,7 +839,7 @@ bool FrameworkSnapshot::VisitDexEntries(const std::string& archive_path, const D
         ScopedClose close_stream(env_, stream, stream_close);
         jbyteArray chunk = env_->NewByteArray(kReadChunkBytes);
         if (!Require(env_, chunk, "allocating DEX read buffer", error)) return false;
-        DexImage image{archive_path, selected_entry.name, {}};
+        backend::common::os::detail::DexImage image{archive_path, selected_entry.name, {}};
         if (selected_entry.size > 0) image.bytes.reserve(static_cast<std::size_t>(selected_entry.size));
         unsigned empty_reads = 0;
         for (;;) {

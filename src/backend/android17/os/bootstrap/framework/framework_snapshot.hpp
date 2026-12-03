@@ -31,25 +31,25 @@ public:
 
     // Access only exact references requested by the parsed reader program.
     // No field enumeration, hidden-API exemptions, or runtime patching occurs.
-    bool ReadField(const SnapshotField& field, SnapshotObjectId receiver,
+    bool ReadField(const backend::common::os::detail::SnapshotField& field, SnapshotObjectId receiver,
                    SnapshotValue* result, std::string* error);
     // The compiler must approve this as a relevant branch flag. Only no-arg
     // static methods with primitive return values are accepted by this API.
-    bool ReadStaticPrimitive(const SnapshotMethod& method, SnapshotValue* result,
+    bool ReadStaticPrimitive(const backend::common::os::detail::SnapshotMethod& method, SnapshotValue* result,
                              std::string* error);
     // Class.getMethod resolves one exact public method, including an inherited
     // interface default. The returned owner and return type describe the
     // actual reflected method; no Java call to that method is performed.
-    bool ResolveVirtualMethod(SnapshotObjectId receiver, const SnapshotMethod& declared,
-                              SnapshotMethod* resolved, std::string* error);
+    bool ResolveVirtualMethod(SnapshotObjectId receiver, const backend::common::os::detail::SnapshotMethod& declared,
+                              backend::common::os::detail::SnapshotMethod* resolved, std::string* error);
     // Resolve a const-class through the defining method's class loader without
     // initializing the referenced class. No private ART layout is inspected.
-    bool ResolveClassLiteral(const SnapshotMethod& context, const std::string& descriptor,
+    bool ResolveClassLiteral(const backend::common::os::detail::SnapshotMethod& context, const std::string& descriptor,
                              SnapshotMetadata* result, std::string* error);
     // Only Object.getClass and the explicit no-argument Class metadata methods
     // documented by the implementation are accepted. Arbitrary Java methods
     // and values derived from an incoming Parcel are not evaluated here.
-    bool ReadClassMetadata(SnapshotObjectId receiver, const SnapshotMethod& method,
+    bool ReadClassMetadata(SnapshotObjectId receiver, const backend::common::os::detail::SnapshotMethod& method,
                            SnapshotMetadata* result, std::string* error);
     bool ObjectDescriptor(SnapshotObjectId object, std::string* result,
                           std::string* error);

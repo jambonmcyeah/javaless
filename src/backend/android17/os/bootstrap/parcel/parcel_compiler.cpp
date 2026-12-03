@@ -1,5 +1,5 @@
 #include "backend/android17/os/bootstrap/parcel/parcel_compiler.hpp"
-#include "backend/android17/os/bootstrap/dex/dex_instruction_decoder.hpp"
+#include "backend/common/os/bootstrap/dex/dex_instruction_decoder.hpp"
 
 #include <dex/dex_instruction-inl.h>
 
@@ -34,10 +34,10 @@ constexpr size_t kMaxStateFacts = 256 * 1024;
 constexpr size_t kMaxAnalysisSteps = 65536;
 constexpr const char* kParcel = "Landroid/os/Parcel;";
 
-std::string MethodName(const SnapshotMethod& method) {
+std::string MethodName(const backend::common::os::detail::SnapshotMethod& method) {
   return method.owner + "->" + method.name + method.descriptor;
 }
-std::string FieldName(const SnapshotField& field) {
+std::string FieldName(const backend::common::os::detail::SnapshotField& field) {
   std::string owner = field.owner;
   if (!owner.empty() && owner.back() == ';') owner.pop_back();
   const size_t slash = owner.rfind('/');
@@ -45,7 +45,7 @@ std::string FieldName(const SnapshotField& field) {
   else if (!owner.empty() && owner.front() == 'L') owner.erase(0, 1);
   return owner + "." + field.name;
 }
-std::string FieldKey(const SnapshotField& field) {
+std::string FieldKey(const backend::common::os::detail::SnapshotField& field) {
   return field.owner + "->" + field.name + ":" + field.descriptor;
 }
 bool ObjectType(const std::string& type) {
@@ -162,8 +162,8 @@ struct Node {
   uint32_t object_identity = 0;
 };
 struct Frame {
-  ReaderMethod method;
-  DecodedDexInstructions decoded;
+  backend::common::os::detail::ReaderMethod method;
+  backend::common::os::detail::DecodedDexInstructions decoded;
   Signature signature;
   Frame* parent = nullptr;
   Node* caller = nullptr;
@@ -179,7 +179,7 @@ class Compiler {
   Compiler(const ParcelBytecodeSource& source, const ParcelCompileResolver& resolver)
       : source_(source), resolver_(resolver) {}
 
-  CompiledParcelReader Compile(const SnapshotMethod& method, SnapshotObjectId receiver) {
+  CompiledParcelReader Compile(const backend::common::os::detail::SnapshotMethod& method, SnapshotObjectId receiver) {
     if (!source_.find_method || !source_.method_reference || !source_.field_reference ||
         !source_.type_reference)
       throw std::runtime_error("missing DEX bytecode-source callback");
@@ -296,7 +296,7 @@ class Compiler {
       throw std::runtime_error("extracted reader register limit exceeded");
     const uint32_t result = registers_; registers_ += count; return result;
   }
-  Frame* NewFrame(const SnapshotMethod& key, Frame* parent, Node* caller) {
+  Frame* NewFrame(const backend::common::os::detail::SnapshotMethod& key, Frame* parent, Node* caller) {
     if (frames_.size() >= kMaxMethods || (parent && parent->depth + 1 >= kMaxDepth))
       throw std::runtime_error("reader helper depth/count limit exceeded");
     for (Frame* ancestor = parent; ancestor; ancestor = ancestor->parent)
@@ -308,7 +308,7 @@ class Compiler {
       throw std::runtime_error("unsupported reader helper " + MethodName(key) + ": " + error);
     frame->signature = ParseSignature(frame->method.key.descriptor);
     const auto& method = frame->method;
-    if (method.bytecode.empty() || method.bytecode.size() > kMaxDexInstructionBytes ||
+    if (method.bytecode.empty() || method.bytecode.size() > backend::common::os::detail::kMaxDexInstructionBytes ||
         (method.bytecode.size() & 1) || method.register_count == 0 ||
         method.input_words > method.register_count ||
         method.input_words != frame->signature.words + (method.is_static ? 0 : 1))
@@ -316,7 +316,7 @@ class Compiler {
     if (method.bytecode.size() > kMaxTotalMethodBytes - method_bytes_)
       throw std::runtime_error("reader helper bytecode budget exceeded");
     method_bytes_ += method.bytecode.size();
-    auto decoded = DecodedDexInstructions::decode(method.bytecode);
+    auto decoded = backend::common::os::detail::DecodedDexInstructions::decode(method.bytecode);
     if (!decoded) {
       const auto& failure = decoded.error();
       const std::string location = failure.dex_pc ? "DEX pc " + std::to_string(*failure.dex_pc) + ": " : "";
@@ -331,7 +331,7 @@ class Compiler {
     }
     const auto boundary_at = [&](size_t byte_offset) {
       return std::ranges::binary_search(frame->decoded.boundaries(), byte_offset, {},
-                                       &DexInstructionBoundary::byte_offset);
+                                       &backend::common::os::detail::DexInstructionBoundary::byte_offset);
     };
     for (const auto& region : method.try_regions) {
       const uint64_t start = uint64_t{region.start_dex_pc} * 2;
@@ -442,8 +442,8 @@ class Compiler {
       throw std::runtime_error("branch target is outside reader method");
     return static_cast<size_t>(target);
   }
-  SnapshotField Field(const Node& node, uint32_t index, bool is_static) const {
-    SnapshotField field;
+  backend::common::os::detail::SnapshotField Field(const Node& node, uint32_t index, bool is_static) const {
+    backend::common::os::detail::SnapshotField field;
     std::string error;
     if (!source_.field_reference(node.frame->method.unit, index, &field, &error))
       throw std::runtime_error("unresolved field reference: " + error);
@@ -456,7 +456,7 @@ class Compiler {
       throw std::runtime_error("unresolved type reference: " + error);
     return type;
   }
-  uint32_t FieldSlot(const Fact& receiver, const SnapshotField& field) {
+  uint32_t FieldSlot(const Fact& receiver, const backend::common::os::detail::SnapshotField& field) {
     if (receiver.kind != Kind::Object || !receiver.identity)
       throw std::runtime_error("field access has no proven receiver identity: " + FieldKey(field));
     const auto key = std::make_pair(receiver.identity, FieldKey(field));
@@ -464,7 +464,7 @@ class Compiler {
     if (found == fields_.end()) found = fields_.emplace(key, Allocate()).first;
     return found->second;
   }
-  Fact Snapshot(const SnapshotField& field, const Fact& receiver) {
+  Fact Snapshot(const backend::common::os::detail::SnapshotField& field, const Fact& receiver) {
     if (!field.is_static && !receiver.snapshot)
       throw std::runtime_error("cannot snapshot an incoming or unresolved instance field: " + FieldKey(field));
     if (!field.is_static && !ObjectType(field.descriptor))
@@ -534,7 +534,7 @@ class Compiler {
   }
   Fact ClassLiteral(const Fact& literal) {
     const std::string& descriptor = literal.literal_class;
-    const SnapshotMethod context{literal.literal_owner, {}, {}};
+    const backend::common::os::detail::SnapshotMethod context{literal.literal_owner, {}, {}};
     const std::string key = context.owner + ":" + descriptor;
     if (const auto found = class_literals_.find(key); found != class_literals_.end()) return found->second;
     SnapshotMetadata metadata;
@@ -548,7 +548,7 @@ class Compiler {
     class_literals_.emplace(key, fact);
     return fact;
   }
-  bool ClassMetadata(Node& node, State& state, const SnapshotMethod& method,
+  bool ClassMetadata(Node& node, State& state, const backend::common::os::detail::SnapshotMethod& method,
                      const Signature& signature, const Fact& receiver, bool is_static) {
     const bool object_class = method.owner == "Ljava/lang/Object;" &&
       method.name == "getClass" && method.descriptor == "()Ljava/lang/Class;";
@@ -584,7 +584,7 @@ class Compiler {
     Next(node, state);
     return true;
   }
-  Fact IntrinsicStatic(const SnapshotField& field) {
+  Fact IntrinsicStatic(const backend::common::os::detail::SnapshotField& field) {
     Fact fact;
     if (field.owner == "Landroid/text/TextUtils;" && field.name == "CHAR_SEQUENCE_CREATOR") {
       fact.kind = Kind::Object; fact.creator = "CharSequence";
@@ -614,7 +614,7 @@ class Compiler {
     state[destination] = fact;
     Add(node, Op::Move, destination, source);
   }
-  void LabelOrigin(const Fact& fact, const SnapshotField& field) {
+  void LabelOrigin(const Fact& fact, const backend::common::os::detail::SnapshotField& field) {
     if (fact.origin != kNone) {
       auto& origin = *nodes_.at(fact.origin);
       const std::string label = FieldName(field);
@@ -717,7 +717,7 @@ class Compiler {
     node.actions[branch].target_local = static_cast<uint32_t>(node.actions.size());
     state[node.frame->result] = Numeric();
   }
-  void Inline(Node& node, State& state, const SnapshotMethod& method,
+  void Inline(Node& node, State& state, const backend::common::os::detail::SnapshotMethod& method,
               const std::vector<uint32_t>& args, bool is_static) {
     if (!node.callee) node.callee = NewFrame(method, node.frame, &node);
     Frame& child = *node.callee;
@@ -739,7 +739,7 @@ class Compiler {
     }
     Edge(node, NodeAt(&child, 0), enter);
   }
-  bool FactoryResult(Node& node, State& state, const SnapshotMethod& method,
+  bool FactoryResult(Node& node, State& state, const backend::common::os::detail::SnapshotMethod& method,
                      const std::vector<uint32_t>& args) {
     for (uint32_t arg : args) {
       const auto fact = GetFact(state, arg);
@@ -770,7 +770,7 @@ class Compiler {
     return true;
   }
   void Invoke(Node& node, State& state, DexInstruction::Code opcode) {
-    SnapshotMethod method;
+    backend::common::os::detail::SnapshotMethod method;
     std::string error;
     if (!source_.method_reference(node.frame->method.unit, Dex(node).VRegB(), &method, &error))
       throw std::runtime_error("unresolved invoke reference: " + error);
@@ -822,7 +822,7 @@ class Compiler {
     }
     if (ClassMetadata(node, state, method, signature, receiver, is_static)) return;
     if (virtual_call && receiver.snapshot) {
-      SnapshotMethod resolved;
+      backend::common::os::detail::SnapshotMethod resolved;
       if (!resolver_.resolve_virtual ||
           !resolver_.resolve_virtual(receiver.snapshot, method, &resolved, &error))
         throw std::runtime_error("concrete helper dispatch failed for " + MethodName(method) + ": " + error);
@@ -1142,7 +1142,7 @@ class Compiler {
 }  // namespace
 
 bool CompileParcelReader(const ParcelBytecodeSource& source, const ParcelCompileResolver& resolver,
-                         const SnapshotMethod& method, SnapshotObjectId receiver,
+                         const backend::common::os::detail::SnapshotMethod& method, SnapshotObjectId receiver,
                          CompiledParcelReader* result, std::string* error) {
   if (!result) { if (error) *error = "null compiled reader output"; return false; }
   try {

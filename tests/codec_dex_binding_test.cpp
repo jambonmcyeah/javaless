@@ -1,4 +1,5 @@
-#include "backend/android17/os/bootstrap/parcel/codec_dex_binding.hpp"
+#include "backend/common/os/bootstrap/parcel/codec_dex_binding.hpp"
+#include "backend/android17/os/bootstrap/parcel/codec_dex_target.hpp"
 
 #include <dex/dex_instruction-inl.h>
 
@@ -19,7 +20,8 @@
 #include <vector>
 
 namespace {
-namespace codec = backend::android17::os::detail;
+namespace codec = backend::common::os::detail;
+using NativeTarget = backend::android17::os::detail::CodecDexTarget;
 using Instruction = art::Instruction;
 inline constexpr std::uint16_t register_byte_shift = 8;
 inline constexpr std::uint16_t register_nibble_shift = 4;
@@ -94,6 +96,8 @@ struct Fixture {
         types[0].size = 4; types[0].alignment = 4;
         types[1] = {.canonical_name = "android.graphics.Rect", .java_descriptor = owner, .kind = codec::CodecTypeKind::record, .fields = {}};
         types[1].fields = fields; types[1].size = 16; types[1].alignment = 4;
+        types[1].reader = {"readFromParcel", "(Landroid/os/Parcel;)V"};
+        types[1].writer = {"writeToParcel", "(Landroid/os/Parcel;I)V"};
         schema.schema_id = "synthetic-record-sha256"; schema.platform = "android17";
         schema.source_revision = "synthetic-reference"; schema.types = types;
         field_refs = {{std::string(owner), "left", "I", false}, {std::string(owner), "top", "I", false},
@@ -149,8 +153,9 @@ struct Fixture {
             },
         };
     }
+    template<codec::CodecDexTarget Target = NativeTarget>
     [[nodiscard]] std::expected<codec::CodecRecordPlan, codec::CodecBindError> bind(bool read) noexcept {
-        return codec::bind_codec_record(schema, 1,
+        return codec::bind_codec_record<Target>(schema, 1,
             read ? codec::CodecOperationRole::read_value : codec::CodecOperationRole::write_value,
             read ? reader.key : writer.key, source());
     }
@@ -169,7 +174,7 @@ void reordered_and_vendor_fields() noexcept {
     const auto reader = fixture.bind(true);
     check(reader.has_value(), "Reader binds actual DEX wire order with a device-only field");
     if (reader) {
-        check(reader->schema_id == fixture.schema.schema_id && reader->type == 1 &&
+        check(reader->schema_id == fixture.schema.schema_id && reader->target_id == NativeTarget::binding().identity && reader->type == 1 &&
               reader->role == codec::CodecOperationRole::read_value && reader->framing == codec::CodecRecordFraming::none,
               "Bound plan retains schema/type/direction and unframed actual bytecode semantics");
         const std::array expected{2u, 1u, codec::no_codec_member, 0u, 3u};
@@ -411,7 +416,7 @@ void validate_owned_plans() noexcept {
     if (!reader || !writer) return;
     const auto rejected = [&](const codec::CodecRecordPlan& plan, codec::CodecBindErrorCode code,
                               std::string_view message) noexcept {
-        const auto result = codec::validate_codec_record_plan(fixture.schema, plan);
+        const auto result = codec::validate_codec_record_plan<NativeTarget>(fixture.schema, plan);
         check(!result && result.error().code == code && !result.error().message.empty(), message);
     };
     {
@@ -432,7 +437,7 @@ void validate_owned_plans() noexcept {
     }
     {
         auto plan = *reader; plan.method.name = "differentReader";
-        rejected(plan, codec::CodecBindErrorCode::invalid_bytecode(), "Root method must equal its exact provenance entry");
+        rejected(plan, codec::CodecBindErrorCode::invalid_schema(), "Root method must equal the exact generated record entry");
     }
     {
         auto plan = *reader; plan.source_methods.clear();
@@ -451,7 +456,7 @@ void validate_owned_plans() noexcept {
     {
         auto plan = *reader;
         plan.source_identities[0] += ";container-offset=4096";
-        check(codec::validate_codec_record_plan(fixture.schema, plan).has_value(),
+        check(codec::validate_codec_record_plan<NativeTarget>(fixture.schema, plan).has_value(),
               "Verified DEX container provenance retains its header offset");
     }
     {
@@ -548,7 +553,7 @@ void validate_owned_plans() noexcept {
     extra.dex_pc = writer->steps.back().dex_pc + 3;
     for (const auto encoding : reference_encodings) {
         auto plan = *writer; extra.encoding = encoding; extra.literal_bits = 0; plan.steps.push_back(extra);
-        check(codec::validate_codec_record_plan(fixture.schema, plan).has_value(), "A proven null vendor reference can be written");
+        check(codec::validate_codec_record_plan<NativeTarget>(fixture.schema, plan).has_value(), "A proven null vendor reference can be written");
         plan.steps.back().literal_bits = 1;
         rejected(plan, codec::CodecBindErrorCode::unproved_write(), "Non-null vendor reference values cannot be invented from raw bits");
     }
@@ -568,7 +573,7 @@ void validate_owned_plans() noexcept {
     };
     for (const auto& item : literals) {
         auto plan = *writer; extra.encoding = item.encoding; extra.literal_bits = item.bits; plan.steps.push_back(extra);
-        const auto result = codec::validate_codec_record_plan(fixture.schema, plan);
+        const auto result = codec::validate_codec_record_plan<NativeTarget>(fixture.schema, plan);
         check(result.has_value() == item.accepted, "Vendor literal bit widths and Boolean/byte canonical forms are checked");
     }
     {
@@ -595,6 +600,123 @@ void proven_null_writer() noexcept {
     }
 }
 
+// This is a test profile, not a second supported Android backend. Renamed
+// methods/owner and a flags-before-Parcel entry prove that common analysis does
+// not retain the Android 17 identity or input register conventions.
+struct AlternateTarget final {
+    inline static int binding_calls = 0;
+    [[nodiscard]] static codec::CodecDexTargetBinding binding() noexcept {
+        ++binding_calls;
+        return {.identity = "fixture-layout-v2", .platform = "fixture-platform",
+            .parcel_descriptor = "Lfixture/ParcelBytes;",
+            .reader = codec::CodecDexEntryBinding{"decodeFields", "(Lfixture/ParcelBytes;)V", 2, 1, std::nullopt},
+            .writer = codec::CodecDexEntryBinding{"encodeFields", "(ILfixture/ParcelBytes;)V", 3, 2, 1},
+            .operations = operations};
+    }
+    inline static constexpr std::array operations{
+        codec::CodecDexOperationBinding{codec::CodecOperationRole::read_value,
+            "takeWord", "()I", "I", codec::CodecWireEncoding::int32},
+        codec::CodecDexOperationBinding{codec::CodecOperationRole::write_value,
+            "appendWord", "(I)V", "I", codec::CodecWireEncoding::int32},
+    };
+};
+struct MutableTarget final {
+    inline static codec::CodecDexTargetBinding value;
+    [[nodiscard]] static codec::CodecDexTargetBinding binding() noexcept { return value; }
+};
+struct AliasOnlyTarget { using Binding = codec::CodecDexTargetBinding; };
+struct WrongTargetResult { static int binding() noexcept; };
+struct ThrowingTarget { static codec::CodecDexTargetBinding binding() noexcept(false); };
+static_assert(codec::CodecDexTarget<AlternateTarget> && codec::CodecDexTarget<MutableTarget>);
+static_assert(!codec::CodecDexTarget<AliasOnlyTarget> && !codec::CodecDexTarget<WrongTargetResult>);
+static_assert(!codec::CodecDexTarget<ThrowingTarget>);
+
+void versioned_target_seam() noexcept {
+    Fixture fixture;
+    const auto target = AlternateTarget::binding();
+    fixture.schema.platform = target.platform;
+    fixture.types[1].canonical_name = "fixture.Box";
+    fixture.types[1].java_descriptor = "Lfixture/Box;";
+    fixture.types[1].reader = {target.reader->name, target.reader->descriptor};
+    fixture.types[1].writer = {target.writer->name, target.writer->descriptor};
+    fixture.reader.key = {"Lfixture/Box;", std::string(target.reader->name), std::string(target.reader->descriptor)};
+    fixture.writer.key = {"Lfixture/Box;", std::string(target.writer->name), std::string(target.writer->descriptor)};
+    for (auto& field : fixture.field_refs) field.owner = "Lfixture/Box;";
+    fixture.method_refs[0] = {std::string(target.parcel_descriptor), "takeWord", "()I"};
+    fixture.method_refs[1] = {std::string(target.parcel_descriptor), "appendWord", "(I)V"};
+    Assembly writer;
+    for (std::uint16_t field = 0; field < 4; ++field) {
+        writer.field(Instruction::IGET, 0, 1, field);
+        writer.invoke(1, {3, 0});
+    }
+    writer.one(Instruction::RETURN_VOID); fixture.writer.bytecode = writer.bytes();
+    const auto before = AlternateTarget::binding_calls;
+    const auto read = fixture.bind<AlternateTarget>(true);
+    const auto write = fixture.bind<AlternateTarget>(false);
+    check(read && write && read->steps.size() == 4 && write->steps.size() == 4,
+          "Common binding uses renamed target methods, a different Parcel owner and swapped writer slots");
+    check(AlternateTarget::binding_calls == before + 2, "Target contract accepts and calls a runtime metadata provider");
+    if (read && write) {
+        check(read->target_id == target.identity && write->method.name == "encodeFields",
+              "Owned plan retains its selected target and exact declared entry");
+        check(codec::validate_codec_record_plan<AlternateTarget>(fixture.schema, *write).has_value(),
+              "Owned plan validation uses the same explicit target metadata");
+        auto other_identity = *write; other_identity.target_id = "another-target";
+        check(!codec::validate_codec_record_plan<AlternateTarget>(fixture.schema, other_identity),
+              "An owned plan cannot silently change primitive target semantics");
+        check(!codec::validate_codec_record_plan<NativeTarget>(fixture.schema, *write),
+              "A plan for a different target is rejected before native lowering");
+    }
+    error(fixture.bind(true), codec::CodecBindErrorCode::invalid_schema(),
+          "The Android 17 target does not accept a renamed fixture profile");
+    fixture.helper = fixture.writer;
+    fixture.helper->key.name = "encodeBody";
+    fixture.method_refs.push_back(fixture.helper->key);
+    Assembly delegated;
+    delegated.invoke(2, {1, 2, 3}, Instruction::INVOKE_DIRECT);
+    delegated.one(Instruction::RETURN_VOID);
+    fixture.writer.bytecode = delegated.bytes(); fixture.writer.output_words = 3;
+    const auto helper = fixture.bind<AlternateTarget>(false);
+    check(helper && helper->source_methods.size() == 2 && helper->steps.size() == 4,
+          "Helper delegation checks flags and Parcel at target-declared slots");
+    delegated.words.clear(); delegated.invoke(2, {1, 3, 2}, Instruction::INVOKE_DIRECT);
+    delegated.one(Instruction::RETURN_VOID); fixture.writer.bytecode = delegated.bytes();
+    error(fixture.bind<AlternateTarget>(false), codec::CodecBindErrorCode::unsupported_flow(),
+          "Helper delegation cannot swap the target's flags and Parcel values");
+    fixture.writer.bytecode = writer.bytes(); fixture.writer.output_words = 2;
+    fixture.types[1].reader.name = "notTheDeclaredReader";
+    error(fixture.bind<AlternateTarget>(true), codec::CodecBindErrorCode::invalid_schema(),
+          "Schema entry metadata is matched rather than replaced by target naming guesses");
+    fixture.types[1].reader.name = target.reader->name;
+    fixture.reader.key.name = "anotherActualReader";
+    error(fixture.bind<AlternateTarget>(true), codec::CodecBindErrorCode::invalid_schema(),
+          "Actual root method must match both target and generated entry metadata");
+    fixture.reader.key.name = target.reader->name;
+    MutableTarget::value = target;
+    MutableTarget::value.writer.reset();
+    check(fixture.bind<MutableTarget>(true).has_value(), "An independently supported reader needs no writer capability");
+    error(fixture.bind<MutableTarget>(false), codec::CodecBindErrorCode::invalid_schema(),
+          "An absent writer capability is reported rather than guessed");
+    MutableTarget::value = target;
+    MutableTarget::value.writer->flags_input_word = 0;
+    error(fixture.bind<MutableTarget>(false), codec::CodecBindErrorCode::invalid_schema(),
+          "A target cannot alias a flags input with its receiver");
+    MutableTarget::value = target;
+    MutableTarget::value.writer->parcel_input_word = 1;
+    error(fixture.bind<MutableTarget>(false), codec::CodecBindErrorCode::invalid_schema(),
+          "A target cannot alias its Parcel and flags input words");
+    MutableTarget::value = target;
+    MutableTarget::value.writer->descriptor = "(Lfixture/ParcelBytes;I)V";
+    error(fixture.bind<MutableTarget>(false), codec::CodecBindErrorCode::invalid_schema(),
+          "Entry descriptor must agree with the target's declared input layout");
+    auto operations = AlternateTarget::operations;
+    MutableTarget::value = target; MutableTarget::value.operations = operations;
+    operations[0].encoding = static_cast<codec::CodecWireEncoding>(-1);
+    operations[0].value_descriptor = ""; operations[0].descriptor = "()";
+    error(fixture.bind<MutableTarget>(true), codec::CodecBindErrorCode::invalid_schema(),
+          "Malformed target encoding cannot introduce an unknown discarded operation");
+}
+
 void framework_rect(int argc, char** argv) noexcept {
     if (argc == 1) return;
     codec::DexCatalog catalog;
@@ -615,7 +737,7 @@ void framework_rect(int argc, char** argv) noexcept {
     Fixture projection;
     for (const auto role : {codec::CodecOperationRole::read_value, codec::CodecOperationRole::write_value}) {
         const auto& method = role == codec::CodecOperationRole::read_value ? projection.reader.key : projection.writer.key;
-        const auto plan = codec::bind_codec_record(projection.schema, 1, role, method, catalog);
+        const auto plan = codec::bind_codec_record<NativeTarget>(projection.schema, 1, role, method, catalog);
         check(plan && plan->steps.size() == 4, "Actual framework Rect binds all four semantic values");
         if (!plan) { std::fprintf(stderr, "%s\n", plan.error().message.c_str()); continue; }
         const std::array names{"left", "top", "right", "bottom"};
@@ -640,6 +762,7 @@ int main(int argc, char** argv) noexcept {
     register_and_type_edges();
     validate_owned_plans();
     proven_null_writer();
+    versioned_target_seam();
     framework_rect(argc, argv);
     std::printf("Codec DEX binding: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

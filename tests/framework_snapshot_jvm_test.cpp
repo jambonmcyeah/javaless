@@ -51,7 +51,7 @@ int main(int argc, char** argv) {
         expect(failed == 0, "failed copy does not publish a handle");
         expect(!snapshot.CreateDefaultObject("Ljava/lang/Boolean;", &failed, &error), "reject unavailable public default constructor");
 
-        SnapshotMethod actual;
+        backend::common::os::detail::SnapshotMethod actual;
         expect(snapshot.ResolveVirtualMethod(text, {"Ljava/lang/CharSequence;", "length", "()I"}, &actual, &error), "interface override resolution");
         expect(actual.owner == "Ljava/lang/String;" && actual.descriptor == "()I", "concrete override owner");
         expect(snapshot.ResolveVirtualMethod(list, {"Ljava/util/Collection;", "stream", "()Ljava/util/stream/Stream;"}, &actual, &error), "inherited interface default resolution");
@@ -102,7 +102,7 @@ int main(int argc, char** argv) {
         expect(!snapshot.ReadClassMetadata(text, {"Ljava/lang/String;", "isEmpty", "()Z"}, &metadata, &error),
                "metadata callback is not a general-purpose Java evaluator");
 
-        const SnapshotMethod literal_context{"Ljava/lang/String;", "unused", "()V"};
+        const backend::common::os::detail::SnapshotMethod literal_context{"Ljava/lang/String;", "unused", "()V"};
         for (const std::string literal : {"I", "V", "[I", "Ljava/lang/String;"}) {
             expect(snapshot.ResolveClassLiteral(literal_context, literal, &metadata, &error), "resolve exact Class literal " + literal);
             expect(metadata.value.object != 0 && metadata.value.runtime_descriptor == "Ljava/lang/Class;" &&
@@ -125,7 +125,7 @@ int main(int argc, char** argv) {
 
         const std::string root = argv[1];
         std::vector<std::string> entries;
-        expect(snapshot.VisitDexEntries(root + "/order.jar", [&](const DexImage& image, std::string*) {
+        expect(snapshot.VisitDexEntries(root + "/order.jar", [&](const backend::common::os::detail::DexImage& image, std::string*) {
             entries.push_back(image.entry_name);
             expect(image.source_path == root + "/order.jar", "archive provenance");
             const unsigned char fill = image.entry_name == "classes.dex" ? 'A' : image.entry_name == "classes2.dex" ? 'B' : 'C';
@@ -134,15 +134,15 @@ int main(int argc, char** argv) {
         }, &error), "multidex streaming");
         expect(entries == std::vector<std::string>{"classes.dex", "classes2.dex", "classes10.dex"}, "numeric order and ignored non-root/nonstandard entries");
         int visited = 0;
-        expect(snapshot.VisitDexEntries(root + "/order.jar", [&](const DexImage&, std::string*) { ++visited; return DexVisitResult::Stop; }, &error), "visitor early stop");
+        expect(snapshot.VisitDexEntries(root + "/order.jar", [&](const backend::common::os::detail::DexImage&, std::string*) { ++visited; return DexVisitResult::Stop; }, &error), "visitor early stop");
         expect(visited == 1, "stop prevents further entry reads");
-        expect(!snapshot.VisitDexEntries(root + "/order.jar", [](const DexImage&, std::string* output) { *output = "visitor failure"; return DexVisitResult::Error; }, &error), "visitor error propagation");
+        expect(!snapshot.VisitDexEntries(root + "/order.jar", [](const backend::common::os::detail::DexImage&, std::string* output) { *output = "visitor failure"; return DexVisitResult::Error; }, &error), "visitor error propagation");
         expect(error == "visitor failure", "visitor error preserved through closing");
-        expect(!snapshot.VisitDexEntries(root + "/duplicates.jar", [](const DexImage&, std::string*) { return DexVisitResult::Continue; }, &error), "duplicate multidex entry rejection");
+        expect(!snapshot.VisitDexEntries(root + "/duplicates.jar", [](const backend::common::os::detail::DexImage&, std::string*) { return DexVisitResult::Continue; }, &error), "duplicate multidex entry rejection");
         expect(error.find("duplicate") != std::string::npos, "duplicate diagnostic");
-        expect(!snapshot.VisitDexEntries(root + "/oversize.jar", [](const DexImage&, std::string*) { return DexVisitResult::Continue; }, &error), "reject declared oversized decompression");
+        expect(!snapshot.VisitDexEntries(root + "/oversize.jar", [](const backend::common::os::detail::DexImage&, std::string*) { return DexVisitResult::Continue; }, &error), "reject declared oversized decompression");
         expect(error.find("oversized") != std::string::npos, "oversize diagnostic");
-        expect(!snapshot.VisitDexEntries(root + "/missing.jar", [](const DexImage&, std::string*) { return DexVisitResult::Continue; }, &error), "missing archive fails with cleared exception");
+        expect(!snapshot.VisitDexEntries(root + "/missing.jar", [](const backend::common::os::detail::DexImage&, std::string*) { return DexVisitResult::Continue; }, &error), "missing archive fails with cleared exception");
         expect(snapshot.ObjectDescriptor(text, &descriptor, &error), "snapshot remains usable after Java failures");
     } catch (const std::exception& exception) {
         std::cerr << exception.what() << '\n';

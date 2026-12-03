@@ -657,37 +657,49 @@ cc_binary(
 android17_rect_codec_bindings()
 
 cc_library(
-    name = "android17_dex_catalog",
-    srcs = [
-        "src/backend/android17/os/bootstrap/dex/dex_catalog.cpp",
-        "src/backend/android17/os/bootstrap/dex/dex_instruction_decoder.cpp",
-    ],
+    name = "dex_catalog_headers",
     hdrs = [
-        "src/backend/android17/os/bootstrap/dex/dex_catalog.hpp",
-        "src/backend/android17/os/bootstrap/dex/dex_instruction_decoder.hpp",
-        "src/backend/android17/os/bootstrap/framework/framework_snapshot_types.hpp",
+        "src/backend/common/os/bootstrap/dex/dex_types.hpp",
+        "src/backend/common/os/bootstrap/dex/dex_catalog.hpp",
+        "src/backend/common/os/bootstrap/dex/dex_instruction_decoder.hpp",
     ],
     includes = ["src"],
+    deps = [":backend_contracts"],
+)
+
+cc_library(
+    name = "dex_catalog",
+    srcs = [
+        "src/backend/common/os/bootstrap/dex/dex_catalog.cpp",
+        "src/backend/common/os/bootstrap/dex/dex_instruction_decoder.cpp",
+    ],
     copts = _CODEC_COPTS,
-    deps = ["//third_party/aosp_dex:dexfile"],
+    deps = [":dex_catalog_headers", "//third_party/aosp_dex:dexfile"],
 )
 
 
 cc_library(
-    name = "android17_codec_dex",
-    srcs = ["src/backend/android17/os/bootstrap/parcel/codec_dex_binding.cpp"],
-    hdrs = ["src/backend/android17/os/bootstrap/parcel/codec_dex_binding.hpp"],
+    name = "codec_dex",
+    srcs = ["src/backend/common/os/bootstrap/parcel/codec_dex_binding.cpp"],
+    hdrs = ["src/backend/common/os/bootstrap/parcel/codec_dex_binding.hpp"],
     includes = ["src"],
     copts = _CODEC_COPTS,
-    deps = [":android17_codec_schema_headers", ":android17_dex_catalog"],
+    deps = [":codec_schema_headers", ":dex_catalog"],
 )
 
+
+cc_library(
+    name = "android17_codec_dex_target",
+    hdrs = ["src/backend/android17/os/bootstrap/parcel/codec_dex_target.hpp"],
+    includes = ["src"],
+    deps = [":codec_dex"],
+)
 
 cc_test(
     name = "codec_dex_binding_test",
     srcs = ["tests/codec_dex_binding_test.cpp"],
     copts = _CODEC_COPTS,
-    deps = [":android17_codec_dex"],
+    deps = [":codec_dex", ":android17_codec_dex_target"],
     linkstatic = True,
 )
 
@@ -834,8 +846,6 @@ cc_binary(
     name = "libbootstrap.so",
     srcs = [
         "src/backend/android17/app/bootstrap/bootstrap.cpp",
-        "src/backend/android17/os/bootstrap/dex/dex_catalog.cpp",
-        "src/backend/android17/os/bootstrap/dex/dex_instruction_decoder.cpp",
         "src/backend/android17/os/bootstrap/framework/framework_discovery.cpp",
         "src/backend/android17/os/bootstrap/framework/framework_snapshot.cpp",
         "src/backend/android17/os/bootstrap/native/native_elf_linker.cpp",
@@ -848,7 +858,7 @@ cc_binary(
     # export RTTI. Keep this on the bootstrap consumer; SDK/runtime and host
     # LLVM builds retain their own flags. Exception handling is unchanged.
     copts = _BACKEND_COPTS + ["-fno-rtti"],
-    deps = [":android17_compiler_ir", ":android17_owned_parcel", ":llvm_cc", ":dex_android"],
+    deps = [":android17_compiler_ir", ":android17_owned_parcel", ":llvm_cc", ":dex_android", ":dex_catalog"],
     linkopts = _NATIVE_LINKOPTS + ["-lbinder_ndk", "-landroid", "-llog", "-ldl"],
     linkshared = True,
     linkstatic = True,

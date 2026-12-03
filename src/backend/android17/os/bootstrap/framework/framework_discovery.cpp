@@ -1,7 +1,7 @@
 #include "backend/android17/os/bootstrap/framework/framework_discovery.hpp"
 
 #include "backend/android17/os/bootstrap/framework/framework_snapshot.hpp"
-#include "backend/android17/os/bootstrap/dex/dex_catalog.hpp"
+#include "backend/common/os/bootstrap/dex/dex_catalog.hpp"
 #include "backend/android17/os/bootstrap/parcel/parcel_compiler.hpp"
 #include "backend/android17/os/bootstrap/parcel/parcel_native_compiler.hpp"
 #include "backend/android17/os/parcel/readers/parcel_memory_reader.hpp"
@@ -152,8 +152,8 @@ struct CompiledProbe {
     std::vector<std::string> constants;
 };
 
-bool CompileProbe(DexCatalog& catalog, const ParcelCompileResolver& resolver,
-                  const SnapshotMethod& method, SnapshotObjectId receiver, const char* name,
+bool CompileProbe(backend::common::os::detail::DexCatalog& catalog, const ParcelCompileResolver& resolver,
+                  const backend::common::os::detail::SnapshotMethod& method, SnapshotObjectId receiver, const char* name,
                   CompiledProbe* probe, std::string* error) {
     if (!CompileParcelReader(catalog, resolver, method, receiver, &probe->reader, error)) return false;
     probe->reader.program.name = name;
@@ -164,8 +164,8 @@ bool CompileProbe(DexCatalog& catalog, const ParcelCompileResolver& resolver,
     return !probe->sources.empty() || Fail(error, "compiled reader has no framework DEX source trace");
 }
 
-bool DiscoverOne(FrameworkSnapshot& snapshot, DexCatalog& catalog,
-                 const ParcelCompileResolver& resolver, const SnapshotMethod& method,
+bool DiscoverOne(FrameworkSnapshot& snapshot, backend::common::os::detail::DexCatalog& catalog,
+                 const ParcelCompileResolver& resolver, const backend::common::os::detail::SnapshotMethod& method,
                  const char* name, SnapshotObjectId actual, bool application_info,
                  NativeParcelProgram* program, Diagnostics& diagnostics, std::string* error) {
     const auto observer = diagnostics.observer();
@@ -277,14 +277,14 @@ bool DiscoverFrameworkLayouts(JNIEnv* env, jobject context, NativeParcelLayouts*
         diagnostics.Add("event=framework_layout_classpath source=" + boot.source +
                         " entries=" + std::to_string(boot.entries.size()));
 
-        DexCatalog catalog;
+        backend::common::os::detail::DexCatalog catalog;
         // A failed or successful lookup is scanned at most once. The catalog's
         // requested-class mode caches retained units but activates only the
         // requested definition, preserving actual boot-path shadowing rules.
         std::map<std::string, std::string> class_attempts;
         size_t archive_scans = 0;
         size_t image_visits = 0;
-        catalog.set_class_loader([&](std::string_view requested_owner) -> DexCatalog::Result<void> {
+        catalog.set_class_loader([&](std::string_view requested_owner) -> backend::common::os::detail::DexCatalog::Result<void> {
             const std::string owner(requested_owner);
             const auto prior = class_attempts.find(owner);
             if (prior != class_attempts.end()) {
@@ -303,7 +303,7 @@ bool DiscoverFrameworkLayouts(JNIEnv* env, jobject context, NativeParcelLayouts*
                 bool found = false;
                 std::string scan_error;
                 const bool scanned = snapshot.VisitDexEntries(archive,
-                    [&](const DexImage& image, std::string* parse_error) {
+                    [&](const backend::common::os::detail::DexImage& image, std::string* parse_error) {
                         ++image_visits;
                         DiscoveryStage parse_stage(progress, "dex_parse", " parser=aosp owner=" + DiscoveryField(owner) +
                             " source=" + DiscoveryField(image.source_path + "!/" + image.entry_name) +
@@ -335,24 +335,24 @@ bool DiscoverFrameworkLayouts(JNIEnv* env, jobject context, NativeParcelLayouts*
         });
 
         ParcelCompileResolver resolver;
-        resolver.read_field = [&](const SnapshotField& field, SnapshotObjectId receiver,
+        resolver.read_field = [&](const backend::common::os::detail::SnapshotField& field, SnapshotObjectId receiver,
                                   SnapshotValue* value, std::string* read_error) {
             return snapshot.ReadField(field, receiver, value, read_error);
         };
-        resolver.read_static = [&](const SnapshotMethod& method, SnapshotValue* value,
+        resolver.read_static = [&](const backend::common::os::detail::SnapshotMethod& method, SnapshotValue* value,
                                    std::string* read_error) {
             return snapshot.ReadStaticPrimitive(method, value, read_error);
         };
-        resolver.resolve_class = [&](const SnapshotMethod& context, const std::string& descriptor,
+        resolver.resolve_class = [&](const backend::common::os::detail::SnapshotMethod& context, const std::string& descriptor,
                                      SnapshotMetadata* value, std::string* read_error) {
             return snapshot.ResolveClassLiteral(context, descriptor, value, read_error);
         };
-        resolver.read_class_metadata = [&](SnapshotObjectId receiver, const SnapshotMethod& method,
+        resolver.read_class_metadata = [&](SnapshotObjectId receiver, const backend::common::os::detail::SnapshotMethod& method,
                                            SnapshotMetadata* value, std::string* read_error) {
             return snapshot.ReadClassMetadata(receiver, method, value, read_error);
         };
-        resolver.resolve_virtual = [&](SnapshotObjectId receiver, const SnapshotMethod& method,
-                                       SnapshotMethod* resolved, std::string* resolve_error) {
+        resolver.resolve_virtual = [&](SnapshotObjectId receiver, const backend::common::os::detail::SnapshotMethod& method,
+                                       backend::common::os::detail::SnapshotMethod* resolved, std::string* resolve_error) {
             return snapshot.ResolveVirtualMethod(receiver, method, resolved, resolve_error);
         };
 

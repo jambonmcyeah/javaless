@@ -23,19 +23,19 @@ template <typename Value>
 
 }  // namespace
 
-bool CompileParcelReader(DexCatalog& catalog, const ParcelCompileResolver& resolver,
-                         const SnapshotMethod& method, SnapshotObjectId receiver,
+bool CompileParcelReader(backend::common::os::detail::DexCatalog& catalog, const ParcelCompileResolver& resolver,
+                         const backend::common::os::detail::SnapshotMethod& method, SnapshotObjectId receiver,
                          CompiledParcelReader* result, std::string* error) {
     ParcelBytecodeSource source;
-    source.find_method = [&](const SnapshotMethod& key, ReaderMethod* value, std::string* why) {
+    source.find_method = [&](const backend::common::os::detail::SnapshotMethod& key, backend::common::os::detail::ReaderMethod* value, std::string* why) {
         return publish(catalog.find_method(key), value, why);
     };
     source.method_reference = [&](std::uint32_t unit, std::uint32_t index,
-                                  SnapshotMethod* value, std::string* why) {
+                                  backend::common::os::detail::SnapshotMethod* value, std::string* why) {
         return publish(catalog.method_reference(unit, index), value, why);
     };
     source.field_reference = [&](std::uint32_t unit, std::uint32_t index,
-                                 SnapshotField* value, std::string* why) {
+                                 backend::common::os::detail::SnapshotField* value, std::string* why) {
         return publish(catalog.field_reference(unit, index), value, why);
     };
     source.type_reference = [&](std::uint32_t unit, std::uint32_t index,

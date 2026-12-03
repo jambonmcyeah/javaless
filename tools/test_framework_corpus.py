@@ -43,10 +43,10 @@ DEX_NAME = re.compile(r"classes(?P<index>[1-9][0-9]*)?\.dex\Z")
 OBJECT_DESCRIPTOR = re.compile(r"(?:L[^;\s\x00-\x1f]+;|\[+(?:L[^;\s\x00-\x1f]+;|[ZBSCIJFD]))\Z")
 FIELD_KEY = re.compile(r"L[^;\s\x00-\x1f]+;->[^:\s\x00-\x1f]+:(?P<type>.+)\Z")
 SOURCES = [ROOT / name for name in (
-    "src/backend/android17/os/bootstrap/dex/dex_catalog.cpp",
+    "src/backend/common/os/bootstrap/dex/dex_catalog.cpp",
     "src/backend/android17/os/bootstrap/parcel/parcel_compiler.cpp",
     "src/backend/android17/os/bootstrap/parcel/parcel_dex_compiler.cpp",
-    "src/backend/android17/os/bootstrap/dex/dex_instruction_decoder.cpp",
+    "src/backend/common/os/bootstrap/dex/dex_instruction_decoder.cpp",
     "src/backend/android17/os/bootstrap/parcel/parcel_native_compiler.cpp",
     "src/backend/android17/os/bootstrap/native/native_elf_linker.cpp",
     "src/backend/android17/os/parcel/parcel_program.cpp",

@@ -1,4 +1,4 @@
-#include "backend/android17/os/bootstrap/dex/dex_catalog.hpp"
+#include "backend/common/os/bootstrap/dex/dex_catalog.hpp"
 
 #include <aosp_dex/memory_loader.hpp>
 
@@ -14,7 +14,7 @@
 #include <unordered_set>
 #include <utility>
 
-namespace backend::android17::os::detail {
+namespace backend::common::os::detail {
 namespace {
 
 constexpr std::size_t max_image_bytes = 64u * 1024u * 1024u;
@@ -318,4 +318,4 @@ std::size_t DexCatalog::retained_images() const noexcept { return impl_->images.
 std::size_t DexCatalog::retained_units() const noexcept { return impl_->units.size(); }
 std::size_t DexCatalog::retained_bytes() const noexcept { return impl_->bytes; }
 
-}  // namespace backend::android17::os::detail
+}  // namespace backend::common::os::detail

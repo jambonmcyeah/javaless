@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-#include "backend/android17/os/bootstrap/dex/dex_instruction_decoder.hpp"
+#include "backend/common/os/bootstrap/dex/dex_instruction_decoder.hpp"
 
 #include <dex/dex_instruction-inl.h>
 
@@ -23,7 +23,7 @@
 #include <cstring>
 #include <utility>
 
-namespace backend::android17::os::detail {
+namespace backend::common::os::detail {
 namespace {
 
 using ArtInstruction = art::Instruction;
@@ -46,7 +46,7 @@ std::expected<DexInstructionBoundary, DecodeError> bounded_width(
     std::size_t width = 0;
     const bool payload = opcode == ArtInstruction::NOP && data != 0;
     if (payload && byte_offset % 4 != 0) {
-        return failure(DecodeErrorCode::unaligned_payload);
+        return failure(DecodeErrorCode::unaligned_payload());
     }
     if (opcode == ArtInstruction::NOP) {
         const auto switch_width = [&](std::size_t base, std::size_t entry) noexcept {
@@ -57,19 +57,19 @@ std::expected<DexInstructionBoundary, DecodeError> bounded_width(
         };
         switch (data) {
             case ArtInstruction::kPackedSwitchSignature:
-                if (!switch_width(4, 2)) return failure(DecodeErrorCode::truncated_packed_switch);
+                if (!switch_width(4, 2)) return failure(DecodeErrorCode::truncated_packed_switch());
                 break;
             case ArtInstruction::kSparseSwitchSignature:
-                if (!switch_width(2, 4)) return failure(DecodeErrorCode::truncated_sparse_switch);
+                if (!switch_width(2, 4)) return failure(DecodeErrorCode::truncated_sparse_switch());
                 break;
             case ArtInstruction::kArrayDataSignature: {
-                if (remaining_code_units < 4) return failure(DecodeErrorCode::truncated_array_header);
+                if (remaining_code_units < 4) return failure(DecodeErrorCode::truncated_array_header());
                 const std::uint16_t element_size = instruction.Fetch16(1);
                 const std::uint32_t length = instruction.Fetch16(2) |
                     (std::uint32_t{instruction.Fetch16(3)} << 16);
                 const std::uint64_t bytes = std::uint64_t{element_size} * length;
                 const std::uint64_t units = 4 + (bytes + 1) / 2;
-                if (units > remaining_code_units) return failure(DecodeErrorCode::truncated_array_payload);
+                if (units > remaining_code_units) return failure(DecodeErrorCode::truncated_array_payload());
                 width = static_cast<std::size_t>(units);
                 break;
             }
@@ -77,18 +77,18 @@ std::expected<DexInstructionBoundary, DecodeError> bounded_width(
                 width = 1;
                 break;
             default:
-                return failure(DecodeErrorCode::unknown_payload_signature);
+                return failure(DecodeErrorCode::unknown_payload_signature());
         }
     } else {
         if ((ArtInstruction::VerifyFlagsOf(opcode) & ArtInstruction::kVerifyError) != 0) {
-            return failure(DecodeErrorCode::invalid_opcode);
+            return failure(DecodeErrorCode::invalid_opcode());
         }
         width = ArtInstruction::SizeInCodeUnits(ArtInstruction::FormatOf(opcode));
-        if (width == 0) return failure(DecodeErrorCode::invalid_format);
-        if (width > remaining_code_units) return failure(DecodeErrorCode::truncated_instruction);
+        if (width == 0) return failure(DecodeErrorCode::invalid_format());
+        if (width > remaining_code_units) return failure(DecodeErrorCode::truncated_instruction());
         if (instruction.HasVarArgs() &&
             static_cast<std::uint32_t>(instruction.VRegA()) > ArtInstruction::kMaxVarArgRegs) {
-            return failure(DecodeErrorCode::invalid_argument_count);
+            return failure(DecodeErrorCode::invalid_argument_count());
         }
     }
     return DexInstructionBoundary{byte_offset, width * sizeof(std::uint16_t), payload};
@@ -97,21 +97,21 @@ std::expected<DexInstructionBoundary, DecodeError> bounded_width(
 }  // namespace
 
 std::string_view DecodeError::message() const noexcept {
-    switch (code) {
-        case DecodeErrorCode::incomplete_code_units:
+    switch (code.value_) {
+        case DecodeErrorCode::Kind::incomplete_code_units:
             return "DEX instruction bytes must contain complete code units";
-        case DecodeErrorCode::method_too_large:
+        case DecodeErrorCode::Kind::method_too_large:
             return "DEX instruction bytes exceed the reader method limit";
-        case DecodeErrorCode::unaligned_payload: return "unaligned DEX payload";
-        case DecodeErrorCode::truncated_packed_switch: return "truncated packed-switch payload";
-        case DecodeErrorCode::truncated_sparse_switch: return "truncated sparse-switch payload";
-        case DecodeErrorCode::truncated_array_header: return "truncated array-data header";
-        case DecodeErrorCode::truncated_array_payload: return "truncated array-data payload";
-        case DecodeErrorCode::unknown_payload_signature: return "unknown DEX payload signature";
-        case DecodeErrorCode::invalid_opcode: return "invalid DEX opcode";
-        case DecodeErrorCode::invalid_format: return "invalid DEX instruction format";
-        case DecodeErrorCode::truncated_instruction: return "truncated DEX instruction";
-        case DecodeErrorCode::invalid_argument_count: return "invalid DEX variable argument count";
+        case DecodeErrorCode::Kind::unaligned_payload: return "unaligned DEX payload";
+        case DecodeErrorCode::Kind::truncated_packed_switch: return "truncated packed-switch payload";
+        case DecodeErrorCode::Kind::truncated_sparse_switch: return "truncated sparse-switch payload";
+        case DecodeErrorCode::Kind::truncated_array_header: return "truncated array-data header";
+        case DecodeErrorCode::Kind::truncated_array_payload: return "truncated array-data payload";
+        case DecodeErrorCode::Kind::unknown_payload_signature: return "unknown DEX payload signature";
+        case DecodeErrorCode::Kind::invalid_opcode: return "invalid DEX opcode";
+        case DecodeErrorCode::Kind::invalid_format: return "invalid DEX instruction format";
+        case DecodeErrorCode::Kind::truncated_instruction: return "truncated DEX instruction";
+        case DecodeErrorCode::Kind::invalid_argument_count: return "invalid DEX variable argument count";
     }
     return "unknown DEX instruction decoding failure";
 }
@@ -119,10 +119,10 @@ std::string_view DecodeError::message() const noexcept {
 std::expected<DecodedDexInstructions, DecodeError> DecodedDexInstructions::decode(
     std::span<const std::uint8_t> bytes) noexcept {
     if (bytes.empty() || bytes.size() % sizeof(std::uint16_t) != 0) {
-        return std::unexpected(DecodeError{DecodeErrorCode::incomplete_code_units, std::nullopt});
+        return std::unexpected(DecodeError{DecodeErrorCode::incomplete_code_units(), std::nullopt});
     }
     if (bytes.size() > kMaxDexInstructionBytes) {
-        return std::unexpected(DecodeError{DecodeErrorCode::method_too_large, std::nullopt});
+        return std::unexpected(DecodeError{DecodeErrorCode::method_too_large(), std::nullopt});
     }
     DecodedDexInstructions result;
     result.code_units_.resize(bytes.size() / sizeof(std::uint16_t));
@@ -153,4 +153,4 @@ const art::Instruction* DecodedDexInstructions::instruction_at(std::size_t byte_
     return ArtInstruction::At(code_units_.data() + byte_offset / sizeof(std::uint16_t));
 }
 
-}  // namespace backend::android17::os::detail
+}  // namespace backend::common::os::detail

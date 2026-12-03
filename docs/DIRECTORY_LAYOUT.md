@@ -104,6 +104,15 @@ composition. `common` is shared support, not a selectable backend. Its current
 definitions belong to the concrete `backend::ndk::os::Parcel` implementation.
 Protocol layouts and discovery assumptions remain under Android17.
 
+Version-independent compiler metadata, verified DEX catalog/decoding and bounded
+record dataflow analysis live under `src/backend/common/os/bootstrap/` in
+`backend::common::os::detail`. Their versioned targets declare platform identity,
+entry methods, argument slots and native primitive equivalences explicitly;
+Android 17's target stays under its `os/bootstrap/parcel/` directory. These are
+pre-exec compiler facilities, not SDK frontends or post-exec runtime helpers.
+The target seam and its evidence limits are specified in
+[DEX_CODEC_BINDING.md](DEX_CODEC_BINDING.md).
+
 Portable contracts and SDK headers cannot directly include concrete backends or
 native APIs outside the selection boundary. NDK wrappers cannot import private
 Android17 definitions. Bootstrap/compiler and post-exec dependencies remain

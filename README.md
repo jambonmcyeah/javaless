@@ -367,7 +367,7 @@ read-only platform flags are retained in `evidence/release-restart-flags.txt`.
 | --- | --- |
 | `src/backend/android17/app/bootstrap/bootstrap.cpp` | NativeActivity startup, discovery, start-sequence capture, Binder FD retention, and exec |
 | `src/backend/android17/os/bootstrap/framework/` | Pre-exec framework objects, member resolution, public ZIP/Parcel access, and writer-oracle validation |
-| `src/backend/android17/os/bootstrap/dex/` | Verified AOSP DEX metadata and typed instruction decoding |
+| `src/backend/common/os/bootstrap/dex/` | Verified AOSP DEX metadata and typed instruction decoding |
 | `src/backend/android17/os/bootstrap/parcel/` | Bounded reader extraction and bootstrap-only LLVM generation with direct NDK scalar reads |
 | `src/backend/android17/os/bootstrap/native/` | Embedded LLD linking against the selected NDK stub and generated ELF validation |
 | `src/backend/android17/os/handoff/` | Sealed handoff, argument validation, and PID pipe |
