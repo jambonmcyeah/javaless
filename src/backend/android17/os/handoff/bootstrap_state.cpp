@@ -5,6 +5,7 @@
 #include <cerrno>
 #include <climits>
 #include <cstring>
+#include <elf.h>
 #include <fcntl.h>
 #include <limits>
 #include <sys/mman.h>
@@ -130,6 +131,10 @@ bool ValidateState(const BootstrapState& state, std::string* error) noexcept {
         return Fail(error, "handoff native code architecture does not match this process");
     const auto codec = validate_codec_artifact(state.rect_codec);
     if (!codec) return Fail(error, "generated Rect artifact: " + codec.error().message);
+    const auto codec_machine = CurrentNativeParcelArchitecture() == NativeParcelArchitecture::AArch64
+        ? EM_AARCH64 : EM_X86_64;
+    if (state.rect_codec.elf_machine != codec_machine)
+        return Fail(error, "handoff generated Rect architecture does not match this process");
     return true;
 }
 
