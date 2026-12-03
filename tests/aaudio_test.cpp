@@ -426,7 +426,25 @@ struct MissingOpenBuilder : BuilderShape {
     std::expected<jl::owned<NativeStream>, std::int32_t> open() const noexcept = delete;
 };
 struct WrongNativeConstant : NativeAudio { static constexpr float format_i16 = 1; };
-struct RuntimeNativeConstant : NativeAudio { static const std::int32_t format_i16; };
+std::int32_t runtime_native_value(std::int32_t value) noexcept { return value; }
+struct RuntimeNativeValues : NativeAudio {
+    inline static const std::int32_t ok = runtime_native_value(NativeAudio::ok);
+    inline static const std::int32_t direction_playback = runtime_native_value(NativeAudio::direction_playback);
+    inline static const std::int32_t format_i16 = runtime_native_value(NativeAudio::format_i16);
+    inline static const std::int32_t sharing_shared = runtime_native_value(NativeAudio::sharing_shared);
+    inline static const std::int32_t performance_none = runtime_native_value(NativeAudio::performance_none);
+    inline static const std::int32_t usage_game = runtime_native_value(NativeAudio::usage_game);
+    inline static const std::int32_t content_music = runtime_native_value(NativeAudio::content_music);
+    inline static const std::int32_t preset_generic = runtime_native_value(NativeAudio::preset_generic);
+    inline static const std::int32_t state_open = runtime_native_value(NativeAudio::state_open);
+    inline static const std::int32_t clock_monotonic = runtime_native_value(NativeAudio::clock_monotonic);
+    inline static const std::int32_t error_disconnected = runtime_native_value(NativeAudio::error_disconnected);
+};
+struct RuntimeValueProvider { using Audio = RuntimeNativeValues; };
+template<class T> concept CompileTimeFormat = requires {
+    typename std::integral_constant<std::int32_t, T::format_i16>;
+};
+static_assert(!CompileTimeFormat<RuntimeNativeValues>);
 struct WrongModuleStream : NativeAudio { using Stream = NativeBuilder; };
 struct BuilderOnlyProvider { using Audio = NativeBuilder; };
 static_assert(types::Audio<ModuleShape<BuilderShape>>);
@@ -435,7 +453,7 @@ static_assert(!types::AudioProvider<WrongErrorProvider>);
 static_assert(!types::AudioProvider<ThrowingProvider>);
 static_assert(!types::StreamBuilder<MissingOpenBuilder, NativeStream>);
 static_assert(!types::Audio<WrongNativeConstant> && !types::Audio<WrongModuleStream>);
-static_assert(!types::Audio<RuntimeNativeConstant>);
+static_assert(types::Audio<RuntimeNativeValues> && types::AudioProvider<RuntimeValueProvider>);
 static_assert(!types::AudioProvider<BuilderOnlyProvider>);
 static_assert(jl::Reference<NativeBuilder> && jl::Reference<NativeStream>);
 static_assert(jl::Reference<FrontBuilder> && jl::Reference<FrontStream>);
@@ -486,6 +504,47 @@ jl::owned<FrontStream> stream(const Config& config = {}) noexcept {
     auto result = owner->open();
     if (!check(result.has_value(), "open test stream")) std::abort();
     return std::move(*result);
+}
+
+void runtime_native_values() noexcept {
+    fixture::reset();
+    using RuntimeAudio = jl::media::Audio<RuntimeValueProvider>;
+    {
+        auto result = RuntimeAudio::StreamBuilder::create();
+        if (!check(result.has_value(), "runtime-value provider creates a frontend builder")) return;
+        auto builder = std::move(*result);
+        RuntimeAudio::Configuration config;
+        config.format = RuntimeAudio::Format::signed_i16();
+        config.usage = RuntimeAudio::Usage::game();
+        config.channel_count = 1;
+        check(builder->configure(config).has_value(), "runtime native values encode a complete configuration");
+        check(fixture::live_builder()->format == AAUDIO_FORMAT_PCM_I16 &&
+              fixture::live_builder()->usage == AAUDIO_USAGE_GAME,
+              "runtime mapping preserves native format and usage");
+        auto opened = builder->open();
+        if (!check(opened.has_value(), "runtime-value provider opens and validates actual properties")) return;
+        auto stream = std::move(*opened);
+        auto properties = stream->properties();
+        check(properties && properties->format == RuntimeAudio::Format::signed_i16() &&
+              properties->direction == RuntimeAudio::Direction::playback(),
+              "runtime values decode into frontend properties");
+        check(stream->state() == RuntimeAudio::State::open(), "runtime native state decodes");
+        check(stream->request_start().has_value(), "runtime success status is accepted");
+        check(stream->wait_for_state_change(RuntimeAudio::State::open(), 0ns) == RuntimeAudio::State::started(),
+              "runtime native states encode and decode around a wait");
+        check(stream->timestamp(RuntimeAudio::Clock::monotonic()).has_value() && control.last_clock == CLOCK_MONOTONIC,
+              "runtime native clock encodes for timestamp query");
+        alignas(std::int16_t) std::array<std::byte, 4> samples{};
+        check(stream->write(samples, 2, 0ns) == 2, "runtime sample format participates in transfer validation");
+        control.request_result = AAUDIO_ERROR_DISCONNECTED;
+        auto failed = stream->request_start();
+        check(!failed && failed.error().code == RuntimeAudio::ErrorCode::disconnected() &&
+              failed.error().native_code == AAUDIO_ERROR_DISCONNECTED,
+              "runtime native error value maps without constant evaluation");
+        control.request_result = AAUDIO_OK;
+    }
+    check(control.deletes == 1 && control.closes == 1, "runtime-value provider retains exact ownership cleanup");
+    fixture::reset();
 }
 
 void thin_native_calls() noexcept {
@@ -852,6 +911,7 @@ void frontend_and_fatal_cleanup() noexcept {
 } // namespace tests
 
 int main() noexcept {
+    tests::runtime_native_values();
     tests::thin_native_calls();
     tests::ownership();
     tests::configuration();

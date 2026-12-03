@@ -30,8 +30,10 @@ runtime provider object or dispatch table.
 `Audio::StreamBuilder::configure` validates and applies the configuration.
 `Audio::Stream` checks buffers and requested operations, decodes native property
 and state values, and maps native statuses into `Audio::Error`. The backend
-makes the individual AAudio calls. Numeric constants come from named backend
-constants, not copied platform numbers in frontend code.
+makes the individual AAudio calls. Native values come from named backend
+members, not copied platform numbers in frontend code. The contract accepts
+runtime-initialized values as well as constexpr NDK values; mapping helpers read
+them on use and do not impose constant evaluation or lazy initialization guards.
 
 ```cpp
 using Audio = jl::media::Audio<>;
@@ -115,11 +117,14 @@ by host tests or compilation.
 
 Validation completed with the pinned Clang 21:
 
-- 359 focused host assertions pass, covering ownership, native failures, checked
+- 371 focused host assertions pass, covering ownership, native failures, checked
   close/retry, fatal cleanup rejection, partial transfers, buffer bounds and
   alignment, requested versus actual configuration, states, and timestamps.
   Separate native tests prove every setter makes one C API call and forwards its
   exact argument, while rejected frontend configurations invoke no setters.
+  A separate runtime-initialized provider exercises every mapping category and
+  the frontend configuration, property, state, timestamp, transfer and error
+  paths. This is a controlled provider fixture, not JNI device validation.
 - Production code and the composed frontend pass strict C++26 syntax checks for
   both `aarch64-linux-android37` and `x86_64-linux-android37`. A separate
   `aaudio_native_constants_test.cpp` checks the host fixture's constants against
