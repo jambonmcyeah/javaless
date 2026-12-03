@@ -23,6 +23,10 @@ using Instruction = art::Instruction;
 inline constexpr std::size_t max_codec_registers = 4096;
 inline constexpr std::size_t max_codec_methods = 32;
 inline constexpr std::size_t max_codec_steps = 4096;
+inline constexpr std::size_t max_codec_types = 8192;
+inline constexpr std::size_t max_codec_name_bytes = 1024;
+inline constexpr std::size_t max_codec_source_bytes = 8192;
+inline constexpr std::size_t dex_hash_characters = 40;
 inline constexpr std::string_view parcel_descriptor = "Landroid/os/Parcel;";
 inline constexpr std::string_view reader_descriptor = "(Landroid/os/Parcel;)V";
 inline constexpr std::string_view writer_descriptor = "(Landroid/os/Parcel;I)V";
@@ -107,6 +111,123 @@ struct Value {
     std::uint64_t bits = 0;
 };
 
+[[nodiscard]] std::optional<CodecTypeKind> effective_kind(const CodecSchemaBinding& schema, std::uint32_t type) noexcept {
+    for (std::size_t count = 0; count < schema.types.size(); ++count) {
+        if (type >= schema.types.size()) return {};
+        const auto& value = schema.types[type];
+        if (value.kind != CodecTypeKind::enumeration) return value.kind;
+        type = value.element_type;
+    }
+    return {};
+}
+
+[[nodiscard]] bool compatible_java_type(const CodecSchemaBinding& schema, std::uint32_t type, std::string_view descriptor) noexcept {
+    for (std::size_t count = 0; count < schema.types.size(); ++count) {
+        if (type >= schema.types.size()) return false;
+        const auto& value = schema.types[type];
+        if (value.kind == CodecTypeKind::enumeration) { type = value.element_type; continue; }
+        if (value.kind == CodecTypeKind::dynamic_array || value.kind == CodecTypeKind::fixed_array) {
+            if (!descriptor.starts_with('[')) return false;
+            descriptor.remove_prefix(1);
+            type = value.element_type;
+            continue;
+        }
+        switch (value.kind) {
+        case CodecTypeKind::boolean: return descriptor == "Z";
+        case CodecTypeKind::byte: return descriptor == "B";
+        case CodecTypeKind::character: return descriptor == "C";
+        case CodecTypeKind::integer: return descriptor == "I";
+        case CodecTypeKind::long_integer: return descriptor == "J";
+        case CodecTypeKind::floating: return descriptor == "F";
+        case CodecTypeKind::double_precision: return descriptor == "D";
+        case CodecTypeKind::string: return descriptor == "Ljava/lang/String;";
+        default: return false;
+        }
+    }
+    return false;
+}
+
+[[nodiscard]] bool compatible_type(const CodecSchemaBinding& schema, std::uint32_t type, CodecWireEncoding encoding) noexcept {
+    const auto kind = effective_kind(schema, type);
+    if (!kind) return false;
+    switch (encoding) {
+    case CodecWireEncoding::int32:
+        return *kind == CodecTypeKind::integer || *kind == CodecTypeKind::byte ||
+               *kind == CodecTypeKind::character;
+    case CodecWireEncoding::int64: return *kind == CodecTypeKind::long_integer;
+    case CodecWireEncoding::float32: return *kind == CodecTypeKind::floating;
+    case CodecWireEncoding::float64: return *kind == CodecTypeKind::double_precision;
+    case CodecWireEncoding::boolean: return *kind == CodecTypeKind::boolean;
+    case CodecWireEncoding::byte: return *kind == CodecTypeKind::byte;
+    case CodecWireEncoding::string16: case CodecWireEncoding::string8:
+        return *kind == CodecTypeKind::string;
+    default:
+        break;
+    }
+    if (*kind != CodecTypeKind::dynamic_array || type >= schema.types.size()) return false;
+    const auto element = effective_kind(schema, schema.types[type].element_type);
+    if (!element) return false;
+    switch (encoding) {
+    case CodecWireEncoding::boolean_array: return *element == CodecTypeKind::boolean;
+    case CodecWireEncoding::byte_array: return *element == CodecTypeKind::byte;
+    case CodecWireEncoding::char_array: return *element == CodecTypeKind::character;
+    case CodecWireEncoding::int32_array: return *element == CodecTypeKind::integer;
+    case CodecWireEncoding::int64_array: return *element == CodecTypeKind::long_integer;
+    case CodecWireEncoding::float32_array: return *element == CodecTypeKind::floating;
+    case CodecWireEncoding::float64_array: return *element == CodecTypeKind::double_precision;
+    default: return false;
+    }
+}
+
+
+[[nodiscard]] bool bounded_name(std::string_view text) noexcept {
+    return !text.empty() && text.size() <= max_codec_name_bytes && text.find('\0') == std::string_view::npos;
+}
+
+[[nodiscard]] bool source_identity(std::string_view text) noexcept {
+    constexpr std::string_view marker = "#dex-sha1=";
+    constexpr std::string_view container = ";container-offset=";
+    if (text.size() > max_codec_source_bytes || text.find('\0') != std::string_view::npos) return false;
+    const auto start = text.rfind(marker);
+    if (start == std::string_view::npos || start == 0) return false;
+    text.remove_prefix(start + marker.size());
+    if (text.size() < dex_hash_characters || !std::ranges::all_of(text.substr(0, dex_hash_characters), [](char c) noexcept {
+        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+    })) return false;
+    text.remove_prefix(dex_hash_characters);
+    if (text.empty()) return true;
+    if (!text.starts_with(container)) return false;
+    text.remove_prefix(container.size());
+    return !text.empty() && std::ranges::all_of(text, [](char c) noexcept { return c >= '0' && c <= '9'; });
+}
+
+[[nodiscard]] bool wire_field_descriptor(CodecWireEncoding encoding, std::string_view descriptor) noexcept {
+    const auto operation = std::ranges::find(parcel_operations, encoding, &ParcelOperation::encoding);
+    return operation != parcel_operations.end() && (operation->value_descriptor == descriptor ||
+        (encoding == CodecWireEncoding::int32 && (descriptor == "B" || descriptor == "C")));
+}
+
+[[nodiscard]] bool safe_literal(CodecWireEncoding encoding, std::uint64_t bits) noexcept {
+    switch (encoding) {
+    case CodecWireEncoding::int32:
+    case CodecWireEncoding::float32: return bits <= std::numeric_limits<std::uint32_t>::max();
+    case CodecWireEncoding::int64:
+    case CodecWireEncoding::float64: return true;
+    case CodecWireEncoding::boolean: return bits <= 1;
+    case CodecWireEncoding::byte:
+        return bits <= static_cast<std::uint32_t>(std::numeric_limits<std::int8_t>::max()) ||
+            (bits >= static_cast<std::uint32_t>(std::numeric_limits<std::int8_t>::min()) &&
+             bits <= std::numeric_limits<std::uint32_t>::max());
+    case CodecWireEncoding::string16: case CodecWireEncoding::string8:
+    case CodecWireEncoding::boolean_array: case CodecWireEncoding::byte_array:
+    case CodecWireEncoding::char_array: case CodecWireEncoding::int32_array:
+    case CodecWireEncoding::int64_array: case CodecWireEncoding::float32_array:
+    case CodecWireEncoding::float64_array:
+        return bits == 0;
+    }
+    return false;
+}
+
 class RecordBinder final {
 public:
     RecordBinder(const CodecSchemaBinding& schema, std::uint32_t type,
@@ -131,6 +252,8 @@ public:
                             "Semantic field has no supported Parcel dataflow in the selected DEX method");
             }
         }
+        valid = validate_codec_record_plan(schema_, plan_);
+        if (!valid) return std::unexpected(std::move(valid.error()));
         return std::move(plan_);
     }
 
@@ -145,14 +268,15 @@ private:
     }
 
     [[nodiscard]] std::expected<void, CodecBindError> validate_schema() noexcept {
-        if (schema_.abi_version != codec_abi_version || schema_.schema_id.empty() ||
-            plan_.type >= schema_.types.size() ||
+        if (schema_.abi_version != codec_abi_version || !bounded_name(schema_.schema_id) ||
+            schema_.types.size() > max_codec_types || plan_.type >= schema_.types.size() ||
             (plan_.role != CodecOperationRole::read_value && plan_.role != CodecOperationRole::write_value) ||
             !source_.find_method || !source_.method_reference || !source_.field_reference) {
             return fail(CodecBindErrorCode::invalid_schema(), plan_.method, {}, {},
                         "Record binding requires a valid schema, value operation and complete DEX source");
         }
-        if (record().kind != CodecTypeKind::record || record().java_descriptor.empty() ||
+        if (record().kind != CodecTypeKind::record || record().fields.size() > max_codec_steps ||
+            !bounded_name(record().java_descriptor) ||
             record().java_descriptor != plan_.method.owner ||
             plan_.method.descriptor != (reading() ? reader_descriptor : writer_descriptor)) {
             return fail(CodecBindErrorCode::invalid_schema(), plan_.method, {}, {},
@@ -175,74 +299,6 @@ private:
             }
         }
         return {};
-    }
-
-    [[nodiscard]] std::optional<CodecTypeKind> effective_kind(std::uint32_t type) const noexcept {
-        for (std::size_t count = 0; count < schema_.types.size(); ++count) {
-            if (type >= schema_.types.size()) return {};
-            const auto& value = schema_.types[type];
-            if (value.kind != CodecTypeKind::enumeration) return value.kind;
-            type = value.element_type;
-        }
-        return {};
-    }
-
-    [[nodiscard]] bool compatible_java_type(std::uint32_t type, std::string_view descriptor) const noexcept {
-        for (std::size_t count = 0; count < schema_.types.size(); ++count) {
-            if (type >= schema_.types.size()) return false;
-            const auto& value = schema_.types[type];
-            if (value.kind == CodecTypeKind::enumeration) { type = value.element_type; continue; }
-            if (value.kind == CodecTypeKind::dynamic_array || value.kind == CodecTypeKind::fixed_array) {
-                if (!descriptor.starts_with('[')) return false;
-                descriptor.remove_prefix(1);
-                type = value.element_type;
-                continue;
-            }
-            switch (value.kind) {
-            case CodecTypeKind::boolean: return descriptor == "Z";
-            case CodecTypeKind::byte: return descriptor == "B";
-            case CodecTypeKind::character: return descriptor == "C";
-            case CodecTypeKind::integer: return descriptor == "I";
-            case CodecTypeKind::long_integer: return descriptor == "J";
-            case CodecTypeKind::floating: return descriptor == "F";
-            case CodecTypeKind::double_precision: return descriptor == "D";
-            case CodecTypeKind::string: return descriptor == "Ljava/lang/String;";
-            default: return false;
-            }
-        }
-        return false;
-    }
-
-    [[nodiscard]] bool compatible_type(std::uint32_t type, CodecWireEncoding encoding) const noexcept {
-        const auto kind = effective_kind(type);
-        if (!kind) return false;
-        switch (encoding) {
-        case CodecWireEncoding::int32:
-            return *kind == CodecTypeKind::integer || *kind == CodecTypeKind::byte ||
-                   *kind == CodecTypeKind::character;
-        case CodecWireEncoding::int64: return *kind == CodecTypeKind::long_integer;
-        case CodecWireEncoding::float32: return *kind == CodecTypeKind::floating;
-        case CodecWireEncoding::float64: return *kind == CodecTypeKind::double_precision;
-        case CodecWireEncoding::boolean: return *kind == CodecTypeKind::boolean;
-        case CodecWireEncoding::byte: return *kind == CodecTypeKind::byte;
-        case CodecWireEncoding::string16: case CodecWireEncoding::string8:
-            return *kind == CodecTypeKind::string;
-        default:
-            break;
-        }
-        if (*kind != CodecTypeKind::dynamic_array || type >= schema_.types.size()) return false;
-        const auto element = effective_kind(schema_.types[type].element_type);
-        if (!element) return false;
-        switch (encoding) {
-        case CodecWireEncoding::boolean_array: return *element == CodecTypeKind::boolean;
-        case CodecWireEncoding::byte_array: return *element == CodecTypeKind::byte;
-        case CodecWireEncoding::char_array: return *element == CodecTypeKind::character;
-        case CodecWireEncoding::int32_array: return *element == CodecTypeKind::integer;
-        case CodecWireEncoding::int64_array: return *element == CodecTypeKind::long_integer;
-        case CodecWireEncoding::float32_array: return *element == CodecTypeKind::floating;
-        case CodecWireEncoding::float64_array: return *element == CodecTypeKind::double_precision;
-        default: return false;
-        }
     }
 
     [[nodiscard]] std::expected<std::optional<std::uint32_t>, CodecBindError> semantic_field(
@@ -284,8 +340,8 @@ private:
             return fail(CodecBindErrorCode::duplicate_field(), method, pc, field.name,
                         "Semantic field participates in multiple Parcel operations");
         }
-        if (!compatible_type(expected.type, step.encoding) ||
-            !compatible_java_type(expected.type, field.descriptor)) {
+        if (!compatible_type(schema_, expected.type, step.encoding) ||
+            !compatible_java_type(schema_, expected.type, field.descriptor)) {
             return fail(CodecBindErrorCode::incompatible_field(), method, pc, field.name,
                         "Generated C type is incompatible with the actual Java Parcel operation");
         }
@@ -549,7 +605,8 @@ private:
                         }
                         auto bound = bind_field(step, value->field, key, pc);
                         if (!bound) return bound;
-                    } else if (value->kind == ValueKind::literal && !is_reference(operation->value_descriptor) &&
+                    } else if (value->kind == ValueKind::literal &&
+                               (!is_reference(operation->value_descriptor) || value->bits == 0) &&
                                (operation->encoding != CodecWireEncoding::boolean || value->bits <= 1)) {
                         step.literal_bits = value->bits;
                     } else {
@@ -575,6 +632,101 @@ private:
 };
 
 } // namespace
+
+std::expected<void, CodecBindError> validate_codec_record_plan(
+    const CodecSchemaBinding& schema, const CodecRecordPlan& plan) noexcept {
+    const auto fail = [&](CodecBindErrorCode code, std::string message,
+                          const CodecWireStep* step = nullptr) noexcept -> std::expected<void, CodecBindError> {
+        const auto& method = step && step->source_method < plan.source_methods.size()
+            ? plan.source_methods[step->source_method] : plan.method;
+        return std::unexpected(CodecBindError{code, method,
+            step ? std::optional{step->dex_pc} : std::nullopt,
+            step ? step->field.name : std::string{}, std::move(message)});
+    };
+    if (schema.abi_version != codec_abi_version || !bounded_name(schema.schema_id) ||
+        schema.types.size() > max_codec_types || plan.schema_id != schema.schema_id ||
+        plan.type >= schema.types.size() ||
+        (plan.role != CodecOperationRole::read_value && plan.role != CodecOperationRole::write_value))
+        return fail(CodecBindErrorCode::invalid_schema(), "Plan has an invalid schema identity, record type or value capability");
+    const bool read = plan.role == CodecOperationRole::read_value;
+    const auto& record = schema.types[plan.type];
+    const auto descriptor = read ? reader_descriptor : writer_descriptor;
+    if (record.kind != CodecTypeKind::record || record.framing != CodecRecordFraming::none ||
+        plan.framing != record.framing || record.fields.size() > max_codec_steps ||
+        !bounded_name(record.java_descriptor) || !record.java_descriptor.starts_with('L') ||
+        !record.java_descriptor.ends_with(';') || plan.method.owner != record.java_descriptor ||
+        !bounded_name(plan.method.name) || plan.method.name == "<clinit>" || plan.method.descriptor != descriptor)
+        return fail(CodecBindErrorCode::invalid_schema(), "Plan requires one exact unframed instance reader/writer of the semantic Java record");
+    if (plan.steps.size() > max_codec_steps || plan.source_methods.empty() ||
+        plan.source_methods.size() > max_codec_methods || plan.source_methods.size() != plan.source_identities.size() ||
+        !same_method(plan.method, plan.source_methods.front()))
+        return fail(CodecBindErrorCode::invalid_bytecode(), "Plan has invalid bounds or lacks its exact root-method provenance");
+    for (std::size_t index = 0; index < plan.source_methods.size(); ++index) {
+        const auto& method = plan.source_methods[index];
+        if (method.owner != record.java_descriptor || method.descriptor != descriptor ||
+            !bounded_name(method.name) || method.name == "<clinit>" || !source_identity(plan.source_identities[index]))
+            return fail(CodecBindErrorCode::invalid_bytecode(), "Source method or complete DEX hash provenance is invalid");
+        for (std::size_t previous = 0; previous < index; ++previous) {
+            if (same_method(method, plan.source_methods[previous]) &&
+                plan.source_identities[index] != plan.source_identities[previous])
+                return fail(CodecBindErrorCode::invalid_bytecode(), "One source method has conflicting DEX identities");
+        }
+    }
+    for (std::size_t index = 0; index < record.fields.size(); ++index) {
+        const auto& field = record.fields[index];
+        if (!bounded_name(field.name) || !bounded_name(field.java_descriptor) ||
+            field.type >= schema.types.size() || field.member_index == no_codec_member ||
+            !compatible_java_type(schema, field.type, field.java_descriptor))
+            return fail(CodecBindErrorCode::invalid_schema(), "Semantic field identity or Java backing type is invalid");
+        for (std::size_t previous = 0; previous < index; ++previous) {
+            if (field.name == record.fields[previous].name || field.member_index == record.fields[previous].member_index)
+                return fail(CodecBindErrorCode::invalid_schema(), "Semantic fields have duplicate Java or C member identities");
+        }
+    }
+    std::vector<bool> covered(record.fields.size());
+    std::vector<std::optional<std::uint32_t>> previous_pc(plan.source_methods.size());
+    for (const auto& step : plan.steps) {
+        const auto operation = std::ranges::find(parcel_operations, step.encoding, &ParcelOperation::encoding);
+        if (operation == parcel_operations.end() || step.source_method >= plan.source_methods.size() ||
+            step.dex_pc >= kMaxDexInstructionBytes / sizeof(std::uint16_t))
+            return fail(CodecBindErrorCode::invalid_bytecode(), "Wire step has an unsupported encoding or invalid source instruction", &step);
+        auto& previous = previous_pc[step.source_method];
+        if (previous && step.dex_pc <= *previous)
+            return fail(CodecBindErrorCode::invalid_bytecode(), "Wire steps do not preserve their source method's instruction order", &step);
+        previous = step.dex_pc;
+        const bool has_field = !step.field.name.empty();
+        if (has_field) {
+            if (!bounded_name(step.field.name) || step.field.is_static || step.field.owner != record.java_descriptor ||
+                !wire_field_descriptor(step.encoding, step.field.descriptor))
+                return fail(CodecBindErrorCode::incompatible_field(), "Wire field owner, instance identity or Java type differs", &step);
+        } else if (step.field.is_static || !step.field.owner.empty() || !step.field.descriptor.empty()) {
+            return fail(CodecBindErrorCode::incompatible_field(), "Wire field identity is incomplete", &step);
+        }
+        if (step.member_index == no_codec_member) {
+            if (step.type != no_codec_type || (has_field &&
+                std::ranges::find(record.fields, step.field.name, &CodecFieldBinding::name) != record.fields.end()))
+                return fail(CodecBindErrorCode::incompatible_field(), "Discarded wire value aliases a requested semantic member", &step);
+            if (read) {
+                if (step.literal_bits)
+                    return fail(CodecBindErrorCode::invalid_bytecode(), "A read cannot invent a literal writer value", &step);
+            } else if (has_field || !step.literal_bits || !safe_literal(step.encoding, *step.literal_bits)) {
+                return fail(CodecBindErrorCode::unproved_write(), "Unbound writer requires a canonical proven literal; reference literals must be null", &step);
+            }
+            continue;
+        }
+        const auto field = std::ranges::find(record.fields, step.member_index, &CodecFieldBinding::member_index);
+        if (field == record.fields.end() || !has_field || step.literal_bits || step.type != field->type ||
+            step.field.name != field->name || step.field.descriptor != field->java_descriptor ||
+            !compatible_type(schema, field->type, step.encoding))
+            return fail(CodecBindErrorCode::incompatible_field(), "Wire encoding or field mapping is incompatible with the exact semantic member", &step);
+        const auto index = static_cast<std::size_t>(field - record.fields.begin());
+        if (covered[index]) return fail(CodecBindErrorCode::duplicate_field(), "Plan binds one semantic member more than once", &step);
+        covered[index] = true;
+    }
+    if (!std::ranges::all_of(covered, [](bool value) noexcept { return value; }))
+        return fail(CodecBindErrorCode::missing_field(), "Plan omits a required semantic field");
+    return {};
+}
 
 std::expected<CodecRecordPlan, CodecBindError> bind_codec_record(
     const CodecSchemaBinding& schema, std::uint32_t type,

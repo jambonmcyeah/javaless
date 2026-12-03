@@ -9,6 +9,7 @@
 #include <fstream>
 #include <initializer_list>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <optional>
 #include <span>
@@ -101,10 +102,10 @@ struct Fixture {
         method_refs = {{"Landroid/os/Parcel;", "readInt", "()I"}, {"Landroid/os/Parcel;", "writeInt", "(I)V"}};
         reader.key = {std::string(owner), "readFromParcel", "(Landroid/os/Parcel;)V"};
         reader.register_count = 3; reader.input_words = 2; reader.output_words = 1;
-        reader.source = "synthetic-reader.dex#owned-input";
+        reader.source = "synthetic-reader.dex#dex-sha1=0000000000000000000000000000000000000000";
         writer.key = {std::string(owner), "writeToParcel", "(Landroid/os/Parcel;I)V"};
         writer.register_count = 4; writer.input_words = 3; writer.output_words = 2;
-        writer.source = "synthetic-writer.dex#owned-input";
+        writer.source = "synthetic-writer.dex#dex-sha1=0000000000000000000000000000000000000000";
         set_reader({0, 1, 2, 3});
         set_writer({0, 1, 2, 3});
     }
@@ -261,7 +262,7 @@ void delegated_method() noexcept {
     Fixture fixture;
     fixture.helper = fixture.reader;
     fixture.helper->key.name = "readFields";
-    fixture.helper->source = "synthetic-helper.dex#owned-input";
+    fixture.helper->source = "synthetic-helper.dex#dex-sha1=0000000000000000000000000000000000000000";
     fixture.method_refs.push_back(fixture.helper->key);
     Assembly body; body.invoke(2, {1, 2}, Instruction::INVOKE_DIRECT); body.one(Instruction::RETURN_VOID);
     fixture.reader.bytecode = body.bytes(); fixture.reader.output_words = 2;
@@ -402,6 +403,198 @@ void register_and_type_edges() noexcept {
     }
 }
 
+void validate_owned_plans() noexcept {
+    Fixture fixture;
+    const auto reader = fixture.bind(true);
+    const auto writer = fixture.bind(false);
+    check(reader && writer, "Valid baseline plans are available for independent IR validation");
+    if (!reader || !writer) return;
+    const auto rejected = [&](const codec::CodecRecordPlan& plan, codec::CodecBindErrorCode code,
+                              std::string_view message) noexcept {
+        const auto result = codec::validate_codec_record_plan(fixture.schema, plan);
+        check(!result && result.error().code == code && !result.error().message.empty(), message);
+    };
+    {
+        auto plan = *reader; plan.schema_id = "another-schema";
+        rejected(plan, codec::CodecBindErrorCode::invalid_schema(), "Owned plan retains the exact generated schema identity");
+    }
+    {
+        auto plan = *reader; plan.type = codec::no_codec_type;
+        rejected(plan, codec::CodecBindErrorCode::invalid_schema(), "Owned plan cannot index outside semantic types");
+    }
+    {
+        auto plan = *reader; plan.role = codec::CodecOperationRole::read_reply;
+        rejected(plan, codec::CodecBindErrorCode::invalid_schema(), "A DEX value plan cannot replace a method reply operation");
+    }
+    {
+        auto plan = *reader; plan.framing = codec::CodecRecordFraming::sized_parcelable;
+        rejected(plan, codec::CodecBindErrorCode::invalid_schema(), "Unframed DEX dataflow cannot acquire invented AIDL framing");
+    }
+    {
+        auto plan = *reader; plan.method.name = "differentReader";
+        rejected(plan, codec::CodecBindErrorCode::invalid_bytecode(), "Root method must equal its exact provenance entry");
+    }
+    {
+        auto plan = *reader; plan.source_methods.clear();
+        rejected(plan, codec::CodecBindErrorCode::invalid_bytecode(), "Source methods cannot be omitted");
+    }
+    {
+        auto plan = *reader; plan.source_identities.clear();
+        rejected(plan, codec::CodecBindErrorCode::invalid_bytecode(), "Source methods and identities have equal cardinality");
+    }
+    for (const std::string_view source : {"", "source.dex", "source.dex#dex-sha1=1234",
+             "source.dex#dex-sha1=000000000000000000000000000000000000000x",
+             "source.dex#dex-sha1=0000000000000000000000000000000000000000;container-offset="}) {
+        auto plan = *reader; plan.source_identities[0] = source;
+        rejected(plan, codec::CodecBindErrorCode::invalid_bytecode(), "Provenance requires a complete bounded DEX hash identity");
+    }
+    {
+        auto plan = *reader;
+        plan.source_identities[0] += ";container-offset=4096";
+        check(codec::validate_codec_record_plan(fixture.schema, plan).has_value(),
+              "Verified DEX container provenance retains its header offset");
+    }
+    {
+        auto plan = *reader; plan.source_methods.push_back(plan.method);
+        plan.source_methods.back().owner = "Lvendor/Other;";
+        plan.source_identities.push_back(plan.source_identities.front());
+        rejected(plan, codec::CodecBindErrorCode::invalid_bytecode(), "Helper source cannot silently change the projected Java owner");
+    }
+    {
+        auto plan = *reader; plan.source_methods.push_back(plan.method);
+        plan.source_identities.push_back("other.dex#dex-sha1=1111111111111111111111111111111111111111");
+        rejected(plan, codec::CodecBindErrorCode::invalid_bytecode(), "The same exact method cannot have conflicting source identities");
+    }
+    {
+        auto plan = *reader; plan.source_methods.resize(33, plan.method);
+        plan.source_identities.resize(33, plan.source_identities.front());
+        rejected(plan, codec::CodecBindErrorCode::invalid_bytecode(), "Source method provenance is bounded before traversal");
+    }
+    {
+        auto plan = *reader; plan.steps.resize(4097, plan.steps.front());
+        rejected(plan, codec::CodecBindErrorCode::invalid_bytecode(), "Wire plan size is bounded before lowering");
+    }
+    {
+        auto plan = *reader; plan.steps.front().source_method = 1;
+        rejected(plan, codec::CodecBindErrorCode::invalid_bytecode(), "Every step references one exact available source method");
+    }
+    {
+        auto plan = *reader; plan.steps.front().dex_pc = std::numeric_limits<std::uint32_t>::max();
+        rejected(plan, codec::CodecBindErrorCode::invalid_bytecode(), "DEX positions respect the bounded decoder extent");
+    }
+    {
+        auto plan = *reader; plan.steps[1].dex_pc = plan.steps[0].dex_pc;
+        rejected(plan, codec::CodecBindErrorCode::invalid_bytecode(), "Steps preserve each source method's strict instruction order");
+    }
+    {
+        auto plan = *reader; plan.steps.front().encoding = static_cast<codec::CodecWireEncoding>(-1);
+        rejected(plan, codec::CodecBindErrorCode::invalid_bytecode(), "Unknown encodings fail before constructing an LLVM type");
+    }
+    {
+        auto plan = *reader; plan.steps.front().encoding = codec::CodecWireEncoding::int64;
+        rejected(plan, codec::CodecBindErrorCode::incompatible_field(), "Wire scalar width must match the actual Java/C member");
+    }
+    {
+        auto plan = *reader; plan.steps.front().field.owner = "Lvendor/Other;";
+        rejected(plan, codec::CodecBindErrorCode::incompatible_field(), "Same-named foreign fields cannot enter a native plan");
+    }
+    {
+        auto plan = *reader; plan.steps.front().field.is_static = true;
+        rejected(plan, codec::CodecBindErrorCode::incompatible_field(), "Static fields cannot masquerade as instance C members");
+    }
+    {
+        auto plan = *reader; plan.steps.front().field.name.clear();
+        rejected(plan, codec::CodecBindErrorCode::incompatible_field(), "Partial field identities are rejected");
+    }
+    {
+        auto plan = *reader; plan.steps.front().literal_bits = 0;
+        rejected(plan, codec::CodecBindErrorCode::incompatible_field(), "Bound fields cannot also claim a literal source");
+    }
+    {
+        auto plan = *reader; plan.steps.front().type = 1;
+        rejected(plan, codec::CodecBindErrorCode::incompatible_field(), "Member and type IDs must agree with one semantic field");
+    }
+    {
+        auto plan = *reader; plan.steps.front().member_index = codec::no_codec_member;
+        plan.steps.front().type = codec::no_codec_type;
+        rejected(plan, codec::CodecBindErrorCode::incompatible_field(), "Requested semantic fields cannot be silently discarded");
+    }
+    {
+        auto plan = *reader; const auto pc = plan.steps[1].dex_pc;
+        plan.steps[1] = plan.steps[0]; plan.steps[1].dex_pc = pc;
+        rejected(plan, codec::CodecBindErrorCode::duplicate_field(), "Every semantic member has one unique wire binding");
+    }
+    {
+        auto plan = *reader; plan.steps.pop_back();
+        rejected(plan, codec::CodecBindErrorCode::missing_field(), "All requested semantic fields remain required at lowering");
+    }
+    codec::CodecWireStep extra;
+    extra.dex_pc = reader->steps.back().dex_pc + 3;
+    {
+        auto plan = *reader; extra.encoding = static_cast<codec::CodecWireEncoding>(-1);
+        plan.steps.push_back(extra);
+        rejected(plan, codec::CodecBindErrorCode::invalid_bytecode(), "Discarded vendor reads still require a known encoding");
+        extra.encoding = codec::CodecWireEncoding::int32;
+    }
+    {
+        auto plan = *reader; extra.literal_bits = 0; plan.steps.push_back(extra);
+        rejected(plan, codec::CodecBindErrorCode::invalid_bytecode(), "Discarded reads cannot contain invented literal defaults");
+        extra.literal_bits.reset();
+    }
+    const std::array reference_encodings{codec::CodecWireEncoding::string16, codec::CodecWireEncoding::string8,
+        codec::CodecWireEncoding::boolean_array, codec::CodecWireEncoding::byte_array, codec::CodecWireEncoding::char_array,
+        codec::CodecWireEncoding::int32_array, codec::CodecWireEncoding::int64_array,
+        codec::CodecWireEncoding::float32_array, codec::CodecWireEncoding::float64_array};
+    extra.dex_pc = writer->steps.back().dex_pc + 3;
+    for (const auto encoding : reference_encodings) {
+        auto plan = *writer; extra.encoding = encoding; extra.literal_bits = 0; plan.steps.push_back(extra);
+        check(codec::validate_codec_record_plan(fixture.schema, plan).has_value(), "A proven null vendor reference can be written");
+        plan.steps.back().literal_bits = 1;
+        rejected(plan, codec::CodecBindErrorCode::unproved_write(), "Non-null vendor reference values cannot be invented from raw bits");
+    }
+    struct LiteralCase { codec::CodecWireEncoding encoding; std::uint64_t bits; bool accepted; };
+    const std::array literals{
+        LiteralCase{codec::CodecWireEncoding::int32, UINT32_MAX, true},
+        LiteralCase{codec::CodecWireEncoding::int32, UINT64_MAX, false},
+        LiteralCase{codec::CodecWireEncoding::float32, UINT64_MAX, false},
+        LiteralCase{codec::CodecWireEncoding::int64, UINT64_MAX, true},
+        LiteralCase{codec::CodecWireEncoding::float64, UINT64_MAX, true},
+        LiteralCase{codec::CodecWireEncoding::boolean, 1, true},
+        LiteralCase{codec::CodecWireEncoding::boolean, 2, false},
+        LiteralCase{codec::CodecWireEncoding::byte, 127, true},
+        LiteralCase{codec::CodecWireEncoding::byte, 128, false},
+        LiteralCase{codec::CodecWireEncoding::byte, UINT32_MAX, true},
+        LiteralCase{codec::CodecWireEncoding::byte, UINT64_MAX, false},
+    };
+    for (const auto& item : literals) {
+        auto plan = *writer; extra.encoding = item.encoding; extra.literal_bits = item.bits; plan.steps.push_back(extra);
+        const auto result = codec::validate_codec_record_plan(fixture.schema, plan);
+        check(result.has_value() == item.accepted, "Vendor literal bit widths and Boolean/byte canonical forms are checked");
+    }
+    {
+        fixture.reader.is_static = true;
+        error(fixture.bind(true), codec::CodecBindErrorCode::invalid_bytecode(), "Actual static methods fail at verified-source binding");
+    }
+}
+
+void proven_null_writer() noexcept {
+    Fixture fixture;
+    fixture.method_refs.push_back({"Landroid/os/Parcel;", "writeString", "(Ljava/lang/String;)V"});
+    for (const std::int16_t literal : {0, 7}) {
+        Assembly body;
+        for (std::uint16_t field = 0; field < fixture.fields.size(); ++field) {
+            body.field(Instruction::IGET, 0, 1, field); body.invoke(1, {2, 0});
+        }
+        body.literal(0, literal); body.invoke(2, {2, 0}); body.one(Instruction::RETURN_VOID);
+        fixture.writer.bytecode = body.bytes();
+        const auto result = fixture.bind(false);
+        if (literal == 0) check(result && result->steps.back().literal_bits == 0 &&
+            result->steps.back().encoding == codec::CodecWireEncoding::string16,
+            "Actual DEX zero literal can prove a vendor null string write");
+        else error(result, codec::CodecBindErrorCode::unproved_write(), "A nonzero DEX literal is not a native Java object reference");
+    }
+}
+
 void framework_rect(int argc, char** argv) noexcept {
     if (argc == 1) return;
     codec::DexCatalog catalog;
@@ -445,6 +638,8 @@ int main(int argc, char** argv) noexcept {
     delegated_method();
     supported_values();
     register_and_type_edges();
+    validate_owned_plans();
+    proven_null_writer();
     framework_rect(argc, argv);
     std::printf("Codec DEX binding: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
