@@ -1,16 +1,16 @@
-#include "jni_backend.hpp"
+#include <javaless/backend/jni/context.hpp>
 
 #include <array>
 #include <exception>
 #include <type_traits>
 #include <utility>
 
-namespace jl::testing::jni {
+namespace jl::backend::jni {
 namespace {
 
-[[nodiscard]] Result<void> java_status(JNIEnv& environment, std::string_view operation) noexcept {
-    if (environment.ExceptionCheck()) {
-        environment.ExceptionClear();
+[[nodiscard]] Result<void> java_status(ref<JNIEnv> environment, std::string_view operation) noexcept {
+    if (environment->ExceptionCheck()) {
+        environment->ExceptionClear();
         return std::unexpected(JavaException{operation});
     }
     return {};
@@ -18,10 +18,10 @@ namespace {
 
 class LocalFrame final {
 public:
-    explicit LocalFrame(JNIEnv& environment) noexcept
-        : environment_(environment), status_(environment.PushLocalFrame(12)) {}
+    explicit LocalFrame(ref<JNIEnv> environment) noexcept
+        : environment_(environment), status_(environment->PushLocalFrame(12)) {}
     ~LocalFrame() noexcept {
-        if (status_ == JNI_OK) { environment_.PopLocalFrame(nullptr); }
+        if (status_ == JNI_OK) { environment_->PopLocalFrame(nullptr); }
     }
     LocalFrame(const LocalFrame&) = delete;
     LocalFrame& operator=(const LocalFrame&) = delete;
@@ -32,12 +32,12 @@ public:
     }
 
 private:
-    JNIEnv& environment_;
+    ref<JNIEnv> environment_;
     const jint status_;
 };
 
-[[nodiscard]] Result<jclass> find_class(JNIEnv& environment, const char* name) noexcept {
-    jclass value = environment.FindClass(name);
+[[nodiscard]] Result<jclass> find_class(ref<JNIEnv> environment, const char* name) noexcept {
+    jclass value = environment->FindClass(name);
     if (auto state = java_status(environment, name); !state) {
         return std::unexpected(state.error());
     }
@@ -45,9 +45,9 @@ private:
     return value;
 }
 
-[[nodiscard]] Result<jobject> call_object(JNIEnv& environment, jobject object,
+[[nodiscard]] Result<jobject> call_object(ref<JNIEnv> environment, jobject object,
         jmethodID method, std::string_view operation) noexcept {
-    jobject value = environment.CallObjectMethodA(object, method, nullptr);
+    jobject value = environment->CallObjectMethodA(object, method, nullptr);
     if (auto state = java_status(environment, operation); !state) {
         return std::unexpected(state.error());
     }
@@ -55,48 +55,48 @@ private:
     return value;
 }
 
-[[nodiscard]] Result<graphics::Extent> read_extent(JNIEnv& environment, jobject view,
+[[nodiscard]] Result<Types::Extent> read_extent(ref<JNIEnv> environment, jobject view,
         jmethodID width_method, jmethodID height_method) noexcept {
-    const jint width = environment.CallIntMethodA(view, width_method, nullptr);
+    const jint width = environment->CallIntMethodA(view, width_method, nullptr);
     if (auto state = java_status(environment, "View.getWidth"); !state) {
         return std::unexpected(state.error());
     }
-    const jint height = environment.CallIntMethodA(view, height_method, nullptr);
+    const jint height = environment->CallIntMethodA(view, height_method, nullptr);
     if (auto state = java_status(environment, "View.getHeight"); !state) {
         return std::unexpected(state.error());
     }
     // Zero is a real not-yet-laid-out View; it is not a fabricated window size.
     if (width < 0 || height < 0) { return std::unexpected(InvalidExtent{width, height}); }
-    return graphics::Extent{width, height};
+    return Types::Extent{width, height};
 }
 
-[[nodiscard]] Error frontend_error(const Failure& failure) noexcept {
-    return std::visit([](const auto& error) noexcept -> Error {
+[[nodiscard]] Types::Error context_error(ref<const Failure> failure) noexcept {
+    return std::visit([](auto error) noexcept -> Types::Error {
         using T = std::remove_cvref_t<decltype(error)>;
         if constexpr (std::is_same_v<T, InvalidArgument>) {
-            return {ErrorCode::invalid_argument, "JNI backend requires a JNIEnv and Activity"};
+            return {Types::ErrorCode::invalid_argument(), "JNI backend requires a JNIEnv and Activity"};
         } else if constexpr (std::is_same_v<T, JavaException>) {
-            return {ErrorCode::platform_error, "Java exception from " + std::string(error.operation)};
+            return {Types::ErrorCode::platform_error(), "Java exception from " + std::string(error.operation)};
         } else if constexpr (std::is_same_v<T, JniFailure>) {
-            return {ErrorCode::platform_error, "JNI failure in " + std::string(error.operation), error.status};
+            return {Types::ErrorCode::platform_error(), "JNI failure in " + std::string(error.operation), error.status};
         } else if constexpr (std::is_same_v<T, NullJavaObject>) {
-            return {ErrorCode::invalid_state, "Null Java object from " + std::string(error.operation)};
+            return {Types::ErrorCode::invalid_state(), "Null Java object from " + std::string(error.operation)};
         } else if constexpr (std::is_same_v<T, WrongThread>) {
-            return {ErrorCode::invalid_state, "JNI backend must be used on its creating UI thread"};
+            return {Types::ErrorCode::invalid_state(), "JNI backend must be used on its creating UI thread"};
         } else {
-            return {ErrorCode::platform_error, "Java View reported a negative extent"};
+            return {Types::ErrorCode::platform_error(), "Java View reported a negative extent"};
         }
-    }, failure);
+    }, *failure);
 }
 
-[[nodiscard]] Status frontend_status(const Result<void>& result) noexcept {
-    if (!result) { return std::unexpected(frontend_error(result.error())); }
+[[nodiscard]] Types::Status context_status(Result<void> result) noexcept {
+    if (!result) { return std::unexpected(context_error(result.error())); }
     return {};
 }
 
 } // namespace
 
-Result<std::unique_ptr<Backend>> Backend::create(JNIEnv* environment, jobject activity) noexcept {
+Result<std::unique_ptr<State>> State::create(JNIEnv* environment, jobject activity) noexcept {
     if (!environment) {
         return std::unexpected(InvalidArgument{InvalidArgument::Reason::null_environment});
     }
@@ -162,34 +162,34 @@ Result<std::unique_ptr<Backend>> Backend::create(JNIEnv* environment, jobject ac
         return std::unexpected(state.error());
     }
     if (!global) { return std::unexpected(JniFailure{"NewGlobalRef", JNI_ENOMEM}); }
-    return std::unique_ptr<Backend>(new Backend(*environment, global, methods, std::move(package), *extent));
+    return std::unique_ptr<State>(new State(*environment, global, methods, std::move(package), *extent));
 }
 
-Backend::Backend(JNIEnv& environment, jobject activity, Methods methods,
-        std::string package, graphics::Extent extent) noexcept
+State::State(ref<JNIEnv> environment, jobject activity, Methods methods,
+        std::string package, Types::Extent extent) noexcept
     : environment_(environment), activity_(activity), methods_(methods),
       owner_thread_(std::this_thread::get_id()), package_(std::move(package)),
-      extent_(extent), window_(*this) {}
+      extent_(extent) {}
 
-Backend::~Backend() noexcept {
+State::~State() noexcept {
     // A foreign JNIEnv cannot safely release the reference. This is a violated
     // owner-thread lifetime precondition, not a recoverable operation failure.
     if (std::this_thread::get_id() != owner_thread_) { std::terminate(); }
-    environment_.DeleteGlobalRef(activity_);
+    environment_->DeleteGlobalRef(activity_);
 }
 
-Result<void> Backend::ready() noexcept {
+Result<void> State::ready() noexcept {
     if (std::this_thread::get_id() != owner_thread_) { return std::unexpected(WrongThread{}); }
     return java_status(environment_, "backend entry");
 }
 
-Result<jobject> Backend::decor_view() noexcept {
+Result<jobject> State::decor_view() noexcept {
     auto window = call_object(environment_, activity_, methods_.window, "Activity.getWindow");
     if (!window) { return std::unexpected(window.error()); }
     return call_object(environment_, *window, methods_.decor_view, "Window.getDecorView");
 }
 
-Result<graphics::Extent> Backend::refresh_window() noexcept {
+Result<Types::Extent> State::refresh_window() noexcept {
     if (auto state = ready(); !state) { return std::unexpected(state.error()); }
     LocalFrame frame(environment_);
     if (auto state = frame.status(); !state) { return std::unexpected(state.error()); }
@@ -201,23 +201,27 @@ Result<graphics::Extent> Backend::refresh_window() noexcept {
     return extent_;
 }
 
-Result<void> Backend::request_redraw() noexcept {
+Result<void> State::request_redraw() noexcept {
     if (auto state = ready(); !state) { return state; }
     LocalFrame frame(environment_);
     if (auto state = frame.status(); !state) { return state; }
     auto view = decor_view();
     if (!view) { return std::unexpected(view.error()); }
-    environment_.CallVoidMethodA(*view, methods_.invalidate, nullptr);
+    environment_->CallVoidMethodA(*view, methods_.invalidate, nullptr);
     return java_status(environment_, "View.invalidate");
 }
 
-Result<void> Backend::request_finish() noexcept {
+Result<void> State::request_finish() noexcept {
     if (auto state = ready(); !state) { return state; }
-    environment_.CallVoidMethodA(activity_, methods_.finish, nullptr);
+    environment_->CallVoidMethodA(activity_, methods_.finish, nullptr);
     return java_status(environment_, "Activity.finish");
 }
 
-Status Backend::finish() noexcept { return frontend_status(request_finish()); }
-Status Backend::Window::redraw() noexcept { return frontend_status(owner_.request_redraw()); }
+Provider::Status Provider::finish(ref<State> state) noexcept {
+    return context_status(state->request_finish());
+}
+Provider::Status Provider::redraw(ref<State> state) noexcept {
+    return context_status(state->request_redraw());
+}
 
-} // namespace jl::testing::jni
+} // namespace jl::backend::jni

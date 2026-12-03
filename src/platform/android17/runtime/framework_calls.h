@@ -1,5 +1,7 @@
 #pragma once
 
+#include "javaless/backend/android17/backend.hpp"
+
 #include <android/binder_auto_utils.h>
 
 #include <cstdint>
@@ -21,8 +23,9 @@ void activityTopResumedStateLost(const ndk::SpAIBinder& controller,
 void activityPaused(const ndk::SpAIBinder& controller, const ndk::SpAIBinder& token);
 void activityStopped(const ndk::SpAIBinder& controller, const ndk::SpAIBinder& token);
 void activityDestroyed(const ndk::SpAIBinder& controller, const ndk::SpAIBinder& token);
-bool finishActivity(const ndk::SpAIBinder& controller, const ndk::SpAIBinder& token,
-                    int32_t result_code, int32_t finish_task);
+[[nodiscard]] Android17Backend::Result<bool> finishActivity(
+    const ndk::SpAIBinder& controller, const ndk::SpAIBinder& token,
+    int32_t result_code, int32_t finish_task) noexcept;
 ndk::SpAIBinder openWindowSession(const ndk::SpAIBinder& window_manager,
                                   const ndk::SpAIBinder& callback);
 

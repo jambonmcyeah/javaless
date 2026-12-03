@@ -10,7 +10,7 @@ enum class LifecycleTarget { started, resumed, paused, stopped, destroyed };
 // requested callback. Intermediate callbacks do not send framework ACKs.
 // A failed callback stops the path and retains the last completed SDK state.
 // The caller reports only the requested transaction after this succeeds.
-[[nodiscard]] jl::Status apply_lifecycle_request(
-    jl::app::ActivitySession& session, LifecycleTarget target);
+[[nodiscard]] jl::Status<> apply_lifecycle_request(
+    jl::ref<jl::app::ActivitySession<>> session, LifecycleTarget target) noexcept;
 
 } // namespace execapp

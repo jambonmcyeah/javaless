@@ -1,5 +1,7 @@
 #pragma once
 
+#include <javaless/core/ref.hpp>
+
 #include "runtime/input_channel.h"
 
 #include <javaless/view/input_event.hpp>
@@ -10,6 +12,7 @@ namespace execapp {
 
 // The private transport has already validated the packet. Unsupported actions
 // are left unhandled rather than fabricated as another public input event.
-[[nodiscard]] std::optional<jl::view::InputEvent> to_sdk_input(const InputEvent& event);
+[[nodiscard]] std::optional<jl::view::InputEvent<>> to_sdk_input(
+    jl::ref<const InputEvent> event) noexcept;
 
 } // namespace execapp

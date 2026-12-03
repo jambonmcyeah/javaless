@@ -1,33 +1,41 @@
 #pragma once
 
 #include <javaless/content/context.hpp>
-#include <javaless/graphics/canvas.hpp>
+#include <javaless/graphics/extent.hpp>
 #include <javaless/view/input_event.hpp>
 
+#include <cstddef>
 #include <memory>
+#include <span>
 
 namespace jl::app {
 
-// All callbacks run serially on the platform's application thread. Canvas and
-// input references are valid only until their callbacks return. Returning an
-// error leaves the failed lifecycle transition incomplete; the backend must
-// report it rather than acknowledging successful work to the system.
+// Application callbacks are virtual application policy, not backend dispatch.
+// All callbacks run serially on the application's thread. Pixel/input borrows
+// are valid until the callback returns. A failed callback leaves that lifecycle
+// step incomplete and must be reported instead of acknowledged as successful.
+template<backend::ContextBackend T = Backend>
 class Activity {
 public:
-    virtual ~Activity() = default;
-    [[nodiscard]] virtual Status on_create(content::Context&) { return {}; }
-    [[nodiscard]] virtual Status on_start() { return {}; }
-    [[nodiscard]] virtual Status on_resume() { return {}; }
-    [[nodiscard]] virtual Status on_pause() { return {}; }
-    [[nodiscard]] virtual Status on_stop() { return {}; }
-    [[nodiscard]] virtual Status on_destroy() { return {}; }
-    [[nodiscard]] virtual Status on_draw(graphics::Canvas&) { return {}; }
-    [[nodiscard]] virtual Result<bool> on_input(const view::InputEvent&) { return false; }
-    [[nodiscard]] virtual Result<bool> on_back() { return false; }
+    virtual ~Activity() noexcept = default;
+    [[nodiscard]] virtual Status<T> on_create(ref<content::Context<T>>) noexcept { return {}; }
+    [[nodiscard]] virtual Status<T> on_start() noexcept { return {}; }
+    [[nodiscard]] virtual Status<T> on_resume() noexcept { return {}; }
+    [[nodiscard]] virtual Status<T> on_pause() noexcept { return {}; }
+    [[nodiscard]] virtual Status<T> on_stop() noexcept { return {}; }
+    [[nodiscard]] virtual Status<T> on_destroy() noexcept { return {}; }
+    // The current software-window path supplies writable RGBA8888 bytes. The
+    // caller keeps the mapping valid and supplies its actual extent/row stride.
+    // The callback must not retain the pixels after returning.
+    [[nodiscard]] virtual Status<T> on_draw(
+        std::span<std::byte>, graphics::Extent<T>, std::size_t) noexcept { return {}; }
+    [[nodiscard]] virtual Result<bool, Error<T>> on_input(ref<const view::InputEvent<T>>) noexcept {
+        return false;
+    }
+    [[nodiscard]] virtual Result<bool, Error<T>> on_back() noexcept { return false; }
 };
 
-// Platform entry point for an app linked with exactly one backend. Takes
-// ownership of the activity and returns a process exit status.
-[[nodiscard]] int run(int argc, char** argv, std::unique_ptr<Activity> activity);
+// The executable supplies exactly one entry implementation for Backend.
+[[nodiscard]] int run(int argc, char** argv, std::unique_ptr<Activity<>> activity) noexcept;
 
 } // namespace jl::app

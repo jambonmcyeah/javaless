@@ -4,6 +4,8 @@
 #include "runtime/parcel_reader.h"
 #include "runtime/platform_binder.h"
 
+#include <javaless/backend/ndk/parcel.hpp>
+
 #include <string>
 
 namespace execapp::framework {
@@ -102,16 +104,49 @@ void activityDestroyed(const ndk::SpAIBinder& controller, const ndk::SpAIBinder&
   sendToken(controller, token, FrameworkMethod::ActivityClientControllerActivityDestroyed, true);
 }
 
-bool finishActivity(const ndk::SpAIBinder& controller, const ndk::SpAIBinder& token,
-                    int32_t result_code, int32_t finish_task) {
-  auto call = prepare(controller, kActivityClientController);
-  writeBinder(call.input(), token);
-  writeInt(call.input(), result_code);
-  writeInt(call.input(), 0);  // Null result Intent presence.
-  writeInt(call.input(), finish_task);
-  send(call, kActivityClientController, FrameworkMethod::ActivityClientControllerFinishActivity);
-  ParcelReader reply(call.reply());
-  return reply.boolean();
+Android17Backend::Result<bool> finishActivity(
+    const ndk::SpAIBinder& controller, const ndk::SpAIBinder& token,
+    int32_t result_code, int32_t finish_task) noexcept {
+  const auto failed = [](std::string message, int native_code = 0) noexcept
+      -> Android17Backend::Result<bool> {
+    return std::unexpected(Android17Backend::Error{
+        Android17Backend::ErrorCode::platform_error(), std::move(message), native_code});
+  };
+  std::string association_error;
+  if (!associateRemote(controller, kActivityClientController, &association_error))
+    return failed(std::move(association_error));
+
+  ndk::ScopedAParcel input;
+  auto status = AIBinder_prepareTransaction(controller.get(), input.getR());
+  if (status != STATUS_OK) return failed("finishActivity: prepareTransaction failed", status);
+  status = AParcel_writeStrongBinder(input.get(), token.get());
+  if (status != STATUS_OK) return failed("finishActivity: writing the activity token failed", status);
+  jl::backend::ndk::ParcelWriter writer(input.get());
+  // Null result Intent presence, followed by the finish-task policy.
+  for (const auto value : {result_code, int32_t{0}, finish_task}) {
+    if (const auto written = writer.write_i32(value); !written)
+      return failed("finishActivity: writing request failed", written.error().native_status);
+  }
+
+  ndk::ScopedAParcel output;
+  status = AIBinder_transact(controller.get(),
+      FrameworkCode(FrameworkMethod::ActivityClientControllerFinishActivity),
+      input.getR(), output.getR(), 0);
+  if (status != STATUS_OK) return failed("finishActivity: transaction failed", status);
+  ndk::ScopedAStatus remote;
+  status = AParcel_readStatusHeader(output.get(), remote.getR());
+  if (status != STATUS_OK) return failed("finishActivity: reading status failed", status);
+  if (!remote.isOk()) {
+    const auto code = remote.getExceptionCode() == EX_SECURITY
+        ? Android17Backend::ErrorCode::permission_denied()
+        : Android17Backend::ErrorCode::platform_error();
+    return std::unexpected(Android17Backend::Error{
+        code, remote.getDescription(), remote.getExceptionCode()});
+  }
+  jl::backend::ndk::ParcelReader reply(output.get());
+  auto accepted = reply.read_bool();
+  if (!accepted) return failed("finishActivity: invalid reply", accepted.error().native_status);
+  return *accepted;
 }
 
 ndk::SpAIBinder openWindowSession(const ndk::SpAIBinder& window_manager,

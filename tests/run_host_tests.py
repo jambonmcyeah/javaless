@@ -52,6 +52,16 @@ def main() -> int:
         # not enable them by default, matching the CI failure-path coverage.
         language_flags = [compiler, "-std=c++23", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-pedantic",
                           "-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=3"]
+        # Portable and stable-NDK tests cannot include Android-version internals.
+        sdk_test = output / "sdk_core_test"
+        selection_flags = ["-I.", '-DJAVALESS_BACKEND_CONFIG="tests/backends/fake/config.hpp"']
+        run(*language_flags, *selection_flags, "-Iinclude",
+            "tests/sdk_core_test.cpp", "-o", sdk_test)
+        run(sdk_test)
+        buffer_test = output / "hardware_buffer_test"
+        run(*language_flags, "-Iinclude", "-Itests/ndk_stub", "src/platform/ndk/hardware_buffer.cpp",
+            "tests/hardware_buffer_test.cpp", "-o", buffer_test)
+        run(buffer_test)
         reference_test = output / "ref_test"
         run(*language_flags, "-Iinclude", "tests/ref_test.cpp", "-o", reference_test)
         run(reference_test)
@@ -64,24 +74,15 @@ def main() -> int:
             *ndk_reader_sources, "tests/ndk_host/binder_parcel.cpp", "tests/ndk_parcel_test.cpp",
             *binder_links, "-o", ndk_reader_test)
         run(ndk_reader_test)
-        # Portable and stable-NDK tests cannot include Android-version internals.
-        sdk_test = output / "sdk_core_test"
-        run(*language_flags, "-Iinclude", "src/sdk/graphics/canvas.cpp", "src/sdk/app/activity_session.cpp",
-            "tests/sdk_core_test.cpp", "-o", sdk_test)
-        run(sdk_test)
-        buffer_test = output / "hardware_buffer_test"
-        run(*language_flags, "-Iinclude", "-Itests/ndk_stub", "src/platform/ndk/hardware_buffer.cpp",
-            "tests/hardware_buffer_test.cpp", "-o", buffer_test)
-        run(buffer_test)
-        common = language_flags + ["-Iinclude", "-I" + BACKEND, "-I" + BACKEND + "/protocol", "-Itests/ndk_stub"]
+        common = language_flags + selection_flags + ["-Iinclude", "-Isrc", "-I" + BACKEND, "-I" + BACKEND + "/protocol", "-Itests/ndk_stub"]
         progress_test = output / "discovery_progress_test"
         run(*common, "tests/discovery_progress_test.cpp", "-o", progress_test)
         run(progress_test)
         sdk_input_test = output / "sdk_input_test"
-        run(*common, BACKEND + "/runtime/sdk_input.cpp", "tests/sdk_input_test.cpp", "-o", sdk_input_test)
+        run(*common, "src/integration/android17/sdk_input.cpp", "tests/sdk_input_test.cpp", "-o", sdk_input_test)
         run(sdk_input_test)
         lifecycle_test = output / "sdk_lifecycle_test"
-        run(*common, "src/sdk/app/activity_session.cpp", BACKEND + "/runtime/sdk_lifecycle.cpp",
+        run(*common, "src/integration/android17/sdk_lifecycle.cpp",
             "tests/sdk_lifecycle_test.cpp", "-o", lifecycle_test)
         run(lifecycle_test)
         layout_sources = [BACKEND + "/common/" + name for name in

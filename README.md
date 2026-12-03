@@ -8,7 +8,7 @@ and Back without starting a Java VM after exec.
 The project is now being organized as a **C++23 SDK** with Android-like domains,
 explicit ownership, and `std::expected` errors. The first portable pieces are
 activity lifecycle sequencing, context/window contracts, typed input events,
-and a bounds-checked RGBA canvas. The demo lives in `examples/demo/`; its drawing
+and native buffer ownership. The demo lives in `examples/demo/`; its drawing
 and touch policy are separate from the Android backend. Stable hardware-buffer
 APIs have an owning C++ NDK wrapper.
 
@@ -21,10 +21,15 @@ EGL/Vulkan-capable `ANativeWindow` producer.
 
 The repository's required standards are in [AGENTS.md](AGENTS.md) and
 [docs/CODE_STANDARDS.md](docs/CODE_STANDARDS.md). The portable SDK uses
-`include/javaless/` and `src/sdk/`; stable NDK wrappers use
+`jl::*` templates under `include/javaless/`. One `using Backend = ...` selects
+their default provider. Stable NDK wrappers are backend implementations in
 `include/javaless/backend/ndk/` and `src/platform/ndk/`; Android 17 private framework code
 and source snapshots are isolated under `src/platform/android17/`.
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for dependency and process boundaries.
+The consumed concepts and compile-time composition API are documented in
+[docs/BACKEND_CONTRACT.md](docs/BACKEND_CONTRACT.md). Project code requires
+Clang and uses its ABI/inlining attributes directly. The SDK wraps Android
+facilities; the demonstration's software drawing remains application code.
 
 **The archived x86_64 APK variants passed a real Android 17 emulator run:** launch,
 visible teal rectangle and white cross, touch to purple, second touch back to
@@ -364,14 +369,15 @@ read-only platform flags are retained in `evidence/release-restart-flags.txt`.
 | `src/platform/android17/common/native_parcel_reader.*`, `parcel_wire.*` | App-owned native Parcel helpers and generated-code entry ABI |
 | `src/platform/android17/common/framework_protocol.*` | Validated immutable table of device transaction IDs |
 | `src/platform/android17/runtime/framework_calls.*` | Native framework calls using the captured table |
-| `src/platform/android17/runtime/main.cpp` | Native application-thread endpoint, main loop and lifecycle acknowledgments |
+| `src/integration/android17/main.cpp` | Native application-thread endpoint, main loop and application/backend composition |
 | `src/platform/android17/runtime/client_transaction.*` | Bound service-map prefix and launch/lifecycle decoding |
 | `src/platform/android17/runtime/activity_restart.*` | One native activity recreation after release handoff |
 | `src/platform/android17/runtime/window_session.*` | Window creation, relayout, input channel, Back callback and drawing acknowledgment |
 | `src/platform/android17/runtime/graphics_bridge.*` | Private SurfaceControl adapter and native buffer rendering |
 | `src/platform/android17/runtime/input_channel.*` | InputTransport packets and FINISHED acknowledgments |
-| `src/sdk/`, `include/javaless/` | Portable C++23 lifecycle, canvas, public contracts and value types |
-| `src/platform/ndk/`, `include/javaless/backend/ndk/` | Stable NDK wrappers with RAII ownership |
+| `include/javaless/{app,content,graphics,os,view}/` | Portable C++23 frontend templates, lifecycle, contracts and domain values |
+| `include/javaless/backend/`, `src/platform/ndk/`, `src/platform/jni/` | Backend contracts/compositions and version-independent NDK/JNI implementations |
+| `src/integration/android17/` | Explicit application dispatch and frontend/backend domain conversion |
 | `examples/demo/main.cpp` | Demo activity, drawing and touch policy |
 | `tools/run_device.py` | Emulator/device evidence collection and interaction checks |
 

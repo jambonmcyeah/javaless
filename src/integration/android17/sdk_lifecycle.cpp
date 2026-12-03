@@ -1,4 +1,4 @@
-#include "runtime/sdk_lifecycle.h"
+#include "integration/android17/sdk_lifecycle.h"
 
 #include <array>
 #include <cstddef>
@@ -7,12 +7,13 @@
 namespace execapp {
 namespace {
 
-using jl::app::ActivitySession;
-using jl::app::ActivityState;
+using jl::ref;
+using ActivitySession = jl::app::ActivitySession<>;
+using ActivityState = jl::app::ActivityState<>;
 
 // Explicit mapping keeps the version backend independent of the public enum's
 // representation. These positions follow AOSP's ON_CREATE..ON_DESTROY order.
-std::optional<std::size_t> position(ActivityState state) {
+std::optional<std::size_t> position(ActivityState state) noexcept {
     switch (state) {
         case ActivityState::created: return 0;
         case ActivityState::started: return 1;
@@ -25,7 +26,7 @@ std::optional<std::size_t> position(ActivityState state) {
     return std::nullopt;
 }
 
-std::optional<std::size_t> position(LifecycleTarget target) {
+std::optional<std::size_t> position(LifecycleTarget target) noexcept {
     switch (target) {
         case LifecycleTarget::started: return 1;
         case LifecycleTarget::resumed: return 2;
@@ -36,15 +37,15 @@ std::optional<std::size_t> position(LifecycleTarget target) {
     return std::nullopt;
 }
 
-using Callback = jl::Status (ActivitySession::*)();
+using Callback = jl::Status<> (ActivitySession::*)() noexcept;
 constexpr std::array<Callback, 6> callbacks{
     nullptr, &ActivitySession::start, &ActivitySession::resume,
     &ActivitySession::pause, &ActivitySession::stop, &ActivitySession::destroy,
 };
 
-jl::Status advance(ActivitySession& session, std::size_t first, std::size_t last) {
+jl::Status<> advance(ref<ActivitySession> session, std::size_t first, std::size_t last) noexcept {
     for (auto next = first; next <= last; ++next) {
-        if (auto result = (session.*callbacks[next])(); !result) {
+        if (auto result = (session.get().*callbacks[next])(); !result) {
             return result;
         }
     }
@@ -53,36 +54,36 @@ jl::Status advance(ActivitySession& session, std::size_t first, std::size_t last
 
 } // namespace
 
-jl::Status apply_lifecycle_request(ActivitySession& session, LifecycleTarget target) {
-    const auto start = position(session.state());
+jl::Status<> apply_lifecycle_request(ref<ActivitySession> session, LifecycleTarget target) noexcept {
+    const auto start = position(session->state());
     const auto finish = position(target);
     if (!finish) {
-        return std::unexpected(jl::Error{jl::ErrorCode::invalid_argument,
+        return std::unexpected(jl::Error<>{jl::ErrorCode<>::invalid_argument(),
                                               "Invalid Android lifecycle target"});
     }
     if (!start) {
-        return std::unexpected(jl::Error{jl::ErrorCode::invalid_state,
+        return std::unexpected(jl::Error<>{jl::ErrorCode<>::invalid_state(),
                                               "Android lifecycle request preceded activity creation"});
     }
     if (*start == *finish) {
         // Still enter the portable guard: a repeated request during another
         // application callback must not silently bypass re-entry validation.
-        return (session.*callbacks[*finish])();
+        return (session.get().*callbacks[*finish])();
     }
     if (*start == 5) {
-        return std::unexpected(jl::Error{jl::ErrorCode::invalid_state,
+        return std::unexpected(jl::Error<>{jl::ErrorCode<>::invalid_state(),
                                               "A destroyed activity needs a new session"});
     }
     if (*start < *finish) {
         // AOSP only skips resume/pause for an ALREADY started activity moving
         // to stop. Created -> stop takes start, resume, pause, stop.
-        if (session.state() == ActivityState::started && target == LifecycleTarget::stopped) {
-            return session.stop();
+        if (session->state() == ActivityState::started && target == LifecycleTarget::stopped) {
+            return session->stop();
         }
         return advance(session, *start + 1, *finish);
     }
-    if (session.state() == ActivityState::paused && target == LifecycleTarget::resumed) {
-        return session.resume();
+    if (session->state() == ActivityState::paused && target == LifecycleTarget::resumed) {
+        return session->resume();
     }
     // AOSP cycles backwards through stop, ON_RESTART, then start onward. The
     // current public SDK represents restart with on_start after on_stop; it

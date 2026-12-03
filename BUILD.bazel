@@ -26,6 +26,7 @@ cc_library(
     hdrs = [
         "include/javaless/core/build.hpp",
         "include/javaless/core/ref.hpp",
+        "include/javaless/core/result.hpp",
         "include/javaless/core/semantic.hpp",
         "include/javaless/core/hardware_buffer_semantics.hpp",
     ],
@@ -48,6 +49,80 @@ cc_test(
     srcs = ["tests/semantic_contract_test.cpp"],
     copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
     deps = [":backend_contracts"],
+)
+
+# Generic templates contain frontend policy. Concrete composition targets below
+# supply one configuration header with the artifact's `using Backend = ...`.
+cc_library(
+    name = "sdk",
+    srcs = glob(["src/sdk/**/*.cpp"], allow_empty = True),
+    hdrs = glob(["include/javaless/**/*.hpp"], exclude = [
+        "include/javaless/backend/ndk/**", "include/javaless/core/**",
+        "include/javaless/backend/**", "include/javaless/integration/**",
+    ]) + ["include/javaless/core/error.hpp", "include/javaless/backend/selected.hpp"],
+    strip_include_prefix = "include",
+    copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
+    deps = [":core", ":backend_contracts"],
+)
+
+cc_library(
+    name = "sdk_integration",
+    hdrs = glob(["include/javaless/integration/*.hpp"]),
+    strip_include_prefix = "include",
+    deps = [":sdk"],
+)
+
+cc_library(
+    name = "fake_backend_config",
+    testonly = True,
+    hdrs = glob(["tests/backends/fake/*.hpp"]),
+    defines = ['JAVALESS_BACKEND_CONFIG=\\"tests/backends/fake/config.hpp\\"'],
+    deps = [":backend_contracts"],
+)
+
+cc_library(
+    name = "android17_backend",
+    hdrs = ["include/javaless/backend/android17/backend.hpp"],
+    strip_include_prefix = "include",
+    deps = [":backend_contracts", ":ndk"],
+    target_compatible_with = ["@platforms//os:android"],
+)
+
+cc_library(
+    name = "sdk_android17",
+    hdrs = ["include/javaless/backend/android17/config.hpp"],
+    strip_include_prefix = "include",
+    defines = ['JAVALESS_BACKEND_CONFIG=\\"javaless/backend/android17/config.hpp\\"'],
+    deps = [":sdk", ":android17_backend"],
+    target_compatible_with = ["@platforms//os:android"],
+)
+
+# Consumers with the registered Android C++ toolchain can build this optional
+# stable NDK layer; the APK's native targets depend on it directly.
+cc_library(
+    name = "ndk",
+    srcs = ["src/platform/ndk/hardware_buffer.cpp"],
+    hdrs = ["include/javaless/backend/ndk/hardware_buffer.hpp"],
+    strip_include_prefix = "include",
+    copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
+    deps = [":core", ":backend_contracts"],
+    linkopts = ["-landroid"],
+    target_compatible_with = ["@platforms//os:android"],
+)
+
+# Host ownership checks use instrumented NDK functions and real file descriptors;
+# they never depend on the Android-only native resource library or SDK frontend.
+cc_test(
+    name = "hardware_buffer_test",
+    srcs = [
+        "include/javaless/backend/ndk/hardware_buffer.hpp",
+        "src/platform/ndk/hardware_buffer.cpp",
+        "tests/hardware_buffer_test.cpp",
+        "tests/ndk_stub/android/hardware_buffer.h",
+    ],
+    includes = ["include", "tests/ndk_stub"],
+    copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
+    deps = [":core", ":backend_contracts"],
 )
 
 cc_library(
@@ -87,56 +162,33 @@ cc_test(
     deps = [":core"],
 )
 
-# The portable SDK has no platform or third-party dependencies. Its only public
-# include root is include/javaless; version backends cannot leak through deps.
-cc_library(
-    name = "sdk",
-    srcs = glob(["src/sdk/**/*.cpp"]),
-    hdrs = glob(["include/javaless/**/*.hpp"], exclude = [
-        "include/javaless/backend/**",
-        "include/javaless/core/build.hpp",
-        "include/javaless/core/ref.hpp",
-        "include/javaless/core/semantic.hpp",
-        "include/javaless/core/hardware_buffer_semantics.hpp",
-    ]),
-    strip_include_prefix = "include",
-    copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
-    deps = [":core"],
-)
-
-# Consumers with the registered Android C++ toolchain can build this optional
-# stable NDK layer; the APK's native targets depend on it directly.
-cc_library(
-    name = "ndk",
-    srcs = ["src/platform/ndk/hardware_buffer.cpp"],
-    hdrs = ["include/javaless/backend/ndk/hardware_buffer.hpp"],
-    strip_include_prefix = "include",
-    copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
-    deps = [":core", ":backend_contracts"],
-    linkopts = ["-landroid"],
-    target_compatible_with = ["@platforms//os:android"],
-)
-
-# Host ownership checks use instrumented NDK functions and real file descriptors;
-# they never depend on the Android-only native resource library or SDK frontend.
-cc_test(
-    name = "hardware_buffer_test",
-    srcs = [
-        "include/javaless/backend/ndk/hardware_buffer.hpp",
-        "src/platform/ndk/hardware_buffer.cpp",
-        "tests/hardware_buffer_test.cpp",
-        "tests/ndk_stub/android/hardware_buffer.h",
-    ],
-    includes = ["include", "tests/ndk_stub"],
-    copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
-    deps = [":core", ":backend_contracts"],
-)
-
 cc_test(
     name = "sdk_core_test",
     srcs = ["tests/sdk_core_test.cpp"],
     copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
-    deps = [":sdk"],
+    deps = [":sdk_integration", ":fake_backend_config"],
+)
+
+config_setting(name = "target_android", constraint_values = ["@platforms//os:android"])
+
+cc_library(
+    name = "jni_backend",
+    srcs = ["src/platform/jni/context.cpp"],
+    hdrs = ["include/javaless/backend/jni/context.hpp"],
+    strip_include_prefix = "include",
+    copts = ["-std=c++23", "-Wall", "-Wextra", "-Werror"],
+    deps = [":backend_contracts"] + select({
+        ":target_android": [],
+        "//conditions:default": ["@rules_java//toolchains:jni"],
+    }),
+)
+
+cc_library(
+    name = "sdk_jni",
+    hdrs = ["include/javaless/backend/jni/config.hpp"],
+    strip_include_prefix = "include",
+    defines = ['JAVALESS_BACKEND_CONFIG=\\"javaless/backend/jni/config.hpp\\"'],
+    deps = [":sdk", ":jni_backend"],
 )
 
 exports_files([
@@ -239,7 +291,7 @@ cc_library(
     hdrs = glob(["src/platform/android17/**/*.h"]),
     includes = ["src/platform/android17", "src/platform/android17/protocol"],
     defines = _WIRE_DEFINES,
-    deps = ["@android17_toolchain//:aidl_cpp_headers"],
+    deps = ["@android17_toolchain//:aidl_cpp_headers", ":android17_backend"],
     visibility = ["//visibility:private"],
 )
 
@@ -300,7 +352,17 @@ cc_library(
     name = "android17_runtime",
     srcs = glob(["src/platform/android17/runtime/*.cpp"]),
     copts = _BACKEND_COPTS,
-    deps = [":android17_wire", ":android17_aidl", ":sdk", ":ndk"],
+    deps = [":android17_wire", ":android17_aidl", ":android17_backend", ":ndk"],
+    visibility = ["//visibility:private"],
+)
+
+cc_library(
+    name = "android17_integration",
+    srcs = glob(["src/integration/android17/*.cpp"]),
+    hdrs = glob(["src/integration/android17/*.h"]),
+    includes = ["src"],
+    copts = _BACKEND_COPTS,
+    deps = [":android17_runtime", ":sdk_integration", ":sdk_android17"],
     visibility = ["//visibility:private"],
 )
 
@@ -310,7 +372,7 @@ cc_library(
     name = "demo_application",
     srcs = ["examples/demo/main.cpp"],
     copts = ["-std=c++23", "-O1", "-Wall", "-Wextra", "-Werror"],
-    deps = [":sdk"],
+    deps = [":sdk_android17"],
     alwayslink = True,
     visibility = ["//visibility:private"],
 )
@@ -331,7 +393,7 @@ cc_binary(
 
 cc_binary(
     name = "libnative_app.so",
-    deps = [":demo_application", ":android17_runtime"],
+    deps = [":demo_application", ":android17_integration"],
     linkopts = _NATIVE_LINKOPTS + ["-pie", "-lbinder_ndk", "-landroid", "-llog", "-ldl"],
     linkstatic = True,
     target_compatible_with = ["@platforms//os:android"],
