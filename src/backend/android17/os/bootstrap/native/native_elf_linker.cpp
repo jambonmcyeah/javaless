@@ -44,6 +44,8 @@ namespace {
 constexpr std::string_view binder_soname = "libbinder_ndk.so";
 constexpr std::uint64_t load_alignment = 16 * 1024;
 constexpr std::size_t max_link_input = 8 * 1024 * 1024;
+constexpr std::size_t link_pipe_chunk_bytes = 16 * 1024;
+constexpr int link_io_poll_timeout_ms = 50;
 
 struct ElfPolicy {
     std::span<const std::string_view> imports;
@@ -86,11 +88,11 @@ private:
     bool truncated_ = false;
 };
 
-std::unexpected<std::string> failure(std::string message) {
+std::unexpected<std::string> failure(std::string message) noexcept {
     return std::unexpected(std::move(message));
 }
 
-std::unexpected<std::string> system_failure(std::string_view operation) {
+std::unexpected<std::string> system_failure(std::string_view operation) noexcept {
     const int code = errno;
     return failure(std::string(operation) + ": " + std::strerror(code) +
                    " (errno=" + std::to_string(code) + ")");
@@ -99,7 +101,7 @@ std::unexpected<std::string> system_failure(std::string_view operation) {
 class LinkFile {
 public:
     explicit LinkFile(int fd = -1) noexcept : fd_(fd) {}
-    ~LinkFile() { if (fd_ >= 0) ::close(fd_); }
+    ~LinkFile() noexcept { if (fd_ >= 0) ::close(fd_); }
     LinkFile(const LinkFile&) = delete;
     LinkFile& operator=(const LinkFile&) = delete;
     LinkFile(LinkFile&& other) noexcept : fd_(std::exchange(other.fd_, -1)) {}
@@ -111,48 +113,108 @@ public:
         return *this;
     }
     [[nodiscard]] int get() const noexcept { return fd_; }
-    [[nodiscard]] std::string path() const { return "/proc/self/fd/" + std::to_string(fd_); }
+    [[nodiscard]] std::string path() const noexcept { return "/proc/self/fd/" + std::to_string(fd_); }
 
 private:
     int fd_;
 };
 
-std::expected<LinkFile, std::string> create_link_file(const char* name) {
+std::expected<LinkFile, std::string> create_link_file(const char* name) noexcept {
     const int fd = static_cast<int>(::syscall(SYS_memfd_create, name,
                                              MFD_CLOEXEC | MFD_ALLOW_SEALING));
     if (fd < 0) return system_failure("creating linker memfd");
     return LinkFile(fd);
 }
 
-std::expected<LinkFile, std::string> input_file(
-    const char* name, std::span<const std::uint8_t> bytes) {
-    if (bytes.empty() || bytes.size() > max_link_input)
-        return failure("empty or oversized native linker input");
-    auto file = create_link_file(name);
-    if (!file) return std::unexpected(file.error());
-    std::size_t offset = 0;
-    while (offset < bytes.size()) {
-        const ssize_t count = ::pwrite(file->get(), bytes.data() + offset,
-                                       bytes.size() - offset, static_cast<off_t>(offset));
-        if (count < 0 && errno == EINTR) continue;
-        if (count < 0) return system_failure("writing linker input");
-        if (count == 0) return failure("linker input write made no progress");
-        offset += static_cast<std::size_t>(count);
+// Android may permit access to an existing memfd while denying a pathname
+// reopen. LLVM reads a pipe to EOF into its owned MemoryBuffer, then LLD parses
+// that buffer without seeking or reopening our positional object/stub input.
+// The borrowed bytes stay alive until the producer has been stopped and joined.
+class LinkInputPipe final {
+public:
+    [[nodiscard]] static std::expected<std::unique_ptr<LinkInputPipe>, std::string> create(
+        std::span<const std::uint8_t> bytes) noexcept {
+        if (bytes.empty() || bytes.size() > max_link_input)
+            return failure("empty or oversized native linker input");
+        std::array<int, 2> descriptors{};
+        if (::pipe2(descriptors.data(), O_CLOEXEC) < 0)
+            return system_failure("creating ELF input pipe");
+        LinkFile reader(descriptors[0]);
+        LinkFile writer(descriptors[1]);
+        // LLD's read end remains blocking; only the producer needs cancellable
+        // backpressure when LLD rejects its arguments or another input first.
+        const int flags = ::fcntl(writer.get(), F_GETFL);
+        if (flags < 0 || ::fcntl(writer.get(), F_SETFL, flags | O_NONBLOCK) < 0)
+            return system_failure("configuring ELF input pipe");
+        auto result = std::make_unique<LinkInputPipe>(std::move(reader));
+        result->worker_ = std::jthread(
+            [self = result.get(), output = std::move(writer), bytes](std::stop_token stop) noexcept {
+                self->produce(output.get(), bytes, stop);
+                // The producer owns the sole write end. Closing it here gives
+                // LLVM EOF even though our original read end is still alive.
+            });
+        return result;
     }
-    constexpr int seals = F_SEAL_WRITE | F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL;
-    if (::fcntl(file->get(), F_ADD_SEALS, seals) < 0)
-        return system_failure("sealing linker input");
-    return file;
-}
+
+    explicit LinkInputPipe(LinkFile reader) noexcept : reader_(std::move(reader)) {}
+    ~LinkInputPipe() noexcept { finish_io(); }
+    LinkInputPipe(const LinkInputPipe&) = delete;
+    LinkInputPipe& operator=(const LinkInputPipe&) = delete;
+
+    [[nodiscard]] std::string path() const noexcept { return reader_.path(); }
+    [[nodiscard]] std::expected<void, std::string> finish() noexcept {
+        finish_io();
+        if (io_error_ != 0)
+            return failure("streaming ELF linker input: " + std::string(std::strerror(io_error_)) +
+                           " (errno=" + std::to_string(io_error_) + ")");
+        if (!complete_) return failure("ELF linker did not consume its complete input stream");
+        return {};
+    }
+
+private:
+    void finish_io() noexcept {
+        if (worker_.joinable()) {
+            worker_.request_stop();
+            worker_.join();
+        }
+        // reader_ outlives the worker: writes cannot raise SIGPIPE even if
+        // LLD failed before opening its own read descriptor.
+    }
+
+    void produce(int output, std::span<const std::uint8_t> bytes, std::stop_token stop) noexcept {
+        std::size_t offset = 0;
+        while (offset < bytes.size() && !stop.stop_requested()) {
+            const auto remaining = std::min(link_pipe_chunk_bytes, bytes.size() - offset);
+            const ssize_t count = ::write(output, bytes.data() + offset, remaining);
+            if (count > 0) {
+                offset += static_cast<std::size_t>(count);
+                continue;
+            }
+            if (count < 0 && errno == EINTR) continue;
+            if (count < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+                pollfd descriptor{output, POLLOUT, 0};
+                if (::poll(&descriptor, 1, link_io_poll_timeout_ms) >= 0 || errno == EINTR) continue;
+            }
+            io_error_ = count == 0 ? EIO : errno;
+            return;
+        }
+        complete_ = offset == bytes.size();
+    }
+
+    LinkFile reader_;
+    std::jthread worker_;
+    int io_error_ = 0;
+    bool complete_ = false;
+};
 
 // LLD17's early tryCreateFile probe always attempts a sibling temporary file
 // for regular files, even with --no-mmap-output-file. A pipe is an upstream-
-// supported stream destination: drain it into the output memfd while linking.
+// supported stream destination: splice it into the open output memfd while linking.
 // This keeps every ELF byte in memory without patching LLD or redirecting the
 // process's stdout. No worker survives this object's destruction or exec.
 class LinkOutputPipe {
 public:
-    [[nodiscard]] static std::expected<std::unique_ptr<LinkOutputPipe>, std::string> create(int output) {
+    [[nodiscard]] static std::expected<std::unique_ptr<LinkOutputPipe>, std::string> create(int output) noexcept {
         std::array<int, 2> descriptors{};
         if (::pipe2(descriptors.data(), O_CLOEXEC) < 0)
             return system_failure("creating ELF output pipe");
@@ -163,23 +225,23 @@ public:
             return system_failure("configuring ELF output pipe");
         auto result = std::make_unique<LinkOutputPipe>(std::move(writer));
         result->worker_ = std::jthread(
-            [self = result.get(), input = std::move(reader), output](std::stop_token stop) {
+            [self = result.get(), input = std::move(reader), output](std::stop_token stop) noexcept {
                 self->drain(input.get(), output, stop);
             });
         return result;
     }
 
-    ~LinkOutputPipe() { finish_io(); }
+    ~LinkOutputPipe() noexcept { finish_io(); }
     explicit LinkOutputPipe(LinkFile writer) noexcept : writer_(std::move(writer)) {}
     LinkOutputPipe(const LinkOutputPipe&) = delete;
     LinkOutputPipe& operator=(const LinkOutputPipe&) = delete;
 
-    [[nodiscard]] std::string path() const { return writer_.path(); }
-    [[nodiscard]] std::expected<void, std::string> finish() {
+    [[nodiscard]] std::string path() const noexcept { return writer_.path(); }
+    [[nodiscard]] std::expected<void, std::string> finish() noexcept {
         finish_io();
         if (oversized_) return failure("linked ELF stream exceeded its image limit");
         if (io_error_ != 0)
-            return failure("copying linked ELF to memfd: " + std::string(std::strerror(io_error_)) +
+            return failure("splicing linked ELF to memfd: " + std::string(std::strerror(io_error_)) +
                            " (errno=" + std::to_string(io_error_) + ")");
         return {};
     }
@@ -194,40 +256,32 @@ private:
     }
 
     void drain(int input, int output, std::stop_token stop) noexcept {
-        std::array<std::uint8_t, 16 * 1024> buffer{};
-        std::size_t offset = 0;
+        std::array<std::uint8_t, link_pipe_chunk_bytes> discarded{};
+        loff_t offset = 0;
         for (;;) {
-            const ssize_t count = ::read(input, buffer.data(), buffer.size());
+            const bool discard = io_error_ != 0 || static_cast<std::uint64_t>(offset) >= kMaxNativeCodeBytes;
+            // Do not reopen the memfd or copy the successful stream through a
+            // userspace buffer. Keep draining on errors/overflow so LLD cannot
+            // block on a full pipe while returning its own diagnostics.
+            const ssize_t count = discard ? ::read(input, discarded.data(), discarded.size())
+                : ::splice(input, nullptr, output, &offset,
+                    std::min(link_pipe_chunk_bytes, kMaxNativeCodeBytes - static_cast<std::size_t>(offset)),
+                    SPLICE_F_MOVE | SPLICE_F_NONBLOCK);
+            if (count > 0) {
+                if (discard && io_error_ == 0) oversized_ = true;
+                continue;
+            }
             if (count == 0) return;
-            if (count < 0) {
-                if (errno == EINTR) continue;
-                if (errno == EAGAIN || errno == EWOULDBLOCK) {
-                    // After LLD has returned, drain available bytes and finish
-                    // even if an unsuccessful invocation retained a writer.
-                    if (stop.stop_requested()) return;
-                    pollfd descriptor{input, POLLIN, 0};
-                    if (::poll(&descriptor, 1, 50) >= 0 || errno == EINTR) continue;
-                }
-                io_error_ = errno;
-                return;
+            if (errno == EINTR) continue;
+            if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                // After LLD has returned, drain available bytes and finish
+                // even if an unsuccessful invocation retained a writer.
+                if (stop.stop_requested()) return;
+                pollfd descriptor{input, POLLIN, 0};
+                if (::poll(&descriptor, 1, link_io_poll_timeout_ms) >= 0 || errno == EINTR) continue;
             }
-            const auto bytes = static_cast<std::size_t>(count);
-            if (bytes > kMaxNativeCodeBytes - offset) oversized_ = true;
-            // Keep draining after a copy/size error so LLD cannot block on a
-            // full pipe. Report the error only after its invocation finishes.
-            if (oversized_ || io_error_ != 0) continue;
-            std::size_t copied = 0;
-            while (copied < bytes) {
-                const ssize_t written = ::pwrite(output, buffer.data() + copied,
-                    bytes - copied, static_cast<off_t>(offset + copied));
-                if (written < 0 && errno == EINTR) continue;
-                if (written <= 0) {
-                    io_error_ = written == 0 ? EIO : errno;
-                    break;
-                }
-                copied += static_cast<std::size_t>(written);
-            }
-            offset += copied;
+            if (io_error_ == 0) io_error_ = errno;
+            if (discard) return;
         }
     }
 
@@ -487,13 +541,13 @@ std::expected<NativeElfImage, std::string> link_elf(
     if (page_size != 4096 && page_size != 16384)
         return failure("unsupported native reader kernel page size: " + std::to_string(page_size));
     const std::string common_page_size = "common-page-size=" + std::to_string(page_size);
-    auto source = input_file("javaless-parcel-object", object);
+    auto source = LinkInputPipe::create(object);
     if (!source) return std::unexpected(source.error());
-    std::optional<LinkFile> library;
+    std::unique_ptr<LinkInputPipe> library;
     if (policy.binder_dependency) {
         auto stub_valid = validate_stub(binder_stub, architecture);
         if (!stub_valid) return std::unexpected(stub_valid.error());
-        auto input = input_file("javaless-ndk-link-stub", binder_stub);
+        auto input = LinkInputPipe::create(binder_stub);
         if (!input) return std::unexpected(input.error());
         library = std::move(*input);
     }
@@ -502,7 +556,7 @@ std::expected<NativeElfImage, std::string> link_elf(
     auto pipe = LinkOutputPipe::create(output->get());
     if (!pipe) return std::unexpected(pipe.error());
     NativeElfImage result{module_name(object), {}};
-    const std::string source_path = source->path();
+    const std::string source_path = (*source)->path();
     const std::string library_path = library ? library->path() : std::string{};
     const std::string output_path = (*pipe)->path();
     std::vector<const char*> arguments{
@@ -539,6 +593,12 @@ std::expected<NativeElfImage, std::string> link_elf(
             return failure("embedded LLD failed (code=" + std::to_string(linked.retCode) +
                 ", reusable=" + (linked.canRunAgain ? "true" : "false") + "): " + diagnostic);
         }
+    }
+    auto consumed = (*source)->finish();
+    if (!consumed) return std::unexpected(consumed.error());
+    if (library) {
+        consumed = library->finish();
+        if (!consumed) return std::unexpected(consumed.error());
     }
     auto copied = (*pipe)->finish();
     if (!copied) return std::unexpected(copied.error());
