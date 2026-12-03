@@ -38,13 +38,23 @@
   priority. Implement Android 17 only for private framework integration; do not
   spread version switches through shared code or invent other version backends.
 - Select one `jl::DefaultBackend` composition consistently throughout each
-  executable or library. Its `Context`, `HardwareBuffer`, and `Parcel` aliases
-  satisfy `jl::backend::Backend`; use `void` for unavailable components and
-  constrain each frontend to the component it uses. Calls go directly to the
+  executable or library. A provider declares only the components it supplies;
+  `jl::backend::Backend` accepts a valid Context, HardwareBuffer, or Parcel
+  component, and each frontend additionally checks the component it uses.
+  An unrelated missing or invalid alias does not disable a valid component.
+  Calls go directly to the
   selected component, without provider instances, function tables, or virtual
-  backend dispatch. Keep frontend and backend semantic values/errors as
-  distinct domain-tagged types with explicit mappings. These are requirements
-  for the new component API; migrate legacy callers incrementally.
+  backend dispatch. Components intentionally export their associated public
+  error and value types; frontends may re-export those exact types. Keep private
+  implementation types private and map them to exports at the backend boundary
+  when needed. Do not add domain tags or wrappers solely to manufacture type
+  identity. These rules apply to the new API; migrate legacy callers gradually.
+- Exported codes, flags, and formats follow the closed factory-class contract:
+  named nonthrowing factories return the exact code type, equality is
+  nonthrowing, and public default/integer construction and integer casts are
+  unavailable. Our factories are `constexpr`, not `consteval`; compatible
+  runtime factories are allowed. Concepts validate call shape and value
+  operations without forcing constant evaluation.
 - Aim for **zero-cost abstractions**: callers should not pay for unused
   features, and a useful abstraction should compile to the equivalent direct
   operation where practical. Prefer value types, RAII, views and compile-time
