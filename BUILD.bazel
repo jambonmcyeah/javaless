@@ -41,10 +41,69 @@ cc_library(
 )
 
 cc_library(
+    name = "sdk_parcel",
+    hdrs = ["include/javaless/os/parcel.hpp"],
+    strip_include_prefix = "include",
+    deps = [":backend_contracts"],
+)
+
+cc_library(
+    name = "ndk_parcel",
+    srcs = ["src/platform/ndk/parcel.cpp"],
+    hdrs = ["include/javaless/backend/ndk/parcel.hpp"],
+    strip_include_prefix = "include",
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
+    deps = [":core", ":backend_contracts"],
+    linkopts = ["-lbinder_ndk"],
+    target_compatible_with = ["@platforms//os:android"],
+)
+
+# Host-only NDK C-API adapter. The linked Parcel implementation is genuine AOSP;
+# this target never enters the APK or the Android backend dependency graph.
+cc_test(
+    name = "ndk_parcel_test",
+    srcs = [
+        "tests/ndk_parcel_test.cpp",
+        "tests/ndk_host/binder_parcel.cpp",
+        "tests/ndk_host/parcel_test_support.hpp",
+        "tests/ndk_host/android/binder_parcel.h",
+        "tests/ndk_host/android/binder_status.h",
+        "src/platform/ndk/parcel.cpp",
+        "include/javaless/backend/ndk/parcel.hpp",
+    ],
+    includes = ["include", "tests/ndk_host"],
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
+    deps = [":core", ":backend_contracts", "//third_party/aosp_binder:parcel"],
+    linkstatic = True,
+)
+
+cc_test(
+    name = "parcel_frontend_test",
+    srcs = [
+        "tests/parcel_frontend_test.cpp",
+        "tests/backends/parcel/config.hpp",
+        "tests/ndk_host/binder_parcel.cpp",
+        "tests/ndk_host/parcel_test_support.hpp",
+        "tests/ndk_host/android/binder_parcel.h",
+        "tests/ndk_host/android/binder_status.h",
+        "src/platform/ndk/parcel.cpp",
+        "include/javaless/backend/ndk/parcel.hpp",
+    ],
+    includes = [".", "include", "tests/ndk_host"],
+    copts = ["-std=c++2c", "-Wall", "-Wextra", "-Werror"],
+    defines = ['JAVALESS_BACKEND_CONFIG=\\"tests/backends/parcel/config.hpp\\"'],
+    deps = [":sdk_parcel", "//third_party/aosp_binder:parcel"],
+    linkstatic = True,
+)
+
+cc_library(
     name = "sdk",
     srcs = glob(["src/sdk/**/*.cpp"]),
     hdrs = glob(["include/javaless/**/*.hpp"], exclude = [
-        "include/javaless/ndk/**", "include/javaless/backend/**", "include/javaless/core/**",
+        "include/javaless/ndk/**",
+        "include/javaless/core/**",
+        "include/javaless/backend/**",
+        "include/javaless/os/parcel.hpp",
         "include/javaless/graphics/hardware_buffer.hpp",
         "include/javaless/graphics/hardware_buffer_types.hpp",
     ]),
