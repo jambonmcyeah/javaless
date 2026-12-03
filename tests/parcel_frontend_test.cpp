@@ -17,10 +17,10 @@ using Native = jl::backend::ndk::Parcel;
 using Provider = jl::DefaultBackend;
 
 // A complete type-only reader shape makes the negative cases isolate the
-// changed domain/signature rather than fail for a missing unrelated method.
+// changed error/signature rather than fail for a missing unrelated method.
 struct ReaderShape {
-    using Domain = jl::backend::ndk::ParcelDomain;
-    template<class V> using Result = std::expected<V, jl::semantic::ParcelError<Domain>>;
+    using Error = Native::Error;
+    template<class V> using Result = std::expected<V, Error>;
     explicit ReaderShape(Native) noexcept;
     std::int32_t position() const noexcept;
     std::int32_t size() const noexcept;
@@ -33,16 +33,16 @@ struct ReaderShape {
     Result<double> read_double() noexcept;
     Result<std::optional<std::string>> read_string(std::size_t) noexcept;
 };
-struct WrongDomain : ReaderShape {
+struct WrongError : ReaderShape {
     using ReaderShape::ReaderShape;
-    using Domain = jl::semantic::FrontendDomain<Provider>;
+    struct Error : Native::Error {};
 };
 struct ThrowingReader : ReaderShape {
     using ReaderShape::ReaderShape;
     using Signature = Result<std::int32_t>();
     [[maybe_unused]] inline static Signature* read_i32 = nullptr;
 };
-struct NoParcel : Provider { using Parcel = void; };
+struct NoParcel {};
 struct InvalidParcel : Provider { using Parcel = int; };
 struct OtherProvider : Provider {};
 
@@ -54,15 +54,15 @@ concept ExposesBackend = requires(T& value) { value.backend(); };
 static_assert(jl::backend::Backend<Provider>);
 static_assert(jl::backend::ParcelProvider<Provider>);
 static_assert(jl::backend::ParcelReader<ReaderShape, Native>);
-static_assert(!jl::backend::ParcelReader<WrongDomain, Native>);
+static_assert(!jl::backend::ParcelReader<WrongError, Native>);
 static_assert(!jl::backend::ParcelReader<ThrowingReader, Native>);
-static_assert(jl::backend::Backend<NoParcel>);
+static_assert(!jl::backend::Backend<NoParcel>);
 static_assert(!jl::backend::ParcelProvider<NoParcel>);
 static_assert(!jl::backend::Backend<InvalidParcel>);
 static_assert(!jl::backend::ParcelProvider<int>);
-static_assert(!std::is_same_v<Error, jl::backend::ndk::ParcelError>);
-static_assert(!std::is_same_v<Error, jl::os::ParcelError<OtherProvider>>);
-static_assert(!std::is_same_v<Code, jl::backend::ndk::ParcelErrorCode>);
+static_assert(std::same_as<Error, Native::Error>);
+static_assert(std::same_as<Error, jl::os::ParcelError<OtherProvider>>);
+static_assert(std::same_as<Code, Native::Error::Code>);
 static_assert(!std::is_constructible_v<Code, int>);
 static_assert(!std::is_convertible_v<Code, int>);
 static_assert(!std::is_default_constructible_v<Code>);
@@ -78,8 +78,6 @@ static_assert(std::is_nothrow_move_assignable_v<jl::owned<Parcel>>);
 static_assert(!std::is_convertible_v<jl::owned<Parcel>, Parcel>);
 static_assert(std::is_same_v<decltype(std::declval<const Parcel&>().read_int()),
                              std::expected<std::int32_t, Error>>);
-static_assert(jl::semantic::parcel_codes_correspond<jl::backend::ndk::ParcelDomain,
-    jl::semantic::FrontendDomain<Provider>>());
 
 int checks = 0;
 void check(bool condition, const char* message) noexcept {
@@ -118,7 +116,7 @@ void round_trip() noexcept {
         auto missing = immutable.read_string();
         check(missing && !missing->has_value(), "null string remains distinct from empty");
         auto failure = immutable.read_int();
-        check(!failure && failure.error().code == Code::out_of_bounds(), "read failure maps to frontend code");
+        check(!failure && failure.error().code == Code::out_of_bounds(), "read failure preserves the exported code");
         check(failure.error().position == immutable.data_size(), "failure retains cursor");
         check(!failure.error().message().empty(), "failure retains static diagnostic");
         auto moved = std::move(*owner);
@@ -138,7 +136,7 @@ void explicit_failures() noexcept {
     auto imported = Parcel::from_bytes(bytes);
     check(imported && (*imported)->read_int() == 7, "aligned object-free bytes import");
     auto past_end = (*imported)->set_data_position(8);
-    check(!past_end && past_end.error().code == Code::out_of_bounds(), "seek uses frontend bounds error");
+    check(!past_end && past_end.error().code == Code::out_of_bounds(), "seek preserves the exported bounds error");
     check((*imported)->data_position() == 4, "failed seek preserves cursor");
     check((*imported)->set_data_position(0).has_value(), "rewind imported parcel");
     auto too_large = (*imported)->write_string("abc", 2);
