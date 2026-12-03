@@ -45,9 +45,15 @@ public configuration records, defaults, convenience operation aggregation and
 validation policy. A native builder exposes individual setters; a frontend
 `configure` checks its complete configuration before applying those setters.
 The frontend must not become an alias for a backend that absorbed all of its
-policy. Backend-native codes can remain private to that seam and be mapped to
-the frontend's public errors and values without copying platform numeric
-constants into portable code.
+policy. Backend categorical parameters and results use their closed factory
+classes as well: a thin native call takes `Audio::Direction`, not an integer
+standing in for a direction. Define those classes once at the backend component
+scope; keep native construction and integer conversion private to its native
+calls. Map their named meanings to the frontend's own vocabulary without copying
+platform numeric constants into portable code. Numeric quantities remain numeric.
+Wrap native statuses in a typed class, preserve unknown native failures through
+an explicit diagnostic accessor, and separate count-or-error results with
+`std::expected` instead of exposing a status integer as a successful count.
 
 Contracts check code factory call shape, not the `constexpr` spelling of a
 declaration or every semantic property of a private representation. Write

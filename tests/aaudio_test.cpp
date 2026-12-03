@@ -389,70 +389,303 @@ using Code = Audio::ErrorCode;
 using Config = Audio::Configuration;
 
 struct MissingProvider {};
-// Declaration-only fixtures prove native operation shape independently of the
-// frontend's configuration and closed public vocabulary.
+// Declaration-only fixtures check typed native calls independently of frontend policy.
 struct BuilderShape {
     NativeBuilder view;
     void release() noexcept;
     bool valid() const noexcept;
-    static std::expected<jl::owned<BuilderShape>, std::int32_t> create() noexcept;
-    std::expected<jl::owned<NativeStream>, std::int32_t> open() const noexcept;
-    void set_direction(std::int32_t) const noexcept;
-    void set_format(std::int32_t) const noexcept;
-    void set_sharing_mode(std::int32_t) const noexcept;
-    void set_performance_mode(std::int32_t) const noexcept;
-    void set_usage(std::int32_t) const noexcept;
-    void set_content_type(std::int32_t) const noexcept;
-    void set_input_preset(std::int32_t) const noexcept;
+    static std::expected<jl::owned<BuilderShape>, NativeAudio::Status> create() noexcept;
+    std::expected<jl::owned<NativeStream>, NativeAudio::Status> open() const noexcept;
+    void set_direction(NativeAudio::Direction) const noexcept;
+    void set_format(NativeAudio::Format) const noexcept;
+    void set_sharing_mode(NativeAudio::SharingMode) const noexcept;
+    void set_performance_mode(NativeAudio::PerformanceMode) const noexcept;
+    void set_usage(NativeAudio::Usage) const noexcept;
+    void set_content_type(NativeAudio::ContentType) const noexcept;
+    void set_input_preset(NativeAudio::InputPreset) const noexcept;
     void set_sample_rate(std::int32_t) const noexcept;
     void set_channel_count(std::int32_t) const noexcept;
     void set_device_id(std::int32_t) const noexcept;
     void set_buffer_capacity_frames(std::int32_t) const noexcept;
 };
-static_assert(types::StreamBuilder<BuilderShape, NativeStream>);
+static_assert(types::StreamBuilder<BuilderShape, NativeAudio>);
 struct WrongErrorBuilder : BuilderShape {
     static std::expected<jl::owned<WrongErrorBuilder>, float> create() noexcept;
 };
 template<class Builder> struct ModuleShape : NativeAudio { using StreamBuilder = Builder; };
 struct WrongErrorProvider { using Audio = ModuleShape<WrongErrorBuilder>; };
 struct ThrowingBuilder : BuilderShape {
-    static std::expected<jl::owned<ThrowingBuilder>, std::int32_t> create() noexcept;
+    static std::expected<jl::owned<ThrowingBuilder>, NativeAudio::Status> create() noexcept;
     // Deliberate negative contract fixture.
-    void set_format(std::int32_t) const noexcept(false);
+    void set_format(NativeAudio::Format) const noexcept(false);
 };
 struct ThrowingProvider { using Audio = ModuleShape<ThrowingBuilder>; };
 struct MissingOpenBuilder : BuilderShape {
-    static std::expected<jl::owned<MissingOpenBuilder>, std::int32_t> create() noexcept;
-    std::expected<jl::owned<NativeStream>, std::int32_t> open() const noexcept = delete;
+    static std::expected<jl::owned<MissingOpenBuilder>, NativeAudio::Status> create() noexcept;
+    std::expected<jl::owned<NativeStream>, NativeAudio::Status> open() const noexcept = delete;
 };
-struct WrongNativeConstant : NativeAudio { static constexpr float format_i16 = 1; };
-std::int32_t runtime_native_value(std::int32_t value) noexcept { return value; }
-struct RuntimeNativeValues : NativeAudio {
-    inline static const std::int32_t ok = runtime_native_value(NativeAudio::ok);
-    inline static const std::int32_t direction_playback = runtime_native_value(NativeAudio::direction_playback);
-    inline static const std::int32_t format_i16 = runtime_native_value(NativeAudio::format_i16);
-    inline static const std::int32_t sharing_shared = runtime_native_value(NativeAudio::sharing_shared);
-    inline static const std::int32_t performance_none = runtime_native_value(NativeAudio::performance_none);
-    inline static const std::int32_t usage_game = runtime_native_value(NativeAudio::usage_game);
-    inline static const std::int32_t content_music = runtime_native_value(NativeAudio::content_music);
-    inline static const std::int32_t preset_generic = runtime_native_value(NativeAudio::preset_generic);
-    inline static const std::int32_t state_open = runtime_native_value(NativeAudio::state_open);
-    inline static const std::int32_t clock_monotonic = runtime_native_value(NativeAudio::clock_monotonic);
-    inline static const std::int32_t error_disconnected = runtime_native_value(NativeAudio::error_disconnected);
+struct RawFormatBuilder : BuilderShape {
+    static std::expected<jl::owned<RawFormatBuilder>, NativeAudio::Status> create() noexcept;
+    void set_format(std::int32_t) const noexcept;
+};
+struct WrongNativeCode : NativeAudio { using Format = std::int32_t; };
+
+// A complete alternate provider uses different closed types and non-constexpr
+// factories. Calls are observed at runtime; native handles remain real wrappers.
+int runtime_factory_calls = 0;
+struct RuntimeNativeValues {
+    class Stream;
+    class StreamBuilder;
+    static constexpr std::int32_t unspecified = NativeAudio::unspecified;
+    class [[clang::trivial_abi]] Direction final {
+    public:
+        static Direction playback() noexcept { ++runtime_factory_calls; return Direction{NativeAudio::Direction::playback()}; }
+        static Direction capture() noexcept { ++runtime_factory_calls; return Direction{NativeAudio::Direction::capture()}; }
+        friend bool operator==(Direction, Direction) noexcept = default;
+    private:
+        friend class Stream;
+        friend class StreamBuilder;
+        explicit Direction(NativeAudio::Direction value) noexcept : value_(value) {}
+        NativeAudio::Direction value_;
+    };
+    class [[clang::trivial_abi]] Format final {
+    public:
+        static Format unspecified() noexcept { ++runtime_factory_calls; return Format{NativeAudio::Format::unspecified()}; }
+        static Format invalid() noexcept { ++runtime_factory_calls; return Format{NativeAudio::Format::invalid()}; }
+        static Format signed_i16() noexcept { ++runtime_factory_calls; return Format{NativeAudio::Format::signed_i16()}; }
+        static Format float32() noexcept { ++runtime_factory_calls; return Format{NativeAudio::Format::float32()}; }
+        static Format packed_i24() noexcept { ++runtime_factory_calls; return Format{NativeAudio::Format::packed_i24()}; }
+        static Format signed_i32() noexcept { ++runtime_factory_calls; return Format{NativeAudio::Format::signed_i32()}; }
+        friend bool operator==(Format, Format) noexcept = default;
+    private:
+        friend class Stream;
+        friend class StreamBuilder;
+        explicit Format(NativeAudio::Format value) noexcept : value_(value) {}
+        NativeAudio::Format value_;
+    };
+    class [[clang::trivial_abi]] SharingMode final {
+    public:
+        static SharingMode shared() noexcept { ++runtime_factory_calls; return SharingMode{NativeAudio::SharingMode::shared()}; }
+        static SharingMode exclusive() noexcept { ++runtime_factory_calls; return SharingMode{NativeAudio::SharingMode::exclusive()}; }
+        friend bool operator==(SharingMode, SharingMode) noexcept = default;
+    private:
+        friend class Stream;
+        friend class StreamBuilder;
+        explicit SharingMode(NativeAudio::SharingMode value) noexcept : value_(value) {}
+        NativeAudio::SharingMode value_;
+    };
+    class [[clang::trivial_abi]] PerformanceMode final {
+    public:
+        static PerformanceMode none() noexcept { ++runtime_factory_calls; return PerformanceMode{NativeAudio::PerformanceMode::none()}; }
+        static PerformanceMode power_saving() noexcept { ++runtime_factory_calls; return PerformanceMode{NativeAudio::PerformanceMode::power_saving()}; }
+        static PerformanceMode low_latency() noexcept { ++runtime_factory_calls; return PerformanceMode{NativeAudio::PerformanceMode::low_latency()}; }
+        friend bool operator==(PerformanceMode, PerformanceMode) noexcept = default;
+    private:
+        friend class Stream;
+        friend class StreamBuilder;
+        explicit PerformanceMode(NativeAudio::PerformanceMode value) noexcept : value_(value) {}
+        NativeAudio::PerformanceMode value_;
+    };
+    class [[clang::trivial_abi]] Usage final {
+    public:
+        static Usage media() noexcept { ++runtime_factory_calls; return Usage{NativeAudio::Usage::media()}; }
+        static Usage game() noexcept { ++runtime_factory_calls; return Usage{NativeAudio::Usage::game()}; }
+        static Usage voice_communication() noexcept { ++runtime_factory_calls; return Usage{NativeAudio::Usage::voice_communication()}; }
+        friend bool operator==(Usage, Usage) noexcept = default;
+    private:
+        friend class Stream;
+        friend class StreamBuilder;
+        explicit Usage(NativeAudio::Usage value) noexcept : value_(value) {}
+        NativeAudio::Usage value_;
+    };
+    class [[clang::trivial_abi]] ContentType final {
+    public:
+        static ContentType speech() noexcept { ++runtime_factory_calls; return ContentType{NativeAudio::ContentType::speech()}; }
+        static ContentType music() noexcept { ++runtime_factory_calls; return ContentType{NativeAudio::ContentType::music()}; }
+        static ContentType movie() noexcept { ++runtime_factory_calls; return ContentType{NativeAudio::ContentType::movie()}; }
+        static ContentType sonification() noexcept { ++runtime_factory_calls; return ContentType{NativeAudio::ContentType::sonification()}; }
+        friend bool operator==(ContentType, ContentType) noexcept = default;
+    private:
+        friend class Stream;
+        friend class StreamBuilder;
+        explicit ContentType(NativeAudio::ContentType value) noexcept : value_(value) {}
+        NativeAudio::ContentType value_;
+    };
+    class [[clang::trivial_abi]] InputPreset final {
+    public:
+        static InputPreset generic() noexcept { ++runtime_factory_calls; return InputPreset{NativeAudio::InputPreset::generic()}; }
+        static InputPreset camcorder() noexcept { ++runtime_factory_calls; return InputPreset{NativeAudio::InputPreset::camcorder()}; }
+        static InputPreset voice_recognition() noexcept { ++runtime_factory_calls; return InputPreset{NativeAudio::InputPreset::voice_recognition()}; }
+        static InputPreset voice_communication() noexcept { ++runtime_factory_calls; return InputPreset{NativeAudio::InputPreset::voice_communication()}; }
+        static InputPreset unprocessed() noexcept { ++runtime_factory_calls; return InputPreset{NativeAudio::InputPreset::unprocessed()}; }
+        static InputPreset voice_performance() noexcept { ++runtime_factory_calls; return InputPreset{NativeAudio::InputPreset::voice_performance()}; }
+        friend bool operator==(InputPreset, InputPreset) noexcept = default;
+    private:
+        friend class Stream;
+        friend class StreamBuilder;
+        explicit InputPreset(NativeAudio::InputPreset value) noexcept : value_(value) {}
+        NativeAudio::InputPreset value_;
+    };
+    class [[clang::trivial_abi]] State final {
+    public:
+        static State uninitialized() noexcept { ++runtime_factory_calls; return State{NativeAudio::State::uninitialized()}; }
+        static State unknown() noexcept { ++runtime_factory_calls; return State{NativeAudio::State::unknown()}; }
+        static State open() noexcept { ++runtime_factory_calls; return State{NativeAudio::State::open()}; }
+        static State starting() noexcept { ++runtime_factory_calls; return State{NativeAudio::State::starting()}; }
+        static State started() noexcept { ++runtime_factory_calls; return State{NativeAudio::State::started()}; }
+        static State pausing() noexcept { ++runtime_factory_calls; return State{NativeAudio::State::pausing()}; }
+        static State paused() noexcept { ++runtime_factory_calls; return State{NativeAudio::State::paused()}; }
+        static State flushing() noexcept { ++runtime_factory_calls; return State{NativeAudio::State::flushing()}; }
+        static State flushed() noexcept { ++runtime_factory_calls; return State{NativeAudio::State::flushed()}; }
+        static State stopping() noexcept { ++runtime_factory_calls; return State{NativeAudio::State::stopping()}; }
+        static State stopped() noexcept { ++runtime_factory_calls; return State{NativeAudio::State::stopped()}; }
+        static State closing() noexcept { ++runtime_factory_calls; return State{NativeAudio::State::closing()}; }
+        static State closed() noexcept { ++runtime_factory_calls; return State{NativeAudio::State::closed()}; }
+        static State disconnected() noexcept { ++runtime_factory_calls; return State{NativeAudio::State::disconnected()}; }
+        friend bool operator==(State, State) noexcept = default;
+    private:
+        friend class Stream;
+        friend class StreamBuilder;
+        explicit State(NativeAudio::State value) noexcept : value_(value) {}
+        NativeAudio::State value_;
+    };
+    class [[clang::trivial_abi]] Clock final {
+    public:
+        static Clock monotonic() noexcept { ++runtime_factory_calls; return Clock{NativeAudio::Clock::monotonic()}; }
+        static Clock boottime() noexcept { ++runtime_factory_calls; return Clock{NativeAudio::Clock::boottime()}; }
+        friend bool operator==(Clock, Clock) noexcept = default;
+    private:
+        friend class Stream;
+        friend class StreamBuilder;
+        explicit Clock(NativeAudio::Clock value) noexcept : value_(value) {}
+        NativeAudio::Clock value_;
+    };
+    class [[clang::trivial_abi]] Status final {
+    public:
+        static Status ok() noexcept { ++runtime_factory_calls; return Status{NativeAudio::Status::ok()}; }
+        static Status disconnected() noexcept { ++runtime_factory_calls; return Status{NativeAudio::Status::disconnected()}; }
+        static Status illegal_argument() noexcept { ++runtime_factory_calls; return Status{NativeAudio::Status::illegal_argument()}; }
+        static Status internal() noexcept { ++runtime_factory_calls; return Status{NativeAudio::Status::internal()}; }
+        static Status invalid_state() noexcept { ++runtime_factory_calls; return Status{NativeAudio::Status::invalid_state()}; }
+        static Status invalid_handle() noexcept { ++runtime_factory_calls; return Status{NativeAudio::Status::invalid_handle()}; }
+        static Status unimplemented() noexcept { ++runtime_factory_calls; return Status{NativeAudio::Status::unimplemented()}; }
+        static Status unavailable() noexcept { ++runtime_factory_calls; return Status{NativeAudio::Status::unavailable()}; }
+        static Status no_free_handles() noexcept { ++runtime_factory_calls; return Status{NativeAudio::Status::no_free_handles()}; }
+        static Status no_memory() noexcept { ++runtime_factory_calls; return Status{NativeAudio::Status::no_memory()}; }
+        static Status null_value() noexcept { ++runtime_factory_calls; return Status{NativeAudio::Status::null_value()}; }
+        static Status timeout() noexcept { ++runtime_factory_calls; return Status{NativeAudio::Status::timeout()}; }
+        static Status would_block() noexcept { ++runtime_factory_calls; return Status{NativeAudio::Status::would_block()}; }
+        static Status invalid_format() noexcept { ++runtime_factory_calls; return Status{NativeAudio::Status::invalid_format()}; }
+        static Status out_of_range() noexcept { ++runtime_factory_calls; return Status{NativeAudio::Status::out_of_range()}; }
+        static Status no_service() noexcept { ++runtime_factory_calls; return Status{NativeAudio::Status::no_service()}; }
+        static Status invalid_rate() noexcept { ++runtime_factory_calls; return Status{NativeAudio::Status::invalid_rate()}; }
+        std::int32_t native_code() const noexcept { return value_.native_code(); }
+        friend bool operator==(Status, Status) noexcept = default;
+    private:
+        friend class Stream;
+        friend class StreamBuilder;
+        explicit Status(NativeAudio::Status value) noexcept : value_(value) {}
+        NativeAudio::Status value_;
+    };
+};
+class [[clang::trivial_abi]] RuntimeNativeValues::Stream final {
+public:
+    Stream() noexcept = default;
+    bool valid() const noexcept { return view_.valid(); }
+    void release() noexcept { view_.release(); }
+    Status close() noexcept { return Status{view_.close()}; }
+    Status request_start() const noexcept { return Status{view_.request_start()}; }
+    Status request_pause() const noexcept { return Status{view_.request_pause()}; }
+    Status request_flush() const noexcept { return Status{view_.request_flush()}; }
+    Status request_stop() const noexcept { return Status{view_.request_stop()}; }
+    std::expected<std::int32_t, Status> read(void* buffer, std::int32_t frames, std::int64_t timeout) const noexcept {
+        auto result = view_.read(buffer, frames, timeout);
+        if (!result) return std::unexpected(Status{result.error()});
+        return *result;
+    }
+    std::expected<std::int32_t, Status> write(const void* buffer, std::int32_t frames, std::int64_t timeout) const noexcept {
+        auto result = view_.write(buffer, frames, timeout);
+        if (!result) return std::unexpected(Status{result.error()});
+        return *result;
+    }
+    Status wait_for_state_change(State input, State& next, std::int64_t timeout) const noexcept {
+        auto native_next = next.value_;
+        const auto status = view_.wait_for_state_change(input.value_, native_next, timeout);
+        next = State{native_next};
+        return Status{status};
+    }
+    Status get_timestamp(Clock clock, std::int64_t& position, std::int64_t& time) const noexcept {
+        return Status{view_.get_timestamp(clock.value_, position, time)};
+    }
+    std::expected<std::int32_t, Status> set_buffer_size_frames(std::int32_t frames) const noexcept {
+        auto result = view_.set_buffer_size_frames(frames);
+        if (!result) return std::unexpected(Status{result.error()});
+        return *result;
+    }
+    State state() const noexcept { return State{view_.state()}; }
+    Direction direction() const noexcept { return Direction{view_.direction()}; }
+    Format format() const noexcept { return Format{view_.format()}; }
+    SharingMode sharing_mode() const noexcept { return SharingMode{view_.sharing_mode()}; }
+    PerformanceMode performance_mode() const noexcept { return PerformanceMode{view_.performance_mode()}; }
+    std::int32_t sample_rate() const noexcept { return view_.sample_rate(); }
+    std::int32_t channel_count() const noexcept { return view_.channel_count(); }
+    std::int32_t device_id() const noexcept { return view_.device_id(); }
+    std::int32_t frames_per_burst() const noexcept { return view_.frames_per_burst(); }
+    std::int32_t buffer_capacity_frames() const noexcept { return view_.buffer_capacity_frames(); }
+    std::int32_t buffer_size_frames() const noexcept { return view_.buffer_size_frames(); }
+    std::int32_t xrun_count() const noexcept { return view_.xrun_count(); }
+    std::int64_t frames_read() const noexcept { return view_.frames_read(); }
+    std::int64_t frames_written() const noexcept { return view_.frames_written(); }
+private:
+    friend class StreamBuilder;
+    explicit Stream(NativeStream view) noexcept : view_(view) {}
+    NativeStream view_;
+};
+class [[clang::trivial_abi]] RuntimeNativeValues::StreamBuilder final {
+public:
+    StreamBuilder() noexcept = default;
+    static std::expected<jl::owned<StreamBuilder>, Status> create() noexcept {
+        auto result = NativeBuilder::create();
+        if (!result) return std::unexpected(Status{result.error()});
+        return jl::owned<StreamBuilder>::adopt(StreamBuilder{result->detach()});
+    }
+    bool valid() const noexcept { return view_.valid(); }
+    void release() noexcept { view_.release(); }
+    std::expected<jl::owned<Stream>, Status> open() const noexcept {
+        auto result = view_.open();
+        if (!result) return std::unexpected(Status{result.error()});
+        return jl::owned<Stream>::adopt(Stream{result->detach()});
+    }
+    void set_direction(Direction value) const noexcept { view_.set_direction(value.value_); }
+    void set_format(Format value) const noexcept { view_.set_format(value.value_); }
+    void set_sharing_mode(SharingMode value) const noexcept { view_.set_sharing_mode(value.value_); }
+    void set_performance_mode(PerformanceMode value) const noexcept { view_.set_performance_mode(value.value_); }
+    void set_usage(Usage value) const noexcept { view_.set_usage(value.value_); }
+    void set_content_type(ContentType value) const noexcept { view_.set_content_type(value.value_); }
+    void set_input_preset(InputPreset value) const noexcept { view_.set_input_preset(value.value_); }
+    void set_sample_rate(std::int32_t value) const noexcept { view_.set_sample_rate(value); }
+    void set_channel_count(std::int32_t value) const noexcept { view_.set_channel_count(value); }
+    void set_device_id(std::int32_t value) const noexcept { view_.set_device_id(value); }
+    void set_buffer_capacity_frames(std::int32_t value) const noexcept { view_.set_buffer_capacity_frames(value); }
+private:
+    explicit StreamBuilder(NativeBuilder view) noexcept : view_(view) {}
+    NativeBuilder view_;
 };
 struct RuntimeValueProvider { using Audio = RuntimeNativeValues; };
 template<class T> concept CompileTimeFormat = requires {
-    typename std::integral_constant<std::int32_t, T::format_i16>;
+    typename std::bool_constant<(T::Format::signed_i16() == T::Format::signed_i16())>;
 };
 static_assert(!CompileTimeFormat<RuntimeNativeValues>);
+static_assert(CompileTimeFormat<NativeAudio>);
 struct WrongModuleStream : NativeAudio { using Stream = NativeBuilder; };
 struct BuilderOnlyProvider { using Audio = NativeBuilder; };
 static_assert(types::Audio<ModuleShape<BuilderShape>>);
 static_assert(!types::AudioProvider<MissingProvider>);
 static_assert(!types::AudioProvider<WrongErrorProvider>);
 static_assert(!types::AudioProvider<ThrowingProvider>);
-static_assert(!types::StreamBuilder<MissingOpenBuilder, NativeStream>);
-static_assert(!types::Audio<WrongNativeConstant> && !types::Audio<WrongModuleStream>);
+static_assert(!types::StreamBuilder<MissingOpenBuilder, NativeAudio>);
+static_assert(!types::StreamBuilder<RawFormatBuilder, NativeAudio>);
+static_assert(!types::Audio<WrongNativeCode> && !types::Audio<WrongModuleStream>);
 static_assert(types::Audio<RuntimeNativeValues> && types::AudioProvider<RuntimeValueProvider>);
 static_assert(!types::AudioProvider<BuilderOnlyProvider>);
 static_assert(jl::Reference<NativeBuilder> && jl::Reference<NativeStream>);
@@ -472,6 +705,27 @@ static_assert(jl::backend::ClosedCode<Code>);
 static_assert(jl::backend::ClosedCode<Audio::State> && jl::backend::ClosedCode<Audio::Format>);
 static_assert(!std::is_default_constructible_v<Code> && !std::is_constructible_v<Code, int>);
 
+static_assert(types::Direction<NativeAudio::Direction>);
+static_assert(types::Format<NativeAudio::Format>);
+static_assert(types::SharingMode<NativeAudio::SharingMode>);
+static_assert(types::PerformanceMode<NativeAudio::PerformanceMode>);
+static_assert(types::Usage<NativeAudio::Usage>);
+static_assert(types::ContentType<NativeAudio::ContentType>);
+static_assert(types::InputPreset<NativeAudio::InputPreset>);
+static_assert(types::State<NativeAudio::State>);
+static_assert(types::Clock<NativeAudio::Clock>);
+static_assert(types::Status<NativeAudio::Status>);
+template<class B, class Value> concept AcceptsDirection = requires(const B& builder, Value value) {
+    builder.set_direction(value);
+};
+template<class B, class Value> concept AcceptsFormat = requires(const B& builder, Value value) {
+    builder.set_format(value);
+};
+static_assert(!AcceptsDirection<NativeBuilder, std::int32_t>);
+static_assert(!AcceptsDirection<NativeBuilder, NativeAudio::Format>);
+static_assert(!AcceptsFormat<NativeBuilder, std::int32_t>);
+static_assert(!AcceptsFormat<NativeBuilder, NativeAudio::Direction>);
+
 template<class T> concept ReexportsCodes = requires { typename T::Format; } ||
     requires { typename T::Direction; } || requires { typename T::ErrorCode; } ||
     requires { typename T::State; } || requires { typename T::Code; };
@@ -480,6 +734,7 @@ template<class T> concept ReexportsRecords = requires { typename T::Configuratio
 static_assert(!ReexportsCodes<Config> && !ReexportsCodes<Audio::Properties>);
 static_assert(!ReexportsCodes<Audio::Error> && !ReexportsCodes<FrontStream> && !ReexportsCodes<FrontBuilder>);
 static_assert(!ReexportsRecords<FrontStream> && !ReexportsRecords<FrontBuilder>);
+static_assert(!ReexportsCodes<NativeStream> && !ReexportsCodes<NativeBuilder>);
 static_assert(!ReexportsRecords<NativeAudio> && !ReexportsRecords<NativeStream> && !ReexportsRecords<NativeBuilder>);
 
 template<class T>
@@ -509,6 +764,7 @@ jl::owned<FrontStream> stream(const Config& config = {}) noexcept {
 void runtime_native_values() noexcept {
     fixture::reset();
     using RuntimeAudio = jl::media::Audio<RuntimeValueProvider>;
+    runtime_factory_calls = 0;
     {
         auto result = RuntimeAudio::StreamBuilder::create();
         if (!check(result.has_value(), "runtime-value provider creates a frontend builder")) return;
@@ -544,6 +800,7 @@ void runtime_native_values() noexcept {
         control.request_result = AAUDIO_OK;
     }
     check(control.deletes == 1 && control.closes == 1, "runtime-value provider retains exact ownership cleanup");
+    check(runtime_factory_calls > 0, "non-constexpr code factories actually ran");
     fixture::reset();
 }
 
@@ -556,19 +813,72 @@ void thin_native_calls() noexcept {
         const auto view = owner.get();
         const auto copied = view;
         check(copied.native_handle() == view.native_handle(), "native view copy preserves pointer identity");
+        const auto typed_setter = [&]<jl::backend::ClosedCode Value>(
+                void (NativeBuilder::*call)(Value) const noexcept, Value value,
+                std::int32_t expected, std::int32_t AAudioStreamBuilder::*field) noexcept {
+            const auto calls = control.setters;
+            (view.*call)(value);
+            check(control.setters == calls + 1, "typed native setter makes exactly one C API call");
+            check(view.native_handle()->*field == expected, "typed native setter forwards its named native value");
+        };
+        typed_setter(&NativeBuilder::set_direction, NativeAudio::Direction::playback(),
+                     AAUDIO_DIRECTION_OUTPUT, &AAudioStreamBuilder::direction);
+        typed_setter(&NativeBuilder::set_direction, NativeAudio::Direction::capture(),
+                     AAUDIO_DIRECTION_INPUT, &AAudioStreamBuilder::direction);
+        typed_setter(&NativeBuilder::set_format, NativeAudio::Format::unspecified(),
+                     AAUDIO_FORMAT_UNSPECIFIED, &AAudioStreamBuilder::format);
+        typed_setter(&NativeBuilder::set_format, NativeAudio::Format::invalid(),
+                     AAUDIO_FORMAT_INVALID, &AAudioStreamBuilder::format);
+        typed_setter(&NativeBuilder::set_format, NativeAudio::Format::signed_i16(),
+                     AAUDIO_FORMAT_PCM_I16, &AAudioStreamBuilder::format);
+        typed_setter(&NativeBuilder::set_format, NativeAudio::Format::float32(),
+                     AAUDIO_FORMAT_PCM_FLOAT, &AAudioStreamBuilder::format);
+        typed_setter(&NativeBuilder::set_format, NativeAudio::Format::packed_i24(),
+                     AAUDIO_FORMAT_PCM_I24_PACKED, &AAudioStreamBuilder::format);
+        typed_setter(&NativeBuilder::set_format, NativeAudio::Format::signed_i32(),
+                     AAUDIO_FORMAT_PCM_I32, &AAudioStreamBuilder::format);
+        typed_setter(&NativeBuilder::set_sharing_mode, NativeAudio::SharingMode::shared(),
+                     AAUDIO_SHARING_MODE_SHARED, &AAudioStreamBuilder::sharing);
+        typed_setter(&NativeBuilder::set_sharing_mode, NativeAudio::SharingMode::exclusive(),
+                     AAUDIO_SHARING_MODE_EXCLUSIVE, &AAudioStreamBuilder::sharing);
+        typed_setter(&NativeBuilder::set_performance_mode, NativeAudio::PerformanceMode::none(),
+                     AAUDIO_PERFORMANCE_MODE_NONE, &AAudioStreamBuilder::performance);
+        typed_setter(&NativeBuilder::set_performance_mode, NativeAudio::PerformanceMode::power_saving(),
+                     AAUDIO_PERFORMANCE_MODE_POWER_SAVING, &AAudioStreamBuilder::performance);
+        typed_setter(&NativeBuilder::set_performance_mode, NativeAudio::PerformanceMode::low_latency(),
+                     AAUDIO_PERFORMANCE_MODE_LOW_LATENCY, &AAudioStreamBuilder::performance);
+        typed_setter(&NativeBuilder::set_usage, NativeAudio::Usage::media(),
+                     AAUDIO_USAGE_MEDIA, &AAudioStreamBuilder::usage);
+        typed_setter(&NativeBuilder::set_usage, NativeAudio::Usage::game(),
+                     AAUDIO_USAGE_GAME, &AAudioStreamBuilder::usage);
+        typed_setter(&NativeBuilder::set_usage, NativeAudio::Usage::voice_communication(),
+                     AAUDIO_USAGE_VOICE_COMMUNICATION, &AAudioStreamBuilder::usage);
+        typed_setter(&NativeBuilder::set_content_type, NativeAudio::ContentType::speech(),
+                     AAUDIO_CONTENT_TYPE_SPEECH, &AAudioStreamBuilder::content);
+        typed_setter(&NativeBuilder::set_content_type, NativeAudio::ContentType::music(),
+                     AAUDIO_CONTENT_TYPE_MUSIC, &AAudioStreamBuilder::content);
+        typed_setter(&NativeBuilder::set_content_type, NativeAudio::ContentType::movie(),
+                     AAUDIO_CONTENT_TYPE_MOVIE, &AAudioStreamBuilder::content);
+        typed_setter(&NativeBuilder::set_content_type, NativeAudio::ContentType::sonification(),
+                     AAUDIO_CONTENT_TYPE_SONIFICATION, &AAudioStreamBuilder::content);
+        typed_setter(&NativeBuilder::set_input_preset, NativeAudio::InputPreset::generic(),
+                     AAUDIO_INPUT_PRESET_GENERIC, &AAudioStreamBuilder::preset);
+        typed_setter(&NativeBuilder::set_input_preset, NativeAudio::InputPreset::camcorder(),
+                     AAUDIO_INPUT_PRESET_CAMCORDER, &AAudioStreamBuilder::preset);
+        typed_setter(&NativeBuilder::set_input_preset, NativeAudio::InputPreset::voice_recognition(),
+                     AAUDIO_INPUT_PRESET_VOICE_RECOGNITION, &AAudioStreamBuilder::preset);
+        typed_setter(&NativeBuilder::set_input_preset, NativeAudio::InputPreset::voice_communication(),
+                     AAUDIO_INPUT_PRESET_VOICE_COMMUNICATION, &AAudioStreamBuilder::preset);
+        typed_setter(&NativeBuilder::set_input_preset, NativeAudio::InputPreset::unprocessed(),
+                     AAUDIO_INPUT_PRESET_UNPROCESSED, &AAudioStreamBuilder::preset);
+        typed_setter(&NativeBuilder::set_input_preset, NativeAudio::InputPreset::voice_performance(),
+                     AAUDIO_INPUT_PRESET_VOICE_PERFORMANCE, &AAudioStreamBuilder::preset);
         struct Setter {
             void (NativeBuilder::*call)(std::int32_t) const noexcept;
             std::int32_t value;
             std::int32_t AAudioStreamBuilder::*field;
         };
         const std::array setters{
-            Setter{&NativeBuilder::set_direction, AAUDIO_DIRECTION_OUTPUT, &AAudioStreamBuilder::direction},
-            Setter{&NativeBuilder::set_format, AAUDIO_FORMAT_PCM_I16, &AAudioStreamBuilder::format},
-            Setter{&NativeBuilder::set_sharing_mode, AAUDIO_SHARING_MODE_EXCLUSIVE, &AAudioStreamBuilder::sharing},
-            Setter{&NativeBuilder::set_performance_mode, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY, &AAudioStreamBuilder::performance},
-            Setter{&NativeBuilder::set_usage, AAUDIO_USAGE_GAME, &AAudioStreamBuilder::usage},
-            Setter{&NativeBuilder::set_content_type, AAUDIO_CONTENT_TYPE_SPEECH, &AAudioStreamBuilder::content},
-            Setter{&NativeBuilder::set_input_preset, AAUDIO_INPUT_PRESET_UNPROCESSED, &AAudioStreamBuilder::preset},
             // The backend forwards; only the frontend rejects this request.
             Setter{&NativeBuilder::set_sample_rate, -7, &AAudioStreamBuilder::rate},
             Setter{&NativeBuilder::set_channel_count, 1, &AAudioStreamBuilder::channels},
@@ -577,27 +887,81 @@ void thin_native_calls() noexcept {
         for (const auto& setter : setters) {
             const auto calls = control.setters;
             (view.*setter.call)(setter.value);
-            check(control.setters == calls + 1, "native setter makes exactly one C API call");
-            check(view.native_handle()->*setter.field == setter.value, "native setter forwards its exact argument");
+            check(control.setters == calls + 1, "numeric native setter makes exactly one C API call");
+            check(view.native_handle()->*setter.field == setter.value, "numeric native setter forwards its exact argument");
         }
+        view.set_direction(NativeAudio::Direction::playback());
         control.forced_format = 99;
         auto opened = owner->open();
         if (!check(opened.has_value(), "native open does not apply frontend PCM policy")) return;
         auto stream = std::move(*opened);
-        check(stream->format() == 99 && stream->sample_rate() == -7, "native properties are unclassified native values");
+        check(stream->format() != NativeAudio::Format::signed_i16() &&
+              stream->format() != NativeAudio::Format::float32() && stream->sample_rate() == -7,
+              "unknown native categorical properties remain typed without frontend policy");
         control.request_result = AAUDIO_ERROR_DISCONNECTED;
         const auto calls = control.controls;
-        check(stream->request_start() == AAUDIO_ERROR_DISCONNECTED && control.controls == calls + 1,
+        check(stream->request_start() == NativeAudio::Status::disconnected() && control.controls == calls + 1,
               "native control forwards one call and exact status");
         control.request_result = AAUDIO_OK;
         control.wait_result = AAUDIO_ERROR_TIMEOUT;
-        std::int32_t next = AAUDIO_STREAM_STATE_UNKNOWN;
-        check(stream->wait_for_state_change(AAUDIO_STREAM_STATE_OPEN, next, 41) == AAUDIO_ERROR_TIMEOUT,
+        auto next = NativeAudio::State::unknown();
+        check(stream->wait_for_state_change(NativeAudio::State::open(), next, 41) == NativeAudio::Status::timeout(),
               "native state wait preserves native timeout status");
         check(control.last_wait_input == AAUDIO_STREAM_STATE_OPEN && control.last_timeout == 41,
               "native state wait forwards input state and nanoseconds");
     }
     check(control.deletes == 1 && control.closes == 1, "native owner cleanup remains exact");
+    fixture::reset();
+}
+
+void typed_native_statuses() noexcept {
+    const std::array statuses{
+        std::pair{NativeAudio::Status::ok(), AAUDIO_OK},
+        std::pair{NativeAudio::Status::disconnected(), AAUDIO_ERROR_DISCONNECTED},
+        std::pair{NativeAudio::Status::illegal_argument(), AAUDIO_ERROR_ILLEGAL_ARGUMENT},
+        std::pair{NativeAudio::Status::internal(), AAUDIO_ERROR_INTERNAL},
+        std::pair{NativeAudio::Status::invalid_state(), AAUDIO_ERROR_INVALID_STATE},
+        std::pair{NativeAudio::Status::invalid_handle(), AAUDIO_ERROR_INVALID_HANDLE},
+        std::pair{NativeAudio::Status::unimplemented(), AAUDIO_ERROR_UNIMPLEMENTED},
+        std::pair{NativeAudio::Status::unavailable(), AAUDIO_ERROR_UNAVAILABLE},
+        std::pair{NativeAudio::Status::no_free_handles(), AAUDIO_ERROR_NO_FREE_HANDLES},
+        std::pair{NativeAudio::Status::no_memory(), AAUDIO_ERROR_NO_MEMORY},
+        std::pair{NativeAudio::Status::null_value(), AAUDIO_ERROR_NULL},
+        std::pair{NativeAudio::Status::timeout(), AAUDIO_ERROR_TIMEOUT},
+        std::pair{NativeAudio::Status::would_block(), AAUDIO_ERROR_WOULD_BLOCK},
+        std::pair{NativeAudio::Status::invalid_format(), AAUDIO_ERROR_INVALID_FORMAT},
+        std::pair{NativeAudio::Status::out_of_range(), AAUDIO_ERROR_OUT_OF_RANGE},
+        std::pair{NativeAudio::Status::no_service(), AAUDIO_ERROR_NO_SERVICE},
+        std::pair{NativeAudio::Status::invalid_rate(), AAUDIO_ERROR_INVALID_RATE}
+    };
+    for (const auto& [status, number] : statuses)
+        check(status.native_code() == number, "named native status preserves the exact diagnostic code");
+    fixture::reset();
+    {
+        auto result = NativeBuilder::create();
+        if (!check(result.has_value(), "create typed status fixture")) return;
+        auto opened = (*result)->open();
+        if (!check(opened.has_value(), "open typed status fixture")) return;
+        auto owner = std::move(*opened);
+        constexpr std::int32_t unknown = -123456;
+        control.request_result = unknown;
+        auto status = owner->request_start();
+        check(status != NativeAudio::Status::ok() && status.native_code() == unknown,
+              "unknown native control result stays typed and exact");
+        control.request_result = AAUDIO_OK;
+        control.size_result = unknown;
+        const auto resized = owner->set_buffer_size_frames(64);
+        check(!resized && resized.error().native_code() == unknown,
+              "count-or-error API separates an unknown native failure from a frame count");
+        control.close_result = unknown;
+        auto detached = owner.detach();
+        const auto rejected = detached.close();
+        check(rejected.native_code() == unknown && detached.valid(),
+              "unknown close failure retains typed status and ownership for retry");
+        control.close_result = AAUDIO_OK;
+        check(detached.close() == NativeAudio::Status::ok() && !detached.valid(),
+              "typed close retry releases the retained stream");
+    }
     fixture::reset();
 }
 
@@ -913,6 +1277,7 @@ void frontend_and_fatal_cleanup() noexcept {
 int main() noexcept {
     tests::runtime_native_values();
     tests::thin_native_calls();
+    tests::typed_native_statuses();
     tests::ownership();
     tests::configuration();
     tests::transfers();
