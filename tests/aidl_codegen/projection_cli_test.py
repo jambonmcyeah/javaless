@@ -57,6 +57,21 @@ class ProjectionCliTests(unittest.TestCase):
             self.assertIn("field disagrees with its manifest", result.stderr)
             self.assertFalse((output / "rect.h").exists())
 
+    def test_android17_target_rejects_unimplemented_entry_methods(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            data = json.loads(MANIFEST.read_text())
+            data["methods"]["reader"]["name"] = "otherVersionReader"
+            source = output / data["projection"]["path"]
+            source.parent.mkdir(parents=True)
+            shutil.copyfile(MANIFEST.parent / data["projection"]["path"], source)
+            manifest = output / "projection.json"
+            manifest.write_text(json.dumps(data))
+            result = self.generate(output, manifest)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("does not implement these DEX entry methods", result.stderr)
+            self.assertFalse((output / "rect.h").exists())
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(add_help=False)

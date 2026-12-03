@@ -79,14 +79,19 @@ def projection_arguments(manifest_path: Path, *, platform: str | None = None,
     if blob != upstream["git_blob"]:
         raise ValueError("Upstream AIDL Git blob identity mismatch")
 
-    # Current device binding supports these actual Parcelable entry methods.
-    # A different source shape requires a corresponding binder implementation;
-    # a manifest edit cannot silently select an unimplemented method signature.
-    if manifest["methods"] != {
-        "reader": {"name": "readFromParcel", "descriptor": "(Landroid/os/Parcel;)V"},
-        "writer": {"name": "writeToParcel", "descriptor": "(Landroid/os/Parcel;I)V"},
-    }:
-        raise ValueError("Semantic manifest requests unsupported DEX entry methods")
+    # Preserve evidence without imposing one Android version's entry methods.
+    # The selected generator target rejects methods its device binder does not
+    # implement; a syntactically valid manifest alone cannot enable a codec.
+    methods = manifest["methods"]
+    if not isinstance(methods, dict) or set(methods) != {"reader", "writer"}:
+        raise ValueError("Semantic manifest needs reader and writer entry identities")
+    for entry in methods.values():
+        if not isinstance(entry, dict) or set(entry) != {"name", "descriptor"}:
+            raise ValueError("Semantic entry needs a name and descriptor")
+        if not isinstance(entry["name"], str) or re.fullmatch(r"[A-Za-z_$][A-Za-z_0-9$]*", entry["name"]) is None:
+            raise ValueError("Invalid semantic entry name")
+        if not isinstance(entry["descriptor"], str) or not entry["descriptor"].startswith("(") or ":" in entry["descriptor"] or any(c.isspace() for c in entry["descriptor"]):
+            raise ValueError("Invalid semantic entry descriptor")
 
     arguments = [
         "--semantic-schema", str(semantic),
@@ -94,6 +99,8 @@ def projection_arguments(manifest_path: Path, *, platform: str | None = None,
         "--semantic-revision", projection["revision"],
         "--semantic-platform", manifest["platform"],
         "--semantic-expect-java", canonical + ":" + java_class,
+        "--semantic-reader", canonical + ":" + methods["reader"]["name"] + ":" + methods["reader"]["descriptor"],
+        "--semantic-writer", canonical + ":" + methods["writer"]["name"] + ":" + methods["writer"]["descriptor"],
         "--semantic-evidence", str(manifest_path),
         "--semantic-evidence", str(opaque),
     ]

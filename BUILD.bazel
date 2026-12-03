@@ -586,16 +586,33 @@ _CODEC_LLVM_COPTS = _CODEC_COPTS + select({
 })
 
 cc_library(
-    name = "android17_codec_schema_headers",
-    hdrs = ["src/backend/android17/os/bootstrap/native/codec_schema.hpp"],
+    name = "codec_schema_headers",
+    hdrs = ["src/backend/common/os/bootstrap/codec_schema.hpp"],
     includes = ["src"],
 )
 
 cc_library(
-    name = "android17_codec_schema",
-    srcs = ["src/backend/android17/os/bootstrap/native/codec_schema.cpp"],
+    name = "codec_schema",
+    srcs = ["src/backend/common/os/bootstrap/codec_schema.cpp"],
     copts = _CODEC_LLVM_COPTS,
-    deps = [":android17_codec_schema_headers"] + _CODEC_LLVM_DEPS,
+    deps = [":codec_schema_headers"] + _CODEC_LLVM_DEPS,
+)
+
+cc_library(
+    name = "android17_codec_target",
+    hdrs = ["src/backend/android17/os/bootstrap/codec_target.hpp"],
+    includes = ["src"],
+    deps = ["//tools/aidl_codegen:emitter"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+cc_binary(
+    name = "android17_codec_generator",
+    srcs = ["src/backend/android17/os/bootstrap/codec_generator.cpp"],
+    copts = ["-std=c++2c"],
+    deps = [":android17_codec_target", "//tools/aidl_codegen:driver"],
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 
