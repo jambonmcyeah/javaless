@@ -111,7 +111,7 @@ def check(root: Path) -> list[str]:
                     continue
                 if (ndk_layer or version_layer) and delimiter == "<" and (
                     name.startswith(("android/", "aaudio/", "EGL/", "GLES", "vulkan/", "sys/"))
-                    or name in {"jni.h", "unistd.h", "fcntl.h", "poll.h", "dlfcn.h", "errno.h"}
+                    or name in {"jni.h", "unistd.h", "fcntl.h", "poll.h", "dlfcn.h", "errno.h", "elf.h", "linux/memfd.h"}
                 ):
                     continue
                 candidates = [public / name, root / "src" / name, path.parent / name]

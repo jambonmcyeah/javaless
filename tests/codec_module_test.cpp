@@ -1,5 +1,5 @@
-#include "backend/android17/os/parcel/codec_elf.hpp"
-#include "backend/android17/os/parcel/codec_module.hpp"
+#include <sdk/os/codec_artifact.hpp>
+#include <sdk/os/codec_module.hpp>
 
 #include <algorithm>
 #include <array>
@@ -23,10 +23,11 @@
 #include <vector>
 
 namespace {
-namespace codec = backend::android17::os::detail;
+namespace codec = backend::contracts::os::CodecModule;
+using Native = backend::DefaultBackend::ModuleLoader;
 constexpr std::string_view schema = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-constexpr std::string_view first_symbol = "javaless_codec_v1_fixture_first";
-constexpr std::string_view second_symbol = "javaless_codec_v1_fixture_second";
+constexpr std::string_view first_symbol = "codec_v1_fixture_first";
+constexpr std::string_view second_symbol = "codec_v1_fixture_second";
 constexpr int immutable_seals = F_SEAL_WRITE | F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL;
 constexpr std::int32_t bridge_value = 42;
 constexpr std::int32_t second_value = 91;
@@ -42,11 +43,11 @@ void check(bool condition, std::string_view message) noexcept {
     }
 }
 
-[[nodiscard]] codec::CodecArtifact artifact(const char* path) noexcept {
-    codec::CodecArtifact result;
+[[nodiscard]] codec::Artifact artifact(const char* path) noexcept {
+    codec::Artifact result;
     result.elf_machine = EM_X86_64;
     result.schema_id = schema;
-    result.module_name = "libjavaless_parcel_fixture.so";
+    result.module_name = "libcodec_fixture.so";
     result.operations = {std::string(first_symbol), std::string(second_symbol)};
     std::ifstream input(path, std::ios::binary);
     result.image.assign(std::istreambuf_iterator<char>(input), {});
@@ -54,7 +55,7 @@ void check(bool condition, std::string_view message) noexcept {
 }
 
 template<class T>
-[[nodiscard]] T read(const codec::CodecArtifact& value, std::size_t offset) noexcept {
+[[nodiscard]] T read(const codec::Artifact& value, std::size_t offset) noexcept {
     T result{};
     if (offset <= value.image.size() && sizeof(T) <= value.image.size() - offset)
         std::memcpy(&result, value.image.data() + offset, sizeof(T));
@@ -63,13 +64,13 @@ template<class T>
 }
 
 template<class T>
-void write(codec::CodecArtifact& value, std::size_t offset, const T& record) noexcept {
+void write(codec::Artifact& value, std::size_t offset, const T& record) noexcept {
     if (offset <= value.image.size() && sizeof(T) <= value.image.size() - offset)
         std::memcpy(value.image.data() + offset, &record, sizeof(record));
     else check(false, "test fixture mutation is in bounds");
 }
 
-[[nodiscard]] std::size_t program_offset(const codec::CodecArtifact& value, std::uint32_t type,
+[[nodiscard]] std::size_t program_offset(const codec::Artifact& value, std::uint32_t type,
                                           std::uint32_t flags = 0) noexcept {
     const auto header = read<Elf64_Ehdr>(value, 0);
     for (std::uint32_t index = 0; index < header.e_phnum; ++index) {
@@ -81,7 +82,7 @@ void write(codec::CodecArtifact& value, std::size_t offset, const T& record) noe
     return 0;
 }
 
-[[nodiscard]] std::size_t section_offset(const codec::CodecArtifact& value, std::uint32_t type) noexcept {
+[[nodiscard]] std::size_t section_offset(const codec::Artifact& value, std::uint32_t type) noexcept {
     const auto header = read<Elf64_Ehdr>(value, 0);
     for (std::uint32_t index = 0; index < header.e_shnum; ++index) {
         const auto offset = header.e_shoff + index * sizeof(Elf64_Shdr);
@@ -91,7 +92,7 @@ void write(codec::CodecArtifact& value, std::size_t offset, const T& record) noe
     return 0;
 }
 
-[[nodiscard]] std::size_t dynamic_offset(const codec::CodecArtifact& value, Elf64_Sxword tag) noexcept {
+[[nodiscard]] std::size_t dynamic_offset(const codec::Artifact& value, Elf64_Sxword tag) noexcept {
     const auto segment = read<Elf64_Phdr>(value, program_offset(value, PT_DYNAMIC));
     for (std::uint64_t index = 0; index < segment.p_filesz; index += sizeof(Elf64_Dyn)) {
         const auto offset = segment.p_offset + index;
@@ -101,7 +102,7 @@ void write(codec::CodecArtifact& value, std::size_t offset, const T& record) noe
     return 0;
 }
 
-[[nodiscard]] std::size_t symbol_offset(const codec::CodecArtifact& value, std::string_view name) noexcept {
+[[nodiscard]] std::size_t symbol_offset(const codec::Artifact& value, std::string_view name) noexcept {
     const auto header = read<Elf64_Ehdr>(value, 0);
     const auto symbols = read<Elf64_Shdr>(value, section_offset(value, SHT_DYNSYM));
     const auto strings = read<Elf64_Shdr>(value, header.e_shoff + symbols.sh_link * sizeof(Elf64_Shdr));
@@ -117,11 +118,11 @@ void write(codec::CodecArtifact& value, std::size_t offset, const T& record) noe
     return 0;
 }
 
-void reject(const codec::CodecArtifact& value, std::string_view message) noexcept {
-    auto result = codec::validate_codec_artifact(value);
-    check(!result && result.error().code == codec::CodecModuleErrorCode::invalid_artifact(), message);
-    auto loaded = codec::CodecModule::load(value, -1, schema);
-    check(!loaded && loaded.error().code == codec::CodecModuleErrorCode::invalid_artifact(),
+void reject(const codec::Artifact& value, std::string_view message) noexcept {
+    auto result = sdk::os::detail::validate_codec_artifact(value, static_cast<std::size_t>(::sysconf(_SC_PAGESIZE)));
+    check(!result && result.error().code == codec::Artifact::Code::invalid_artifact(), message);
+    auto loaded = sdk::os::CodecModule<>::load(value, -1, schema);
+    check(!loaded && loaded.error().index() == 0 && std::get<0>(loaded.error()).code == codec::Artifact::Code::invalid_artifact(),
           "malformed ELF is rejected before touching a descriptor or the platform loader");
 }
 
@@ -139,7 +140,7 @@ void reject(const codec::CodecArtifact& value, std::string_view message) noexcep
     return descriptor;
 }
 
-void malformed(const codec::CodecArtifact& healthy) noexcept {
+void malformed(const codec::Artifact& healthy) noexcept {
     {
         auto value = healthy; value.image.resize(sizeof(Elf64_Ehdr) - 1);
         reject(value, "truncated ELF header rejected");
@@ -196,7 +197,7 @@ void malformed(const codec::CodecArtifact& healthy) noexcept {
         write(value, offset, item); reject(value, "TLS section rejected");
     }
     {
-        auto value = healthy; const auto offset = symbol_offset(value, "javaless_codec_v1_read_i32");
+        auto value = healthy; const auto offset = symbol_offset(value, "codec_v1_read_i32");
         const auto symbol = read<Elf64_Sym>(value, offset);
         const auto header = read<Elf64_Ehdr>(value, 0);
         const auto table = read<Elf64_Shdr>(value, section_offset(value, SHT_DYNSYM));
@@ -215,12 +216,12 @@ void malformed(const codec::CodecArtifact& healthy) noexcept {
         write(value, offset, symbol); reject(value, "operation extent must remain in executable storage");
     }
     {
-        auto value = healthy; const auto offset = symbol_offset(value, "javaless_codec_v1_identity");
+        auto value = healthy; const auto offset = symbol_offset(value, "codec_v1_identity");
         auto symbol = read<Elf64_Sym>(value, offset); symbol.st_size = 1;
         write(value, offset, symbol); reject(value, "identity must occupy its exact complete ABI record");
     }
     {
-        auto value = healthy; const auto offset = symbol_offset(value, "javaless_codec_v1_identity");
+        auto value = healthy; const auto offset = symbol_offset(value, "codec_v1_identity");
         auto symbol = read<Elf64_Sym>(value, offset);
         const auto header = read<Elf64_Ehdr>(value, 0);
         const auto dynamic = section_offset(value, SHT_DYNAMIC);
@@ -229,11 +230,11 @@ void malformed(const codec::CodecArtifact& healthy) noexcept {
         write(value, offset, symbol); reject(value, "writable identity rejected before loader execution");
     }
     {
-        auto value = healthy; const auto symbol = read<Elf64_Sym>(value, symbol_offset(value, "javaless_codec_v1_identity"));
+        auto value = healthy; const auto symbol = read<Elf64_Sym>(value, symbol_offset(value, "codec_v1_identity"));
         const auto header = read<Elf64_Ehdr>(value, 0);
         const auto section = read<Elf64_Shdr>(value, header.e_shoff + symbol.st_shndx * sizeof(Elf64_Shdr));
         const auto position = section.sh_offset + symbol.st_value - section.sh_addr;
-        value.image[position + offsetof(javaless_codec_identity, schema_id)] = 'b';
+        value.image[position + offsetof(codec_identity, schema_id)] = 'b';
         reject(value, "ELF identity must match artifact schema before platform loading");
     }
     for (const auto index : {0u, 1u, 2u, 3u}) {
@@ -266,59 +267,60 @@ void malformed(const codec::CodecArtifact& healthy) noexcept {
         reject(value, "unexpected exported operation rejected");
     }
     {
-        auto value = healthy; value.operations.push_back("javaless_codec_v1_missing");
+        auto value = healthy; value.operations.push_back("codec_v1_missing");
         reject(value, "missing expected operation rejected");
     }
 }
 
-[[nodiscard]] bool invoke(codec::CodecModule module) noexcept {
-    using Function = javaless_codec_status (*)(javaless_codec_call*, std::int32_t*) noexcept;
+[[nodiscard]] bool invoke(sdk::os::CodecModule<> module) noexcept {
+    using Function = codec_status (*)(codec_call*, std::int32_t*) noexcept;
     const auto first = reinterpret_cast<Function>(module.entry(first_symbol));
     const auto second = reinterpret_cast<Function>(module.entry(second_symbol));
     std::int32_t first_output = 0, second_output = 0;
-    return first && second && first(nullptr, &first_output) == JAVALESS_CODEC_OK &&
-        second(nullptr, &second_output) == JAVALESS_CODEC_OK && first_output == bridge_value && second_output == second_value;
+    return first && second && first(nullptr, &first_output) == CODEC_OK &&
+        second(nullptr, &second_output) == CODEC_OK && first_output == bridge_value && second_output == second_value;
 }
 
-void lifecycle(const codec::CodecArtifact& healthy, const char* executable, const char* fixture) noexcept {
-    auto encoded = codec::encode_codec_artifact(healthy);
+void lifecycle(const codec::Artifact& healthy, const char* executable, const char* fixture) noexcept {
+    auto encoded = sdk::os::encode_codec_artifact(healthy);
     check(encoded.has_value(), "valid ELF artifact encodes");
     if (!encoded) return;
-    auto decoded = codec::decode_codec_artifact(*encoded);
+    auto decoded = sdk::os::decode_codec_artifact(*encoded);
     check(decoded && decoded->image == healthy.image && decoded->operations == healthy.operations,
           "artifact serialization preserves identity, operation names and exact ELF bytes");
     encoded->push_back(0);
-    check(!codec::decode_codec_artifact(*encoded), "trailing serialized bytes rejected");
-    auto sealed = codec::seal_codec_artifact(healthy);
+    check(!sdk::os::decode_codec_artifact(*encoded), "trailing serialized bytes rejected");
+    auto sealed = sdk::os::CodecFile<>::seal(healthy);
     check(sealed.has_value(), "validated ELF seals in an immutable memfd");
     if (!sealed) return;
     const int descriptor = (*sealed)->descriptor();
     check((::fcntl(descriptor, F_GET_SEALS) & immutable_seals) == immutable_seals, "all immutable file seals are present");
     const std::uint8_t byte = 0;
     check(::pwrite(descriptor, &byte, sizeof(byte), 0) == -1 && errno == EPERM, "sealed ELF bytes cannot be modified");
-    auto loaded = codec::CodecModule::load(healthy, descriptor, schema);
-    if (!loaded) std::fprintf(stderr, "load: %s: %s\n", loaded.error().operation.c_str(), loaded.error().message.c_str());
+    auto loaded = sdk::os::CodecModule<>::load(healthy, descriptor, schema);
+    if (!loaded) std::fprintf(stderr, "load failed in domain %zu\n", loaded.error().index());
     check(loaded && invoke(loaded->get()), "healthy module executes through its versioned C bridge");
     if (loaded) {
         check((*loaded)->schema_id() == schema && (*loaded)->size() == 2, "loaded schema and entry count retained");
-        check(!(*loaded)->entry("javaless_codec_v1_unknown"), "unknown exact entry name has no function pointer");
+        check(!(*loaded)->entry("codec_v1_unknown"), "unknown exact entry name has no function pointer");
     }
     auto reordered = healthy;
     std::ranges::reverse(reordered.operations);
-    auto reordered_module = codec::CodecModule::load(reordered, descriptor, schema);
+    auto reordered_module = sdk::os::CodecModule<>::load(reordered, descriptor, schema);
     check(reordered_module && invoke(reordered_module->get()), "operation order cannot change exact-name typed binding");
     const std::string wrong_schema(schema.size(), 'b');
-    const auto wrong = codec::CodecModule::load(healthy, descriptor, wrong_schema);
-    check(!wrong && wrong.error().code == codec::CodecModuleErrorCode::invalid_abi(), "wrapper's static schema must match artifact");
+    const auto wrong = sdk::os::CodecModule<>::load(healthy, descriptor, wrong_schema);
+    check(!wrong && wrong.error().index() == 0 && std::get<0>(wrong.error()).code == codec::Artifact::Code::invalid_abi(), "wrapper's static schema must match artifact");
     auto wrong_artifact = healthy;
     wrong_artifact.schema_id = wrong_schema;
-    check(!codec::CodecModule::load(wrong_artifact, descriptor, wrong_schema), "matching wrapper/artifact cannot bypass ELF identity check");
+    check(!sdk::os::CodecModule<>::load(wrong_artifact, descriptor, wrong_schema), "matching wrapper/artifact cannot bypass ELF identity check");
     for (const int seals : {0, F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL}) {
         const int unsealed = raw_file(healthy.image, seals);
         check(unsealed >= 0, "negative fixture memfd created");
         if (unsealed < 0) continue;
-        const auto result = codec::CodecModule::load(healthy, unsealed, schema);
-        check(!result && result.error().code == codec::CodecModuleErrorCode::invalid_artifact(),
+        const auto result = sdk::os::CodecModule<>::load(healthy, unsealed, schema);
+        check(!result && result.error().index() == 0 &&
+              std::get<0>(result.error()).code == codec::Artifact::Code::invalid_artifact(),
               "unsealed and partially sealed files cannot load");
         (void)::close(unsealed);
     }
@@ -327,7 +329,7 @@ void lifecycle(const codec::CodecArtifact& healthy, const char* executable, cons
     const int changed = raw_file(different, immutable_seals);
     check(changed >= 0, "different sealed fixture created");
     if (changed >= 0) {
-        check(!codec::CodecModule::load(healthy, changed, schema), "sealed file must equal the complete validated ELF image");
+        check(!sdk::os::CodecModule<>::load(healthy, changed, schema), "sealed file must equal the complete validated ELF image");
         (void)::close(changed);
     }
     check((::fcntl(descriptor, F_GETFD) & FD_CLOEXEC) != 0, "sealed files are close-on-exec by default");
@@ -345,26 +347,32 @@ void lifecycle(const codec::CodecArtifact& healthy, const char* executable, cons
           "replacement process loads and executes the original inherited sealed descriptor");
     check((*sealed)->inherit(false).has_value() && (::fcntl(descriptor, F_GETFD) & FD_CLOEXEC) != 0,
           "inheritance can be disabled again");
-    codec::CodecModule empty;
+    sdk::os::CodecModule<> empty;
     empty.release();
     check(!empty.entry(first_symbol) && empty.size() == 0 && empty.schema_id().empty(), "empty module reference releases safely");
 }
 
 } // namespace
 
-extern "C" javaless_codec_status javaless_codec_v1_read_i32(javaless_codec_call*, std::int32_t* value) noexcept {
+extern "C" codec_status codec_v1_read_i32(codec_call*, std::int32_t* value) noexcept {
     ++bridge_calls;
     *value = bridge_value;
-    return JAVALESS_CODEC_OK;
+    return CODEC_OK;
 }
 
 int main(int argc, char** argv) noexcept {
     if (argc == 3 && std::string_view(argv[1]) == "--validate-artifact") {
         std::ifstream input(argv[2], std::ios::binary);
         const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(input), {}};
-        const auto decoded = codec::decode_codec_artifact(bytes);
+        const auto decoded = sdk::os::decode_codec_artifact(bytes);
         if (!decoded) {
-            std::fprintf(stderr, "%s: %s\n", decoded.error().operation.c_str(), decoded.error().message.c_str());
+            std::fprintf(stderr, "%s: %s\n", decoded.error().operation.data(), decoded.error().message.data());
+            return 1;
+        }
+        const auto validated = sdk::os::detail::validate_codec_artifact(
+            *decoded, static_cast<std::size_t>(::sysconf(_SC_PAGESIZE)));
+        if (!validated) {
+            std::fprintf(stderr, "%s: %s\n", validated.error().operation.data(), validated.error().message.data());
             return 1;
         }
         std::printf("Validated %zu-byte ELF with %zu operations, schema %s\n", decoded->image.size(),
@@ -376,13 +384,13 @@ int main(int argc, char** argv) noexcept {
         const std::string_view text = argv[3];
         const auto parsed = std::from_chars(text.data(), text.data() + text.size(), descriptor);
         if (parsed.ec != std::errc{} || parsed.ptr != text.data() + text.size()) return 121;
-        auto loaded = codec::CodecModule::load(artifact(argv[2]), descriptor, schema);
+        auto loaded = sdk::os::CodecModule<>::load(artifact(argv[2]), descriptor, schema);
         return loaded && invoke(loaded->get()) ? 0 : 122;
     }
     if (argc != 3) { std::fprintf(stderr, "usage: codec_module_test HEALTHY_DSO CONSTRUCTOR_DSO\n"); return 2; }
     const auto healthy = artifact(argv[1]);
-    auto valid = codec::validate_codec_artifact(healthy);
-    if (!valid) std::fprintf(stderr, "validate: %s\n", valid.error().message.c_str());
+    auto valid = sdk::os::detail::validate_codec_artifact(healthy, static_cast<std::size_t>(::sysconf(_SC_PAGESIZE)));
+    if (!valid) std::fprintf(stderr, "validate: %s\n", valid.error().message.data());
     check(valid.has_value(), "host LLD fixture passes complete runtime ELF validation");
     if (!valid) return 1;
     malformed(healthy);
@@ -391,8 +399,8 @@ int main(int argc, char** argv) noexcept {
     const int descriptor = raw_file(constructor.image, immutable_seals);
     check(descriptor >= 0, "constructor fixture memfd created");
     if (descriptor >= 0) {
-        const auto result = codec::CodecModule::load(constructor, descriptor, schema);
-        check(!result && result.error().code == codec::CodecModuleErrorCode::invalid_artifact() && bridge_calls == before,
+        const auto result = sdk::os::CodecModule<>::load(constructor, descriptor, schema);
+        check(!result && result.error().index() == 0 && std::get<0>(result.error()).code == codec::Artifact::Code::invalid_artifact() && bridge_calls == before,
               "actual constructor-bearing DSO is rejected without executing initialization");
         (void)::close(descriptor);
     }

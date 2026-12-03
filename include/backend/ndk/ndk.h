@@ -4,6 +4,7 @@
 #include <backend/ndk/media/audio.hpp>
 #include <backend/ndk/os/parcel.hpp>
 #include <backend/ndk/os/codec.hpp>
+#include <backend/ndk/os/module_loader.hpp>
 
 namespace backend::ndk {
 
@@ -13,6 +14,7 @@ struct NdkBackend final {
     using Audio = media::Audio;
     using Parcel = os::Parcel;
     using Codec = os::Codec;
+    using ModuleLoader = os::ModuleLoader;
 };
 
 } // namespace backend::ndk

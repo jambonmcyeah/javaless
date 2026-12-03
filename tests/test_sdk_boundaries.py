@@ -102,7 +102,7 @@ class SdkBoundaryTests(unittest.TestCase):
         self.write("include/backend/ndk/os/parcel.hpp", "#include <android/binder_parcel.h>\n")
         for path in ("include/core/value.hpp", "include/backend/contracts/os/parcel.hpp",
                      "include/sdk/os/parcel.hpp", "src/sdk/app/activity.cpp"):
-            for dependency in ("backend/ndk/os/parcel.hpp", "android/binder_parcel.h", "jni.h"):
+            for dependency in ("backend/ndk/os/parcel.hpp", "android/binder_parcel.h", "jni.h", "elf.h", "linux/memfd.h"):
                 with self.subTest(path=path, dependency=dependency):
                     self.write(path, f"#include <{dependency}>\n")
                     self.assert_rejected_at(path)
