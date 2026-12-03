@@ -2,11 +2,19 @@
 
 ## Scope and current state
 
-The compiler is being split into a source-schema generator, device DEX
-analysis, and native code generation. This document records the design and its
-implementation gates; it does not claim the new pipeline is already running on
-Android. The existing reader compiler remains in use until its replacement
-passes the integration gates below.
+The compiler has a source-schema generator, device DEX analysis, LLVM native
+code generation, a versioned C Parcel bridge, and a loader that survives the
+exec boundary. Its first application integration is `android.graphics.Rect`:
+bootstrap binds its fields to the actual device DEX, emits its reader and writer,
+and transfers their sealed ELF to the replacement process. Framework Rect reads
+and window `surfaceInsets` writes use those generated entries.
+
+The older native reader compiler still handles the unmigrated
+`ApplicationInfo` and `Configuration` paths. It is not a fallback for failed
+typed Rect compilation. An unsupported device layout fails with an explicit
+diagnostic. Each revision's Android build and emulator results must be reported
+separately; source integration and host execution do not establish Android
+runtime compatibility.
 
 The generator must work with separately pinned Android source versions. The
 current runtime integration is Android 17. Android 16 and Android 17 AIDL
@@ -20,9 +28,11 @@ directly. `//tools/aidl_codegen:model` converts that resolved AST to owning
 project values through `normalize(const Schema&, SourceSet)`. Both Android 16
 and Android 17 fixtures exercise the same implementation.
 
-The C ABI emitter, LLVM binding emitter, C++ wrapper emitter, device binding and
-runtime migration remain implementation gates. A successfully normalized model
-does not imply that a codec or any of those generated outputs exists.
+The three emitters are implemented together in `//tools/aidl_codegen:generate`.
+The `aidl_bindings` rule produces synchronized C declarations, C++ wrappers and
+LLVM binding metadata as ordinary Bazel action outputs. The compiler and runtime
+targets are separate so no generator, DEX object, LLVM library, LLD library or
+vendored Binder implementation is needed after exec.
 
 ## Three inputs with different responsibilities
 
@@ -151,10 +161,12 @@ AIDL type arguments. Primitive arrays retain their Java array descriptors.
 
 The generated binding description identifies the declaration, method signature,
 parameter or result position, and field/type identity expected by the SDK.
-Generic DEX analysis tracks Parcel operations and their data flow to those
-identities. It must preserve branches, nested codecs, nullability and bounds.
-Neither source field order nor a field's name alone is sufficient evidence of a
-wire offset.
+DEX analysis tracks Parcel operations and their data flow to those identities.
+The current binding implementation accepts bounded straight-line methods and
+verified helper delegation. It rejects branches, loops, recursive delegation,
+state-dependent readers, mutating writers, and unsupported calls; it does not
+flatten those behaviors into a guessed layout. Neither source field order nor
+a field's name alone is sufficient evidence of a wire offset.
 
 Required fields must bind unambiguously with compatible types. Missing,
 ambiguous or unsupported operations produce a diagnostic identifying the AIDL
@@ -162,6 +174,40 @@ declaration and DEX method. Vendor-only values may be consumed on reads without
 becoming SDK fields when their behavior is understood. Writing vendor fields
 requires a proven default and compatible control flow; zero is not a universal
 default. Read and write analysis are separate capabilities.
+
+Both the binder and native compiler validate a `CodecRecordPlan`. The validation
+checks the method and field identities, source DEX provenance, instruction
+locations, semantic coverage, wire encodings, compatible scalar widths and
+literal defaults. Supplying a plan directly does not bypass these checks.
+
+### Implemented native values and explicit limits
+
+| Value or operation | Behavior |
+| --- | --- |
+| Scalars and enums | Fixed-width C representation; native wire operations preserve the declared underlying type. |
+| Strings | UTF-8 C views, translated by the SDK to the required Parcel string encoding; DEX `String8` operations remain distinct from `String16`. |
+| Nullable values | Null string/array views and optional record pointers remain distinct from empty values. String array and string list elements retain nullability. |
+| Structured parcelables | Checked size framing, declared tail defaults, and skipping of appended unknown fields. |
+| Semantic projections | Named fields require independent verified device read/write plans; source member order does not determine wire order. |
+| Unions | Checked discriminant and typed alternative storage. Unknown tags fail. |
+| Arrays and lists | Packed primitive arrays, string arrays/lists, supported typed lists, fixed and multidimensional arrays, and supported tagged primitive list values. Counts, dimensions and element budgets are checked. |
+| Binder and parcel file descriptors | SDK/NDK transport with call-owned decoded resources and failure cleanup. |
+| Request and reply bodies | Argument directions, output-array lengths, reply status headers and oneway behavior. Interface tokens and discovered transaction codes remain transport responsibilities. |
+| Field defaults | Supported scalar, string, null and fixed-array initialization. String defaults use the same bounded, call-owned storage as decoded strings. |
+
+A raw Java `FileDescriptor` has no equivalent public NDK transport in this
+compiler and is rejected; `ParcelFileDescriptor` has an implemented codec.
+Declaration-only parcelables without a semantic projection, unsupported complex
+defaults, and unsupported tagged list elements return an unavailable capability.
+A null typed-list record element is rejected when the generated by-value C
+representation cannot express it. These cases never produce empty successful
+codecs. The compiler can select a subset of named operations when a schema has
+both available and unavailable capabilities.
+
+The generated output-array request writer requires a nonnegative requested
+length. A reader accepts the canonical null marker only when the original
+argument is nullable. This distinguishes the Java proxy's calling behavior from
+the wire reader's ability to represent null; values below the null marker fail.
 
 ## Native functions and the exec boundary
 
@@ -186,10 +232,55 @@ functions call only the allowlisted project C bridge and system/NDK APIs.
 LLVM, LLD, AOSP DEX and the vendored Binder implementation are not linked into
 the replacement process.
 
+The loader verifies the complete bounded ELF structure, architecture, schema
+identity, imports, exports, relocations, memory permissions and seals before
+loading. The typed modules have no `DT_NEEDED` dependency, constructors, TLS or
+IFUNCs. Their named C imports are resolved from the replacement executable's
+explicit bridge exports. Generated code is never reconstructed after exec.
+
+`CodecCall::create` returns `std::expected<core::owned<CodecCall>, CodecError>`.
+The context borrows its Parcel and owns decoded storage and native resources.
+Views expire on reset, failure or release; callers needing simultaneous results
+use separate contexts. Depth, steps, element counts, allocation counts, retained
+bytes, string bytes and resource counts are bounded. A failure is sticky until
+reset, and the diagnostic preserves the original SDK Parcel error rather than
+reclassifying it into a second frontend code vocabulary.
+
 An Android-version backend calls its generated C++ operation wrappers directly.
 The SDK frontend still calls its selected backend statically. Dynamic loading is
 confined to the device-generated native-code boundary; it is not a virtual
 backend mechanism or an interpreter.
+
+## Build and use
+
+`build_defs/android17_codecs.bzl` declares the production Rect source and
+semantic projection. The projection manifest pins both the original AOSP
+declaration and the authorized reference evidence. The original opaque AIDL
+remains intact; its separate semantic schema supplies the four named fields.
+
+The important targets and entry points are:
+
+| Stage | Target or entry point |
+| --- | --- |
+| Parse, normalize and emit | `//tools/aidl_codegen:generate`, through `aidl_bindings` |
+| Production generated Rect declarations | `//:android17_rect_abi` |
+| Production LLVM binding metadata | `//:android17_rect_llvm` |
+| Bind a device method | `bind_codec_record(schema, type, role, method, catalog)` |
+| Compile selected native operations | `compile_native_codecs(schema, plans, selected_operations)` |
+| Bootstrap compiler library | `//:android17_codec_compiler` |
+| Runtime C bridge | `//:android17_codec` |
+| Runtime ELF validation and loading | `//:android17_codec_module`, `CodecModule::load` |
+| Host production-schema fixture producer | `//:codec_rect_fixture` |
+
+Bootstrap seals the emitted artifact and transfers its description plus file
+descriptor in the version-six handoff. Descriptor ownership is validated before
+adoption, and failure restores inheritance flags. The replacement process
+requires the static generated schema identity, resolves both Rect entries once,
+and performs a write/read through `sdk::os::Parcel<Android17Backend>`. Only a
+successful value and exact-consumption check emits
+`event=generated_codec_roundtrip type=android.graphics.Rect status=ok`.
+The emulator collector requires that milestone from the replacement process
+after native entry, followed by the ordinary application and input milestones.
 
 ## Review and validation gates
 
@@ -203,24 +294,38 @@ backend mechanism or an interpreter.
 3. **LLVM binding agreement:** check function types and generated record
    offsets/sizes on host and the Android targets. Exercise the generated
    adapters with real LLVM; string matching alone is not code-generation proof.
-4. **DEX-to-native behavior:** compare emitted codecs against Java-generated
-   Parcels from the authorized framework corpus, including malformed inputs,
-   nulls, limits and known vendor additions. Read and write capabilities are
-   reported independently.
+4. **DEX-to-native behavior:** execute emitted native modules against genuine
+   AOSP Parcel fixtures, with independent expected wire bytes, malformed inputs,
+   nulls, limits and known vendor additions. Bind actual methods from the
+   authorized framework corpus. Read and write capabilities are reported
+   independently. A DEX fixture is not a Java-generated Parcel oracle or a device
+   IPC capture; identify that additional evidence separately when available.
 5. **Runtime migration:** update ELF import/export validation and memfd loading
    together with the compiler ABI. Validate ownership, error propagation and
    post-exec dependency boundaries before migrating runtime callers.
 
 The checked-in [AIDL fixtures](../tests/aidl/README.md) establish source
-provenance and acceptance by the SDK's upstream AIDL executable. The project
-frontend suite passes 63 checks, including complete import-closure validation
-and synthesized union-tag expression resolution. The normalization suite passes
-135 checks against the real frontend, covering the version difference, JVM
-identity, enums/unions, directions, output-array length semantics, constants,
-generic arguments, opaque requirements, deterministic declaration order, AST
-lifetime independence and typed failure recovery. Both project suites compile
-with strict Clang 21 C++26 diagnostics.
+provenance and acceptance by the SDK's upstream AIDL executable. The frontend,
+normalizer, emitters and LLVM binding suites exercise genuine Android 16/17
+source differences, import closure, Java identity, C memory layout and malformed
+metadata. Generated C headers are compiled as C, independently of the C++ tests.
 
-These checks exercise source loading and model normalization. Generated ABI
-correctness, LLVM binding, DEX behavior, Binder IPC and device compatibility
-remain separate gates above.
+`//:codec_native_compiler_test` emits, seals, loads and executes native functions
+against the genuine host AOSP Parcel adapter. It covers nontrivial records,
+declared defaults, strings and null elements, arrays, unions, method bodies,
+Binder status headers and failure budgets. `//:codec_bridge_test` separately
+checks SDK transport, ownership and original error preservation.
+
+`//:codec_dex_corpus_test` verifies the authorized framework JAR and DEX hashes
+before binding actual Rect methods. The aggregate `//:host_tests` also runs
+ClientTransaction fixtures through a Rect module emitted from each verified
+framework, and tests all three sealed module descriptors across a real exec.
+Its ClientTransaction transport is a test-only fake; the separate native and
+bridge tests use the genuine host Parcel implementation. None of those host
+adapters is included in the APK.
+
+Run the full CI target set for a release candidate, including the native
+compiler, loader, corpus and aggregate host tests. Android CI builds both
+supported ABIs, audits the replacement binary and exercises the ARM64 APK in an
+ARM64 Android guest as described in [EMULATOR_TESTING.md](EMULATOR_TESTING.md).
+Keep exact revision, APK checksum and runtime evidence with the reported result.
